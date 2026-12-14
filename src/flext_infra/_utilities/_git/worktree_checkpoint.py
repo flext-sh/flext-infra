@@ -6,12 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import c, m, p, r
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeStatus):
@@ -35,10 +37,10 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
     @classmethod
     def git_repository_delta(
         cls,
-        repository: p.Infra.RepositoryWorktree,
+        repository: flext_infra.p.Infra.RepositoryWorktree,
         *,
         source_gitlinks: Mapping[str, str] | None = None,
-    ) -> p.Result[p.Infra.RepositoryDelta]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.RepositoryDelta]:
         """Stage and capture the operation-only patch after a checkpoint.
 
         Returns:
@@ -47,7 +49,7 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
         """
         head_result = cls._git_head_oid(repository.worktree_root)
         if head_result.failure or head_result.value != repository.checkpoint_sha:
-            return r[p.Infra.RepositoryDelta].fail(
+            return flext_infra.r[flext_infra.p.Infra.RepositoryDelta].fail(
                 head_result.error
                 if head_result.failure
                 else "isolated command moved repository HEAD",
@@ -60,7 +62,7 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
                 repo.git.update_index(
                     "--add",
                     "--cacheinfo",
-                    c.Infra.GIT_GITLINK_MODE_TEXT,
+                    flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT,
                     source_head,
                     path,
                 )
@@ -84,11 +86,13 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
                 repository.checkpoint_sha,
                 "--",
                 *exclusions,
-            ).encode(c.DEFAULT_ENCODING)
+            ).encode(flext_infra.c.DEFAULT_ENCODING)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.RepositoryDelta].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.RepositoryDelta].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.RepositoryDelta].fail(
+            return flext_infra.r[flext_infra.p.Infra.RepositoryDelta].fail(
                 f"failed to capture operation patch: {exc}",
                 exception=exc,
             )
@@ -98,8 +102,8 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
         # newline the patch format requires before the delta is applied.
         if patch_bytes and not patch_bytes.endswith(b"\n"):
             patch_bytes += b"\n"
-        return r[p.Infra.RepositoryDelta].ok(
-            m.Infra.RepositoryDelta(
+        return flext_infra.r[flext_infra.p.Infra.RepositoryDelta].ok(
+            flext_infra.m.Infra.RepositoryDelta(
                 relative_path=repository.relative_path,
                 source_root=repository.source_root,
                 worktree_root=repository.worktree_root,

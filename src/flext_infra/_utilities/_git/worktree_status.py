@@ -12,7 +12,6 @@ from itertools import batched
 from pathlib import Path
 
 import flext_infra
-from flext_infra import c, m, p, r
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -23,14 +22,14 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @staticmethod
     def git_staged_paths(
         root: Path, *, timeout: int, paths: tuple[Path, ...] = ()
-    ) -> p.Result[tuple[Path, ...]]:
+    ) -> flext_infra.p.Result[tuple[Path, ...]]:
         """Read staged paths without losing rename sources or special filenames.
 
         Returns:
             Repository-relative paths in Git order, or the native failure.
 
         """
-        result = r[tuple[Path, ...]]
+        result = flext_infra.r[tuple[Path, ...]]
         try:
             rows = _git.FlextInfraGitNative.git.Git(root).diff(
                 "--cached",
@@ -53,7 +52,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @classmethod
     def git_modified_patches(
         cls, root: Path, paths: tuple[Path, ...], *, timeout: int
-    ) -> p.Result[dict[Path, tuple[str, bool]]]:
+    ) -> flext_infra.p.Result[dict[Path, tuple[str, bool]]]:
         """Pair in-place patches with index membership in two reads per batch.
 
         Returns:
@@ -61,7 +60,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             or incomplete stream fails before any path can receive another patch.
 
         """
-        result = r[dict[Path, tuple[str, bool]]]
+        result = flext_infra.r[dict[Path, tuple[str, bool]]]
         try:
             return cls._modified_patches(root, paths, timeout)
         except (
@@ -74,8 +73,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @classmethod
     def _modified_patches(
         cls, root: Path, paths: tuple[Path, ...], timeout: int
-    ) -> p.Result[dict[Path, tuple[str, bool]]]:
-        result = r[dict[Path, tuple[str, bool]]]
+    ) -> flext_infra.p.Result[dict[Path, tuple[str, bool]]]:
+        result = flext_infra.r[dict[Path, tuple[str, bool]]]
         patches: dict[Path, tuple[str, bool]] = {}
         git = _git.FlextInfraGitNative.git.Git(root)
         for batch in batched(paths, 128, strict=False):
@@ -122,7 +121,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         include_ignored: tuple[Path, ...] = (),
         unstaged: bool = False,
         intent_only: bool = False,
-    ) -> p.Result[tuple[tuple[str, Path], ...]]:
+    ) -> flext_infra.p.Result[tuple[tuple[str, Path], ...]]:
         """Report literal changes, excluding dirt inside child repositories.
 
         Returns:
@@ -130,14 +129,16 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             pending worktree changes were requested.
 
         """
-        result = r[tuple[tuple[str, Path], ...]]
+        result = flext_infra.r[tuple[tuple[str, Path], ...]]
         git = _git.FlextInfraGitNative.git.Git(root)
         scope = (
             ("--ignored=matching", "--", *(f":(literal){p}" for p in include_ignored))
             if include_ignored else ()
         )
         try:
-            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+            with git.custom_environment(
+                GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
+            ):
                 raw = git.status(
                     "--porcelain", "-z", "--untracked-files=all",
                     "--ignore-submodules=dirty", *scope, kill_after_timeout=timeout,
@@ -172,14 +173,14 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @staticmethod
     def git_untracked_paths(
         root: Path, *, timeout: int, paths: tuple[Path, ...] = ()
-    ) -> p.Result[tuple[Path, ...]]:
+    ) -> flext_infra.p.Result[tuple[Path, ...]]:
         """List non-ignored untracked files, optionally limited to literal paths.
 
         Returns:
             Relative paths or the native lookup failure.
 
         """
-        result = r[tuple[Path, ...]]
+        result = flext_infra.r[tuple[Path, ...]]
         try:
             rows = _git.FlextInfraGitNative.git.Git(root).ls_files(
                 "--others",
@@ -200,7 +201,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @staticmethod
     def git_check_resolution(
         root: Path, paths: tuple[str, ...], *, timeout: int
-    ) -> p.Result[bool]:
+    ) -> flext_infra.p.Result[bool]:
         """Check conflict resolutions against the current side before staging.
 
         Returns:
@@ -220,8 +221,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail_op("git diff --ours --check", exc)
-        return r[bool].ok(value=True)
+            return flext_infra.r[bool].fail_op("git diff --ours --check", exc)
+        return flext_infra.r[bool].ok(value=True)
 
     @staticmethod
     def git_worktree_counts(
@@ -237,7 +238,9 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         git = _git.FlextInfraGitNative.git.Git(worktree_root)
         timeout = flext_infra.settings.Infra.git_command_timeout_seconds
         try:
-            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+            with git.custom_environment(
+                GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
+            ):
                 status = git.status(
                     "--porcelain=v2",
                     "--branch",
@@ -276,7 +279,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         registered = {
             entry.path
             for entry in cls._registered_worktree_entries(
-                repo.git.worktree(c.Action.LIST, "--porcelain"),
+                repo.git.worktree(flext_infra.c.Action.LIST, "--porcelain"),
             )
         }
         administrative = {
@@ -287,8 +290,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         retained: list[str] = []
         for line in porcelain.splitlines():
             candidate = (
-                line[c.Infra.GIT_PORCELAIN_PATH_OFFSET :].rstrip("/")
-                if len(line) > c.Infra.GIT_PORCELAIN_PATH_OFFSET
+                line[flext_infra.c.Infra.GIT_PORCELAIN_PATH_OFFSET :].rstrip("/")
+                if len(line) > flext_infra.c.Infra.GIT_PORCELAIN_PATH_OFFSET
                 else ""
             )
             if line.startswith("?? ") and candidate in administrative:
@@ -299,8 +302,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @classmethod
     def git_status(
         cls,
-        request: p.Infra.GitStatusRequest,
-    ) -> p.Result[p.Infra.GitStatusReport]:
+        request: flext_infra.p.Infra.GitStatusRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitStatusReport]:
         """Capture porcelain status for one repository.
 
         The report carries the lifecycle porcelain (registered nested worktrees
@@ -315,7 +318,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(repo_path)
             with repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
             ):
                 lifecycle = cls._lifecycle_porcelain(
                     repo,
@@ -323,14 +326,16 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     repo.git.status("--porcelain", "--untracked-files=all"),
                 )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitStatusReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitStatusReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitStatusReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitStatusReport].fail(
                 f"git status failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitStatusReport].ok(
-            m.Infra.GitStatusReport(
+        return flext_infra.r[flext_infra.p.Infra.GitStatusReport].ok(
+            flext_infra.m.Infra.GitStatusReport(
                 repo_root=repo_path,
                 porcelain=lifecycle,
                 dirty=bool(lifecycle.strip()),
@@ -340,8 +345,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @classmethod
     def git_repository_head(
         cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitOidReport]:
+        request: flext_infra.p.Infra.GitRepoRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitOidReport]:
         """Capture the current repository HEAD as a typed oid report.
 
         Returns:
@@ -350,14 +355,16 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         """
         oid = cls._git_head_oid(request.repo_root)
         if oid.failure:
-            return r[p.Infra.GitOidReport].from_failure(oid)
-        return r[p.Infra.GitOidReport].ok(m.Infra.GitOidReport(oid=oid.value))
+            return flext_infra.r[flext_infra.p.Infra.GitOidReport].from_failure(oid)
+        return flext_infra.r[flext_infra.p.Infra.GitOidReport].ok(
+            flext_infra.m.Infra.GitOidReport(oid=oid.value)
+        )
 
     @classmethod
     def git_changed_paths(
         cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[Sequence[Path]]:
+        request: flext_infra.p.Infra.GitRepoRequest,
+    ) -> flext_infra.p.Result[Sequence[Path]]:
         """Return literal staged, unstaged, and untracked paths without resolving links.
 
         Returns:
@@ -374,13 +381,13 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             )
             relative_paths = tuple(dict.fromkeys((*changed, *repo.untracked_files)))
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[Sequence[Path]].fail(str(exc), exception=exc)
+            return flext_infra.r[Sequence[Path]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[Sequence[Path]].fail(
+            return flext_infra.r[Sequence[Path]].fail(
                 f"git changed paths failed: {exc}",
                 exception=exc,
             )
-        return r[Sequence[Path]].ok(
+        return flext_infra.r[Sequence[Path]].ok(
             tuple(
                 path
                 for relative_path in relative_paths
@@ -391,7 +398,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     @staticmethod
     def git_history_touches_paths(
         root: Path, base: str, head: str, paths: Sequence[Path], *, timeout: int
-    ) -> p.Result[bool]:
+    ) -> flext_infra.p.Result[bool]:
         """Stop on the first commit affecting a literal path in the range.
 
         Returns:
@@ -399,7 +406,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
 
         """
         if not paths:
-            return r[bool].ok(value=False)
+            return flext_infra.r[bool].ok(value=False)
         try:
             output = _git.FlextInfraGitNative.git.Git(root).rev_list(
                 "--max-count=1",
@@ -414,13 +421,13 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail_op("git rev-list", exc)
-        return r[bool].ok(value=bool(output))
+            return flext_infra.r[bool].fail_op("git rev-list", exc)
+        return flext_infra.r[bool].ok(value=bool(output))
 
     @staticmethod
     def git_history_paths(
         root: Path, base: str, head: str, *, timeout: int
-    ) -> p.Result[frozenset[str]]:
+    ) -> flext_infra.p.Result[frozenset[str]]:
         """Read all changed paths, including edits reverted before the tip.
 
         Returns:
@@ -444,13 +451,13 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[frozenset[str]].fail_op("git history paths", exc)
-        return r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
+            return flext_infra.r[frozenset[str]].fail_op("git history paths", exc)
+        return flext_infra.r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
 
     @staticmethod
     def git_worktree_has_changes(
         repo_root: Path, *, timeout: int, path: str | None = None
-    ) -> p.Result[bool]:
+    ) -> flext_infra.p.Result[bool]:
         """Detect changes without enumerating whole untracked trees.
 
         Returns:
@@ -459,7 +466,9 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         """
         git = _git.FlextInfraGitNative.git.Git(repo_root)
         try:
-            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+            with git.custom_environment(
+                GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
+            ):
                 status = git.status(
                     "--porcelain",
                     "--untracked-files=normal",
@@ -475,18 +484,18 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail(str(exc), exception=exc)
-        return r[bool].ok(value=bool(status))
+            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        return flext_infra.r[bool].ok(value=bool(status))
 
     @staticmethod
     def git_range_changed_paths(
-        request: p.Infra.GitRepoRequest,
+        request: flext_infra.p.Infra.GitRepoRequest,
         base: str,
         commitish: str,
         *,
         delivery_from_merge_base: bool | None = None,
         timeout: int | None = None,
-    ) -> p.Result[tuple[str, ...]]:
+    ) -> flext_infra.p.Result[tuple[str, ...]]:
         """Return the paths one commit range adds over its merge base.
 
         Compare from the merge base by default. Delivery includes submodule
@@ -518,16 +527,16 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             )
             changed = tuple(name for name in output.split("\0") if name)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[tuple[str, ...]].fail(str(exc), exception=exc)
+            return flext_infra.r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[tuple[str, ...]].fail(
+            return flext_infra.r[tuple[str, ...]].fail(
                 f"git range changed paths failed: {exc}",
                 exception=exc,
             )
-        return r[tuple[str, ...]].ok(changed)
+        return flext_infra.r[tuple[str, ...]].ok(changed)
 
     @classmethod
-    def _git_head_oid(cls, repo_root: Path) -> p.Result[str]:
+    def _git_head_oid(cls, repo_root: Path) -> flext_infra.p.Result[str]:
         """Private Path-based HEAD oid resolver for facet-internal callers.
 
         Returns:
@@ -536,18 +545,20 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         """
         opened = cls._open_repo(repo_root)
         if opened.failure:
-            return r[str].from_failure(opened)
+            return flext_infra.r[str].from_failure(opened)
         try:
             with opened.value as repo:
-                return r[str].ok(repo.head.commit.hexsha)
+                return flext_infra.r[str].ok(repo.head.commit.hexsha)
         except (ValueError, TypeError, OSError) as exc:
-            return r[str].fail(f"failed to resolve HEAD: {exc}", exception=exc)
+            return flext_infra.r[str].fail(
+                f"failed to resolve HEAD: {exc}", exception=exc
+            )
 
     @classmethod
     def git_has_staged_changes(
         cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRepoRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Return whether the index carries changes staged for the next commit.
 
         ``git diff --cached --quiet`` exits 0 with nothing staged and 1 with a
@@ -569,17 +580,23 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 with_exceptions=False,
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to inspect staged state: {exc}",
                 exception=exc,
             )
         if status == 0:
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(value=False)
+            )
         if status == 1:
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-        return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(value=True)
+            )
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
             f"git diff --cached --quiet exited {status}: {repo_path}",
         )
 

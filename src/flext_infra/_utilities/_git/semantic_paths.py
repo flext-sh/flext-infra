@@ -13,7 +13,6 @@ from pathlib import Path
 from flext_cli import u
 
 import flext_infra
-from flext_infra import c, m, p, r
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitStateFiles
 
@@ -24,7 +23,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @staticmethod
     def git_blob_at(
         root: Path, ref: str, path: str, *, timeout: int
-    ) -> p.Result[bytes]:
+    ) -> flext_infra.p.Result[bytes]:
         """Read a blob without decoding or removing a final newline.
 
         Returns:
@@ -44,13 +43,13 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[bytes].fail_op("git cat-file", exc)
-        return r[bytes].ok(payload)
+            return flext_infra.r[bytes].fail_op("git cat-file", exc)
+        return flext_infra.r[bytes].ok(payload)
 
     @staticmethod
     def git_tree_mode(
         root: Path, ref: str, path: str, *, timeout: int
-    ) -> p.Result[str]:
+    ) -> flext_infra.p.Result[str]:
         """Read one literal tree entry's mode.
 
         Returns:
@@ -66,21 +65,21 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[str].fail_op("git ls-tree", exc)
-        return r[str].ok(output.partition(" ")[0])
+            return flext_infra.r[str].fail_op("git ls-tree", exc)
+        return flext_infra.r[str].ok(output.partition(" ")[0])
 
     @classmethod
     def git_capture_index_file(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitIndexFileState]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitIndexFileState]:
         """Read one stage-zero entry and its immutable blob without staging.
 
         Returns:
             The exact preimage, or typed absence for an untracked file.
 
         """
-        result_type = r[p.Infra.GitIndexFileState]
+        result_type = flext_infra.r[flext_infra.p.Infra.GitIndexFileState]
         try:
             captured = cls._capture_index_state(request)
         except (
@@ -95,8 +94,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def _capture_index_state(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Infra.GitIndexFileState:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Infra.GitIndexFileState:
         """Read the stage-zero entry and blob, or absence for an untracked path.
 
         Returns:
@@ -111,7 +110,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             (Path(request.relative_path),),
         )
         if not entries:
-            return m.Infra.GitIndexFileState.model_validate({
+            return flext_infra.m.Infra.GitIndexFileState.model_validate({
                 "entry": None,
                 "content": None,
             })
@@ -119,7 +118,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             msg = f"index artifact has unresolved stages: {request.relative_path}"
             raise ValueError(msg)
         entry = entries[0]
-        return m.Infra.GitIndexFileState.model_validate({
+        return flext_infra.m.Infra.GitIndexFileState.model_validate({
             "entry": entry,
             "content": cls._state_blob_payload(request.repo_root, entry.oid),
         })
@@ -127,8 +126,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def git_retire_index_file(
         cls,
-        request: p.Infra.GitIndexRetirementRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitIndexRetirementRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Retire an exact entry after reading it under Git's native write lock.
 
         Only the index lock's unpublished replacement is discarded on failure.
@@ -146,7 +145,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             ValueError,
             AssertionError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail_op(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail_op(
                 "retire managed artifact index entry",
                 exc,
             )
@@ -154,8 +153,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def _retire_index_locked(
         cls,
-        request: p.Infra.GitIndexRetirementRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitIndexRetirementRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Replace the locked index projection with the exact retired entry set.
 
         Returns:
@@ -167,7 +166,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 after planning, or the locked index has no captured bytes.
 
         """
-        result_type = r[p.Infra.GitBoolReport]
+        result_type = flext_infra.r[flext_infra.p.Infra.GitBoolReport]
         relative = cls._retirable_relative_path(request)
         index_path = cls._git_index_path(request.repo_root)
         entries = _git.FlextInfraUtilitiesGitStateSnapshot.state_snapshot_index(
@@ -201,11 +200,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         finally:
             if not committed:
                 lock.rollback()
-        return result_type.ok(m.Infra.GitBoolReport(value=True))
+        return result_type.ok(flext_infra.m.Infra.GitBoolReport(value=True))
 
     @staticmethod
     def _retirable_relative_path(
-        request: p.Infra.GitIndexRetirementRequest,
+        request: flext_infra.p.Infra.GitIndexRetirementRequest,
     ) -> Path:
         """Return the index-relative path, rejecting absolute or traversing input.
 
@@ -224,7 +223,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
 
     @staticmethod
     def _write_index_replacement(
-        request: p.Infra.GitIndexRetirementRequest,
+        request: flext_infra.p.Infra.GitIndexRetirementRequest,
         index_path: Path,
         descriptor: int,
         content: bytes,
@@ -255,8 +254,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def git_init(
         cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRepoRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Initialize a new Git repository at ``repo_root``.
 
         Returns:
@@ -270,17 +269,19 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             ValueError,
             _git.FlextInfraGitNative.git.InvalidGitRepositoryError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"git init failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_checkout_restore(
         cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRepoRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Restore tracked paths via ``git checkout -- .``.
 
         Returns:
@@ -291,19 +292,23 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             repo.git.checkout("--", ".")
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"git checkout restore failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_mv_path(
         cls,
-        request: p.Infra.GitPathPairRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitPathPairRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Move a tracked path with ``git mv``.
 
         Returns:
@@ -314,16 +319,22 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             repo.index.move([request.source, request.target])
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(f"git mv failed: {exc}", exception=exc)
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                f"git mv failed: {exc}", exception=exc
+            )
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_rm_cached(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Untrack a path with ``git rm --cached``.
 
         Returns:
@@ -334,19 +345,23 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             repo.index.remove([request.relative_path], cached=True, r=True, f=True)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"git rm --cached failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_rm_path(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Remove a tracked path with ``git rm``.
 
         Returns:
@@ -357,15 +372,21 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             repo.index.remove([request.relative_path], cached=False, r=True, f=True)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(f"git rm failed: {exc}", exception=exc)
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                f"git rm failed: {exc}", exception=exc
+            )
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @staticmethod
     def git_config_values(
         repo_root: Path, keys: tuple[str, ...], *, local: bool = False
-    ) -> p.Result[dict[str, str]]:
+    ) -> flext_infra.p.Result[dict[str, str]]:
         """Read the requested Git settings in one NUL-delimited query.
 
         Returns:
@@ -378,7 +399,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             subsection, dot, variable = rest.rpartition(".")
             names[f"{section.lower()}.{subsection}{dot}{variable.lower()}"] = key
         if not names:
-            return r[dict[str, str]].ok({})
+            return flext_infra.r[dict[str, str]].ok({})
         pattern = "|".join(map(re.escape, names))
         scope = ("--local",) if local else ()
         try:
@@ -391,19 +412,19 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
             if exc.status == 1 and not exc.stdout and not exc.stderr:
-                return r[dict[str, str]].ok({})
-            return r[dict[str, str]].fail(str(exc), exception=exc)
+                return flext_infra.r[dict[str, str]].ok({})
+            return flext_infra.r[dict[str, str]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[dict[str, str]].fail(str(exc), exception=exc)
+            return flext_infra.r[dict[str, str]].fail(str(exc), exception=exc)
         fields: dict[str, str] = {}
         for record in records.split("\0"):
             name, _, value = record.partition("\n")
             if name in names:
                 fields[names[name]] = value
-        return r[dict[str, str]].ok(fields)
+        return flext_infra.r[dict[str, str]].ok(fields)
 
     @classmethod
-    def git_local_author(cls, repo_root: Path) -> p.Result[tuple[str, str]]:
+    def git_local_author(cls, repo_root: Path) -> flext_infra.p.Result[tuple[str, str]]:
         """Read both checkout-local author fields in one Git invocation.
 
         Returns:
@@ -420,7 +441,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         )
 
     @staticmethod
-    def git_exclude_path(repo_root: Path, *, timeout: int) -> p.Result[Path]:
+    def git_exclude_path(
+        repo_root: Path, *, timeout: int
+    ) -> flext_infra.p.Result[Path]:
         """Ask Git for the common exclude file, including linked worktrees.
 
         Returns:
@@ -439,10 +462,12 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[Path].fail(str(exc), exception=exc)
+            return flext_infra.r[Path].fail(str(exc), exception=exc)
         if not path:
-            return r[Path].fail(f"git resolved no info/exclude for {repo_root}")
-        return r[Path].ok(Path(path))
+            return flext_infra.r[Path].fail(
+                f"git resolved no info/exclude for {repo_root}"
+            )
+        return flext_infra.r[Path].ok(Path(path))
 
     @staticmethod
     def git_tracked_paths(
@@ -450,7 +475,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         paths: tuple[Path, ...],
         *,
         timeout: int,
-    ) -> p.Result[frozenset[Path]]:
+    ) -> flext_infra.p.Result[frozenset[Path]]:
         """Match literal files and directories against the index in one read.
 
         Returns:
@@ -458,7 +483,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
 
         """
         if not paths:
-            return r[frozenset[Path]].ok(frozenset())
+            return flext_infra.r[frozenset[Path]].ok(frozenset())
         try:
             requested = {path.relative_to(repo_root) for path in paths}
             listed = _git.FlextInfraGitNative.git.Git(repo_root).ls_files(
@@ -472,19 +497,21 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[frozenset[Path]].fail(str(exc), exception=exc)
+            return flext_infra.r[frozenset[Path]].fail(str(exc), exception=exc)
         matched: set[Path] = set()
         for name in listed.split("\0"):
             if name:
                 item = Path(name)
                 matched.update(requested.intersection((item, *item.parents)))
-        return r[frozenset[Path]].ok(frozenset(repo_root / path for path in matched))
+        return flext_infra.r[frozenset[Path]].ok(
+            frozenset(repo_root / path for path in matched)
+        )
 
     @classmethod
     def git_is_ignored(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Check the path against Git ignore rules.
 
         Returns:
@@ -500,17 +527,25 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
             if exc.status != 1:
-                return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
+                return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                    str(exc), exception=exc
+                )
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(value=False)
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_is_tracked(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Return whether a relative path is git-tracked.
 
         Returns:
@@ -525,19 +560,19 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to check tracked status: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(
-            m.Infra.GitBoolReport(value=bool(listed.strip())),
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=bool(listed.strip())),
         )
 
     @classmethod
     def git_path_has_history(
         cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitRelativePathRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Report whether any native repository ref contains the declared path.
 
         Returns:
@@ -557,19 +592,19 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to inspect path history: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(
-            m.Infra.GitBoolReport(value=present),
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=present),
         )
 
     @classmethod
     def git_add_paths(
         cls,
-        request: p.Infra.GitPathsRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitPathsRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Stage multiple paths, including deletions, via ``git add --force --all``.
 
         Callers stage exactly the paths their own operation proved it produced
@@ -587,19 +622,23 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             repo.git.add("--force", "--all", "--", *request.paths)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"git add failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_restore_paths(
         cls,
-        request: p.Infra.GitCheckoutPathsRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitCheckoutPathsRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Restore tracked paths via ``git checkout --``.
 
         Returns:
@@ -613,13 +652,17 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             else:
                 repo.git.checkout("--", ".")
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"git restore failed: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
     def git_commit_selected(
@@ -630,7 +673,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         base: str,
         message: str,
         timeout: int,
-    ) -> p.Result[str]:
+    ) -> flext_infra.p.Result[str]:
         """Commit only the selected paths through native hooks and prove the tree.
 
         Returns:
@@ -638,10 +681,13 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             prepared candidate. An ambiguous result is never retried.
 
         """
-        result = r[str]
+        result = flext_infra.r[str]
         if not paths or any(
-            not path.parts or path.is_absolute() or ".." in path.parts
-            or c.GIT_DIR_NAME in path.parts for path in paths
+            not path.parts
+            or path.is_absolute()
+            or ".." in path.parts
+            or flext_infra.c.GIT_DIR_NAME in path.parts
+            for path in paths
         ):
             return result.fail("scoped commit requires repository-relative files")
         try:
@@ -656,10 +702,10 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def _commit_selected(
         cls, root: Path, paths: tuple[Path, ...], base: str, message: str, timeout: int
-    ) -> p.Result[str]:
+    ) -> flext_infra.p.Result[str]:
         git = _git.FlextInfraGitNative.git.Git(root)
         specs = tuple(f":(literal){path}" for path in paths)
-        result = r[str]
+        result = flext_infra.r[str]
         trees = _git.FlextInfraUtilitiesGitStateTrees
         with (
             trees.state_publication_index(root, base, (), ()) as index,
@@ -708,8 +754,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def git_commit(
         cls,
-        request: p.Infra.GitCommitRequest,
-    ) -> p.Result[p.Infra.GitOidReport]:
+        request: flext_infra.p.Infra.GitCommitRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitOidReport]:
         """Create a commit with the staged tree, gated by the repository hooks.
 
         Returns:
@@ -719,9 +765,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         try:
             return cls._commit_with_hooks(cls._repo(request.repo_root), request.message)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitOidReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitOidReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitOidReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitOidReport].fail(
                 f"git commit failed: {exc}",
                 exception=exc,
             )
@@ -729,7 +777,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     @classmethod
     def _commit_with_hooks(
         cls, repo: _git.FlextInfraGitNative.git.Repo, message: str
-    ) -> p.Result[p.Infra.GitOidReport]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitOidReport]:
         """Commit with native hooks and verify the returned commit identity.
 
         Returns:
@@ -753,7 +801,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         )
         oid = cls._commit_output_oid(output)
         if not oid:
-            return r[p.Infra.GitOidReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitOidReport].fail(
                 "native Git committed but did not report a full object ID"
             )
         commit = repo.commit(oid)
@@ -763,10 +811,12 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             or cls._commit_head_reference(repo) != expected_ref
             or repo.head.commit.hexsha != oid
         ):
-            return r[p.Infra.GitOidReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitOidReport].fail(
                 f"native Git committed {oid} but the elected HEAD or parent changed"
             )
-        return r[p.Infra.GitOidReport].ok(m.Infra.GitOidReport(oid=oid))
+        return flext_infra.r[flext_infra.p.Infra.GitOidReport].ok(
+            flext_infra.m.Infra.GitOidReport(oid=oid)
+        )
 
     @staticmethod
     def _commit_head_reference(repo: _git.FlextInfraGitNative.git.Repo) -> str:
@@ -784,7 +834,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 continue
             for token in line.split():
                 oid = token.removesuffix("]")
-                if oid != token and c.Infra.GIT_COMMIT_OID_RE.fullmatch(oid):
+                if oid != token and flext_infra.c.Infra.GIT_COMMIT_OID_RE.fullmatch(
+                    oid
+                ):
                     candidates.append(oid)
                     break
         return candidates[0] if len(candidates) == 1 else ""

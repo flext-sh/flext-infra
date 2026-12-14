@@ -8,11 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from functools import partial
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import _typings, c, m, p, r, t
+import flext_infra
+from flext_infra import _typings, p, t
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesDependencyDeptry:
@@ -36,7 +41,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             Complete native findings and the states authenticating their inputs.
 
         """
-        result_type = r[p.Infra.DeptryScan]
+        result_type = flext_infra.r[p.Infra.DeptryScan]
         payload = cls._captured_deptry_inputs(
             project_path,
             config_path=config_path,
@@ -73,7 +78,7 @@ class FlextInfraUtilitiesDependencyDeptry:
                 "deptry report state has no captured bytes to authenticate",
             )
         return result_type.ok(
-            m.Infra.DeptryScan.model_validate({
+            flext_infra.m.Infra.DeptryScan.model_validate({
                 "scanned_files": (coverage.value),
                 "venv_bin": (venv_bin),
                 "source": (sources),
@@ -99,13 +104,14 @@ class FlextInfraUtilitiesDependencyDeptry:
             The single positive coverage count reported by native deptry.
 
         """
-        result_type = r[int]
+        result_type = flext_infra.r[int]
         if output.outcome.raw_return_code != int(bool(parsed.root)):
             return result_type.fail("deptry exit status contradicts its native report")
         coverage = tuple(
-            int(match.group(c.Aggregation.COUNT))
+            int(match.group(flext_infra.c.Aggregation.COUNT))
             for line in (*output.stdout.splitlines(), *output.stderr.splitlines())
-            if (match := c.Infra.DEPTRY_SCAN_COVERAGE_RE.fullmatch(line)) is not None
+            if (match := flext_infra.c.Infra.DEPTRY_SCAN_COVERAGE_RE.fullmatch(line))
+            is not None
         )
         if len(coverage) != 1 or coverage[0] < 1:
             return result_type.fail(
@@ -125,14 +131,16 @@ class FlextInfraUtilitiesDependencyDeptry:
             The declared wheel target, empty when the settings declare none.
 
         """
-        result_type = r[t.JsonMapping]
+        result_type = flext_infra.r[t.JsonMapping]
         if settings.content is None:
             return result_type.fail(f"deptry configuration is absent: {settings.path}")
-        document = u.Cli.toml_parse_text(settings.content.decode(c.DEFAULT_ENCODING))
+        document = u.Cli.toml_parse_text(
+            settings.content.decode(flext_infra.c.DEFAULT_ENCODING)
+        )
         if document is None:
             return result_type.fail(f"invalid deptry configuration: {settings.path}")
         wheel: t.JsonMapping | None = u.Cli.toml_as_mapping(document)
-        for key in (c.Infra.TOOL, "hatch", "build", "targets", "wheel"):
+        for key in (flext_infra.c.Infra.TOOL, "hatch", "build", "targets", "wheel"):
             wheel = None if wheel is None else u.Cli.toml_mapping_child(wheel, key)
         return result_type.ok(dict[str, t.JsonValue]() if wheel is None else wheel)
 
@@ -175,7 +183,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             The sorted roots, or the first declaration failure.
 
         """
-        result_type = r[t.StrTuple]
+        result_type = flext_infra.r[t.StrTuple]
         wheel = cls._declared_wheel_target(settings)
         if wheel.failure:
             return result_type.from_failure(wheel)
@@ -231,7 +239,7 @@ class FlextInfraUtilitiesDependencyDeptry:
                     )
                 )
             )
-            or (c.Infra.DEFAULT_SRC_DIR,),
+            or (flext_infra.c.Infra.DEFAULT_SRC_DIR,),
         )
 
     @staticmethod
@@ -245,7 +253,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             One exact tree manifest per root, or the first authentication failure.
 
         """
-        result_type = r[tuple[p.Cli.AtomicPhysicalTreeManifest, ...]]
+        result_type = flext_infra.r[tuple[p.Cli.AtomicPhysicalTreeManifest, ...]]
         manifests: list[p.Cli.AtomicPhysicalTreeManifest] = []
         for root in roots:
             source = u.Cli.atomic_inventory_physical_tree(project_path / root)
@@ -296,7 +304,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             Whether every root survived unchanged, or the first changed root.
 
         """
-        result_type = r[bool]
+        result_type = flext_infra.r[bool]
         for source in sources:
             current = u.Cli.atomic_inventory_physical_tree(source.root.path, source)
             if current.failure:
@@ -327,9 +335,9 @@ class FlextInfraUtilitiesDependencyDeptry:
             The configuration state, its roots and their authenticated manifests.
 
         """
-        result_type = r[
+        result_type = flext_infra.r[
             tuple[
-                m.Cli.AtomicFileState,
+                flext_infra.m.Cli.AtomicFileState,
                 t.StrTuple,
                 tuple[p.Cli.AtomicPhysicalTreeManifest, ...],
             ]
@@ -363,7 +371,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             The validated native command output, or the first execution failure.
 
         """
-        result_type = r[p.Cli.CommandOutput]
+        result_type = flext_infra.r[p.Cli.CommandOutput]
         before = u.Cli.atomic_read_binary_file_state(json_output_path, required=False)
         if before.failure:
             return result_type.from_failure(before)
@@ -373,7 +381,7 @@ class FlextInfraUtilitiesDependencyDeptry:
             )
         completed = u.Cli.run(
             (
-                str(venv_bin / c.Infra.DEPTRY),
+                str(venv_bin / flext_infra.c.Infra.DEPTRY),
                 "--config",
                 str(config_path),
                 "--json-output",
@@ -382,13 +390,15 @@ class FlextInfraUtilitiesDependencyDeptry:
                 "--",
                 *roots,
             ),
-            m.Cli.RunRequest(
-                check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_MEDIUM
+            flext_infra.m.Cli.RunRequest(
+                check=False,
+                cwd=project_path,
+                timeout=flext_infra.c.Infra.TIMEOUT_MEDIUM,
             ),
         )
         if completed.failure:
             return result_type.from_failure(completed)
-        native = m.Cli.CommandOutput.model_validate(
+        native = flext_infra.m.Cli.CommandOutput.model_validate(
             completed.value, from_attributes=True
         )
         if (
@@ -412,7 +422,9 @@ class FlextInfraUtilitiesDependencyDeptry:
             The report file state and its validated native payload.
 
         """
-        result_type = r[tuple[p.Cli.AtomicFileState, m.Infra.DeptryNativeReport]]
+        result_type = flext_infra.r[
+            tuple[p.Cli.AtomicFileState, flext_infra.m.Infra.DeptryNativeReport]
+        ]
         report_state = u.Cli.atomic_read_binary_file_state(
             json_output_path, required=True
         )
@@ -422,9 +434,9 @@ class FlextInfraUtilitiesDependencyDeptry:
             return result_type.fail(
                 f"deptry did not produce its native report: {json_output_path}"
             )
-        parsed = r[p.Infra.DeptryNativeReport].create_from_callable(
+        parsed = flext_infra.r[p.Infra.DeptryNativeReport].create_from_callable(
             partial(
-                m.Infra.DeptryNativeReport.model_validate_json,
+                flext_infra.m.Infra.DeptryNativeReport.model_validate_json,
                 report_state.value.content,
                 strict=True,
             ),
@@ -451,11 +463,11 @@ class FlextInfraUtilitiesDependencyDeptry:
             The validated command output, report state, and native report.
 
         """
-        result_type = r[
+        result_type = flext_infra.r[
             tuple[
-                m.Cli.CommandOutput,
-                m.Cli.AtomicFileState,
-                m.Infra.DeptryNativeReport,
+                flext_infra.m.Cli.CommandOutput,
+                flext_infra.m.Cli.AtomicFileState,
+                flext_infra.m.Infra.DeptryNativeReport,
             ]
         ]
         native = cls._run_deptry(
@@ -490,7 +502,7 @@ class FlextInfraUtilitiesDependencyDeptry:
         """
         verified = u.Cli.atomic_verify_binary_file_states((settings, report_state))
         if verified.failure:
-            return r[bool].from_failure(verified)
+            return flext_infra.r[bool].from_failure(verified)
         return cls._verified_deptry_sources(
             sources,
             moment="during scanning",

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+import flext_infra
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
@@ -38,10 +38,10 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def _state_require_original(
         cls,
-        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        snapshot: flext_infra.p.Infra.GitWorktreeStateSnapshot,
     ) -> None:
         actual = cls._state_snapshot(
-            m.Infra.GitWorktreeStateRequest(
+            flext_infra.m.Infra.GitWorktreeStateRequest(
                 repo_root=snapshot.repo_root,
                 paths=snapshot.paths,
                 retained_commits=snapshot.retained_commits,
@@ -55,9 +55,9 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def _state_checkpoint_reference(cls, root: Path, checkpoint_ref: str) -> None:
         if not checkpoint_ref.startswith("refs/") or checkpoint_ref.startswith((
-            c.Infra.GIT_REFS_HEADS,
-            c.Infra.GIT_REFS_TAGS,
-            c.Infra.GIT_REFS_REMOTES,
+            flext_infra.c.Infra.GIT_REFS_HEADS,
+            flext_infra.c.Infra.GIT_REFS_TAGS,
+            flext_infra.c.Infra.GIT_REFS_REMOTES,
         )):
             msg = "checkpoint requires a dedicated non-branch Git reference"
             raise ValueError(msg)
@@ -66,16 +66,16 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def _state_checkpoint_at(
         cls,
-        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        snapshot: flext_infra.p.Infra.GitWorktreeStateSnapshot,
         checkpoint_ref: str,
         commitish: str,
-    ) -> p.Infra.GitWorktreeStateCheckpoint:
+    ) -> flext_infra.p.Infra.GitWorktreeStateCheckpoint:
         repo = cls._repo(snapshot.repo_root)
         oid = repo.git.rev_parse("--verify", f"{commitish}^{{commit}}")
         commit = repo.commit(oid)
         match commit.parents:
             case [_, indexed, *_]:
-                return m.Infra.GitWorktreeStateCheckpoint.model_validate({
+                return flext_infra.m.Infra.GitWorktreeStateCheckpoint.model_validate({
                     "snapshot": snapshot,
                     "checkpoint_ref": checkpoint_ref,
                     "index_commit": indexed.hexsha,
@@ -88,9 +88,9 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def _state_checkpoint(
         cls,
-        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        snapshot: flext_infra.p.Infra.GitWorktreeStateSnapshot,
         checkpoint_ref: str,
-    ) -> p.Infra.GitWorktreeStateCheckpoint:
+    ) -> flext_infra.p.Infra.GitWorktreeStateCheckpoint:
 
         cls._state_require_original(snapshot)
         repo = cls._repo(snapshot.repo_root)
@@ -106,7 +106,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             cls._state_validate_checkpoint(checkpoint)
             return checkpoint
         for file in snapshot.files:
-            if file.mode == c.Infra.GIT_GITLINK_MODE_TEXT:
+            if file.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT:
                 continue
             with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
                 cls._state_file_bytes(snapshot.repo_root / file.path),
@@ -128,7 +128,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             part for oid in snapshot.retained_commits for part in ("-p", oid)
         )
         with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
-            snapshot.model_dump_json().encode(c.DEFAULT_ENCODING),
+            snapshot.model_dump_json().encode(flext_infra.c.DEFAULT_ENCODING),
         ) as stream:
             worktree_commit = repo.git.commit_tree(
                 worktree_tree,
@@ -143,7 +143,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             )
         cls._state_require_original(snapshot)
         repo.git.update_ref("--no-deref", checkpoint_ref, worktree_commit, "")
-        checkpoint = m.Infra.GitWorktreeStateCheckpoint.model_validate({
+        checkpoint = flext_infra.m.Infra.GitWorktreeStateCheckpoint.model_validate({
             "snapshot": (snapshot),
             "checkpoint_ref": (checkpoint_ref),
             "index_commit": (index_commit),
@@ -155,9 +155,9 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def git_checkpoint_worktree_state(
         cls,
-        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        snapshot: flext_infra.p.Infra.GitWorktreeStateSnapshot,
         checkpoint_ref: str,
-    ) -> p.Result[p.Infra.GitWorktreeStateCheckpoint]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitWorktreeStateCheckpoint]:
         """Create a dedicated checkpoint, or verify an identical prior receipt.
 
         Returns:
@@ -171,13 +171,17 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitWorktreeStateCheckpoint].fail(str(exc), exception=exc)
-        return r[p.Infra.GitWorktreeStateCheckpoint].ok(checkpoint)
+            return flext_infra.r[flext_infra.p.Infra.GitWorktreeStateCheckpoint].fail(
+                str(exc), exception=exc
+            )
+        return flext_infra.r[flext_infra.p.Infra.GitWorktreeStateCheckpoint].ok(
+            checkpoint
+        )
 
     @classmethod
     def _state_verify_saved(
         cls,
-        checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+        checkpoint: flext_infra.p.Infra.GitWorktreeStateCheckpoint,
         destination_root: Path,
         saved_commit: str,
     ) -> None:
@@ -206,10 +210,10 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
     @classmethod
     def git_verify_worktree_checkpoint_commit(
         cls,
-        checkpoint: p.Infra.GitWorktreeStateCheckpoint,
+        checkpoint: flext_infra.p.Infra.GitWorktreeStateCheckpoint,
         destination_root: Path,
         saved_commit: str,
-    ) -> p.Result[bool]:
+    ) -> flext_infra.p.Result[bool]:
         """Verify original retention and an independently saved descendant.
 
         Returns:
@@ -223,8 +227,8 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail(str(exc), exception=exc)
-        return r[bool].ok(value=True)
+            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        return flext_infra.r[bool].ok(value=True)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitStateCheckpoint"]

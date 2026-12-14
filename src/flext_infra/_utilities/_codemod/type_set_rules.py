@@ -32,14 +32,21 @@ import inspect
 import re
 import sys
 import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from importlib import import_module
 from importlib.util import find_spec
-from pathlib import Path
-from typing import TypeGuard, TypeIs
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p, t
+import flext_infra
+from flext_infra import t
 from flext_infra._utilities import _codemod, _pyproject
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+    from typing import TypeGuard, TypeIs
+
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesCodemodTypeSetRules:
@@ -69,10 +76,12 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
         # absence); an installed package that fails to import raises.
         if find_spec(package) is None:
             return {}
-        facade = getattr(import_module(package), c.Infra.FacadeFamily.C, None)
+        facade = getattr(
+            import_module(package), flext_infra.c.Infra.FacadeFamily.C, None
+        )
         if not inspect.isclass(facade):
             return {}
-        root = (c.Infra.FacadeFamily.C,)
+        root = (flext_infra.c.Infra.FacadeFamily.C,)
         aliases = cls._facade_aliases(facade, root)
         # One constant is reachable through one spelling per declaring route
         # (a nested namespace and its flattened parent both bind it). The
@@ -100,8 +109,8 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
         if not sets:
             return {}
         rule_id = (
-            f"{c.Infra.CODEMOD_TYPE_SET_SHAPE}"
-            f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
+            f"{flext_infra.c.Infra.CODEMOD_TYPE_SET_SHAPE}"
+            f"{flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         )
         return {rule_id: cls._type_set_document(rule_id, sets)}
 
@@ -277,7 +286,7 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
             if len(letter) == 1
             and inspect.isclass(facade := getattr(root, letter, None))
         }
-        grammar = re.compile(c.Infra.CODEMOD_COMPAT_MESSAGE_PATTERN)
+        grammar = re.compile(flext_infra.c.Infra.CODEMOD_COMPAT_MESSAGE_PATTERN)
         moves: dict[str, str] = {}
         # One declaration is reachable under every facade path that composes
         # its class (the root letter and each namespace that extends it), so
@@ -299,8 +308,8 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
         if not moves:
             return {}
         rule_id = (
-            f"{c.Infra.CODEMOD_COMPAT_READ_SHAPE}"
-            f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
+            f"{flext_infra.c.Infra.CODEMOD_COMPAT_READ_SHAPE}"
+            f"{flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         )
         names = {old: f"to-{index}" for index, old in enumerate(sorted(moves))}
         exact = (

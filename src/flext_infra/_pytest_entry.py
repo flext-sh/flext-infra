@@ -13,7 +13,7 @@ from __future__ import annotations
 import sys
 import time
 
-from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra import validate
 
 _STARTED_AT_MONOTONIC = time.monotonic()
 
@@ -26,7 +26,7 @@ def main() -> int:
 
     """
     try:
-        runner = FlextInfraPytestRunner.from_environment(
+        runner = validate.FlextInfraPytestRunner.from_environment(
             started_at_monotonic=_STARTED_AT_MONOTONIC,
         )
     except ValueError as exc:

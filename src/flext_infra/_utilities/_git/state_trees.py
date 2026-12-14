@@ -11,7 +11,8 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, m, p
+import flext_infra
+from flext_infra import p
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitStateSnapshot
 
@@ -52,7 +53,9 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
             GIT_INDEX_FILE=str(index_file) if index_file else None,
         ):
             if removed or entries:
-                absent_oid = c.ParserBooleanToken.ZERO * len(repo.head.commit.hexsha)
+                absent_oid = flext_infra.c.ParserBooleanToken.ZERO * len(
+                    repo.head.commit.hexsha
+                )
                 removals = "".join(
                     f"0 {absent_oid}\t{path.as_posix()}\0" for path in removed
                 )
@@ -139,7 +142,9 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         snapshot: p.Infra.GitWorktreeStateSnapshot,
     ) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
         return tuple(
-            m.Infra.GitWorktreeIndexEntry(path=file.path, mode=file.mode, oid=file.oid)
+            flext_infra.m.Infra.GitWorktreeIndexEntry(
+                path=file.path, mode=file.mode, oid=file.oid
+            )
             for file in snapshot.files
         )
 
@@ -161,7 +166,9 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         ):
             msg = "checkpoint parents do not preserve both recorded layers"
             raise ValueError(msg)
-        recorded = m.Infra.GitWorktreeStateSnapshot.model_validate_json(commit.message)
+        recorded = flext_infra.m.Infra.GitWorktreeStateSnapshot.model_validate_json(
+            commit.message
+        )
         if recorded != snapshot:
             msg = "checkpoint metadata does not match its snapshot"
             raise ValueError(msg)

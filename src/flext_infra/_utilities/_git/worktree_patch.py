@@ -7,10 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p, r
+import flext_infra
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
@@ -44,8 +48,8 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail(str(exc), exception=exc)
-        return r[bool].ok(value=True)
+            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        return flext_infra.r[bool].ok(value=True)
 
     @classmethod
     def git_check_patch(cls, delta: p.Infra.RepositoryDelta) -> p.Result[bool]:
@@ -56,7 +60,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
 
         """
         if not delta.patch:
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         return cls.git_apply_worktree_patch(
             delta.source_root, delta.patch, reverse=False, check=True
         )
@@ -70,7 +74,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
 
         """
         if not delta.patch:
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         return cls.git_apply_worktree_patch(
             delta.worktree_root, delta.patch, reverse=True, check=True
         )
@@ -84,7 +88,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
 
         """
         if not delta.patch:
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         return cls.git_apply_worktree_patch(
             delta.source_root, delta.patch, reverse=True, check=True
         )
@@ -118,7 +122,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
         """
         current: Path | None = None
         gitlink = False
-        gitlink_mode = c.Infra.GIT_GITLINK_MODE_TEXT.encode()
+        gitlink_mode = flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT.encode()
         for raw_line in patch.splitlines():
             if raw_line.startswith(b"diff --git a/"):
                 _, _, _source, target = raw_line.split(maxsplit=3)
@@ -142,7 +146,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
                     repo.git.update_index(
                         "--add",
                         "--cacheinfo",
-                        c.Infra.GIT_GITLINK_MODE_TEXT,
+                        flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT,
                         commit,
                         current.as_posix(),
                     )
@@ -151,11 +155,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
                     OSError,
                     ValueError,
                 ) as exc:
-                    return r[bool].fail(
+                    return flext_infra.r[bool].fail(
                         f"failed to apply gitlink: {current}: {exc}",
                         exception=exc,
                     )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @classmethod
     def _git_apply_with_ignored_additions(
@@ -174,7 +178,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             if (delta.source_root / path).is_file()
         )
         if not collisions:
-            return r[bool].fail("patch has no existing ignored additions")
+            return flext_infra.r[bool].fail("patch has no existing ignored additions")
         original = {
             path: (delta.source_root / path).read_bytes() for path in collisions
         }
@@ -198,11 +202,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
                 target.unlink(missing_ok=True)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-            return r[bool].fail(
+            return flext_infra.r[bool].fail(
                 f"git apply failed on ignored additions: {exc}",
                 exception=exc,
             )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @classmethod
     def git_apply_patch(cls, delta: p.Infra.RepositoryDelta) -> p.Result[bool]:
@@ -213,7 +217,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
 
         """
         if not delta.patch:
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         check_result = cls.git_check_patch(delta)
         if check_result.failure:
             converged_result = cls._git_source_has_patch(delta)
@@ -222,7 +226,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             collision_result = cls._git_apply_with_ignored_additions(delta)
             if collision_result.success:
                 return cls._git_apply_gitlinks(delta.source_root, delta.patch)
-            return r[bool].from_failure(check_result)
+            return flext_infra.r[bool].from_failure(check_result)
         try:
             repo = cls._repo(delta.source_root)
             with (_git.FlextInfraUtilitiesGitWorktreeIO).git_stdin(
@@ -234,7 +238,7 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail(f"git apply failed: {exc}", exception=exc)
+            return flext_infra.r[bool].fail(f"git apply failed: {exc}", exception=exc)
         return cls._git_apply_gitlinks(delta.source_root, delta.patch)
 
 

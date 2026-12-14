@@ -14,7 +14,7 @@ import os
 import time
 from pathlib import Path
 
-from flext_infra import c
+import flext_infra
 
 
 class FlextInfraUtilitiesGitWorktreeMeasure:
@@ -41,8 +41,9 @@ class FlextInfraUtilitiesGitWorktreeMeasure:
                 continue
             for entry in entries:
                 seen += 1
-                if seen > c.Infra.GIT_WORKTREE_SCAN_FILE_CAP or (
-                    time.monotonic() - started > c.Infra.GIT_WORKTREE_SCAN_TIME_CAP_S
+                if seen > flext_infra.c.Infra.GIT_WORKTREE_SCAN_FILE_CAP or (
+                    time.monotonic() - started
+                    > flext_infra.c.Infra.GIT_WORKTREE_SCAN_TIME_CAP_S
                 ):
                     exact = False
                     stack.clear()

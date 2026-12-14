@@ -6,15 +6,20 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 from tempfile import TemporaryFile
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+import flext_infra
+from flext_infra import c, p
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
@@ -33,9 +38,9 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         """
         root = cls._git_repository_root_path(request.repo_root)
         if root.failure:
-            return r[p.Infra.GitRootReport].from_failure(root)
-        return r[p.Infra.GitRootReport].ok(
-            m.Infra.GitRootReport(repository_root=root.value),
+            return flext_infra.r[p.Infra.GitRootReport].from_failure(root)
+        return flext_infra.r[p.Infra.GitRootReport].ok(
+            flext_infra.m.Infra.GitRootReport(repository_root=root.value),
         )
 
     @classmethod
@@ -51,13 +56,13 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         """
         opened = cls._open_repo(request.repo_root)
         if opened.failure:
-            return r[p.Infra.GitPrimaryRootReport].from_failure(opened)
+            return flext_infra.r[p.Infra.GitPrimaryRootReport].from_failure(opened)
         with opened.value as repo:
             primary = cls._git_primary_worktree_root_path(request.repo_root, repo)
         if primary.failure:
-            return r[p.Infra.GitPrimaryRootReport].from_failure(primary)
-        return r[p.Infra.GitPrimaryRootReport].ok(
-            m.Infra.GitPrimaryRootReport(primary_root=primary.value),
+            return flext_infra.r[p.Infra.GitPrimaryRootReport].from_failure(primary)
+        return flext_infra.r[p.Infra.GitPrimaryRootReport].ok(
+            flext_infra.m.Infra.GitPrimaryRootReport(primary_root=primary.value),
         )
 
     @classmethod
@@ -74,7 +79,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         """
         opened = cls._open_repo(repository_path)
         if opened.failure:
-            return r[Path].from_failure(opened)
+            return flext_infra.r[Path].from_failure(opened)
         repo = opened.value
         try:
             superproject = repo.git.rev_parse(
@@ -86,11 +91,11 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[Path].fail(
+            return flext_infra.r[Path].fail(
                 f"failed to resolve repository root: {exc}",
                 exception=exc,
             )
-        return r[Path].ok(Path(root).resolve())
+        return flext_infra.r[Path].ok(Path(root).resolve())
 
     @classmethod
     def git_submodule_declarations(
@@ -110,7 +115,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             Every declared submodule in declaration order.
 
         """
-        result = r[tuple[p.Infra.GitSubmoduleDeclaration, ...]]
+        result = flext_infra.r[tuple[p.Infra.GitSubmoduleDeclaration, ...]]
         sections = cls._gitmodules_sections(
             repository_root, source_project=source_project
         )
@@ -167,7 +172,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
                         f"{raw_layer!r}",
                     )
             declarations.append(
-                m.Infra.GitSubmoduleDeclaration(
+                flext_infra.m.Infra.GitSubmoduleDeclaration(
                     path=relative,
                     url=values.get(c.Infra.GITMODULE_URL_KEY, ""),
                     branch=values.get(c.Infra.GITMODULE_BRANCH_KEY, ""),
@@ -190,7 +195,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             Section name to its keys; empty when the file is absent.
 
         """
-        result = r[Mapping[str, Mapping[str, str]]]
+        result = flext_infra.r[Mapping[str, Mapping[str, str]]]
         gitmodules = repository_root / c.Infra.GITMODULES
         if not (
             gitmodules.exists()
@@ -276,7 +281,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             The declaration; a missing path, URL or branch fails closed.
 
         """
-        result = r[p.Infra.GitSubmoduleDeclaration]
+        result = flext_infra.r[p.Infra.GitSubmoduleDeclaration]
         declared = cls.git_submodule_declarations(request.repo_root)
         if declared.failure:
             return result.from_failure(declared)
@@ -305,7 +310,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             The same declaration, or its original missing URL or branch failure.
 
         """
-        result = r[p.Infra.GitSubmoduleDeclaration]
+        result = flext_infra.r[p.Infra.GitSubmoduleDeclaration]
         if not declaration.url:
             return result.fail(
                 f"Git submodule URL is missing: {declaration.path.as_posix()}",

@@ -6,9 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-from flext_infra import c, p, r
+import flext_infra
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesGitRequirementSource:
@@ -32,16 +36,18 @@ class FlextInfraUtilitiesGitRequirementSource:
             host, _, path = url.removeprefix("git@").partition(":")
             candidate = f"https://{host}/{path}"
         else:
-            return r[str].fail(f"git remote url is not canonicalizable to HTTPS: {url}")
+            return flext_infra.r[str].fail(
+                f"git remote url is not canonicalizable to HTTPS: {url}"
+            )
         # A URL without a host (``https:///repo``) or without a repository
         # path (``https://host``) carries no origin identity: reject it as a
         # declared remote rather than letting a generated source point at it.
         parsed = urlparse(candidate)
         if not parsed.netloc or not parsed.path.strip("/"):
-            return r[str].fail(
+            return flext_infra.r[str].fail(
                 f"git remote url must name a host and repository path: {url}",
             )
-        return r[str].ok(candidate)
+        return flext_infra.r[str].ok(candidate)
 
     @staticmethod
     def ref_is_commit(ref: str) -> bool:
@@ -55,7 +61,7 @@ class FlextInfraUtilitiesGitRequirementSource:
             The resulting ``bool``.
 
         """
-        return c.Infra.GIT_COMMIT_REF_RE.fullmatch(ref) is not None
+        return flext_infra.c.Infra.GIT_COMMIT_REF_RE.fullmatch(ref) is not None
 
     @staticmethod
     def declared_git_source(requirement: str) -> p.Result[tuple[str, str]]:
@@ -76,32 +82,36 @@ class FlextInfraUtilitiesGitRequirementSource:
 
         """
         requirement_part, _, _ = requirement.partition(";")
-        head_match = c.Infra.PEP621_REQUIREMENT_HEAD_RE.match(requirement_part.strip())
+        head_match = flext_infra.c.Infra.PEP621_REQUIREMENT_HEAD_RE.match(
+            requirement_part.strip()
+        )
         if head_match is None:
-            return r[tuple[str, str]].fail(f"invalid requirement head: {requirement}")
+            return flext_infra.r[tuple[str, str]].fail(
+                f"invalid requirement head: {requirement}"
+            )
         _, at_separator, source = requirement_part.partition("@")
         if not at_separator:
             # Plain workspace requirement: no direct git source is declared.
             # Success payloads are never None (flext-core result law), so the
             # caller reads the empty pair as "no declared source".
-            return r[tuple[str, str]].ok(("", ""))
+            return flext_infra.r[tuple[str, str]].ok(("", ""))
         source = source.strip()
-        if not source.startswith(c.Infra.GIT_URL_SCHEME_PREFIX):
-            return r[tuple[str, str]].fail(
+        if not source.startswith(flext_infra.c.Infra.GIT_URL_SCHEME_PREFIX):
+            return flext_infra.r[tuple[str, str]].fail(
                 f"internal dependency direct source must be a git URL: {requirement}",
             )
         url, ref_separator, ref = source.rpartition("@")
-        url = url.removeprefix(c.Infra.GIT_URL_SCHEME_PREFIX).strip()
+        url = url.removeprefix(flext_infra.c.Infra.GIT_URL_SCHEME_PREFIX).strip()
         ref = ref.strip()
         if not ref_separator or not ref:
-            return r[tuple[str, str]].fail(
+            return flext_infra.r[tuple[str, str]].fail(
                 f"internal dependency git source must declare a branch or ref: "
                 f"{requirement}",
             )
         canonical = FlextInfraUtilitiesGitRequirementSource._canonical_https_url(url)
         if canonical.failure:
-            return r[tuple[str, str]].from_failure(canonical)
-        return r[tuple[str, str]].ok((canonical.value, ref))
+            return flext_infra.r[tuple[str, str]].from_failure(canonical)
+        return flext_infra.r[tuple[str, str]].ok((canonical.value, ref))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitRequirementSource"]

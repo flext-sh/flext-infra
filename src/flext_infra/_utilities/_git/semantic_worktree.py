@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import m, p, r
+import flext_infra
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -17,8 +17,8 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
     @classmethod
     def git_add_lane_worktree(
         cls,
-        request: p.Infra.GitWorktreeAddRequest,
-    ) -> p.Result[p.Infra.GitTextReport]:
+        request: flext_infra.p.Infra.GitWorktreeAddRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitTextReport]:
         """Add a development lane worktree for an existing or new branch.
 
         Returns:
@@ -29,18 +29,22 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
             repo = cls._repo(request.repo_root)
             text = cls._git_add_worktree_args(repo, request)
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitTextReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
                 f"failed to add worktree for {request.branch}: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitTextReport].ok(m.Infra.GitTextReport(text=text))
+        return flext_infra.r[flext_infra.p.Infra.GitTextReport].ok(
+            flext_infra.m.Infra.GitTextReport(text=text)
+        )
 
     @staticmethod
     def _git_add_worktree_args(
         repo: _git.FlextInfraGitNative.git.Repo,
-        request: p.Infra.GitWorktreeAddRequest,
+        request: flext_infra.p.Infra.GitWorktreeAddRequest,
     ) -> str:
         """Select and execute the correct ``git worktree add`` variant.
 
@@ -74,8 +78,8 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
     @classmethod
     def git_attach_branch_at_head(
         cls,
-        request: p.Infra.GitBranchRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+        request: flext_infra.p.Infra.GitBranchRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Point ``branch`` at HEAD and attach HEAD to it without moving the tree.
 
         A detached checkout carries real work, so it is attached by rewriting the
@@ -95,14 +99,18 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to attach {request.branch} at HEAD: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+        return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+            flext_infra.m.Infra.GitBoolReport(value=True)
+        )
 
     @classmethod
-    def _force_attach_branch_at_head(cls, request: p.Infra.GitBranchRequest) -> None:
+    def _force_attach_branch_at_head(
+        cls, request: flext_infra.p.Infra.GitBranchRequest
+    ) -> None:
         """Force-create the branch at HEAD and set its upstream when present."""
         repo = cls._repo(request.repo_root)
         repo.git.branch("--quiet", "-f", request.branch, "HEAD")

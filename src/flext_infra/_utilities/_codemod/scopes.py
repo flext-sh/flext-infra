@@ -17,12 +17,18 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Mapping, Sequence
-from pathlib import Path, PurePosixPath
+from collections.abc import Mapping, Sequence
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, t
+import flext_infra
+from flext_infra import t
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesCodemodScopes:
@@ -45,7 +51,7 @@ class FlextInfraUtilitiesCodemodScopes:
         if generated is None:
             return {}
         payload = u.Cli.json_read(
-            generated.parent / c.Infra.CODEMOD_SCOPES_FILENAME
+            generated.parent / flext_infra.c.Infra.CODEMOD_SCOPES_FILENAME
         ).unwrap()
         scopes: dict[str, Sequence[str]] = {}
         for selector, paths in payload.items():
@@ -79,7 +85,7 @@ class FlextInfraUtilitiesCodemodScopes:
         scope = cls._declared_scope(document, rule_id)
         if scope is None:
             return document
-        if c.Infra.CODEMOD_SCOPE_PARTITION_KEY in scope:
+        if flext_infra.c.Infra.CODEMOD_SCOPE_PARTITION_KEY in scope:
             msg = f"{rule_id}: a partitioned rule is rendered, never staged"
             raise ValueError(msg)
         return cls._bounded(document, scope, scopes, rule_id)[0]
@@ -110,7 +116,9 @@ class FlextInfraUtilitiesCodemodScopes:
         """
         scope = cls._declared_scope(document, rule_id)
         partition = (
-            None if scope is None else scope.get(c.Infra.CODEMOD_SCOPE_PARTITION_KEY)
+            None
+            if scope is None
+            else scope.get(flext_infra.c.Infra.CODEMOD_SCOPE_PARTITION_KEY)
         )
         if scope is None or partition is None:
             msg = f"{rule_id}: only a partitioned rule is rendered per project"
@@ -125,12 +133,12 @@ class FlextInfraUtilitiesCodemodScopes:
                     for key, value in (
                         metadata.items() if isinstance(metadata, Mapping) else ()
                     )
-                    if key != c.Infra.CODEMOD_SCOPE_METADATA_KEY
+                    if key != flext_infra.c.Infra.CODEMOD_SCOPE_METADATA_KEY
                 },
-                c.Infra.CODEMOD_PARTITION_OF_KEY: rule_id,
+                flext_infra.c.Infra.CODEMOD_PARTITION_OF_KEY: rule_id,
             },
         }
-        separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
+        separator = flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
         rendered: dict[str, t.JsonMapping] = {}
         for key, native in cls._partition_documents(
             unscoped, partition, (scopes, files, ignores), rule_id
@@ -154,9 +162,13 @@ class FlextInfraUtilitiesCodemodScopes:
             The rule-id segment of the key.
 
         """
-        if re.fullmatch(c.Infra.CODEMOD_PARTITION_KEY_IDENTITY_PATTERN, key):
+        if re.fullmatch(
+            flext_infra.c.Infra.CODEMOD_PARTITION_KEY_IDENTITY_PATTERN, key
+        ):
             return key
-        return u.Cli.sha256_content(key)[: c.Infra.CODEMOD_PARTITION_KEY_DIGEST_LENGTH]
+        return u.Cli.sha256_content(key)[
+            : flext_infra.c.Infra.CODEMOD_PARTITION_KEY_DIGEST_LENGTH
+        ]
 
     @classmethod
     def codemod_embedded_utilities(
@@ -236,7 +248,7 @@ class FlextInfraUtilitiesCodemodScopes:
             Every utility naming a metavariable, closed over ``matches``.
 
         """
-        pattern = re.compile(c.Infra.CODEMOD_METAVARIABLE_PATTERN)
+        pattern = re.compile(flext_infra.c.Infra.CODEMOD_METAVARIABLE_PATTERN)
         sensitive = {
             identity
             for identity, body in utilities.items()
@@ -291,16 +303,16 @@ class FlextInfraUtilitiesCodemodScopes:
         """
         metadata = document.get("metadata")
         scope = (
-            metadata.get(c.Infra.CODEMOD_SCOPE_METADATA_KEY)
+            metadata.get(flext_infra.c.Infra.CODEMOD_SCOPE_METADATA_KEY)
             if isinstance(metadata, Mapping)
             else None
         )
         if scope is None:
             return None
         keys = {
-            c.Infra.CODEMOD_SCOPE_IN_KEY,
-            c.Infra.CODEMOD_SCOPE_NOT_IN_KEY,
-            c.Infra.CODEMOD_SCOPE_PARTITION_KEY,
+            flext_infra.c.Infra.CODEMOD_SCOPE_IN_KEY,
+            flext_infra.c.Infra.CODEMOD_SCOPE_NOT_IN_KEY,
+            flext_infra.c.Infra.CODEMOD_SCOPE_PARTITION_KEY,
         }
         if not isinstance(scope, Mapping) or not scope or set(scope) - keys:
             msg = f"{rule_id}: metadata.scope maps only {sorted(keys)}"
@@ -328,22 +340,27 @@ class FlextInfraUtilitiesCodemodScopes:
         )
         ignores = cls._globs(document, "ignores", rule_id)
         base = dict(document)
-        if c.Infra.CODEMOD_SCOPE_IN_KEY in scope:
+        if flext_infra.c.Infra.CODEMOD_SCOPE_IN_KEY in scope:
             files = tuple(
                 cls._admitted(
-                    cls._selected(scope, c.Infra.CODEMOD_SCOPE_IN_KEY, scopes, rule_id),
+                    cls._selected(
+                        scope, flext_infra.c.Infra.CODEMOD_SCOPE_IN_KEY, scopes, rule_id
+                    ),
                     files,
                     ignores,
                 )
             )
             base["files"] = list(files)
-        if c.Infra.CODEMOD_SCOPE_NOT_IN_KEY in scope:
+        if flext_infra.c.Infra.CODEMOD_SCOPE_NOT_IN_KEY in scope:
             ignores = (
                 *ignores,
                 *(
                     f"**/{path}"
                     for path in cls._selected(
-                        scope, c.Infra.CODEMOD_SCOPE_NOT_IN_KEY, scopes, rule_id
+                        scope,
+                        flext_infra.c.Infra.CODEMOD_SCOPE_NOT_IN_KEY,
+                        scopes,
+                        rule_id,
                     )
                 ),
             )
@@ -381,7 +398,7 @@ class FlextInfraUtilitiesCodemodScopes:
         if not isinstance(partition, Mapping):
             msg = f"{rule_id}: metadata.scope.partition must be a mapping"
             raise TypeError(msg)
-        declared = m.Infra.CodemodScopePartition.model_validate({
+        declared = flext_infra.m.Infra.CodemodScopePartition.model_validate({
             **partition,
             "rule_id": rule_id,
         })
@@ -446,10 +463,12 @@ class FlextInfraUtilitiesCodemodScopes:
         """
         return (
             template
-            .replace(c.Infra.CODEMOD_PARTITION_RAW_PLACEHOLDER, key)
-            .replace(c.Infra.CODEMOD_PARTITION_KEY_PLACEHOLDER, re.escape(key))
+            .replace(flext_infra.c.Infra.CODEMOD_PARTITION_RAW_PLACEHOLDER, key)
             .replace(
-                c.Infra.CODEMOD_PARTITION_ALTERNATIVES_PLACEHOLDER,
+                flext_infra.c.Infra.CODEMOD_PARTITION_KEY_PLACEHOLDER, re.escape(key)
+            )
+            .replace(
+                flext_infra.c.Infra.CODEMOD_PARTITION_ALTERNATIVES_PLACEHOLDER,
                 "|".join(re.escape(part) for part in key.split(",")),
             )
         )

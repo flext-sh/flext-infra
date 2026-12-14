@@ -10,7 +10,6 @@ import re
 from pathlib import Path
 
 import flext_infra
-from flext_infra import c, m, p, r
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -294,7 +293,9 @@ unset -f _flext_git _flext_facts
         return directory is not None and directory.parent.name == "worktrees"
 
     @staticmethod
-    def git_remote_head(root: Path, remote: str, *, live: bool) -> p.Result[str]:
+    def git_remote_head(
+        root: Path, remote: str, *, live: bool
+    ) -> flext_infra.p.Result[str]:
         """Read a remote's advertised or local tracking HEAD.
 
         Returns:
@@ -317,26 +318,28 @@ unset -f _flext_git _flext_facts
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
             if not live and exc.status == 1:
-                return r[str].ok("")
-            return r[str].fail(str(exc), exception=exc)
+                return flext_infra.r[str].ok("")
+            return flext_infra.r[str].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[str].fail_op("git remote HEAD", exc)
+            return flext_infra.r[str].fail_op("git remote HEAD", exc)
         if not ref.startswith(prefix):
-            return r[str].fail(f"unexpected symbolic ref: {ref}")
-        return r[str].ok(ref.removeprefix(prefix))
+            return flext_infra.r[str].fail(f"unexpected symbolic ref: {ref}")
+        return flext_infra.r[str].ok(ref.removeprefix(prefix))
 
     @staticmethod
-    def _remote_head_name(output: object, remote: str, root: Path) -> p.Result[str]:
+    def _remote_head_name(
+        output: object, remote: str, root: Path
+    ) -> flext_infra.p.Result[str]:
         if not isinstance(output, str):
-            return r[str].fail("git ls-remote did not return text")
+            return flext_infra.r[str].fail("git ls-remote did not return text")
         for row in output.splitlines():
             ref, _, name = row.partition("\t")
             if name == "HEAD" and ref.startswith("ref: refs/heads/"):
-                return r[str].ok(ref.removeprefix("ref: refs/heads/"))
-        return r[str].fail(f"{remote} publishes no default branch: {root}")
+                return flext_infra.r[str].ok(ref.removeprefix("ref: refs/heads/"))
+        return flext_infra.r[str].fail(f"{remote} publishes no default branch: {root}")
 
     @staticmethod
-    def git_contribution(root: Path, upstream: str) -> p.Result[int]:
+    def git_contribution(root: Path, upstream: str) -> flext_infra.p.Result[int]:
         """Count commits whose patch the upstream lacks.
 
         Returns:
@@ -354,15 +357,17 @@ unset -f _flext_git _flext_facts
             OSError,
             ValueError,
         ) as exc:
-            return r[int].fail_op("git cherry", exc)
-        return r[int].ok(sum(row.startswith("+") for row in rows.splitlines()))
+            return flext_infra.r[int].fail_op("git cherry", exc)
+        return flext_infra.r[int].ok(
+            sum(row.startswith("+") for row in rows.splitlines())
+        )
 
     @staticmethod
     def git_remote_branch_oid(
-        request: p.Infra.GitRemoteBranchRequest,
+        request: flext_infra.p.Infra.GitRemoteBranchRequest,
         *,
         timeout: int | None = None,
-    ) -> p.Result[p.Infra.GitTextReport]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitTextReport]:
         """Ask the remote itself for one branch tip; empty text means absent.
 
         Unlike a remote-tracking ref this is the live remote state, so it
@@ -382,32 +387,38 @@ unset -f _flext_git _flext_facts
                 or flext_infra.settings.Infra.git_command_timeout_seconds,
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitTextReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
                 f"failed to query {request.remote} for {request.branch}: {exc}",
                 exception=exc,
             )
         if not isinstance(text, str):
-            return r[p.Infra.GitTextReport].fail("git ls-remote did not return text")
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
+                "git ls-remote did not return text"
+            )
         oid, _, ref = text.partition("\t")
         if text and (
             ref != f"refs/heads/{request.branch}"
             or re.fullmatch(r"[0-9a-f]{40,64}", oid) is None
         ):
-            return r[p.Infra.GitTextReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitTextReport].fail(
                 f"git ls-remote returned no unique refs/heads/{request.branch}"
             )
-        return r[p.Infra.GitTextReport].ok(m.Infra.GitTextReport(text=oid))
+        return flext_infra.r[flext_infra.p.Infra.GitTextReport].ok(
+            flext_infra.m.Infra.GitTextReport(text=oid)
+        )
 
     @classmethod
     def git_identity(
         cls,
-        request: p.Infra.GitRepoRequest,
+        request: flext_infra.p.Infra.GitRepoRequest,
         *,
         include_status: bool = True,
         include_topology: bool = True,
-    ) -> p.Result[p.Infra.GitIdentityReport]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitIdentityReport]:
         """Return consolidated Git identity for one repository path.
 
         One call replaces 6+ separate queries. Implemented over GitPython
@@ -428,7 +439,9 @@ unset -f _flext_git _flext_facts
         """
         opened = cls._open_repo(request.repo_root)
         if opened.failure:
-            return r[p.Infra.GitIdentityReport].from_failure(opened)
+            return flext_infra.r[flext_infra.p.Infra.GitIdentityReport].from_failure(
+                opened
+            )
         try:
             with opened.value as repo:
                 primary_root = None
@@ -437,7 +450,9 @@ unset -f _flext_git _flext_facts
                         request.repo_root, repo
                     )
                     if primary.failure:
-                        return r[p.Infra.GitIdentityReport].from_failure(primary)
+                        return flext_infra.r[
+                            flext_infra.p.Infra.GitIdentityReport
+                        ].from_failure(primary)
                     primary_root = primary.value
                 report = cls._collect_identity_facts(
                     repo,
@@ -446,16 +461,18 @@ unset -f _flext_git _flext_facts
                     include_status=include_status,
                 )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[p.Infra.GitIdentityReport].fail(str(exc), exception=exc)
+            return flext_infra.r[flext_infra.p.Infra.GitIdentityReport].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[p.Infra.GitIdentityReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitIdentityReport].fail(
                 f"failed to resolve Git identity: {exc}",
                 exception=exc,
             )
-        return r[p.Infra.GitIdentityReport].ok(report)
+        return flext_infra.r[flext_infra.p.Infra.GitIdentityReport].ok(report)
 
     @classmethod
-    def repository_cache_namespace(cls, path: Path) -> p.Result[str]:
+    def repository_cache_namespace(cls, path: Path) -> flext_infra.p.Result[str]:
         """Return the checkout-independent identity of ``path`` inside its repository.
 
         The identity is the canonical origin remote (shared by every clone and
@@ -470,11 +487,13 @@ unset -f _flext_git _flext_facts
 
         """
         resolved = path.expanduser().resolve(strict=True)
-        inside = cls.git_is_inside_work_tree(m.Infra.GitRepoRequest(repo_root=resolved))
+        inside = cls.git_is_inside_work_tree(
+            flext_infra.m.Infra.GitRepoRequest(repo_root=resolved)
+        )
         if inside.failure:
-            return r[str].from_failure(inside)
+            return flext_infra.r[str].from_failure(inside)
         if not inside.value.value:
-            return r[str].ok(str(resolved))
+            return flext_infra.r[str].ok(str(resolved))
         try:
             with cls._repo(resolved) as repo:
                 toplevel = Path(
@@ -484,7 +503,7 @@ unset -f _flext_git _flext_facts
                     (
                         remote.url
                         for remote in repo.remotes
-                        if remote.name == c.Infra.GIT_DEFAULT_REMOTE
+                        if remote.name == flext_infra.c.Infra.GIT_DEFAULT_REMOTE
                     ),
                     None,
                 )
@@ -499,11 +518,13 @@ unset -f _flext_git _flext_facts
             OSError,
             ValueError,
         ) as exc:
-            return r[str].fail(
+            return flext_infra.r[str].fail(
                 f"failed to resolve repository cache namespace: {exc}",
                 exception=exc,
             )
-        return r[str].ok(f"{identity}\0{resolved.relative_to(toplevel).as_posix()}")
+        return flext_infra.r[str].ok(
+            f"{identity}\0{resolved.relative_to(toplevel).as_posix()}"
+        )
 
     @staticmethod
     def _git_head_is_unborn(repo: _git.FlextInfraGitNative.git.Repo) -> bool:
@@ -534,8 +555,8 @@ unset -f _flext_git _flext_facts
             with_exceptions=False,
             kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         )
-        if status == c.Infra.GIT_REF_MISSING_EXIT_CODE:
-            return branch_ref.startswith(c.Infra.GIT_REFS_HEADS)
+        if status == flext_infra.c.Infra.GIT_REF_MISSING_EXIT_CODE:
+            return branch_ref.startswith(flext_infra.c.Infra.GIT_REFS_HEADS)
         if status:
             raise _git.FlextInfraGitNative.git.GitCommandError(
                 ["git", "show-ref", "--exists", branch_ref],
@@ -549,7 +570,7 @@ unset -f _flext_git _flext_facts
     def exact_worktree_root(
         cls,
         requested: Path,
-    ) -> p.Result[p.Infra.GitIdentityReport]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitIdentityReport]:
         """Reject Git parent discovery and unregistered nesting under a root.
 
         Promoted from the Mise workspace planner (`flext-infra` `init` needed
@@ -566,11 +587,13 @@ unset -f _flext_git _flext_facts
         """
         control = cls.exact_worktree_git_dir(requested)
         if control.failure:
-            return r[p.Infra.GitIdentityReport].from_failure(control)
-        return cls.git_identity(m.Infra.GitRepoRequest(repo_root=requested))
+            return flext_infra.r[flext_infra.p.Infra.GitIdentityReport].from_failure(
+                control
+            )
+        return cls.git_identity(flext_infra.m.Infra.GitRepoRequest(repo_root=requested))
 
     @classmethod
-    def exact_worktree_git_dir(cls, requested: Path) -> p.Result[Path]:
+    def exact_worktree_git_dir(cls, requested: Path) -> flext_infra.p.Result[Path]:
         """Authenticate an exact checkout's control directory, not its inventory.
 
         HEAD and registered topology establish ownership. Mutable status, remotes
@@ -582,7 +605,7 @@ unset -f _flext_git _flext_facts
         """
         opened = cls._open_repo(requested)
         if opened.failure:
-            return r[Path].from_failure(opened)
+            return flext_infra.r[Path].from_failure(opened)
         try:
             with opened.value as repo:
                 return cls._exact_worktree_control(repo, requested)
@@ -592,7 +615,7 @@ unset -f _flext_git _flext_facts
             OSError,
             ValueError,
         ) as exc:
-            return r[Path].fail(
+            return flext_infra.r[Path].fail(
                 f"failed to resolve exact Git worktree control directory: {exc}",
                 exception=exc,
             )
@@ -600,7 +623,7 @@ unset -f _flext_git _flext_facts
     @classmethod
     def _exact_worktree_control(
         cls, repo: _git.FlextInfraGitNative.git.Repo, requested: Path
-    ) -> p.Result[Path]:
+    ) -> flext_infra.p.Result[Path]:
         """Resolve authenticated control storage on the owned open handle.
 
         Returns:
@@ -613,19 +636,19 @@ unset -f _flext_git _flext_facts
             _ = repo.head.commit.hexsha
         working_tree = Path(repo.git.rev_parse("--show-toplevel")).resolve()
         if working_tree != requested:
-            return r[Path].fail(
+            return flext_infra.r[Path].fail(
                 "Git request is not the exact Git worktree root: "
                 f"requested={requested} resolved={working_tree}",
             )
         primary = cls._git_primary_worktree_root_path(requested, repo)
         if primary.failure:
-            return r[Path].from_failure(primary)
+            return flext_infra.r[Path].from_failure(primary)
         git_dir = Path(repo.git_dir).resolve()
         superproject, _attached = cls._superproject_root(
             repo, primary_root=primary.value, working_tree=working_tree
         )
         if superproject is not None or git_dir != Path(repo.common_dir).resolve():
-            return r[Path].ok(git_dir)
+            return flext_infra.r[Path].ok(git_dir)
         parent = requested.parent
         if parent != requested:
             try:
@@ -636,23 +659,23 @@ unset -f _flext_git _flext_facts
                 _git.FlextInfraGitNative.git.InvalidGitRepositoryError,
                 _git.FlextInfraGitNative.git.NoSuchPathError,
             ):
-                return r[Path].ok(git_dir)
+                return flext_infra.r[Path].ok(git_dir)
             with outer:
                 outer_root = outer.git.rev_parse("--show-toplevel").strip()
-                return r[Path].fail(
+                return flext_infra.r[Path].fail(
                     "Git request is nested inside another Git repository and is "
                     "not a registered submodule or linked worktree: "
                     f"requested={requested} outer={outer_root}",
                 )
-        return r[Path].ok(git_dir)
+        return flext_infra.r[Path].ok(git_dir)
 
     @classmethod
     def git_is_inside_work_tree(
         cls,
-        request: p.Infra.GitRepoRequest,
+        request: flext_infra.p.Infra.GitRepoRequest,
         *,
         search_parent_directories: bool = True,
-    ) -> p.Result[p.Infra.GitBoolReport]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.GitBoolReport]:
         """Return whether ``repo_root`` sits inside a Git work tree.
 
         Three-way contract mirroring ``rev-parse --is-inside-work-tree``:
@@ -666,7 +689,9 @@ unset -f _flext_git _flext_facts
         """
         refreshed = FlextInfraUtilitiesGitRepo.refresh_binary()
         if refreshed.failure:
-            return r[p.Infra.GitBoolReport].from_failure(refreshed)
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].from_failure(
+                refreshed
+            )
         resolved = request.repo_root.expanduser().resolve()
         try:
             # Why: same nested-path contract as git_open_repo.
@@ -674,23 +699,27 @@ unset -f _flext_git _flext_facts
                 resolved, search_parent_directories=search_parent_directories
             )
         except _git.FlextInfraGitNative.git.InvalidGitRepositoryError:
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(value=False)
+            )
         except _git.FlextInfraGitNative.git.NoSuchPathError:
-            return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(value=False)
+            )
         except (
             _git.FlextInfraGitNative.git.GitCommandNotFound,
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to probe Git work tree: {exc}",
                 exception=exc,
             )
         # GitPython pins a `git cat-file` child per open handle: the probe owns
         # its handle, so it is released before the report leaves the boundary.
         try:
-            return r[p.Infra.GitBoolReport].ok(
-                m.Infra.GitBoolReport(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].ok(
+                flext_infra.m.Infra.GitBoolReport(
                     value=_git.FlextInfraGitNative.git.Git(resolved).rev_parse(
                         "--is-inside-work-tree"
                     )
@@ -703,7 +732,7 @@ unset -f _flext_git _flext_facts
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitBoolReport].fail(
+            return flext_infra.r[flext_infra.p.Infra.GitBoolReport].fail(
                 f"failed to probe Git work tree: {exc}",
                 exception=exc,
             )
@@ -785,7 +814,7 @@ unset -f _flext_git _flext_facts
             kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         )
         return any(
-            line.startswith(f"{c.Infra.GIT_GITLINK_MODE_TEXT} ")
+            line.startswith(f"{flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT} ")
             for line in staged_entries.splitlines()
         )
 
@@ -797,7 +826,7 @@ unset -f _flext_git _flext_facts
         primary_root: Path | None,
         requested_path: Path | None = None,
         include_status: bool = True,
-    ) -> p.Infra.GitIdentityReport:
+    ) -> flext_infra.p.Infra.GitIdentityReport:
         """Collect GitPython-native identity facts into one report.
 
         The working-tree scan is the dominant cost of this call and only its
@@ -816,7 +845,7 @@ unset -f _flext_git _flext_facts
         porcelain = ""
         if include_status:
             with repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
             ):
                 porcelain = repo.git.status(
                     "--porcelain",
@@ -824,7 +853,7 @@ unset -f _flext_git _flext_facts
                     kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
                 )
         if primary_root is None:
-            return m.Infra.GitIdentityReport(
+            return flext_infra.m.Infra.GitIdentityReport(
                 repo_root=working_tree,
                 primary_root=working_tree,
                 head_oid=head_oid,
@@ -856,7 +885,7 @@ unset -f _flext_git _flext_facts
         # consumers demoted them to unmanaged.
         is_submodule = superproject is not None
 
-        return m.Infra.GitIdentityReport(
+        return flext_infra.m.Infra.GitIdentityReport(
             repo_root=working_tree,
             primary_root=primary_root,
             head_oid=head_oid,

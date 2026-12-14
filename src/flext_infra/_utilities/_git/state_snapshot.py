@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Mapping, Sequence
 from itertools import batched
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import c, m, p, r
+from flext_infra import p
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
@@ -40,7 +43,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
 
         """
         root, paths, base = request.repo_root, request.paths, request.base
-        result = r[dict[Path, str]]
+        result = flext_infra.r[dict[Path, str]]
         matched: dict[Path, str] = {}
         try:
             if not paths:
@@ -57,7 +60,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             for batch in batched(candidates, 128, strict=False):
                 matched.update(
                     cls._equivalent_batch(
-                        m.Infra.GitWorktreeStateRequest(
+                        flext_infra.m.Infra.GitWorktreeStateRequest(
                             repo_root=root, paths=batch, base=base
                         ),
                         tip=tip,
@@ -92,13 +95,13 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             oid = (
                 row.partition("\t")[0].split()[-1] if row.startswith("160000 ") else ""
             )
-            return r[str].ok(oid)
+            return flext_infra.r[str].ok(oid)
         except (
             _git.FlextInfraGitNative.git.GitCommandError,
             OSError,
             ValueError,
         ) as exc:
-            return r[str].fail_op("git HEAD gitlink", exc)
+            return flext_infra.r[str].fail_op("git HEAD gitlink", exc)
 
     @classmethod
     def git_absorb_equivalent_paths(
@@ -120,7 +123,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail_op("git restore equivalent paths", exc)
+            return flext_infra.r[bool].fail_op("git restore equivalent paths", exc)
 
     @classmethod
     def _absorb_paths(
@@ -143,7 +146,9 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             if not paths:
                 continue
             sides = cls._equivalent_batch(
-                m.Infra.GitWorktreeStateRequest(repo_root=root, paths=paths),
+                flext_infra.m.Infra.GitWorktreeStateRequest(
+                    repo_root=root, paths=paths
+                ),
                 tip=tip,
                 timeout=timeout,
                 classified=classified,
@@ -171,7 +176,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                     *cls._state_pathspecs(tracked),
                     kill_after_timeout=timeout,
                 )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @classmethod
     def git_prepare_hook(
@@ -183,7 +188,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             Recovery arguments or a refusal when the target changed.
 
         """
-        result = r[tuple[str, ...]]
+        result = flext_infra.r[tuple[str, ...]]
         try:
             return cls._prepare_hook(root, path, blob, tip, timeout)
         except (
@@ -197,7 +202,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
     def _prepare_hook(
         cls, root: Path, path: Path, blob: str, tip: str, timeout: int
     ) -> p.Result[tuple[str, ...]]:
-        result = r[tuple[str, ...]]
+        result = flext_infra.r[tuple[str, ...]]
         specs = cls._state_pathspecs((path,))
         git = _git.FlextInfraGitNative.git.Git(root)
         if not tip:
@@ -206,7 +211,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
         if not held.partition("\t")[0].endswith(f" {blob}"):
             return result.fail("hook configuration tip changed")
         sides = cls._equivalent_batch(
-            m.Infra.GitWorktreeStateRequest(repo_root=root, paths=(path,)),
+            flext_infra.m.Infra.GitWorktreeStateRequest(repo_root=root, paths=(path,)),
             tip=tip,
             timeout=timeout,
             classified={path: blob},
@@ -234,7 +239,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
 
         """
         if not restore:
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         source = restore[0].removeprefix("--source=")
         if (
             not restore[0].startswith("--source=")
@@ -243,7 +248,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             or restore[1:]
             not in {("--worktree",), ("--staged",), ("--staged", "--worktree")}
         ):
-            return r[bool].fail("invalid hook restore request")
+            return flext_infra.r[bool].fail("invalid hook restore request")
         try:
             return cls._restore_hook(root, path, restore, timeout)
         except (
@@ -251,7 +256,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[bool].fail_op("git restore hook", exc)
+            return flext_infra.r[bool].fail_op("git restore hook", exc)
 
     @classmethod
     def _restore_hook(
@@ -269,9 +274,11 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 git.restore(
                     restore[0], "--staged", "--", *specs, kill_after_timeout=timeout
                 )
-            return r[bool].fail("hook configuration changed during commit, kept edits")
+            return flext_infra.r[bool].fail(
+                "hook configuration changed during commit, kept edits"
+            )
         git.restore(*restore, "--", *specs, kill_after_timeout=timeout)
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @classmethod
     def _equivalent_batch(
@@ -385,14 +392,16 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 continue
             metadata, _, path = row.partition("\t")
             mode, oid, stage = metadata.split()
-            if not path or stage != c.ParserBooleanToken.ZERO:
+            if not path or stage != flext_infra.c.ParserBooleanToken.ZERO:
                 msg = f"{path}: unresolved git index stage {stage}"
                 raise ValueError(msg)
             if mode not in {"100644", "100755", "120000", "160000"}:
                 msg = f"{path}: unsupported tracked file mode {mode}"
                 raise ValueError(msg)
             entries.append(
-                m.Infra.GitWorktreeIndexEntry(path=Path(path), mode=mode, oid=oid),
+                flext_infra.m.Infra.GitWorktreeIndexEntry(
+                    path=Path(path), mode=mode, oid=oid
+                ),
             )
         return tuple(entries)
 
@@ -415,7 +424,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
             )
             if status or error.strip():
-                return r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].fail(
+                return flext_infra.r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].fail(
                     f"git ls-files inventory failed (exit {status}): {error or output}",
                 )
             entries = cls._index_entries(output)
@@ -424,15 +433,17 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].fail_op(
+            return flext_infra.r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].fail_op(
                 "git ls-files inventory", exc
             )
-        return r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].ok(entries)
+        return flext_infra.r[tuple[p.Infra.GitWorktreeIndexEntry, ...]].ok(entries)
 
     @staticmethod
     def _state_pathspecs(paths: Sequence[Path]) -> tuple[str, ...]:
         if not paths or any(
-            path.is_absolute() or ".." in path.parts or c.GIT_DIR_NAME in path.parts
+            path.is_absolute()
+            or ".." in path.parts
+            or flext_infra.c.GIT_DIR_NAME in path.parts
             for path in paths
         ):
             msg = "capture requires nonempty literal repository-relative paths"
@@ -484,7 +495,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
         if regular:
             with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
                 "".join(f"{path.as_posix()}\n" for path in regular).encode(
-                    c.DEFAULT_ENCODING,
+                    flext_infra.c.DEFAULT_ENCODING,
                 ),
             ) as stream:
                 batch = repo.git.hash_object(
@@ -507,7 +518,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             else:
                 git_mode = "100755" if mode & stat.S_IXUSR else "100644"
             states.append(
-                m.Infra.GitWorktreeFileState(
+                flext_infra.m.Infra.GitWorktreeFileState(
                     path=relative,
                     mode=git_mode,
                     permissions=stat.S_IMODE(mode),
@@ -584,7 +595,9 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             metadata, raw_path = row.split("\t", 1)
             mode, _kind, oid = metadata.split()
             entries.append(
-                m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
+                flext_infra.m.Infra.GitWorktreeIndexEntry(
+                    path=Path(raw_path), mode=mode, oid=oid
+                ),
             )
         return tuple(entries)
 
@@ -608,7 +621,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 "-1",
                 "HEAD",
                 "--not",
-                f"--remotes={c.Infra.GIT_ORIGIN}",
+                f"--remotes={flext_infra.c.Infra.GIT_ORIGIN}",
             )
         ):
             msg = f"nested repository requires independent capture: {path}"
@@ -649,12 +662,12 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
         gitlinks = {
             entry.path: entry.oid
             for entry in (*cls._state_head_entries(root, paths), *entries)
-            if entry.mode == c.Infra.GIT_GITLINK_MODE_TEXT
+            if entry.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT
         }
         indexed_gitlinks = {
             entry.path
             for entry in entries
-            if entry.mode == c.Infra.GIT_GITLINK_MODE_TEXT
+            if entry.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT
         }
         for path in (*paths, *candidates):
             for parent in path.parents:
@@ -668,20 +681,21 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             if any((root / parent).is_symlink() for parent in path.parents):
                 continue
             if path in gitlinks and (
-                (candidate / c.GIT_DIR_NAME).exists() or path in indexed_gitlinks
+                (candidate / flext_infra.c.GIT_DIR_NAME).exists()
+                or path in indexed_gitlinks
             ):
                 files.append(
-                    m.Infra.GitWorktreeFileState(
+                    flext_infra.m.Infra.GitWorktreeFileState(
                         path=path,
-                        mode=c.Infra.GIT_GITLINK_MODE_TEXT,
+                        mode=flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT,
                         permissions=0,
                         oid=cls._repo(candidate).head.commit.hexsha
-                        if (candidate / c.GIT_DIR_NAME).exists()
+                        if (candidate / flext_infra.c.GIT_DIR_NAME).exists()
                         else gitlinks[path],
                     ),
                 )
             elif candidate.is_dir() and not candidate.is_symlink():
-                if (candidate / c.GIT_DIR_NAME).exists():
+                if (candidate / flext_infra.c.GIT_DIR_NAME).exists():
                     cls._state_require_nested_captured(candidate, path)
                 # A former HEAD file can now be a directory; its descendants
                 # are separate ls-files entries and the old file is absent.
@@ -778,7 +792,7 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                 {repo.commit(oid).hexsha for oid in request.retained_commits} - {head},
             ),
         )
-        return m.Infra.GitWorktreeStateSnapshot.model_validate({
+        return flext_infra.m.Infra.GitWorktreeStateSnapshot.model_validate({
             "repo_root": (root),
             "common_dir": (Path(repo.common_dir).resolve()),
             "head": (head),
@@ -809,8 +823,10 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[p.Infra.GitWorktreeStateSnapshot].fail(str(exc), exception=exc)
-        return r[p.Infra.GitWorktreeStateSnapshot].ok(snapshot)
+            return flext_infra.r[p.Infra.GitWorktreeStateSnapshot].fail(
+                str(exc), exception=exc
+            )
+        return flext_infra.r[p.Infra.GitWorktreeStateSnapshot].ok(snapshot)
 
     @classmethod
     def git_verify_worktree_state(
@@ -825,19 +841,21 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
 
         """
         observed = cls.git_snapshot_worktree_state(
-            m.Infra.GitWorktreeStateRequest(
+            flext_infra.m.Infra.GitWorktreeStateRequest(
                 repo_root=destination_root,
                 paths=snapshot.paths,
             ),
         )
         if observed.failure:
-            return r[bool].from_failure(observed)
+            return flext_infra.r[bool].from_failure(observed)
         actual = observed.value
         if actual.common_dir != snapshot.common_dir or actual.head != (
             cls.state_expected_head(snapshot, destination_root)
         ):
-            return r[bool].fail("captured repository identity or HEAD does not match")
-        return r[bool].ok(
+            return flext_infra.r[bool].fail(
+                "captured repository identity or HEAD does not match"
+            )
+        return flext_infra.r[bool].ok(
             actual.index_entries == snapshot.index_entries
             and actual.files == snapshot.files,
         )

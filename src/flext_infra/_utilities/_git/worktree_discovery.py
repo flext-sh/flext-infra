@@ -8,11 +8,16 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
-from flext_infra import _constants, _utilities, c, p, r
+import flext_infra
+from flext_infra import _constants, _utilities
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
@@ -77,13 +82,16 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
             prefix = pending.pop()
             gitlinks = cls._initialized_gitlinks(repository_root / prefix)
             if gitlinks.failure:
-                return r[Sequence[Path]].from_failure(gitlinks)
+                return flext_infra.r[Sequence[Path]].from_failure(gitlinks)
             for relative_path, conflicted in gitlinks.value:
                 checkout = repository_root / prefix / relative_path
                 paths.append(prefix / relative_path)
-                if not conflicted and (checkout / c.Infra.GITMODULES).is_file():
+                if (
+                    not conflicted
+                    and (checkout / flext_infra.c.Infra.GITMODULES).is_file()
+                ):
                     pending.append(prefix / relative_path)
-        return r[Sequence[Path]].ok(
+        return flext_infra.r[Sequence[Path]].ok(
             tuple(
                 sorted(
                     paths, key=(_utilities.FlextInfraUtilitiesBase).path_depth_then_text
@@ -103,7 +111,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
             conflicted, in index order.
 
         """
-        result = r[Sequence[tuple[Path, bool]]]
+        result = flext_infra.r[Sequence[tuple[Path, bool]]]
         try:
             repo = cls._repo(repository)
             staged = repo.git.ls_files("--stage", "-z")
@@ -118,18 +126,18 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
         for record in filter(None, staged.split("\0")):
             meta, _, path_text = record.partition("\t")
             mode, _oid, stage = meta.split()
-            if mode == c.Infra.GIT_GITLINK_MODE_TEXT:
+            if mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT:
                 gitlinks[path_text] = gitlinks.get(path_text, False) or (
-                    int(stage) != c.Infra.GIT_STAGE_NORMAL
+                    int(stage) != flext_infra.c.Infra.GIT_STAGE_NORMAL
                 )
         if not gitlinks:
             return result.ok(())
         listing = ""
-        if (repository / c.Infra.GITMODULES).is_file():
+        if (repository / flext_infra.c.Infra.GITMODULES).is_file():
             try:
                 listing = repo.git.config(
                     "--file",
-                    str(repository / c.Infra.GITMODULES),
+                    str(repository / flext_infra.c.Infra.GITMODULES),
                     "--null",
                     "--get-regexp",
                     r"^submodule\..*\.path$",
@@ -150,7 +158,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
             tuple(
                 (Path(path), conflicted)
                 for path, conflicted in gitlinks.items()
-                if (repository / path / c.Infra.GIT_DIR).exists()
+                if (repository / path / flext_infra.c.Infra.GIT_DIR).exists()
             ),
         )
 

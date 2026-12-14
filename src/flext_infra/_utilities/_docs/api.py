@@ -6,13 +6,20 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import MutableMapping, MutableSequence
 from contextlib import ExitStack
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
-from flext_infra import _typings, c, m, p, t
+import flext_infra
+from flext_infra import _typings
 from flext_infra._utilities import _pyproject, _rope
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from typing import ClassVar
+
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesDocsApi:
@@ -70,9 +77,9 @@ class FlextInfraUtilitiesDocsApi:
 
         """
         parts = module_name.split(".")
-        src_dir: str = c.Infra.DEFAULT_SRC_DIR
-        init_py: str = c.Infra.INIT_PY
-        ext_python: str = c.Infra.EXT_PYTHON
+        src_dir: str = flext_infra.c.Infra.DEFAULT_SRC_DIR
+        init_py: str = flext_infra.c.Infra.INIT_PY
+        ext_python: str = flext_infra.c.Infra.EXT_PYTHON
         base = project_root / src_dir / parts[0]
         if len(parts) == 1:
             return base / init_py
@@ -90,7 +97,11 @@ class FlextInfraUtilitiesDocsApi:
             The module source text, or no content when unavailable.
 
         """
-        return path.read_text(encoding=c.DEFAULT_ENCODING) if path.exists() else None
+        return (
+            path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            if path.exists()
+            else None
+        )
 
     @classmethod
     def _resolve_assignment_strings(
@@ -139,7 +150,7 @@ class FlextInfraUtilitiesDocsApi:
                 source,
                 current_module=module_name,
                 symbol_name=symbol_name,
-                package_module=module_file.name == c.Infra.INIT_PY,
+                package_module=module_file.name == flext_infra.c.Infra.INIT_PY,
             )
         )
         if not imported_module:
@@ -237,7 +248,7 @@ class FlextInfraUtilitiesDocsApi:
                     source,
                     current_module=module_name,
                     symbol_name=symbol_name,
-                    package_module=module_file.name == c.Infra.INIT_PY,
+                    package_module=module_file.name == flext_infra.c.Infra.INIT_PY,
                 )
             )
             if not imported_module:
@@ -268,7 +279,7 @@ class FlextInfraUtilitiesDocsApi:
                     source,
                     current_module=module_name,
                     symbol_name=ref_name,
-                    package_module=module_file.name == c.Infra.INIT_PY,
+                    package_module=module_file.name == flext_infra.c.Infra.INIT_PY,
                 )
             )
             if imported_module:
@@ -500,7 +511,7 @@ class FlextInfraUtilitiesDocsApi:
             f"{symbol_name}.py"
         )
         if sibling.exists() and sibling.read_text(
-            encoding=c.DEFAULT_ENCODING,
+            encoding=flext_infra.c.DEFAULT_ENCODING,
         ).lstrip().startswith('"""'):
             return True
         return None
@@ -527,7 +538,7 @@ class FlextInfraUtilitiesDocsApi:
         module_file = cls._module_file(project_root, module_name)
         if not module_file.exists():
             return False
-        source = module_file.read_text(encoding=c.DEFAULT_ENCODING)
+        source = module_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
         source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
@@ -551,7 +562,7 @@ class FlextInfraUtilitiesDocsApi:
                 source,
                 current_module=module_name,
                 symbol_name=symbol_name,
-                package_module=module_file.name == c.Infra.INIT_PY,
+                package_module=module_file.name == flext_infra.c.Infra.INIT_PY,
             )
         )
         if not imported_module:
@@ -797,7 +808,10 @@ class FlextInfraUtilitiesDocsApi:
         if not package_name:
             return FlextInfraUtilitiesDocsApi._bare_contract(metadata)
         init_path = (
-            project_root / c.Infra.DEFAULT_SRC_DIR / package_name / c.Infra.INIT_PY
+            project_root
+            / flext_infra.c.Infra.DEFAULT_SRC_DIR
+            / package_name
+            / flext_infra.c.Infra.INIT_PY
         )
         source = FlextInfraUtilitiesDocsApi._source_text(init_path)
         if source is None:
@@ -863,7 +877,7 @@ class FlextInfraUtilitiesDocsApi:
             for module in target_map.values()
             if module.startswith(package_name)
             and "._" not in module
-            and not module.endswith(f".{c.Infra.VERSION_MODULE}")
+            and not module.endswith(f".{flext_infra.c.Infra.VERSION_MODULE}")
         })
 
     @staticmethod
@@ -963,7 +977,7 @@ class FlextInfraUtilitiesDocsApi:
 
         """
         return [
-            m.Infra.AuditIssue(
+            flext_infra.m.Infra.AuditIssue(
                 file=rel_file,
                 issue_type="missing_docstring",
                 severity="medium",
@@ -1003,7 +1017,7 @@ class FlextInfraUtilitiesDocsApi:
         checked = len(checks)
         documented = sum(1 for *_head, documented in checks if documented)
         percent = 100.0 if checked == 0 else round(100.0 * documented / checked, 1)
-        return m.Infra.DocstringCoverage(
+        return flext_infra.m.Infra.DocstringCoverage(
             checked=checked,
             documented=documented,
             percent=percent,

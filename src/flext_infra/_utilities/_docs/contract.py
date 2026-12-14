@@ -7,14 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from codecs import BOM_UTF8
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence
 from html import unescape
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import _typings, _utilities, c, m, p, r, t
+import flext_infra
+from flext_infra import _typings, _utilities
 from flext_infra._utilities import _docs, _pyproject
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from flext_infra import t
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -50,27 +57,33 @@ class FlextInfraUtilitiesDocsContract:
         return 0 if boundary is None else boundary
 
     @staticmethod
-    def contract_wrap_markdown(content: bytes, *, width: int) -> p.Result[bytes]:
+    def contract_wrap_markdown(
+        content: bytes, *, width: int
+    ) -> flext_infra.p.Result[bytes]:
         """Wrap the admitted body without modifying its original metadata prefix.
 
         Returns:
             Rendered bytes, or the original body-admission failure.
 
         """
-        decoded = r[str].create_from_callable(content.decode)
+        decoded = flext_infra.r[str].create_from_callable(content.decode)
         if decoded.failure:
-            return r[bytes].from_failure(decoded)
+            return flext_infra.r[bytes].from_failure(decoded)
         lines = decoded.value.splitlines(keepends=True)
         body_start = FlextInfraUtilitiesDocsContract._contract_body_boundary(lines)
         if body_start is None:
-            return r[bytes].fail("Markdown YAML frontmatter has no closing delimiter")
+            return flext_infra.r[bytes].fail(
+                "Markdown YAML frontmatter has no closing delimiter"
+            )
         prefix_text = "".join(lines[:body_start])
         prefix = content[: len(prefix_text.encode("utf-8"))]
         if not prefix and content.startswith(BOM_UTF8):
             prefix = BOM_UTF8
             prefix_text = "\ufeff"
         body = decoded.value[len(prefix_text) :]
-        return r[bytes].ok(prefix + u.Cli.markdown_wrap(body, width).encode("utf-8"))
+        return flext_infra.r[bytes].ok(
+            prefix + u.Cli.markdown_wrap(body, width).encode("utf-8")
+        )
 
     @staticmethod
     def contract_strip_invented_toc_before_frontmatter(content: str) -> str:
@@ -82,12 +95,15 @@ class FlextInfraUtilitiesDocsContract:
         """
         if not content.startswith("# Documentation"):
             return content
-        if c.Infra.TOC_START not in content or c.Infra.TOC_END not in content:
+        if (
+            flext_infra.c.Infra.TOC_START not in content
+            or flext_infra.c.Infra.TOC_END not in content
+        ):
             return content
-        toc_end = content.find(c.Infra.TOC_END)
+        toc_end = content.find(flext_infra.c.Infra.TOC_END)
         if toc_end < 0:
             return content
-        after_toc = content[toc_end + len(c.Infra.TOC_END) :].lstrip("\n")
+        after_toc = content[toc_end + len(flext_infra.c.Infra.TOC_END) :].lstrip("\n")
         if not after_toc.startswith("---"):
             return content
         return after_toc
@@ -107,8 +123,11 @@ class FlextInfraUtilitiesDocsContract:
             content,
         )
         toc = FlextInfraUtilitiesDocsContract.contract_build_toc(content)
-        if c.Infra.TOC_START in content and c.Infra.TOC_END in content:
-            updated = c.Infra.TOC_BLOCK_RE.sub(toc, content, count=1)
+        if (
+            flext_infra.c.Infra.TOC_START in content
+            and flext_infra.c.Infra.TOC_END in content
+        ):
+            updated = flext_infra.c.Infra.TOC_BLOCK_RE.sub(toc, content, count=1)
             return (updated, int(updated != original))
         lines = content.splitlines()
         body_start = FlextInfraUtilitiesDocsContract._contract_body_start(lines)
@@ -154,7 +173,9 @@ class FlextInfraUtilitiesDocsContract:
         return _docs.FlextInfraDocsNative.toc.slugify(text, "-")
 
     @staticmethod
-    def _contract_headings(content: str, depth: str) -> p.Infra.DocsRenderedToc:
+    def _contract_headings(
+        content: str, depth: str
+    ) -> flext_infra.p.Infra.DocsRenderedToc:
         """Parse real headings through the same Markdown extensions as MkDocs.
 
         Returns:
@@ -170,14 +191,14 @@ class FlextInfraUtilitiesDocsContract:
             ],
             extension_configs={"toc": {"toc_depth": depth}},
         )
-        body = c.Infra.TOC_BLOCK_RE.sub("", content)
+        body = flext_infra.c.Infra.TOC_BLOCK_RE.sub("", content)
         lines = body.splitlines()
         renderer.convert(
             "\n".join(
                 lines[FlextInfraUtilitiesDocsContract._contract_body_start(lines) :],
             ),
         )
-        return m.Infra.DocsRenderedToc.model_validate(
+        return flext_infra.m.Infra.DocsRenderedToc.model_validate(
             renderer,
             from_attributes=True,
         )
@@ -191,7 +212,7 @@ class FlextInfraUtilitiesDocsContract:
 
         """
         rendered = FlextInfraUtilitiesDocsContract._contract_headings(
-            content, c.ParserBooleanToken.ONE
+            content, flext_infra.c.ParserBooleanToken.ONE
         )
         if not rendered.toc_tokens:
             return None
@@ -217,12 +238,16 @@ class FlextInfraUtilitiesDocsContract:
         )
         if not items:
             # An honest empty TOC block: no fake bullet, no sentinel text.
-            return f"{c.Infra.TOC_START}\n\n{c.Infra.TOC_END}"
-        return f"{c.Infra.TOC_START}\n\n" + "\n".join(items) + f"\n\n{c.Infra.TOC_END}"
+            return f"{flext_infra.c.Infra.TOC_START}\n\n{flext_infra.c.Infra.TOC_END}"
+        return (
+            f"{flext_infra.c.Infra.TOC_START}\n\n"
+            + "\n".join(items)
+            + f"\n\n{flext_infra.c.Infra.TOC_END}"
+        )
 
     @staticmethod
     def _contract_toc_items(
-        tokens: Sequence[p.Infra.DocsTocToken],
+        tokens: Sequence[flext_infra.p.Infra.DocsTocToken],
         items: MutableSequence[str],
         depth: int = 0,
     ) -> None:
@@ -263,7 +288,7 @@ class FlextInfraUtilitiesDocsContract:
         project_root: Path,
         rendered_contract: t.JsonMapping,
         *,
-        metadata_projection: p.Infra.CodegenFilePlan | None = None,
+        metadata_projection: flext_infra.p.Infra.CodegenFilePlan | None = None,
     ) -> t.JsonMapping:
         """Bind rendered API analysis to the pyproject bytes the run publishes.
 
@@ -281,7 +306,7 @@ class FlextInfraUtilitiesDocsContract:
         payload = _docs.FlextInfraUtilitiesDocsScope.project_state(
             project_root, metadata_projection=metadata_projection
         ).payload
-        project_value = payload.get(c.Infra.PROJECT)
+        project_value = payload.get(flext_infra.c.Infra.PROJECT)
         if not isinstance(project_value, Mapping):
             msg = f"docs project metadata is missing: {project_root}"
             raise TypeError(msg)
@@ -309,7 +334,7 @@ class FlextInfraUtilitiesDocsContract:
         updated.update({
             "name": project_name,
             "description": str(project.get("description", "")).strip(),
-            "version": str(project.get(c.Infra.VERSION, "")).strip(),
+            "version": str(project.get(flext_infra.c.Infra.VERSION, "")).strip(),
             "classifiers": list(classifiers_value)
             if isinstance(classifiers_value, list)
             else [],
@@ -332,8 +357,8 @@ class FlextInfraUtilitiesDocsContract:
         content: bytes | None,
         *,
         desired_mode: int | None,
-        inputs: tuple[p.Cli.AtomicFileState, ...] = (),
-    ) -> p.Result[p.Infra.CodegenFilePlan]:
+        inputs: tuple[flext_infra.p.Cli.AtomicFileState, ...] = (),
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.CodegenFilePlan]:
         """Plan one exact docs artifact without publishing it.
 
         Returns:
@@ -347,20 +372,22 @@ class FlextInfraUtilitiesDocsContract:
             or ".." in path.parts
             or not path.is_relative_to(project)
         ):
-            return r[p.Infra.CodegenFilePlan].fail(
+            return flext_infra.r[flext_infra.p.Infra.CodegenFilePlan].fail(
                 f"unsafe docs publication target: {path}",
             )
         if (content is None) != (desired_mode is None):
-            return r[p.Infra.CodegenFilePlan].fail(
+            return flext_infra.r[flext_infra.p.Infra.CodegenFilePlan].fail(
                 f"docs desired bytes and mode differ: {path}",
             )
         before = (
             _utilities.FlextInfraUtilitiesCodegenFilePlan
         ).codegen_target_snapshot(path)
         if before.failure:
-            return r[p.Infra.CodegenFilePlan].from_failure(before)
-        return r[p.Infra.CodegenFilePlan].ok(
-            m.Infra.CodegenFilePlan(
+            return flext_infra.r[flext_infra.p.Infra.CodegenFilePlan].from_failure(
+                before
+            )
+        return flext_infra.r[flext_infra.p.Infra.CodegenFilePlan].ok(
+            flext_infra.m.Infra.CodegenFilePlan(
                 project=project,
                 path=path,
                 before=before.value,
@@ -378,7 +405,7 @@ class FlextInfraUtilitiesDocsContract:
         content: str,
         *,
         apply: bool,
-    ) -> p.Infra.GeneratedFile:
+    ) -> flext_infra.p.Infra.GeneratedFile:
         """Write generated content only when needed and allowed.
 
         This imperative helper belongs to non-generation docs fixers. Generated
@@ -389,7 +416,9 @@ class FlextInfraUtilitiesDocsContract:
 
         """
         exists = path.exists()
-        current = path.read_text(encoding=c.DEFAULT_ENCODING) if exists else ""
+        current = (
+            path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING) if exists else ""
+        )
         normalized = (
             FlextInfraUtilitiesDocsContract.contract_update_toc(content)[0]
             if path.suffix == ".md"
@@ -399,8 +428,8 @@ class FlextInfraUtilitiesDocsContract:
         created = not exists
         if apply and (drift or created):
             path.parent.mkdir(parents=True, exist_ok=True)
-            _ = path.write_text(normalized, encoding=c.DEFAULT_ENCODING)
-        return m.Infra.GeneratedFile(
+            _ = path.write_text(normalized, encoding=flext_infra.c.DEFAULT_ENCODING)
+        return flext_infra.m.Infra.GeneratedFile(
             path=path.as_posix(),
             changed=drift or created,
             written=apply and (drift or created),

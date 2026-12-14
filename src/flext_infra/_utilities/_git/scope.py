@@ -15,7 +15,7 @@ from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
 import flext_infra
-from flext_infra import c, m, p, r
+from flext_infra import c, p
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -39,13 +39,13 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[Sequence[Path]]``.
 
         """
-        result = r[Sequence[Path]]
+        result = flext_infra.r[Sequence[Path]]
         if not root.is_dir():
             return result.fail(f"file selection root is not a directory: {root}")
         scope = root.resolve()
         listed = flext_infra.u.Cli.run(
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-            m.Cli.RunRequest(
+            flext_infra.m.Cli.RunRequest(
                 cwd=scope,
                 timeout=c.DEFAULT_TIMEOUT_SECONDS,
                 check=False,
@@ -154,7 +154,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         """
         resolved_scope = Path(scope_root).resolve()
         probe = _git.FlextInfraUtilitiesGitSemanticIdentity.git_is_inside_work_tree
-        probed = probe(m.Infra.GitRepoRequest(repo_root=resolved_scope))
+        probed = probe(flext_infra.m.Infra.GitRepoRequest(repo_root=resolved_scope))
         if probed.failure:
             raise OSError(probed.error or "failed to probe Git work tree")
         if not probed.value.value:
@@ -274,7 +274,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             The typed issue carrying the exact SHAs.
 
         """
-        return m.Infra.Issue(
+        return flext_infra.m.Infra.Issue(
             file=member,
             line=0,
             column=0,
@@ -382,8 +382,8 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[Path].fail_op("git checkout root", exc)
-        return r[Path].ok(Path(top).resolve())
+            return flext_infra.r[Path].fail_op("git checkout root", exc)
+        return flext_infra.r[Path].ok(Path(top).resolve())
 
     @staticmethod
     def git_search_head(
@@ -417,20 +417,22 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[matches].fail_op("git grep HEAD", exc)
+            return flext_infra.r[matches].fail_op("git grep HEAD", exc)
         if status not in {0, 1} or error:
-            return r[matches].fail(error or f"{root}: committed search failed")
+            return flext_infra.r[matches].fail(
+                error or f"{root}: committed search failed"
+            )
         rows: list[tuple[Path, int, str]] = []
         record = re.compile(r"HEAD:([^\0]+)\0([0-9]+)\0([^\n]*)(?:\n|$)")
         offset = 0
         while offset < len(output):
             found = record.match(output, offset)
             if found is None:
-                return r[matches].fail(f"{root}: invalid Git search record")
+                return flext_infra.r[matches].fail(f"{root}: invalid Git search record")
             name, line, content = found.groups()
             rows.append((Path(name), int(line), content))
             offset = found.end()
-        return r[matches].ok(tuple(rows))
+        return flext_infra.r[matches].ok(tuple(rows))
 
     @staticmethod
     def git_tracked_text_paths(root: Path) -> p.Result[frozenset[str]]:
@@ -457,13 +459,15 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[frozenset[str]].fail_op("git grep text classification", exc)
+            return flext_infra.r[frozenset[str]].fail_op(
+                "git grep text classification", exc
+            )
         if status not in {0, 1} or error.strip():
-            return r[frozenset[str]].fail(
+            return flext_infra.r[frozenset[str]].fail(
                 f"git grep text classification failed (exit {status}): "
                 f"{error or output}",
             )
-        return r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
+        return flext_infra.r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
 
     @staticmethod
     def _source_listing(repository: Path, timeout: int | None = None) -> str:
@@ -502,8 +506,8 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[tuple[str, str]].fail_op("git source inventory", exc)
-        return r[tuple[str, str]].ok((listed, status))
+            return flext_infra.r[tuple[str, str]].fail_op("git source inventory", exc)
+        return flext_infra.r[tuple[str, str]].ok((listed, status))
 
     @classmethod
     def git_source_scope_paths(cls, scope_root: Path) -> tuple[Path, ...] | None:

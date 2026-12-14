@@ -9,11 +9,14 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import partial
 from operator import attrgetter
-from typing import Annotated, ClassVar
+from typing import TYPE_CHECKING, Annotated
 
 from flext_cli import m, t, u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+
+if TYPE_CHECKING:
+    from typing import ClassVar
 
 
 class FlextInfraTypesAdapters:

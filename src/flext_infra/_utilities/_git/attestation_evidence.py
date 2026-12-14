@@ -6,13 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+import flext_infra
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
@@ -23,14 +28,14 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         cls,
         repo_root: Path,
         evidence: p.Infra.GateExecutionFacts,
-    ) -> p.Result[c.Infra.ToolOutcome]:
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
         """Derive completeness from original typed producer reports.
 
         Returns:
             The resulting ``p.Result[c.Infra.ToolOutcome]``.
 
         """
-        result_type = r[c.Infra.ToolOutcome]
+        result_type = flext_infra.r[flext_infra.c.Infra.ToolOutcome]
         try:
             return cls._producer_report_outcome(repo_root, evidence)
         except ValueError as exc:
@@ -41,17 +46,17 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         cls,
         repo_root: Path,
         evidence: p.Infra.GateExecutionFacts,
-    ) -> p.Result[c.Infra.ToolOutcome]:
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
         """Dispatch original evidence to its declared producer contract.
 
         Returns:
             The producer classification or its first admission failure.
 
         """
-        result_type = r[c.Infra.ToolOutcome]
-        if evidence.gate == c.Infra.VERB_CHECK:
+        result_type = flext_infra.r[flext_infra.c.Infra.ToolOutcome]
+        if evidence.gate == flext_infra.c.Infra.VERB_CHECK:
             return cls._original_check_outcome(repo_root, evidence)
-        if evidence.gate == c.Infra.VERB_TEST:
+        if evidence.gate == flext_infra.c.Infra.VERB_TEST:
             return cls._original_test_outcome(repo_root, evidence)
         return result_type.fail(
             f"original report admission is not wired for stage: {evidence.gate}",
@@ -62,8 +67,8 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         cls,
         repo_root: Path,
         evidence: p.Infra.GateExecutionFacts,
-    ) -> p.Result[c.Infra.ToolOutcome]:
-        result_type = r[c.Infra.ToolOutcome]
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
+        result_type = flext_infra.r[flext_infra.c.Infra.ToolOutcome]
         if (
             not evidence.intent.requested_gates
             or evidence.intent.test_selection is not None
@@ -72,11 +77,11 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         source = cls._report_contract_bytes(
             repo_root,
             evidence.reports,
-            c.Infra.GateEvidenceReportKind.CHECK_SARIF,
+            flext_infra.c.Infra.GateEvidenceReportKind.CHECK_SARIF,
         )
         if source.failure:
             return result_type.from_failure(source)
-        report = m.Infra.SarifReport.model_validate_json(source.value)
+        report = flext_infra.m.Infra.SarifReport.model_validate_json(source.value)
         if (
             report.properties is None
             or report.properties.phase != evidence.intent.phase
@@ -93,19 +98,19 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         cls,
         repo_root: Path,
         evidence: p.Infra.GateExecutionFacts,
-    ) -> p.Result[c.Infra.ToolOutcome]:
-        result_type = r[c.Infra.ToolOutcome]
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
+        result_type = flext_infra.r[flext_infra.c.Infra.ToolOutcome]
         selection = evidence.intent.test_selection
         if selection is None or evidence.intent.requested_gates:
             return result_type.fail("test proof has unrelated producer intent")
         source = cls._report_contract_bytes(
             repo_root,
             evidence.reports,
-            c.Infra.GateEvidenceReportKind.PYTEST_CONTEXT,
+            flext_infra.c.Infra.GateEvidenceReportKind.PYTEST_CONTEXT,
         )
         if source.failure:
             return result_type.from_failure(source)
-        context = m.Infra.PytestRunContext.model_validate_json(source.value)
+        context = flext_infra.m.Infra.PytestRunContext.model_validate_json(source.value)
         if context.execution_mode != selection.execution_mode:
             return result_type.fail("test report differs from original operation")
         return cls._pytest_report_outcome(
@@ -117,14 +122,14 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
     @staticmethod
     def _check_report_outcome(
         report: p.Infra.SarifReport,
-    ) -> p.Result[c.Infra.ToolOutcome]:
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
         summary = report.properties
         if summary is None or not summary.targets or not summary.results:
-            return r[c.Infra.ToolOutcome].fail(
+            return flext_infra.r[flext_infra.c.Infra.ToolOutcome].fail(
                 "check report has no completed target inventory"
             )
         if not summary.complete:
-            return r[c.Infra.ToolOutcome].fail(
+            return flext_infra.r[flext_infra.c.Infra.ToolOutcome].fail(
                 "check report target accounting is incomplete"
             )
         executions = tuple(
@@ -133,22 +138,24 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
             for execution in result.gates.values()
         )
         if any(
-            execution.outcome == c.Infra.ToolOutcome.ERROR
+            execution.outcome == flext_infra.c.Infra.ToolOutcome.ERROR
             or any(
-                issue.code == c.Infra.ToolOutcome.ERROR for issue in execution.issues
+                issue.code == flext_infra.c.Infra.ToolOutcome.ERROR
+                for issue in execution.issues
             )
             for execution in executions
         ):
-            return r[c.Infra.ToolOutcome].fail(
+            return flext_infra.r[flext_infra.c.Infra.ToolOutcome].fail(
                 "check report contains an operational failure"
             )
-        return r[c.Infra.ToolOutcome].ok(
-            c.Infra.ToolOutcome.FINDINGS
+        return flext_infra.r[flext_infra.c.Infra.ToolOutcome].ok(
+            flext_infra.c.Infra.ToolOutcome.FINDINGS
             if any(
-                execution.outcome == c.Infra.ToolOutcome.FINDINGS or execution.issues
+                execution.outcome == flext_infra.c.Infra.ToolOutcome.FINDINGS
+                or execution.issues
                 for execution in executions
             )
-            else c.Infra.ToolOutcome.CLEAN,
+            else flext_infra.c.Infra.ToolOutcome.CLEAN,
         )
 
     @classmethod
@@ -157,31 +164,33 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         repo_root: Path,
         reports: Sequence[p.Infra.GateReportEvidence],
         expected_process: p.Cli.ProcessOutcome,
-    ) -> p.Result[c.Infra.ToolOutcome]:
-        result_type = r[c.Infra.ToolOutcome]
+    ) -> p.Result[flext_infra.c.Infra.ToolOutcome]:
+        result_type = flext_infra.r[flext_infra.c.Infra.ToolOutcome]
         process_source = cls._report_contract_bytes(
             repo_root,
             reports,
-            c.Infra.GateEvidenceReportKind.PYTEST_PROCESS,
+            flext_infra.c.Infra.GateEvidenceReportKind.PYTEST_PROCESS,
         )
         accounting_source = cls._report_contract_bytes(
             repo_root,
             reports,
-            c.Infra.GateEvidenceReportKind.PYTEST_ACCOUNTING,
+            flext_infra.c.Infra.GateEvidenceReportKind.PYTEST_ACCOUNTING,
         )
         diagnostics_source = cls._report_contract_bytes(
             repo_root,
             reports,
-            c.Infra.GateEvidenceReportKind.PYTEST_DIAGNOSTICS,
+            flext_infra.c.Infra.GateEvidenceReportKind.PYTEST_DIAGNOSTICS,
         )
         for source in (process_source, accounting_source, diagnostics_source):
             if source.failure:
                 return result_type.from_failure(source)
-        process = m.Cli.ProcessOutcome.model_validate_json(process_source.value)
-        accounting = m.Infra.TestmonRunAccounting.model_validate_json(
+        process = flext_infra.m.Cli.ProcessOutcome.model_validate_json(
+            process_source.value
+        )
+        accounting = flext_infra.m.Infra.TestmonRunAccounting.model_validate_json(
             accounting_source.value
         )
-        diagnostics = m.Infra.PytestDiagnostics.model_validate_json(
+        diagnostics = flext_infra.m.Infra.PytestDiagnostics.model_validate_json(
             diagnostics_source.value
         )
         process_valid = (
@@ -209,11 +218,11 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
                 "test reports contain incomplete or operational execution"
             )
         return result_type.ok(
-            c.Infra.ToolOutcome.FINDINGS
+            flext_infra.c.Infra.ToolOutcome.FINDINGS
             if diagnostics.failed_count
             or diagnostics.warning_count
             or diagnostics.skipped_count
-            else c.Infra.ToolOutcome.CLEAN,
+            else flext_infra.c.Infra.ToolOutcome.CLEAN,
         )
 
     @classmethod
@@ -221,11 +230,11 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
         cls,
         repo_root: Path,
         reports: Sequence[p.Infra.GateReportEvidence],
-        kind: c.Infra.GateEvidenceReportKind,
+        kind: flext_infra.c.Infra.GateEvidenceReportKind,
     ) -> p.Result[bytes]:
         selected = tuple(report for report in reports if report.kind == kind)
         if len(selected) != 1:
-            return r[bytes].fail(f"one original {kind} report is required")
+            return flext_infra.r[bytes].fail(f"one original {kind} report is required")
         return cls._report_bytes(repo_root, selected[0])
 
     @staticmethod
@@ -237,17 +246,17 @@ class FlextInfraUtilitiesGitAttestationEvidence(FlextInfraUtilitiesGitRepo):
             repo_root / report.path, required=True
         )
         if original.failure:
-            return r[bytes].from_failure(original)
+            return flext_infra.r[bytes].from_failure(original)
         content = original.value.content
         if content is None:
-            return r[bytes].fail(
+            return flext_infra.r[bytes].fail(
                 f"required report has no captured bytes: {report.path}"
             )
         if f"sha256:{u.Cli.sha256_bytes(content)}" != report.digest:
-            return r[bytes].fail(
+            return flext_infra.r[bytes].fail(
                 f"original report digest does not match: {report.path}"
             )
-        return r[bytes].ok(content)
+        return flext_infra.r[bytes].ok(content)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitAttestationEvidence"]

@@ -7,13 +7,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from hashlib import file_digest
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, r
+import flext_infra
+from flext_infra import p
 from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
@@ -45,8 +49,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             OSError,
             ValueError,
         ) as exc:
-            return r[receipts].fail_op("git worktree remove", exc)
-        return r[receipts].ok(())
+            return flext_infra.r[receipts].fail_op("git worktree remove", exc)
+        return flext_infra.r[receipts].ok(())
 
     @staticmethod
     def _leave_checkout(root: Path, source: Path) -> None:
@@ -138,7 +142,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             if raw.endswith("/"):
                 preserved.append(raw)  # Independent repositories are opaque.
                 continue
-            is_report = c.Infra.REPORTS_DIR_NAME in raw.split("/")
+            is_report = flext_infra.c.Infra.REPORTS_DIR_NAME in raw.split("/")
             # Opted-in physical report links require the strict surviving-target
             # proof even when a declaration covers their name or parent.
             report_link = (
@@ -157,7 +161,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             elif not is_report and path.suffix == ".pyc":
                 if (
                     not path.is_symlink()
-                    and path.parent.name == c.Infra.DUNDER_PYCACHE
+                    and path.parent.name == flext_infra.c.Infra.DUNDER_PYCACHE
                     # The module name precedes the first dot in every PEP 3147
                     # and pytest assertion-rewrite cache name.
                     and path.parent.parent.joinpath(
@@ -175,7 +179,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 retained += 1
             else:
                 preserved.append(raw)
-        return m.Infra.GitIgnoredRetirementReceipt(
+        return flext_infra.m.Infra.GitIgnoredRetirementReceipt(
             root=root,
             ignored=len(ignored),
             regenerable_bytecode=bytecode,
@@ -193,10 +197,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             The resulting ``str``.
 
         """
-        visited = cls._reflog_commits(repo, c.Infra.GIT_HEAD)
+        visited = cls._reflog_commits(repo, flext_infra.c.Infra.GIT_HEAD)
         tips = repo.git.rev_list(
             "--no-walk=unsorted",
-            c.Infra.GIT_HEAD,
+            flext_infra.c.Infra.GIT_HEAD,
             "--glob=refs/bisect/*",
             "--glob=refs/rewritten/*",
             "--glob=refs/worktree/*",
@@ -222,7 +226,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 or if submodule recovery store is inside the retiring checkout.
 
         """
-        if not (peer_root / c.Infra.GIT_DIR).exists():
+        if not (peer_root / flext_infra.c.Infra.GIT_DIR).exists():
             msg = (
                 f"no independent submodule checkout available for preservation: "
                 f"{peer_root}"
@@ -258,29 +262,31 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(source_root)
             entries = cls._registered_worktree_entries(
-                repo.git.worktree(c.Action.LIST, "--porcelain"),
+                repo.git.worktree(flext_infra.c.Action.LIST, "--porcelain"),
             )
             entry = next(
                 (item for item in entries if item.path == worktree_root.resolve()),
                 None,
             )
         except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(str(exc), exception=exc)
+            return flext_infra.r[_git.FlextInfraGitNative.git.Repo].fail(
+                str(exc), exception=exc
+            )
         except (OSError, ValueError) as exc:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
+            return flext_infra.r[_git.FlextInfraGitNative.git.Repo].fail(
                 f"failed to inspect clean worktree: {exc}",
                 exception=exc,
             )
         if entry is None or entry.locked:
             reason = "unregistered" if entry is None else "locked"
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
+            return flext_infra.r[_git.FlextInfraGitNative.git.Repo].fail(
                 f"{reason} worktree: {worktree_root}"
             )
         if entries and entry.path == entries[0].path:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
+            return flext_infra.r[_git.FlextInfraGitNative.git.Repo].fail(
                 f"not a linked worktree: {worktree_root}"
             )
-        return r[_git.FlextInfraGitNative.git.Repo].ok(repo)
+        return flext_infra.r[_git.FlextInfraGitNative.git.Repo].ok(repo)
 
     @classmethod
     def _verify_worktree_retirement(
@@ -320,7 +326,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             with (
                 cls._repo(root) as repo,
                 repo.git.custom_environment(
-                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                    GIT_OPTIONAL_LOCKS=flext_infra.c.ParserBooleanToken.ZERO
                 ),
             ):
                 scoped_paths = (
@@ -347,9 +353,9 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     relative or allow_dirty_root is False or scoped_paths is not None
                 ):
                     scope = "nested submodule" if relative else "worktree"
-                    return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
-                        f"dirty {scope}: {root}"
-                    )
+                    return flext_infra.r[
+                        tuple[p.Infra.GitIgnoredRetirementReceipt, ...]
+                    ].fail(f"dirty {scope}: {root}")
                 receipt = cls._ignored_receipt(
                     repo,
                     root,
@@ -363,7 +369,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 sample.extend(
                     str(root / raw)
                     for raw in receipt.preserved[
-                        : c.Infra.IGNORED_RETIREMENT_SAMPLE_LIMIT - len(sample)
+                        : flext_infra.c.Infra.IGNORED_RETIREMENT_SAMPLE_LIMIT
+                        - len(sample)
                     ]
                 )
                 receipts.append(receipt)
@@ -377,18 +384,20 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                     else cls._unretained_head(repo)
                 )
                 if exclusive:
-                    return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
-                        f"commit requires a surviving ref: {exclusive} in {root}"
-                    )
+                    return flext_infra.r[
+                        tuple[p.Infra.GitIgnoredRetirementReceipt, ...]
+                    ].fail(f"commit requires a surviving ref: {exclusive} in {root}")
         if blocker_count:
             ignored = sum(receipt.ignored for receipt in receipts)
             remaining = blocker_count - len(sample)
             suffix = f" ({remaining} more)" if remaining else ""
-            return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
+            return flext_infra.r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].fail(
                 f"{blocker_count} of {ignored} ignored files require "
                 f"preservation: {', '.join(sample)}{suffix}"
             )
-        return r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(tuple(receipts))
+        return flext_infra.r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]].ok(
+            tuple(receipts)
+        )
 
     @classmethod
     def git_preflight_worktree_removal(
@@ -414,7 +423,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             The balanced ignored-path receipts or the original refusal.
 
         """
-        receipts = r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
+        receipts = flext_infra.r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
         try:
             registered = cls._preflight_clean_worktree(source_root, worktree_root)
             if registered.failure:
@@ -458,7 +467,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
             either proven regenerable and counted, or retirement was refused.
 
         """
-        receipts = r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
+        receipts = flext_infra.r[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]
         try:
             preflight = cls._preflight_clean_worktree(source_root, worktree_root)
             if preflight.failure:
