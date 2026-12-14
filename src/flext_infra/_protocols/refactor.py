@@ -1283,6 +1283,11 @@ class FlextInfraProtocolsRefactor:
         """Structural data contract projected from the owning model."""
 
         @property
+        def index(self) -> t.Infra.RopeBindingIndex:
+            """Native lexical bindings of this source revision."""
+            ...
+
+        @property
         def scope(self) -> FlextInfraProtocolsRefactor.ImportLawScope:
             """Module facts of the pass."""
             ...

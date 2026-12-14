@@ -2592,6 +2592,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 message = f"Layer-zero module has no native namespace: {path}"
                 raise ValueError(message)
             state = m.Infra.ImportLawPass(
+                index=cls._codemod_binding_index(snapshot, path),
                 scope=m.Infra.ImportLawScope(
                     project_root=project.resolve(),
                     file_path=path,
@@ -2609,7 +2610,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 sources=sources,
                 source_project=snapshot.engine,
             )
-            for layout in cls._codemod_binding_index(snapshot, path).import_layouts():
+            for layout in state.index.import_layouts():
                 for name, _alias, _region in layout.aliases:
                     target = layout.module_name or name
                     if target.startswith(f"{state.scope.namespace}.") and (

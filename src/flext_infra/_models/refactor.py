@@ -1296,6 +1296,10 @@ class FlextInfraModelsRefactor(
             FlextInfraModelsRefactor.ImportLawScope,
             m.Field(description="Module facts of the pass"),
         ]
+        index: Annotated[
+            t.Port[t.Infra.RopeBindingIndex],
+            m.Field(description="Native lexical bindings of this source revision"),
+        ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
         parents: Annotated[
             Mapping[int, t.Port[ast.AST]],

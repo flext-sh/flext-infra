@@ -943,16 +943,16 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         tm.that(planned.failure, eq=True)
         tm.that(planned.error, has="runtime dependency cycles")
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
-        process = tm.ok(
+        tm.fail(
             u.Cli.run(
                 (sys.executable, "-c", "from demo_pkg.alpha import Alpha"),
                 m.Cli.RunRequest(
                     cwd=project,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
-            )
+            ),
+            has="partially initialized module",
         )
-        tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
 
     @classmethod
     def test_lazy_plan_preserves_binding_identity(cls, tmp_path: Path) -> None:

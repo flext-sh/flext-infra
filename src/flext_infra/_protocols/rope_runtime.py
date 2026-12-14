@@ -556,6 +556,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeSourceBindingIndex(Protocol):
         """Native source binding index, including PEP 695 type parameters."""
 
+        def quoted_annotation_lines(self) -> tuple[int, ...]: ...
+
+        def import_contexts(self) -> tuple[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, bool, bool], ...
+        ]: ...
+
         def quoted_annotation_references(
             self, name: str
         ) -> Sequence[object]: ...
@@ -619,6 +625,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             name: str | None = None,
             resolve_values: bool = False,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceAssignmentLayout, ...]: ...
+
+        def context_for_node(
+            self, node: FlextInfraProtocolsRopeRuntime.RopeAstNode
+        ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingContext | None: ...
 
         def context_at(
             self, offset: int
