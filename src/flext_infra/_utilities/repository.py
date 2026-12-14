@@ -971,8 +971,12 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
+        # A parsed document is JSON-like ingress, not Python ingress
+        # (ADR-028 Decision 14): strictness is for Python callers.
         repository = u.validate_value(
-            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
+            m.Infra.RepositoryDeltaSpec,
+            codegen.get("repository", {}),
+            strict=False,
         )
         if repository.failure:
             return result_type.from_failure(repository)

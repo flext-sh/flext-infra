@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
@@ -40,7 +39,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def hatch_build_hook_path(self) -> Path | None:
+        def hatch_build_hook_path(self) -> t.Infra.DocumentPath | None:
             """Project-relative Hatch custom build hook module."""
             ...
 
@@ -122,7 +121,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def namespace_scan_dirs(self) -> Sequence[str]:
+        def namespace_scan_dirs(self) -> tuple[str, ...]:
             """Structural member projected from the owning model.
 
             Production source roots the namespace validator enforces; empty keeps

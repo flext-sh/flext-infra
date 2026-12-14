@@ -145,7 +145,9 @@ class TestsFlextInfraPlanCollection:
             ],
         }
         config = u.Cli.config_decode(document, m.Infra.PlanCollectionConfig)
-        with u.Tests.raises(ValueError, match="valid tuple"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="valid tuple"
+        ):
             m.Infra.PlanCollectionConfig.model_validate(document)
 
         tm.that(config.canonical_dir, eq=Path("docs/plans"))
@@ -163,7 +165,9 @@ class TestsFlextInfraPlanCollection:
             "sources": original.sources,
         })
 
-        with u.Tests.raises(ValueError, match="canonical_dir"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="canonical_dir"
+        ):
             m.Infra.PlanCollectionConfig.model_validate({
                 **original.model_dump(),
                 "canonical_dir": "docs/plans",
@@ -230,7 +234,9 @@ class TestsFlextInfraPlanCollection:
         """Accept YAML lists without coercing their invalid item values."""
         source = self._config().sources[0].model_dump(mode="json")
         source[field] = [3]
-        with u.Tests.raises(ValueError, match="valid string"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="valid string"
+        ):
             u.Cli.config_decode(source, m.Infra.PlanCollectionSource)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

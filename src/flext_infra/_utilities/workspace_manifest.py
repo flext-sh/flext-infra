@@ -73,7 +73,9 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        return u.validate_value(m.Infra.RepositoryDeltaSpec, values)
+        # A JSON-mode model dump is JSON-like ingress, not Python ingress
+        # (ADR-028 Decision 14): strictness is for Python callers.
+        return u.validate_value(m.Infra.RepositoryDeltaSpec, values, strict=False)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:

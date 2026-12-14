@@ -214,7 +214,11 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if own_values is None:
             return r[bool].ok(value=True)
-        own_delta = u.validate_value(m.Infra.RepositoryDeltaSpec, own_values)
+        # A walked document section is JSON-like ingress, not Python ingress
+        # (ADR-028 Decision 14): strictness is for Python callers.
+        own_delta = u.validate_value(
+            m.Infra.RepositoryDeltaSpec, own_values, strict=False
+        )
         if own_delta.failure:
             return r[bool].from_failure(own_delta)
         conflicting = tuple(
