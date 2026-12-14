@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(run): verify effective host budgets through an injected launcher (#3256)
 - fix(codemod): stage native evidence on the report filesystem (#3253)
 - feat(run): apply the host budget to foreground commands (#3248)
 - fix(make): preserve provisioning paths and isolate hook toolchains (#3246)
