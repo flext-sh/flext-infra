@@ -2,6 +2,30 @@ id: tests-staticmethod-decorator-order
 valid:
 - |
   class TestsPolicy:
+      @FlextInfraTestRunner.nodes.fixture
+      @staticmethod
+      def policy():
+          return "console"
+- |
+  class TestsPolicy:
+      @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
+      @staticmethod
+      def policy():
+          return "console"
+- |
+  class TestsPolicy:
+      @staticmethod
+      @FlextInfraTestRunner.nodes.mark.parametrize("policy", ["console"])
+      def test_policy(policy):
+          return policy
+- |
+  class TestsPolicy:
+      @staticmethod
+      @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+      def test_policy():
+          return "console"
+- |
+  class TestsPolicy:
       @pytest.fixture
       @staticmethod
       def policy():
@@ -42,6 +66,30 @@ valid:
       def policy():
           return "console"
 invalid:
+- |
+  class TestsPolicy:
+      @staticmethod
+      @FlextInfraTestRunner.nodes.fixture
+      def policy():
+          return "console"
+- |
+  class TestsPolicy:
+      @staticmethod
+      @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
+      def policy():
+          return "console"
+- |
+  class TestsPolicy:
+      @FlextInfraTestRunner.nodes.mark.parametrize("policy", ["console"])
+      @staticmethod
+      def test_policy(policy):
+          return policy
+- |
+  class TestsPolicy:
+      @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+      @staticmethod
+      def test_policy():
+          return "console"
 - |
   class TestsPolicy:
       @staticmethod

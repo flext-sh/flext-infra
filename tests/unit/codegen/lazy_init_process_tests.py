@@ -9,9 +9,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitProcessing:
@@ -29,6 +30,7 @@ class TestsFlextInfraLazyInitProcessing:
             encoding=c.DEFAULT_ENCODING,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_generates_inline_lazy_public_root(self, tmp_path: Path) -> None:
         """Generate the sole PEP 562 initializer at the production root."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -49,6 +51,7 @@ class TestsFlextInfraLazyInitProcessing:
         compile(content, "__init__.py", "exec")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_only_reports_drift_without_writing(tmp_path: Path) -> None:
         """Report initializer drift while preserving every source byte."""
         _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)
@@ -60,6 +63,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(u.Tests.lazy_init_effects(result), has=str(init_path))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_regeneration_follows_renamed_module_without_renaming_class(
         tmp_path: Path,
     ) -> None:
@@ -103,6 +107,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(u.Tests.lazy_init_effects(service.plan_files()), empty=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_nested_level_is_lazy_formatted_and_idempotent(
         tmp_path: Path,
     ) -> None:
@@ -139,10 +144,7 @@ class TestsFlextInfraLazyInitProcessing:
                 "--check",
                 *(str(path) for path in generated_paths),
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
         u.Cli.run(
             [
@@ -151,10 +153,7 @@ class TestsFlextInfraLazyInitProcessing:
                 "--no-fix",
                 *(str(path) for path in generated_paths),
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         ).unwrap()
         check_result = u.Tests.run_lazy_init(repository_root, check_only=True)
         after = tuple(path.read_bytes() for path in generated_paths)
@@ -193,6 +192,7 @@ class TestsFlextInfraLazyInitProcessing:
         tm.that(after, eq=before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_manual_private_initializer_exports_survive_adoption(
         tmp_path: Path,
     ) -> None:

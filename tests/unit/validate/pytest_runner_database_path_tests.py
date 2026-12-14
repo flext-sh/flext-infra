@@ -8,15 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config, infra, validate
+import flext_infra
+from flext_infra import config, infra
+from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, t, tm, u
+
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestRunnerDatabase:
     """Testmon keeps its native database file at the checkout root."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "mode",
         [
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL,
@@ -53,7 +57,7 @@ class TestsFlextInfraPytestRunnerDatabase:
         redirected = tmp_path / "redirected-home"
         monkeypatch.setenv("HOME", str(redirected))
         monkeypatch.setenv("XDG_CACHE_HOME", str(redirected / "cache"))
-        runner = validate.FlextInfraPytestRunner.from_project_context(
+        runner = FlextInfraPytestRunner.from_project_context(
             context,
             started_at_monotonic=1.0,
             execution_mode=mode,
@@ -64,14 +68,14 @@ class TestsFlextInfraPytestRunnerDatabase:
         monkeypatch.setenv(c.Infra.PYTEST_ENV_TARGET, str(cache.target_directory))
         monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, str(cache.reports_directory))
         monkeypatch.delenv(c.Infra.PYTEST_ENV_TARGET_SELECTION, raising=False)
-        from_make = validate.FlextInfraPytestRunner.from_environment(
+        from_make = FlextInfraPytestRunner.from_environment(
             started_at_monotonic=1.0,
             execution_mode=mode,
         )
         tm.that(from_make.testmon_db, eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_testmon_uses_checkout_database_with_nested_pytest_root(
         cached_runner_project: Path,
         monkeypatch: t.Tests.MonkeyPatch,

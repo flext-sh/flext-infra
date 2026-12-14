@@ -8,15 +8,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tests import c, t, u
+import flext_infra
+from tests import t, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraNativeCallableAdmission:
     """Inherited dict and slots callables preserve behavior and binding evidence."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_global_hook_alias_retains_actual_supplier_boundary(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -84,7 +86,10 @@ assert module.execute() is original_hook
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("expression", ["value", "Consumer.offset + value"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "expression", ["value", "Consumer.offset + value"]
+    )
     def test_unrelated_generated_function_is_not_a_class_state_writer(
         real_python_package: t.DirectoryPath,
         expression: t.StrictStr,
@@ -140,6 +145,7 @@ assert native.compare(before, native.capture(selection).unwrap()).failure
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_git_resolution_preserves_native_producer_identity(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -166,6 +172,7 @@ assert compared.success, compared.error
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_metadata_read_preserves_native_producer_identity(
         real_python_package: t.DirectoryPath,
     ) -> None:
@@ -193,8 +200,11 @@ assert compared.success, compared.error
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("storage", ["dict", "slots"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "storage", ["dict", "slots"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("defect", "expected"),
         [("none", 7), ("state", 15), ("implementation", -1), ("replacement", 15)],
     )
@@ -296,7 +306,8 @@ assert module.call_count == before + 1 and module.accessor_calls > 0
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "behavior",
         [
             (

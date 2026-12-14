@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraTextPatternScanner
-from tests import c, tm, u
+from tests import c, tm
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -88,7 +89,7 @@ class TestsFlextInfraScanner:
     def test_scan_invalid_inputs(self, tmp_path: Path) -> None:
         """Empty includes fail and invalid enum payload is rejected at validation."""
         tm.fail(self._scanner().scan(tmp_path, pattern="x", includes=[]))
-        with u.Tests.raises(c.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
             _ = FlextInfraTextPatternScanner.model_validate({
                 "pattern": "x",
                 "match": "invalid",
@@ -127,12 +128,12 @@ class TestsFlextInfraScanner:
         tm.that(result.value["files_scanned"], eq=1)
 
     def test_scan_unreadable_file_surfaces_failure(self, tmp_path: Path) -> None:
-        """An unreadable file surfaces as a scan failure — never silently skipped."""
-        f = tmp_path / "test.txt"
-        f.write_text("hello")
-        f.chmod(0o000)
-        try:
-            result = self._scanner().scan(tmp_path, pattern="hello", includes=["*.txt"])
-            tm.ok(result.failure)
-        finally:
-            f.chmod(0o644)
+        """An unreadable file surfaces as a scan failure — never silently skipped.
+
+        The selected regular file is not valid UTF-8, so the strict text read
+        fails for every user, root included; permission bits would not stop
+        root.
+        """
+        (tmp_path / "test.txt").write_bytes(b"hello \xff\xfe\xfd")
+        result = self._scanner().scan(tmp_path, pattern="hello", includes=["*.txt"])
+        tm.ok(result.failure)

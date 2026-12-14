@@ -11,9 +11,9 @@ import tempfile
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import config, m, u
+from flext_infra import config, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, p, t, tm
+from tests import c, m, p, t, tm
 
 
 class TestsFlextInfraUtilitiesWorkspaceEnv:
@@ -117,7 +117,11 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
         """
         with tempfile.TemporaryDirectory() as raw_root:
             probe_root = Path(raw_root)
-            tm.ok(u.Cli.run_checked(["git", "init", "-q", str(probe_root)]))
+            tm.ok(
+                u.Cli.run(
+                    ["git", "init", "-q", str(probe_root)], m.Cli.RunRequest()
+                ).map(lambda _: True)
+            )
             (probe_root / c.Infra.GITIGNORE).write_text(rendered, encoding="utf-8")
             target = probe_root / relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -127,10 +131,7 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             probe: p.Cli.CommandOutput = tm.ok(
                 u.Cli.run(
                     ["git", "check-ignore", "-q", relative_path],
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=probe_root,
-                    ),
+                    m.Cli.RunRequest(check=False, cwd=probe_root),
                 ),
             )
         code = probe.outcome.raw_return_code

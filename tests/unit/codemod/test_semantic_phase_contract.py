@@ -13,10 +13,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,6 +27,7 @@ class TestsFlextInfraSemanticPhaseContract:
     """Require planned and published sources to reach the same fixed point."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utility_factory_preserves_public_empty_roundtrips(
         tmp_path: Path,
     ) -> None:
@@ -62,7 +64,8 @@ class TestsFlextInfraSemanticPhaseContract:
             sys.modules.pop(specification.name)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("shadowed", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("shadowed", [False, True])
     def test_member_contextual_packages_keep_independent_owners(
         tmp_path: Path, *, shadowed: bool
     ) -> None:
@@ -129,6 +132,7 @@ class TestsFlextInfraSemanticPhaseContract:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_utility_binding_preserves_global_cli_runtime(tmp_path: Path) -> None:
         """Reusing a sufficient local core import must not replace global CLI u."""
         tm.that(tm.ok(u.Cli.env_read("FIELD", {"FIELD": "value"})), eq="value")
@@ -262,6 +266,7 @@ class TestsFlextInfraSemanticPhaseContract:
         return sources
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_reviewer_counterexamples_reject_atomically(tmp_path: Path) -> None:
         """Reproduce each unsafe identity, pending import and public-owner election."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -318,7 +323,8 @@ class TestsFlextInfraSemanticPhaseContract:
         tm.that(accepted, eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "variant", [c.MergeStrategy.OVERRIDE, "diamond", "static-internal"]
     )
     def test_public_utility_c3_elects_effective_owner(
@@ -368,7 +374,10 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(source_path.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("variant", ["masked", "internal"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "variant", ["masked", "internal"]
+    )
     def test_utility_owner_masks_and_context_reject_atomically(
         tmp_path: Path,
         variant: str,
@@ -404,7 +413,63 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(source_path.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("utilities_import", ["", "from flext_core import u\n"])
+    def _adapter_provider_sources(src: Path) -> MutableMapping[Path, str]:
+        """Declare the governed adapter owners and the public facade inheritance.
+
+        Returns:
+            Source files that expose the named factories through public facades.
+
+        """
+        core = src / "flext_core"
+        cli = src / "flext_cli"
+        return {
+            core / "__init__.py": (
+                "from .typings import t\nfrom .utilities import u\n"
+                "__all__ = ['t', 'u']\n"
+            ),
+            core / "typings.py": "class FlextTypes: pass\nt = FlextTypes\n",
+            core / "utilities.py": (
+                "from ._utilities.adapters import AdapterFactories\n"
+                "class FlextUtilities(AdapterFactories): pass\n"
+                "u = FlextUtilities\n"
+            ),
+            core / "_utilities/__init__.py": "",
+            core / "_utilities/adapters.py": (
+                "from pydantic import TypeAdapter\n"
+                "class AdapterFactories:\n"
+                "    @staticmethod\n"
+                "    def strict_str_sequence_adapter():\n"
+                "        return TypeAdapter(tuple[str, ...])\n"
+                "    @staticmethod\n"
+                "    def scalar_mapping_adapter():\n"
+                "        return TypeAdapter(dict[str, str])\n"
+                "    @staticmethod\n"
+                "    def json_dict_adapter():\n"
+                "        return TypeAdapter(dict[str, str])\n"
+                "    @staticmethod\n"
+                "    def json_list_adapter():\n"
+                "        return TypeAdapter(list[str])\n"
+                "__all__ = ['AdapterFactories']\n"
+            ),
+            cli / "__init__.py": (
+                "from .typings import t\nfrom .utilities import FlextCliUtilities, u\n"
+                "__all__ = ['FlextCliUtilities', 't', 'u']\n"
+            ),
+            cli / "typings.py": (
+                "from flext_core.typings import FlextTypes\n"
+                "class FlextCliTypes(FlextTypes): pass\nt = FlextCliTypes\n"
+            ),
+            cli / "utilities.py": (
+                "from flext_core.utilities import FlextUtilities\n"
+                "class FlextCliUtilities(FlextUtilities): pass\nu = FlextCliUtilities\n"
+            ),
+        }
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "utilities_import", ["", "from flext_core import u\n"]
+    )
     def test_named_adapter_factories_bind_public_utilities(
         tmp_path: Path,
         utilities_import: str,
@@ -420,12 +485,19 @@ class TestsFlextInfraSemanticPhaseContract:
             + "untouched = 't.scalar_mapping_adapter()'\n"
             + "def local(t):\n    return t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         phase = c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
         with infra.rope_workspace(root) as rope:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: source}
+                    phase, rope_workspace=rope, sources=sources
                 )
             )
             tm.that(len(planned), eq=1)
@@ -437,13 +509,14 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(updated, has="'t.scalar_mapping_adapter()'")
             remaining = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: updated}
+                    phase, rope_workspace=rope, sources={**sources, path: updated}
                 )
             )
         tm.that(remaining, empty=True)
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_named_adapter_factories_reject_shadowed_utilities(tmp_path: Path) -> None:
         """A locally bound utilities receiver cannot receive a factory rewrite."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -452,18 +525,26 @@ class TestsFlextInfraSemanticPhaseContract:
             "from flext_core import t\n"
             "def local(u):\n    return t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         with infra.rope_workspace(root) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                 rope_workspace=rope,
-                sources={path: source},
+                sources=sources,
             )
         tm.fail(planned, has="receiver is shadowed")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "binding", ["inherited", c.MergeStrategy.OVERRIDE, "mask"]
     )
     def test_contextual_utilities_resolve_real_inherited_members(
@@ -494,6 +575,9 @@ class TestsFlextInfraSemanticPhaseContract:
             else "    pass\n"
         )
         sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                root / c.Infra.DEFAULT_SRC_DIR
+            ),
             contextual / "__init__.py": (
                 "from types import MappingProxyType\n"
                 "from flext_core.lazy import install_lazy_exports\n"
@@ -523,6 +607,10 @@ class TestsFlextInfraSemanticPhaseContract:
             )
             if binding != "inherited":
                 tm.fail(planned, has="receiver is shadowed")
+                tm.that(
+                    tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+                    eq=str(path),
+                )
             else:
                 edits = tm.ok(planned)
                 tm.that(tuple(edit.file_path for edit in edits), eq=(path,))
@@ -573,6 +661,7 @@ class TestsFlextInfraSemanticPhaseContract:
                 sys.modules.pop(contextual.name)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_named_adapter_factories_reject_ambiguous_imports(tmp_path: Path) -> None:
         """Two imported typing identities cannot elect a utilities receiver."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -582,18 +671,28 @@ class TestsFlextInfraSemanticPhaseContract:
             "from flext_cli import t\n"
             "value = t.scalar_mapping_adapter()\n"
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         with infra.rope_workspace(root) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                 rope_workspace=rope,
-                sources={path: source},
+                sources=sources,
             )
         tm.fail(planned, has="ambiguous imported identity")
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("inherited_import", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "inherited_import", [False, True]
+    )
     def test_relocated_behavior_runs_through_its_real_consumer(
         tmp_path: Path,
         *,
@@ -691,7 +790,6 @@ class TestsFlextInfraSemanticPhaseContract:
                     ),
                 ],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=root,
                     env={
                         c.Infra.ORCHESTRATOR_ENV_PYTHONPATH: str(

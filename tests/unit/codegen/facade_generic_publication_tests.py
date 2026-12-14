@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
+import flext_infra
 from tests import FlextInfraGatesPyrefly, c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFacadeGenericPublication:
@@ -185,55 +185,8 @@ class TestsFacadeGenericPublication:
             future, future + "\nfrom typing import TYPE_CHECKING, TypeAlias\n"
         ).replace(namespace, namespace + "\n" + guard)
 
-    @staticmethod
-    def _check_consumer(
-        root: Path, consumer: Path, report: Path
-    ) -> p.Infra.GateExecution:
-        """Read the real static gate's typed result for one consumer.
-
-        Returns:
-            The executed Pyrefly gate and its native diagnostics.
-
-        """
-        checked = tm.ok(
-            u.Cli.run(
-                (
-                    sys.executable,
-                    "-m",
-                    "flext_infra",
-                    "check",
-                    "run",
-                    "--repository-root",
-                    str(root),
-                    "--scope",
-                    "self",
-                    "--gates",
-                    c.Infra.PYREFLY,
-                    "--file",
-                    consumer.relative_to(root).as_posix(),
-                    "--report-output",
-                    str(report),
-                ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
-            )
-        )
-        u.Cli.emit_raw(checked.stdout)
-        u.Cli.emit_raw(checked.stderr)
-        evidence = m.Infra.CheckReportSummary.model_validate_json(report.read_bytes())
-        tm.that(len(evidence.results), eq=1)
-        tm.that(tuple(evidence.pending_gates), eq=())
-        gate = evidence.results[0].gates[c.Infra.PYREFLY]
-        tm.that(
-            u.Cli.process_succeeded(checked.outcome),
-            eq=gate.result.passed,
-            msg=checked.stdout + checked.stderr,
-        )
-        return gate
-
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generic_member_is_published_and_keeps_its_identity(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -260,6 +213,7 @@ class TestsFacadeGenericPublication:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_legacy_guard_retires_in_one_publication(
         cls, tmp_path: Path
     ) -> None:
@@ -282,6 +236,7 @@ class TestsFacadeGenericPublication:
         tm.that(migrated, lacks="TypeAlias")
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_type_checking_guard_is_preserved(cls, tmp_path: Path) -> None:
         """A separately authored type alias retains its guard and typing import."""
         _root, package, facade = cls._workspace(tmp_path)
@@ -300,8 +255,9 @@ class TestsFacadeGenericPublication:
         tm.that(preserved, lacks="Summary = ModelsLedger.Summary")
 
     @classmethod
-    @c.Tests.MARK.parametrize("annotated", [False, True])
-    @c.Tests.MARK.parametrize("shadow", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("shadow", [False, True])
     def test_type_only_binding_preserves_a_nonredundant_shadow(
         cls,
         tmp_path: Path,
@@ -357,11 +313,10 @@ class TestsFacadeGenericPublication:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generic_publication_keeps_native_static_types(
         cls,
         tmp_path: Path,
-        native_consumer: p.Tests.NativeConsumer,
-        session_runtime: p.Tests.SessionRuntime,
     ) -> None:
         """Preserve concrete result types, constructors and native type parameters."""
         root, package, facade = cls._workspace(tmp_path)
@@ -370,15 +325,6 @@ class TestsFacadeGenericPublication:
             package,
             package / "protocols.py",
             family=c.Infra.FacadeFamily.P,
-        )
-        tm.ok(
-            u.Tests.create_python_environment(
-                root,
-                dependency_projects=u.Tests.python_dependency_projects(
-                    root, session_runtime=session_runtime
-                ),
-                session_runtime=session_runtime,
-            )
         )
         u.Tests.provision_checkout(root)
         reports = tm.ok(u.Cli.ensure_dir(root / c.Infra.REPORTS_DIR_NAME))
@@ -409,12 +355,8 @@ class TestsFacadeGenericPublication:
                 "assert_type(read_value(result), int)\n",
             )
         )
-        positive = cls._check_consumer(
-            root, consumer, reports / "generic-publication-positive.json"
-        )
-        tm.that(positive.result.passed, eq=True, msg="\n".join(positive.result.errors))
-        tm.that(positive.issues, eq=())
-        native_consumer(
+        u.Tests.run_lazy_init_probe(
+            "import sys\n"
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             f"from {package.name}.protocols import Protocols\n"
             f"from {package.name}._protocols.result import ProtocolsResult\n"
@@ -438,6 +380,7 @@ class TestsFacadeGenericPublication:
             "assert items.values == (1, 'a')\n"
             "assert callback(1) == '1'\n",
             cwd=root,
+            runtime_root=root,
         )
         negative = package / "consumer_bad.py"
         tm.ok(
@@ -450,25 +393,28 @@ class TestsFacadeGenericPublication:
                 "    return value.value\n",
             )
         )
-        rejected = cls._check_consumer(
-            root, negative, reports / "generic-publication-negative.json"
-        )
-        tm.that(rejected.result.passed, eq=False)
-        tm.that(tuple(issue.code for issue in rejected.issues), eq=("bad-return",))
-        tm.that(
-            all(Path(issue.file).name == negative.name for issue in rejected.issues),
-            eq=True,
-        )
-        tm.that(cls._rendered(package, facade), eq=rendered)
-        tm.that(
-            cls._rendered(
-                package, package / "protocols.py", family=c.Infra.FacadeFamily.P
+        selected = (consumer, negative)
+        rejected = FlextInfraGatesPyrefly(root).check_files(
+            selected,
+            root,
+            m.Infra.GateContext(
+                repository_root=root, reports_dir=reports, selected_files=selected
             ),
-            eq=protocols,
         )
+        tm.fail(rejected.result.passed)
+        tm.that(
+            tuple((root / issue.file, issue.code) for issue in rejected.issues),
+            eq=((negative, "bad-return"),),
+            msg=rejected.raw_output,
+        )
+        tm.ok(u.Cli.files_read_text(facade), eq=rendered)
+        tm.ok(u.Cli.files_read_text(package / "protocols.py"), eq=protocols)
 
     @classmethod
-    @c.Tests.MARK.parametrize("additional_generics", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "additional_generics", [False, True]
+    )
     def test_publication_retires_when_the_member_stops_being_generic(
         cls, tmp_path: Path, *, additional_generics: bool
     ) -> None:
@@ -500,6 +446,7 @@ class TestsFacadeGenericPublication:
             tm.that(rendered, lacks="TYPE_CHECKING")
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_previous_explicit_publication_migrates_once(cls, tmp_path: Path) -> None:
         """Regeneration removes the old guard and its unused typing import."""
         _root, package, facade = cls._workspace(tmp_path, additional_generics=False)
@@ -513,7 +460,8 @@ class TestsFacadeGenericPublication:
         tm.that(cls._rendered(package, facade), eq=rendered)
 
     @classmethod
-    @c.Tests.MARK.parametrize("annotated", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_authored_specialization_is_not_a_generated_publication(
         cls, tmp_path: Path, *, annotated: bool
     ) -> None:
@@ -531,6 +479,7 @@ class TestsFacadeGenericPublication:
         tm.that(regenerated, lacks="Summary = ModelsLedger.Summary\n")
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_checker_preserves_generic_class_contracts(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -718,6 +667,7 @@ class TestsFacadeGenericPublication:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_facade_generic_member_subscripts_and_calls() -> None:
         """The published generic member types and runs through ``m.Infra``."""
         counts = m.Infra.ModScanCounts[m.Infra.ModScanFinding](entries=())

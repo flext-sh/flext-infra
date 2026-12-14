@@ -281,7 +281,13 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
                             cls._scan_batch,
                             root,
                             ruleset,
-                            (batch, context, pool.share),
+                            (
+                                batch,
+                                context,
+                                u.Infra.bounded_pool_share(
+                                    workers, remaining=context.parallel_share
+                                ),
+                            ),
                             directory / str(start),
                             artifact_root=artifact_root,
                         ),
@@ -366,10 +372,11 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         missing = frozenset(
             path for path, fragment in fragments.items() if fragment is None
         )
-        sys.stderr.write(
-            f"mod: ast-grep cache hit={len(keys) - len(missing)} miss={len(missing)}\n"
+        u.Infra.derivation_cache_report(
+            c.Infra.DerivationCache.AST_GREP_SCAN,
+            hits=len(keys) - len(missing),
+            misses=len(missing),
         )
-        sys.stderr.flush()
         ordered = sorted(missing)
         batch_size = (
             context.scan_batch_files or config.Infra.codegen.make.scan_batch_files
@@ -383,7 +390,12 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             if context.runner is None and len(indexed_batches) > 1
             else cls._execute_batches_sequential
         )
-        with tempfile.TemporaryDirectory(prefix="mod-native-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="mod-native-",
+            dir=u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap(),
+        ) as directory:
             executed = executor(
                 (root, ruleset, context, artifact_root),
                 (indexed_batches, Path(directory), keys, fragments),

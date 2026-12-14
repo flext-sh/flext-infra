@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import flext_infra
-from flext_infra import codegen, t
-from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, tm, u
+from flext_infra.codegen import FlextInfraCodegenConform
+from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, t, tm, u
 
 
 class TestsFlextInfraPublicApi:
@@ -100,7 +100,7 @@ class TestsFlextInfraPublicApi:
         runtime_settings = api.settings
         initial_context = api.context
         engines = tuple(
-            codegen.FlextInfraCodegenConform.Generate(
+            FlextInfraCodegenConform.Generate(
                 state=m.Infra.CodegenConformState(
                     repository_root=root,
                     request=m.Infra.CodegenConformRequest(root=root),
@@ -178,6 +178,6 @@ class TestsFlextInfraPublicApi:
         failure = u.Cli.json_dumps(normalized)
         tm.fail(failure)
         cause = tm.not_none(failure.exception)
-        with u.Tests.raises(type(cause)) as raised:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(type(cause)) as raised:
             formatter(payload)
         tm.that(raised.value.args, eq=cause.args)

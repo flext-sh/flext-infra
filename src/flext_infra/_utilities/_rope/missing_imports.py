@@ -17,8 +17,10 @@ from rope.base.resources import File
 from rope.contrib.autoimport import AutoImport
 
 from flext_infra import m, p, r, t
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
-from flext_infra._utilities._rope.core import FlextInfraUtilitiesRopeCore
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeImports,
+)
 
 
 class FlextInfraUtilitiesRopeMissingImports:
@@ -94,10 +96,7 @@ class FlextInfraUtilitiesRopeMissingImports:
                 "json",
                 ".",
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=repository_root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=repository_root),
         )
         if found.failure:
             return []

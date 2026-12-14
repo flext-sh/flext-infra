@@ -601,6 +601,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def ci_infra_maintenance(self) -> tuple[t.NonEmptyStr, ...]:
+            """Distributions with explicit native CI maintenance."""
+            ...
+
+        @property
         def docs_site_unpublished(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 

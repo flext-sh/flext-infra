@@ -9,11 +9,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, tm, u
+from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRuntimeEnvironmentProjection:
@@ -83,7 +84,8 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         return selected, workspace
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "mode", ["standalone", "workspace", "member", "nested-member", "worktree"]
     )
     def test_editor_selects_the_owning_physical_environment(
@@ -107,10 +109,10 @@ class TestsFlextInfraRuntimeEnvironmentProjection:
         tm.that(selected.parent.resolve(), eq=interpreter.parent.resolve())
         tm.that(selected.name, eq=interpreter.name)
         executed = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 (str(selected), "-c", "import sys; print(sys.prefix)"),
-                cwd=project,
-            )
+                m.Cli.RunRequest(cwd=project),
+            ).map(lambda output: output.stdout.strip())
         ).strip()
         tm.that(
             Path(executed).resolve(),

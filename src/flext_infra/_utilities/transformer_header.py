@@ -112,7 +112,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         tree = ast.parse(source)
         if not cls._alias_used(tree, source, alias):
             return source
-        if alias in FlextInfraUtilitiesTransformerHeader._import_aliases(tree):
+        if alias in FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree):
             deferred = (
                 not runtime_required
                 and "from __future__ import annotations" in source
@@ -344,13 +344,14 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         )
 
     @classmethod
-    def bind_sibling_letters(cls, source: str) -> str:
+    def bind_sibling_letters(cls, source: str, package: str | None = None) -> str:
         """Bind each used but unbound facade letter from its siblings' provider.
 
         A rewrite that introduces a family letter (``p.X`` beside an existing
         ``m.X``) reads it from the module-level provider that binds most of the
-        module's other letters; a tie or no provider leaves the source to the
-        lint delta gate.
+        module's other letters. A module that binds no letter at all reads the
+        missing one from ``package``, its own root, which is the only provider
+        the source proves; without either, the lint delta gate judges it.
 
         Returns:
             Source with every resolvable missing letter imported at runtime.
@@ -372,14 +373,14 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 if bound:
                     counts[node.module] = counts.get(node.module, 0) + bound
         ranked = sorted(counts.items(), key=operator.itemgetter(1), reverse=True)
-        provider = cls._mirror_provider(tree.body, ranked)
+        provider = cls._mirror_provider(tree.body, ranked) or package
         if provider is None:
             return source
         loaded = cls._loaded_names(tree)
-        imported = FlextInfraUtilitiesTransformerHeader._import_aliases(tree)
+        imported = FlextInfraUtilitiesTransformerHeader._header_import_aliases(tree)
         for letter in sorted(letters):
             if (
-                (letter in loaded or cls._dotted_reference(source, letter))
+                (letter in loaded or cls._header_dotted_reference(source, letter))
                 and letter not in imported
                 and not cls.alias_locally_bound(source, letter)
             ):
@@ -390,63 +391,140 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return source
 
     @classmethod
-    def bind_module_members(cls, source: str, *, package_root: Path) -> str:
-        """Bind each used member of an imported subpackage from that subpackage.
+    def bind_module_members(
+        cls,
+        source: str,
+        *,
+        checkout_root: Path,
+        root_package: str | None = None,
+    ) -> str:
+        """Bind each used but unbound member of an imported FLEXT subpackage.
 
-        A rewrite that unqualifies ``docs.X`` to ``X`` reads the member from
-        the subpackage that publishes it: the source already imports the
-        subpackage (``from flext_infra import docs``), so the member's owner
-        is ``flext_infra.docs``. Only real subpackages of ``package_root``
-        are followed, and an already bound or locally bound name is kept.
+        A module-member rewrite turns ``docs.X`` into ``X``; the source still
+        imports the subpackage (``from flext_infra import docs``), and the
+        subpackage's initializer is the declaration of every name it
+        publishes. Each loaded, unbound, published name is imported from that
+        subpackage. Only subpackages of the checkout are followed, and the
+        root package's own initializer binds every single-letter name it
+        publishes (``from tests import r``).
 
         Returns:
             Source with every resolvable unqualified member imported.
 
         """
         tree = ast.parse(source)
-        imported = FlextInfraUtilitiesTransformerHeader._import_aliases(tree)
+        imported = cls._header_import_aliases(tree)
+        loaded = cls._loaded_names(tree)
         additions: list[str] = []
         for node in tree.body:
-            if not (
-                isinstance(node, ast.ImportFrom)
-                and node.module is not None
-                and node.level == 0
+            if (
+                not isinstance(node, ast.ImportFrom)
+                or node.module is None
+                or node.level != 0
             ):
                 continue
-            parts = node.module.split(".")
-            relative = parts[1:] if parts[0] == package_root.name else parts
+            directory = cls._package_directory(checkout_root, node.module)
+            if directory is None:
+                continue
             for alias in node.names:
-                child = alias.asname or alias.name
-                subpackage = package_root.joinpath(*relative, alias.name)
-                if not (subpackage / c.Infra.INIT_PY).is_file():
+                initializer = directory.joinpath(alias.name, c.Infra.INIT_PY)
+                if not initializer.is_file():
                     continue
+                published = cls._initializer_names(initializer.read_text())
                 additions.extend(
-                    f"from {node.module}.{alias.name} import {used.attr}\n"
-                    for used in ast.walk(tree)
-                    if (
-                        isinstance(used, ast.Attribute)
-                        and isinstance(used.value, ast.Name)
-                        and used.value.id == child
-                        and used.attr not in imported
-                        and not cls.alias_locally_bound(source, used.attr)
-                    )
+                    f"from {node.module}.{alias.name} import {name}\n"
+                    for name in sorted(published - imported)
+                    if name in loaded and not cls.alias_locally_bound(source, name)
+                )
+        if root_package is not None:
+            root_initializer = cls._root_initializer(checkout_root, root_package)
+            if root_initializer is not None:
+                published_root = cls._initializer_names(root_initializer.read_text())
+                additions.extend(
+                    f"from {root_package} import {name}\n"
+                    for name in sorted(published_root - imported)
+                    if len(name) == 1
+                    and name in loaded
+                    and not cls.alias_locally_bound(source, name)
                 )
         if not additions:
             return source
-        lines = source.splitlines(keepends=True)
-        header_starts = ("import ", "from ")
-        last_import = max(
+        header_end = max(
             (
-                index
-                for index, line in enumerate(lines)
-                if line.startswith(header_starts)
+                statement.end_lineno
+                for statement in tree.body
+                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
+                and statement.end_lineno is not None
             ),
-            default=-1,
+            default=0,
         )
-        unique = list(dict.fromkeys(additions))
-        return "".join(
-            (*lines[: last_import + 1], *unique, *lines[last_import + 1 :])
-        )
+        if header_end == 0:
+            return source
+        lines = source.splitlines(keepends=True)
+        unique = dict.fromkeys(additions)
+        return "".join((*lines[:header_end], *unique, *lines[header_end:]))
+
+    @staticmethod
+    def _root_initializer(checkout_root: Path, root_package: str) -> Path | None:
+        """Return the root package's initializer in the checkout.
+
+        Returns:
+            The initializer path, or None when the checkout lacks it.
+
+        """
+        for candidate_root in (checkout_root / "src", checkout_root):
+            initializer = candidate_root / root_package / c.Infra.INIT_PY
+            if initializer.is_file():
+                return initializer
+        return None
+
+    @staticmethod
+    def _package_directory(checkout_root: Path, module: str) -> Path | None:
+        """Return the checkout directory of one importable package.
+
+        Returns:
+            The package directory, or None when the checkout lacks it.
+
+        """
+        top, *rest = module.split(".")
+        for candidate_root in (checkout_root / "src", checkout_root):
+            candidate = candidate_root.joinpath(top, *rest)
+            if (candidate / c.Infra.INIT_PY).is_file():
+                return candidate
+        return None
+
+    @staticmethod
+    def _initializer_names(source: str) -> frozenset[str]:
+        """Return the names a generated initializer publishes in its lazy map.
+
+        Returns:
+            The literal ``_LAZY_IMPORTS`` keys, empty when absent.
+
+        """
+        tree = ast.parse(source)
+        for node in tree.body:
+            mapping: ast.Dict | None = None
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Dict):
+                if any(
+                    isinstance(target, ast.Name) and target.id == "_LAZY_IMPORTS"
+                    for target in node.targets
+                ):
+                    mapping = node.value
+            elif (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "_LAZY_IMPORTS"
+                and isinstance(node.value, ast.Dict)
+            ):
+                mapping = node.value
+            if mapping is None:
+                continue
+            return frozenset(
+                key.value
+                for key in mapping.keys
+                if isinstance(key, ast.Constant) and isinstance(key.value, str)
+            )
+        return frozenset()
 
     @staticmethod
     def _mirror_provider(
@@ -512,7 +590,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Whether the module loads ``alias`` or quotes it dotted.
 
         """
-        return alias in cls._loaded_names(tree) or cls._dotted_reference(
+        return alias in cls._loaded_names(tree) or cls._header_dotted_reference(
             source, alias
         )
 
@@ -531,7 +609,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         )
 
     @staticmethod
-    def _dotted_reference(source: str, alias: str) -> bool:
+    def _header_dotted_reference(source: str, alias: str) -> bool:
         """Return whether source quotes a dotted reference through ``alias``.
 
         Returns:
@@ -571,10 +649,12 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             The lexical import bindings of the module.
 
         """
-        return FlextInfraUtilitiesTransformerHeader._import_aliases(ast.parse(source))
+        return FlextInfraUtilitiesTransformerHeader._header_import_aliases(
+            ast.parse(source)
+        )
 
     @staticmethod
-    def _import_aliases(tree: ast.Module) -> frozenset[str]:
+    def _header_import_aliases(tree: ast.Module) -> frozenset[str]:
         """Return names bound by module-level imports of a parsed module.
 
         Returns:

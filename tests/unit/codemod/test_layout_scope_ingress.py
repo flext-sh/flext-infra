@@ -8,14 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraLayoutScopeIngress:
     """Exercise layout admission with native filesystem and repository snapshots."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_source_directory_is_an_absent_layout(tmp_path: Path) -> None:
         """The empty ``src`` a deleted package leaves is no source tree at all."""
         tm.ok(
@@ -36,8 +37,10 @@ class TestsFlextInfraLayoutScopeIngress:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("source_directory", [False, True])
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source_directory", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nonpackage_root_preserves_scope_admission(
         tmp_path: Path, *, source_directory: bool
     ) -> None:
@@ -59,9 +62,13 @@ class TestsFlextInfraLayoutScopeIngress:
             )
         with u.Infra.workspace_snapshot(tmp_path, (tmp_path,)) as snapshot:
             if source_directory:
-                with u.Tests.raises(ValueError, match="project layout is unresolved"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="project layout is unresolved"
+                ):
                     u.Infra.codemod_layout_scopes(snapshot, tmp_path)
-                with u.Tests.raises(ValueError, match="project layout is unresolved"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="project layout is unresolved"
+                ):
                     u.Infra.codemod_alias_utilities(snapshot, tmp_path)
                 return
             scopes = u.Infra.codemod_layout_scopes(snapshot, tmp_path)
@@ -69,7 +76,9 @@ class TestsFlextInfraLayoutScopeIngress:
                 snapshot, tmp_path, ("codemod_alias_utilities",)
             )
             tm.that(scopes[c.Infra.CODEMOD_COMPOSITION_ROOT_SCOPE], empty=True)
-            with u.Tests.raises(ValueError, match="unknown file scope selectors"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="unknown file scope selectors"
+            ):
                 u.Infra.codemod_scoped_document(
                     {
                         "id": "scope-consumer",
@@ -104,14 +113,17 @@ class TestsFlextInfraLayoutScopeIngress:
                     },
                 )
             )
-            outcome = u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--json=compact",
-                str(source),
-            ])
+            outcome = u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--json=compact",
+                    str(source),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
             if identity in utilities:
                 tm.that(tm.ok(outcome), eq="[]")
             else:

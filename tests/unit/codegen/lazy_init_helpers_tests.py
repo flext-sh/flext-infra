@@ -12,14 +12,15 @@ from pathlib import Path
 import flext_infra
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitHelpers:
     """Validate lazy-init through the public service surface only."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("relative", "expected"),
         [
             ("src/test_pkg/__init__.py", "test_pkg"),
@@ -42,6 +43,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Infra.package_name(initializer), eq=expected)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_generation_uses_real_classes_and_aliases(
         tmp_path: Path,
     ) -> None:
@@ -56,7 +58,10 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(exports_content, has='"m"')
 
     @staticmethod
-    @c.Tests.MARK.parametrize("generated_init", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "generated_init", [False, True]
+    )
     def test_non_flext_root_respects_initializer_ownership(
         tmp_path: Path,
         *,
@@ -98,6 +103,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, lacks="Existing initializer")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_modules_do_not_export_from_root(tmp_path: Path) -> None:
         """Keep private sibling modules outside the public package contract."""
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -111,6 +117,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.generated_init(package_root), lacks="FlextDemoInternal")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_regeneration_preserves_declared_abi_only(
         tmp_path: Path,
     ) -> None:
@@ -154,6 +161,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, lacks="lazy_attribute")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_regeneration_prunes_contract_name_without_owner(
         tmp_path: Path,
     ) -> None:
@@ -183,6 +191,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, ne=declared_contract)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_child_packages_do_not_widen_root_api(tmp_path: Path) -> None:
         """Keep private child declarations outside the public root contract."""
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -209,6 +218,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_regeneration_prunes_stale_private_direct_imports(
         tmp_path: Path,
     ) -> None:
@@ -253,6 +263,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.generated_init(package_root), eq=generated)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_subpackage_facade_never_becomes_root_public(
         tmp_path: Path,
     ) -> None:
@@ -288,6 +299,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, lacks="._models._base.Flextmodelsdemobase_part_01")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_all_exports_keep_public_aliases_only(
         tmp_path: Path,
     ) -> None:
@@ -310,6 +322,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(exports_content, lacks="hidden")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_child_packages_never_widen_the_public_root(tmp_path: Path) -> None:
         """Keep every child-package declaration behind its owning facade."""
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -350,6 +363,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(child_content, lacks='"main"')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_constants_owner_never_widens_parent_map(
         tmp_path: Path,
     ) -> None:
@@ -368,6 +382,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(first, lacks='"._constants"')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tests_root_facade_is_generated_lazily(tmp_path: Path) -> None:
         """Generate the tests root facade with local publics and inherited aliases."""
         repository_root, _package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -406,6 +421,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.lazy_init_effects(check_service.plan_files()), empty=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_aliases_follow_transitive_parent_exports_from_source(
         tmp_path: Path,
     ) -> None:
@@ -496,6 +512,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(dict(entries).get(".constants", ()), has="FlextMeltanoConstants")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_root_composes_public_parent_aliases(tmp_path: Path) -> None:
         """Test existing root composes public parent aliases."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -521,6 +538,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, has='    "c": ".constants",')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_parent_initializer_is_not_an_alias_owner(
         tmp_path: Path,
     ) -> None:
@@ -564,6 +582,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(generated, lacks='"flext_parent": ("x",)')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_installed_parent_alias_uses_the_nearest_actual_owner(
         tmp_path: Path,
     ) -> None:
@@ -633,6 +652,7 @@ class TestsFlextInfraLazyInitHelpers:
             sys.path.remove(str(installed_root))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_non_flext_root_derives_inherited_aliases_beyond_stale_all(
         tmp_path: Path,
     ) -> None:
@@ -703,6 +723,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(u.Tests.generated_init(package_root), eq=generated)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_keeps_declared_public_git_and_work_services(
         tmp_path: Path,
     ) -> None:
@@ -731,6 +752,7 @@ class TestsFlextInfraLazyInitHelpers:
         tm.that(dict(entries).get(".work", ()), has="FlextDemoWorkService")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_tests_namespace_uses_public_test_facades(
         tmp_path: Path,
     ) -> None:

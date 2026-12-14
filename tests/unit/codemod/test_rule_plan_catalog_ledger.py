@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, p, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("codemod_rule_plan_runtime")
 class TestsFlextInfraRulePlanCatalogLedger:
     """A provider catalog recorded in the ledger is never read again."""
 
@@ -30,6 +31,7 @@ class TestsFlextInfraRulePlanCatalogLedger:
         return tuple((rule.id, rule.digest) for rule in plan.rules)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_shared_ledger_keeps_a_deleted_rule_until_a_fresh_read(
         cls, tmp_path: Path
     ) -> None:

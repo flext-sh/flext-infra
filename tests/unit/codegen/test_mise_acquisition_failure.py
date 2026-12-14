@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -16,8 +17,10 @@ class TestsFlextInfraMiseAcquisitionFailure:
     """A broken existing executable never selects installation as recovery."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile", list(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", list(c.Infra.MakeProfile)
+    )
     def test_existing_mise_failure_stops_before_provisioning(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -27,7 +30,11 @@ class TestsFlextInfraMiseAcquisitionFailure:
         The fixture selects the real installed release so the pinned-version
         acquisition contract remains exercised when policy selects latest.
         """
-        release = tm.ok(u.Cli.capture([c.Infra.MISE, "--version"])).split()[0]
+        release = tm.ok(
+            u.Cli.run([c.Infra.MISE, "--version"], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        ).split()[0]
         shape = (
             u.Tests.MakeEnvironmentShape(project_name=c.Infra.PKG_ROOT)
             if profile is c.Infra.MakeProfile.WORKSPACE
@@ -79,10 +86,7 @@ class TestsFlextInfraMiseAcquisitionFailure:
         native = tm.ok(
             u.Cli.run(
                 ["sh", "-c", 'exec "$1" --version', "sh", executable.as_posix()],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=project,
-                ),
+                m.Cli.RunRequest(check=False, cwd=project),
             ),
         )
         tm.that(

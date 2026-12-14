@@ -12,16 +12,17 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenMakeEnvironment:
     """Prove generated operations ignore the caller shell environment."""
 
-    @u.Tests.fixture(scope="session")
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="session")
     @staticmethod
     def _status_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
         """Render the declared status verb and its activation artifacts once.
@@ -43,7 +44,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         return root
 
-    @u.Tests.fixture(scope="session")
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="session")
     @staticmethod
     def _plain_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
         """Render the standard standalone activation artifacts once.
@@ -69,22 +70,27 @@ class TestsFlextInfraCodegenMakeEnvironment:
             template, tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         u.Tests.copy_tracked_mise_seeds(root, source_root=template)
-        tm.ok(u.Cli.run_checked(["direnv", "allow", str(root)], cwd=root))
+        tm.ok(
+            u.Cli.run(["direnv", "allow", str(root)], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
         return root
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @classmethod
     def status_checkout(cls, tmp_path: Path, _status_template: Path) -> Path:
         """Return an independent checkout declaring the status verb."""
         return cls._activation_checkout(tmp_path, _status_template)
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @classmethod
     def plain_checkout(cls, tmp_path: Path, _plain_template: Path) -> Path:
         """Return an independent checkout declaring only the standard verbs."""
         return cls._activation_checkout(tmp_path, _plain_template)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_credential_rewrite_rejection_never_prints_the_git_key(
         tmp_path: Path,
         plain_checkout: Path,
@@ -113,6 +119,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(global_config.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ci_dispatch_resolves_mise_tools_outside_the_project(
         tmp_path: Path,
         status_checkout: Path,
@@ -156,7 +163,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(resolved, has=f"{os.sep}installs{os.sep}uv{os.sep}")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "credentials",
         [
             {"GITHUB_TOKEN": "fixture-github-token"},
@@ -176,7 +184,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
     ) -> None:
         """A public verb preserves caller credentials without creating aliases."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     "uv",
                     "venv",
@@ -184,8 +192,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                     sys.executable,
                     str(status_checkout / ".venv"),
                 ],
-                cwd=status_checkout,
-            ),
+                m.Cli.RunRequest(cwd=status_checkout),
+            ).map(lambda _: True),
         )
         (status_checkout / "auth_probe.py").write_text(
             "import os\n"
@@ -226,8 +234,11 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", ["help", "status"])
-    @c.Tests.MARK.parametrize("credential", ["", "invalid-test-credential"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["help", "status"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "credential", ["", "invalid-test-credential"]
+    )
     def test_make_without_gh_auth_stops_at_the_environment_boundary(
         tmp_path: Path,
         status_checkout: Path,
@@ -272,7 +283,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.fail((status_checkout / ".venv").exists())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("failure_return", [None, 37])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "failure_return", [None, 37]
+    )
     def test_public_dispatch_activates_once_before_hooks(
         status_checkout: Path,
         *,
@@ -333,9 +347,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", ["setup", "check", "status"])
-    @c.Tests.MARK.parametrize("broken", [False, True])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "verb", ["setup", "check", "status"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "environment_part",
         ["runtime", "runtime-bin", ".venv", ".venv/bin"],
     )
@@ -383,16 +400,19 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.fail(foreign.exists())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("command_line", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "command_line", [False, True]
+    )
     def test_derived_workspace_paths_ignore_foreign_redirection(
         tmp_path: Path,
         plain_checkout: Path,
         *,
         command_line: bool,
     ) -> None:
-        """Even explicit variable overrides cannot select a different checkout.
+        """Only an explicit containing session runtime can override election.
 
-        Premise: Make derives every checkout path itself; ``UV_PROJECT`` is no
+        Premise: Make derives the checkout paths; ``UV_PROJECT`` is no
         longer a Make-owned path. Every generated uv call names its project
         explicitly (``--project "$(RUNTIME_ROOT)"``), so Make defines no
         ``UV_PROJECT`` and unexports any inherited one. A caller-supplied value,
@@ -412,39 +432,56 @@ class TestsFlextInfraCodegenMakeEnvironment:
             "UV_PROJECT_ENVIRONMENT",
             "VIRTUAL_ENV",
         )
-        redirected = (*names, "UV_PROJECT")
+        selectors = tuple(
+            name
+            for name in config.Infra.codegen.make.native_environment_unset
+            if name == "UV_PROJECT" or name.startswith("UV_NO_")
+        )
+        redirected = (*names, *selectors)
         (plain_checkout / "custom.mk").write_text(
             "post-help:\n\t@printf '%s\\n' "
             + " ".join(f"'{name}=$({name})'" for name in names)
-            + ' "UV_PROJECT_CHILD=$${UV_PROJECT-}"\n',
+            + "".join(f' "{name}_CHILD=$${{{name}-}}"' for name in selectors)
+            + "\n",
             encoding="utf-8",
         )
+        arguments = ["--no-print-directory", "help"]
+        runtime = plain_checkout
+        if command_line:
+            refused = tm.ok(
+                u.Tests.run_isolated_make(
+                    [*arguments, f"RUNTIME_ROOT={foreign}"], cwd=plain_checkout
+                )
+            )
+            tm.that(refused.outcome.raw_return_code, eq=2)
+            tm.that(refused.stderr, has="runtime workspace does not contain")
+            tm.that(refused.stdout, lacks="MAKEFILE_ROOT=")
+            runtime = plain_checkout.parent
+            arguments.extend(
+                f"{name}={runtime if name == 'RUNTIME_ROOT' else foreign}"
+                for name in redirected
+            )
         process = tm.ok(
             u.Tests.run_isolated_make(
-                [
-                    "--no-print-directory",
-                    "help",
-                    *(f"{name}={foreign}" for name in redirected if command_line),
-                ],
+                arguments,
                 cwd=plain_checkout,
                 env=None if command_line else dict.fromkeys(redirected, str(foreign)),
             ),
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=process.stderr)
         tm.that(process.stdout, lacks=str(foreign))
-        tm.that(process.stdout, has="UV_PROJECT_CHILD=\n")
+        for name in selectors:
+            tm.that(process.stdout, has=f"{name}_CHILD=\n")
         for name in (
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",
             "REPOSITORY_ROOT",
-            "RUNTIME_ROOT",
         ):
             tm.that(process.stdout, has=f"{name}={plain_checkout}\n")
+        tm.that(process.stdout, has=f"RUNTIME_ROOT={runtime}\n")
+        environment = runtime / c.Infra.ENVIRONMENT_DIRECTORY
         for name in ("RUNTIME_VENV", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
-            tm.that(
-                process.stdout,
-                has=f"{name}={u.Infra.runtime_environment_dir(plain_checkout)}\n",
-            )
+            tm.that(process.stdout, has=f"{name}={environment}\n")
 
     @staticmethod
     def _hostile_interpreter_probe(
@@ -470,15 +507,18 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return hostile_python, hostile_bin, active_env
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
-    @c.Tests.MARK.parametrize("provisioned", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "provisioned", [False, True]
+    )
     # Why: `make setup` provisions a real environment from the remote
     # index and GitHub sources (an external gate); `make test-full` selects
     # it after the incremental test phase.
-    @c.Tests.MARK.remote
+    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
     def test_generated_make_uses_profile_runtime_venv_under_hostile_env(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -504,7 +544,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             # location differs from the managed interpreter selected by Mise.
             runtime_environment.parent.mkdir(parents=True, exist_ok=True)
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         sys.executable,
                         "-m",
@@ -513,8 +553,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                         "--copies",
                         str(runtime_environment),
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             previous_environment_marker.write_text(
                 "replace owned environment",
@@ -785,6 +825,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(self._locks(drifted), eq=drifted_locks)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_cold_mise_keeps_native_state_inside_the_fixture(tmp_path: Path) -> None:
         """Mise records trust inside the same fixture that owns installs and cache."""
         environment = u.Tests.cold_mise_environment(tmp_path)
@@ -802,13 +843,12 @@ class TestsFlextInfraCodegenMakeEnvironment:
         manifest = tmp_path / c.Infra.MISE_TOML_FILENAME
         manifest.write_text("[env]\n", encoding=c.DEFAULT_ENCODING)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(manifest)],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
-                    env={"XDG_STATE_HOME": str(external), **environment},
+                m.Cli.RunRequest(
+                    cwd=tmp_path, env={"XDG_STATE_HOME": str(external), **environment}
                 ),
-            ),
+            ).map(lambda _: True),
         )
         tm.that(any(directories["MISE_STATE_DIR"].iterdir()), eq=True)
         tm.fail((external / "mise").exists())
@@ -839,14 +879,15 @@ class TestsFlextInfraCodegenMakeEnvironment:
             ),
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
     # Why: `make setup` provisions a real environment from the remote
     # index and GitHub sources (an external gate); it never runs inside
     # the offline unit gate; make test-full includes this remote boundary.
-    @c.Tests.MARK.remote
+    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
     def test_setup_provisions_environment_before_project_runtime(
         self,
         tmp_path: Path,
@@ -899,6 +940,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         return {path.relative_to(root).as_posix(): path.read_bytes() for path in paths}
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_dispatch_keeps_tools_outside_the_foreign_environment(
         tmp_path: Path,
         status_checkout: Path,
@@ -933,6 +975,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(paths, lacks=[str(hostile_bin)])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_operations_bind_uv_to_runtime_root(plain_checkout: Path) -> None:
         """All generated uv operations use the profile-owned environment."""
         makefile = (plain_checkout / "Makefile").read_text()
@@ -1003,6 +1046,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(envrc, lacks=forced)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_make_routes_a_focal_what_to_the_scoped_surface(
         plain_checkout: Path,
     ) -> None:
@@ -1015,6 +1059,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         tm.that(makefile, has='codegen generate --root "$$root" --scope "$$scope"')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_make_appends_the_uv_file_transport_to_caller_git_config(
         plain_checkout: Path,
     ) -> None:
@@ -1054,7 +1099,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", tuple(c.Infra.MakeProfile)
+    )
     def test_bootstrap_leaves_credential_selection_to_the_environment(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -1081,6 +1129,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_gate_fails_closed_before_managed_environment_exists(
         plain_checkout: Path,
     ) -> None:
@@ -1099,6 +1148,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_without_local_members_retains_external_flext_sources(
         tmp_path: Path,
     ) -> None:
@@ -1122,6 +1172,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(ref == u.Tests.provider_branch(), truth=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_activated_environment_resolves_managed_host_tools_first(
         plain_checkout: Path,
     ) -> None:
@@ -1137,10 +1188,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (c.Infra.CLI_DIRENV, "allow", str(plain_checkout)),
-                cwd=plain_checkout,
-            ),
+                m.Cli.RunRequest(cwd=plain_checkout),
+            ).map(lambda _: True),
         )
         process = tm.ok(
             u.Tests.run_isolated_make(

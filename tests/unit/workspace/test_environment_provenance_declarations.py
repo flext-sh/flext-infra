@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
@@ -17,13 +18,14 @@ from flext_infra.workspace import (
 )
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
     """Prove declaration, alias and descriptor identity against physical sources."""
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "layout", ["package", "namespace", "multiple", "hatch-sources"]
     )
     def test_editable_path_must_expose_declared_package_sources(
@@ -58,10 +60,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
                         "print(json.dumps([sysconfig.get_path('purelib')]))"
                     ),
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(

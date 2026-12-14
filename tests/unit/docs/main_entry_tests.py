@@ -9,10 +9,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli
-from tests import c, tm, u
+from tests import tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +37,7 @@ class TestsFlextInfraDocsMainEntry:
         tm.that(FlextInfraCli.infra_main(["docs"]), eq=1)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "argv",
         [
             ["docs", "--help"],

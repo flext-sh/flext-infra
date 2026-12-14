@@ -12,11 +12,12 @@ from typing import TYPE_CHECKING
 import pytest
 from typing_extensions import TypeForm
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,6 +46,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(external_pyproject.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_taplo_formats_toml_through_public_utility(tmp_path: Path) -> None:
         """Test taplo formats toml through public utility."""
         u.Tests.copy_tracked_mise_seeds(tmp_path)
@@ -82,6 +84,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(reformatted, eq=formatted)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_taplo_uses_nearest_existing_root_for_scaffold_path(
         tmp_path: Path,
     ) -> None:
@@ -106,6 +109,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(formatted, eq='name = "demo"\n')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_taplo_refuses_to_format_without_a_committed_lock(tmp_path: Path) -> None:
         """Generation stays offline: an unpinned toolchain fails and names ``upg``."""
         u.Tests.copy_tracked_mise_seeds(tmp_path)
@@ -125,11 +129,16 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.fail((tmp_path / c.Infra.MISE_LOCK_FILENAME).exists())
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "exists", "expected"),
         [
-            u.Tests.param('key = "value"\n', True, True, id="valid"),
-            u.Tests.param("", False, False, id="missing"),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                'key = "value"\n', True, True, id="valid"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "", False, False, id="missing"
+            ),
         ],
     )
     def test_toml_read_handles_public_file_cases(
@@ -149,6 +158,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(log_entries, empty=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_root_returns_explicit_path(tmp_path: Path) -> None:
         """Verify repository root returns explicit path."""
         explicit = tmp_path / "explicit"
@@ -157,6 +167,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(str(result), eq=str(explicit.resolve()))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_root_fallback_returns_non_empty_path(
         tmp_path: Path,
     ) -> None:
@@ -167,16 +178,19 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(str(result), ne="")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("description", "sort_first"),
         [
-            u.Tests.param("Config-owned metadata", None, id="config-owner"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "Config-owned metadata", None, id="config-owner"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "Portable process runner",
                 ("project", "dependency-groups"),
                 id="project-first",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "Typed metadata: punctuation-safe.",
                 ("dependency-groups", "project"),
                 id="groups-first",
@@ -252,10 +266,17 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(list(payload)[: len(expected_order)], eq=list(expected_order))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_main_applies_only_selected_projects(
         modernizer_workspace_with_projects: Path,
     ) -> None:
-        """Verify main applies only selected projects."""
+        """Only selected members receive modernization and the root's dev policy."""
+        root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
+        root_pyproject.write_text(
+            root_pyproject.read_text(encoding="utf-8")
+            + '\n[project.optional-dependencies]\ndev = ["pytest>=9.2.0"]\n',
+            encoding="utf-8",
+        )
         selected_pyproject = (
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
@@ -279,9 +300,18 @@ class TestsFlextInfraDepsModernizerWorkspace:
             selected_pyproject.read_text(encoding="utf-8"),
             has='build-backend = "hatchling.build"',
         )
+        tm.that(
+            u.Tests.toml_table_at(
+                selected_pyproject.read_text(encoding="utf-8"),
+                "project",
+                "optional-dependencies",
+            )["dev"],
+            eq=["pytest>=9.2.0"],
+        )
         tm.that(ignored_pyproject.read_text(encoding="utf-8"), has='name = "ignored"')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_selects_configured_member_by_declared_name(
         tmp_path: Path,
     ) -> None:
@@ -321,6 +351,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(modernizer.run(), eq=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_accepts_workspace_only_root_without_constraint_rewrite(
         tmp_path: Path,
     ) -> None:
@@ -354,6 +385,7 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(modernizer.run(), eq=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_rejects_ambiguous_configured_member_alias(
         tmp_path: Path,
     ) -> None:
@@ -398,7 +430,10 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(exact.run(), eq=0)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("member_kind", ["absolute", "parent-relative", "symlink"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "member_kind", ["absolute", "parent-relative", "symlink"]
+    )
     def test_modernizer_rejects_configured_members_outside_workspace(
         modernizer_workspace: Path,
         member_kind: str,
@@ -433,7 +468,10 @@ class TestsFlextInfraDepsModernizerWorkspace:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("selector_kind", ["absolute", "parent-relative"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "selector_kind", ["absolute", "parent-relative"]
+    )
     def test_modernizer_rejects_undeclared_project_paths(
         modernizer_workspace: Path,
         selector_kind: str,

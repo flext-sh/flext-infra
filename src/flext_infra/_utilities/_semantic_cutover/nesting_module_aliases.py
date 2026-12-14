@@ -187,7 +187,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
     @classmethod
     def _imported_module(
         cls,
-        node: t.Infra.Cst.ImportFrom,
+        node: t.Infra.SyntaxTree.ImportFrom,
         *,
         module_name: str,
         is_package_init: bool,

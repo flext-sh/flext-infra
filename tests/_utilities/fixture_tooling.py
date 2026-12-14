@@ -17,7 +17,9 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u, validate, workspace
+from flext_infra import r, u
+from flext_infra.validate import FlextInfraPytestRunner
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, config, m, p, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
@@ -39,7 +41,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             profile_collection: bool = False,
             slow_phase: bool = False,
             target_selection: tuple[str, ...] = (),
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Bind a runner to its config-owned persistent cache and reports.
 
             Returns:
@@ -50,7 +52,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             testmon_db = cached_runner_project / cache.database_filename
             tooling = u.Infra.load_tooling_inputs(cached_runner_project).unwrap()
             policy = tooling.document.tools.pytest
-            return validate.FlextInfraPytestRunner.model_validate({
+            return FlextInfraPytestRunner.model_validate({
                 "repository_root": cached_runner_project,
                 "tooling": tooling.document,
                 "ci_context": ci_context,
@@ -76,7 +78,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         def declared_project_runner(
             project_root: Path,
             name: str,
-        ) -> validate.FlextInfraPytestRunner:
+        ) -> FlextInfraPytestRunner:
             """Declare the fixture identity before constructing its runner.
 
             Returns:
@@ -133,7 +135,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             policy = config.Infra.tooling.tools.pytest
             log = output.with_suffix(".log")
             outcome = tm.ok(
-                u.Cli.run_to_file(
+                u.Cli.run(
                     (
                         sys.executable,
                         "-m",
@@ -141,9 +143,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         "profile",
                         str(output),
                     ),
-                    log,
-                    cwd=runner.repository_root,
-                    options=m.Cli.ProcessOptions(
+                    m.Cli.RunRequest(
+                        check=False,
+                        output=c.Cli.ProcessOutputMode.FILE,
+                        output_file=log,
+                        cwd=runner.repository_root,
                         env=u.Cli.process_env(
                             overrides={
                                 c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
@@ -163,7 +167,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             termination_grace_seconds=policy.termination_grace_seconds,
                         ),
                     ),
-                ),
+                ).map(lambda process: process.outcome),
             )
             if not u.Cli.process_succeeded(outcome):
                 raise RuntimeError(log.read_text(encoding=c.DEFAULT_ENCODING))
@@ -230,8 +234,24 @@ class TestsFlextInfraUtilitiesToolingFixture:
         return str(tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, checkout)))
 
     @staticmethod
+    def workspace_source_root(checkout: Path) -> Path:
+        """Elect the workspace whose member sources a checkout's fixtures install.
+
+        The checkout's own runtime owner names that workspace: an attached
+        member resolves its superproject, while a standalone checkout or a
+        linked worktree owns itself. A linked worktree never borrows its
+        primary checkout's superproject, whose members sit at that rig's own
+        revisions and configuration rather than the code under test.
+
+        Returns:
+            The physical runtime owner of ``checkout``.
+
+        """
+        return tm.ok(u.Infra.runtime_owner_root(checkout)).resolve()
+
+    @classmethod
     @cache
-    def workspace_source_projects() -> Mapping[str, Path]:
+    def workspace_source_projects(cls) -> Mapping[str, Path]:
         """Map each workspace distribution to its source owner once per session.
 
         The workspace topology is read-only for the whole session, so every
@@ -242,27 +262,13 @@ class TestsFlextInfraUtilitiesToolingFixture:
             Each declared distribution and the checkout that owns its source.
 
         """
-        # A linked worktree is never a registered submodule: its primary
-        # checkout names the superproject that owns the sibling sources. The
-        # checkout under test stays its own source, never the primary's copy.
-        checkout = tm.not_none(u.Infra.project_root(Path(__file__)))
-        primary = tm.ok(
-            u.Infra.git_primary_worktree_root(
-                m.Infra.GitRepoRequest(repo_root=checkout)
-            )
-        ).primary_root.resolve()
-        source_root = tm.ok(
-            u.Infra.git_repository_root(m.Infra.GitRepoRequest(repo_root=primary))
-        ).repository_root
+        checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
+        source_root = cls.workspace_source_root(checkout)
         specification = tm.ok(
-            workspace.FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
         )
         return {
-            repository.distribution: (
-                checkout
-                if (source_root / repository.path).resolve() == primary
-                else source_root / repository.path
-            )
+            repository.distribution: (source_root / repository.path).resolve()
             for repository in (specification.repository, *specification.subprojects)
         }
 
@@ -377,7 +383,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                     for stale in owner.glob(".staging-*"):
                         shutil.rmtree(stale)
                     staging = Path(mkdtemp(dir=owner, prefix=".staging-"))
-                    built = u.Cli.run_checked(
+                    built = u.Cli.run(
                         (
                             binary,
                             "build",
@@ -390,8 +396,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                             str(staging),
                             str(project),
                         ),
-                        cwd=project,
-                    )
+                        m.Cli.RunRequest(cwd=project),
+                    ).map(lambda _: True)
                     if built.failure:
                         shutil.rmtree(staging)
                         return r[tuple[Path, ...]].from_failure(built)
@@ -410,8 +416,12 @@ class TestsFlextInfraUtilitiesToolingFixture:
         *,
         dependency_projects: Sequence[Path] = (),
         session_runtime: p.Tests.SessionRuntime | None = None,
+        requirements: tuple[str, ...] = (),
     ) -> p.Result[bool]:
         """Provision a physical fixture venv with session-built real dependencies.
+
+        ``requirements`` are further registry pins installed with the
+        dependency closure, such as the gate tools a scanned fixture runs.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -423,10 +433,20 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environment = u.Infra.runtime_environment_dir(root)
         environment.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesToolingFixture.managed_uv()
-        created = u.Cli.run_checked(
-            [str(binary.value), "venv", "--python", sys.executable, str(environment)],
-            cwd=root,
-        )
+        # Provisioning owns the whole environment: a case that re-provisions
+        # its workspace replaces the previous interpreter (uv refuses to reuse
+        # an existing venv without ``--clear``).
+        created = u.Cli.run(
+            [
+                str(binary.value),
+                "venv",
+                "--clear",
+                "--python",
+                sys.executable,
+                str(environment),
+            ],
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
         if created.failure:
             return created
         if dependency_projects:
@@ -435,10 +455,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             # installations, which the codemod rule plan refuses.
             return TestsFlextInfraUtilitiesToolingFixture._install_dependency_wheels(
                 binary.value,
-                root,
                 environment,
                 dependency_projects,
                 session_runtime,
+                requirements,
             )
         # Without fixture wheels, Rope resolves pydantic and the other runtime
         # libraries through the generator runtime (uv ignores
@@ -457,15 +477,15 @@ class TestsFlextInfraUtilitiesToolingFixture:
     @staticmethod
     def _install_dependency_wheels(
         uv: Path,
-        root: Path,
         environment: Path,
         dependency_projects: Sequence[Path],
         session_runtime: p.Tests.SessionRuntime | None,
+        requirements: tuple[str, ...],
     ) -> p.Result[bool]:
-        """Install session-built real dependency wheels into the fixture venv.
+        """Bind session-built real dependency wheels into the fixture venv.
 
         Returns:
-            The installation result.
+            The binding result.
 
         """
         if session_runtime is None:
@@ -476,33 +496,113 @@ class TestsFlextInfraUtilitiesToolingFixture:
         )
         if wheels.failure:
             return r[bool].from_failure(wheels)
-        overrides = environment / "fixture-wheel-overrides.txt"
-        bound = u.Cli.files_write_text(
-            overrides,
-            "".join(
-                f"{tm.ok(u.Infra.read_project_metadata_result(project)).project.name}"
-                f" @ {wheel.resolve().as_uri()}\n"
+        closure = TestsFlextInfraUtilitiesToolingFixture._session_dependency_closure(
+            uv,
+            session_runtime.directory,
+            tuple(
+                (
+                    tm.ok(u.Infra.read_project_metadata_result(project)).project.name,
+                    wheel.resolve(),
+                )
                 for project, wheel in zip(
                     dependency_projects, wheels.value, strict=True
                 )
             ),
+            requirements,
+        )
+        if closure.failure:
+            return r[bool].from_failure(closure)
+        return TestsFlextInfraUtilitiesToolingFixture._bind_dependency_closure(
+            environment,
+            closure.value,
+        )
+
+    @staticmethod
+    @cache
+    def _session_dependency_closure(
+        uv: Path,
+        directory: Path,
+        wheels: tuple[tuple[str, Path], ...],
+        requirements: tuple[str, ...],
+    ) -> p.Result[Path]:
+        """Install one dependency closure once per session worker.
+
+        The session allocation owns one physical environment for the exact
+        wheels and requirements. Installation uses the configured uv link mode.
+        Each fixture environment binds that closure as a site directory it
+        never writes, avoiding repeated installation of the same dependencies.
+
+        Returns:
+            The closure environment, or the original installation failure.
+
+        """
+        digest = hashlib.sha256()
+        for name, wheel in wheels:
+            digest.update(f"{name}\0{wheel}\0".encode())
+        for requirement in requirements:
+            digest.update(f"{requirement}\0".encode())
+        closure = directory / "dependency-closures" / digest.hexdigest()
+        closure.parent.mkdir(parents=True, exist_ok=True)
+        created = u.Cli.run(
+            (str(uv), "venv", "--python", sys.executable, str(closure)),
+            m.Cli.RunRequest(cwd=directory),
+        )
+        if created.failure:
+            return r[Path].from_failure(created)
+        overrides = closure / "fixture-wheel-overrides.txt"
+        bound = u.Cli.files_write_text(
+            overrides,
+            "".join(f"{name} @ {wheel.as_uri()}\n" for name, wheel in wheels),
         )
         if bound.failure:
-            return r[bool].from_failure(bound)
-        return u.Cli.run_checked(
+            return r[Path].from_failure(bound)
+        return u.Cli.run(
             (
                 str(uv),
                 "pip",
                 "install",
                 "--python",
-                str(environment),
+                str(closure),
                 "--override",
                 str(overrides),
                 "--link-mode",
                 config.Infra.codegen.toolchain.uv_link_mode,
-                *(str(wheel) for wheel in wheels.value),
+                *(str(wheel) for _, wheel in wheels),
+                *requirements,
             ),
-            cwd=root,
+            m.Cli.RunRequest(cwd=directory),
+        ).map(lambda _: closure)
+
+    @staticmethod
+    def _bind_dependency_closure(environment: Path, closure: Path) -> p.Result[bool]:
+        """Bind a session closure into one fixture's own physical environment.
+
+        The fixture environment stays a separate physical venv: its own
+        ``site-packages`` and ``bin`` receive every case-local change, so a
+        test that installs into or recreates its environment never reaches
+        another test. The closure contributes its packages through a site
+        directory (its ``.pth`` files run) and its executables through links
+        for names the fixture environment does not define itself.
+
+        Returns:
+            The binding result.
+
+        """
+        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
+        closure_site = next(closure.glob("lib/python*/site-packages"), None)
+        if fixture_site is None or closure_site is None:
+            return r[bool].fail(
+                f"fixture environment has no site-packages: {environment}"
+            )
+        provisioned = Path(sys.executable).parent.name
+        fixture_bin = environment / provisioned
+        for executable in sorted((closure / provisioned).iterdir()):
+            destination = fixture_bin / executable.name
+            if not destination.exists() and not destination.is_symlink():
+                destination.symlink_to(executable)
+        return u.Cli.files_write_text(
+            fixture_site / "flext-fixture-dependencies.pth",
+            f"import site; site.addsitedir({str(closure_site)!r})\n",
         )
 
     @classmethod
@@ -519,7 +619,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         binary = u.Infra.managed_mise_binary(c.Infra.UV, Path.cwd())
         if binary.failure:
             return r[bool].from_failure(binary)
-        return u.Cli.run_checked(
+        return u.Cli.run(
             (
                 str(binary.value),
                 "pip",
@@ -532,8 +632,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 "--editable",
                 str(root),
             ),
-            cwd=root,
-        )
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda _: True)
 
     @classmethod
     def provision_scan_workspace(
@@ -541,6 +641,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         root: Path,
         *,
         session_runtime: p.Tests.SessionRuntime,
+        requirements: tuple[str, ...] = (),
     ) -> p.Result[bool]:
         """Provision a fixture workspace with the provider its rule plan elects.
 
@@ -549,7 +650,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
         (``test_rule_plan_target_environment``). A scannable fixture therefore
         carries the tool's own distribution together with the workspace's
         declared local dependency closure, never the invoking interpreter's
-        environment.
+        environment. The closure is installed once per session worker and
+        bound into the fixture's own environment.
 
         Returns:
             The installation result or the original environment failure.
@@ -569,6 +671,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             root,
             dependency_projects=dependency_projects,
             session_runtime=session_runtime,
+            requirements=requirements,
         )
 
     @staticmethod
@@ -636,16 +739,49 @@ class TestsFlextInfraUtilitiesToolingFixture:
         environments and Git objects it copies.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),
-                cwd=source.parent,
-            )
+                m.Cli.RunRequest(cwd=source.parent),
+            ).map(lambda _: True)
         )
 
     @staticmethod
-    def make_read_only(path: Path) -> None:
-        """Make one fixture path read-only."""
-        path.chmod(0o444)
+    def write_beyond_path_max(root: Path, file_name: str, content: bytes) -> Path:
+        """Write one file in a directory no path-based call can list.
+
+        The directory lies beyond ``PATH_MAX``, so listing it by path fails
+        with ``ENAMETOOLONG`` for every user, root included; permission bits
+        would not stop root. The tree is built with ``dir_fd``-relative calls
+        and stays inside ``root``.
+
+        Returns:
+            The lexical path of the unlistable directory.
+
+        """
+        segment = "d" * 200
+        depth = os.pathconf(root, "PC_PATH_MAX") // (len(segment) + 1) + 1
+        descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for _ in range(depth):
+                os.mkdir(segment, dir_fd=descriptor)
+                child = os.open(
+                    segment, os.O_RDONLY | os.O_DIRECTORY, dir_fd=descriptor
+                )
+                os.close(descriptor)
+                descriptor = child
+            written = os.open(
+                file_name,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o644,
+                dir_fd=descriptor,
+            )
+            try:
+                os.write(written, content)
+            finally:
+                os.close(written)
+        finally:
+            os.close(descriptor)
+        return root.joinpath(*(segment,) * depth)
 
     @staticmethod
     def copy_tracked_mise_seeds(root: Path, *, source_root: Path | None = None) -> None:
@@ -674,10 +810,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             u.Infra.managed_mise_self(tm.not_none(u.Infra.project_root(Path(__file__))))
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(reader), "trust", str(root / c.Infra.MISE_TOML_FILENAME)),
-                cwd=root,
-            )
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True)
         )
 
     @staticmethod
@@ -775,7 +911,6 @@ class TestsFlextInfraUtilitiesToolingFixture:
             return u.Cli.run(
                 [c.Infra.MAKE, *args],
                 m.Cli.RunRequest(
-                    check=False,
                     cwd=cwd,
                     env={
                         "GH_CONFIG_DIR": gh_config,
@@ -792,6 +927,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                         if (env is None or key not in env)
                         and (private_env is None or key not in private_env)
                     ),
+                    check=False,
                     output=(
                         c.Cli.ProcessOutputMode.TEXT
                         if capture

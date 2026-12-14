@@ -22,12 +22,14 @@ from flext_cli import u
 from git import GitError
 
 from flext_infra import c, m, p, r, settings
-from flext_infra._utilities import FlextInfraUtilitiesBase
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesRuntimeOwner,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
 )
-from flext_infra._utilities.runtime_owner import FlextInfraUtilitiesRuntimeOwner
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -122,10 +124,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         """
         query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            m.Cli.RunRequest(
-                check=False,
-                cwd=root,
-            ),
+            m.Cli.RunRequest(check=False, cwd=root),
         )
         if query.failure:
             return r[p.Infra.GitSigningConfigObservation].from_failure(query)
@@ -263,12 +262,14 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
             started_capture.model_dump_json(round_trip=True) + "\n",
         ).unwrap()
-        native = u.Cli.run_to_file(
+        native = u.Cli.run(
             command,
-            report_root / "execution.log",
-            cwd=root,
-            # A profiled capture profiles the captured check command itself.
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                output=c.Cli.ProcessOutputMode.FILE,
+                output_file=report_root / "execution.log",
+                cwd=root,
+                # A profiled capture profiles the captured check command itself.
                 live=True,
                 env=(
                     {
@@ -280,7 +281,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                     else None
                 ),
             ),
-        )
+        ).map(lambda output: output.outcome)
         if native.failure:
             return r[p.Infra.GateCaptureReport].from_failure(native)
         process = m.Cli.ProcessOutcome.model_validate(
@@ -407,7 +408,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 cls._submodules_dirty(root),
             ))
         except (GitError, OSError, ValueError) as exc:
-            return r[tuple[str, bool]].fail(f"worktree observation failed: {exc}")
+            return r[tuple[str, bool]].fail(
+                f"worktree observation failed: {exc}", exception=exc
+            )
 
     @staticmethod
     def _has_git_entry(root: Path) -> bool:
@@ -999,7 +1002,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         run = u.Cli.run(
             ("git", *arguments),
             m.Cli.RunRequest(
-                check=False,
                 cwd=root,
                 timeout=settings.Infra.git_command_timeout_seconds,
             ),

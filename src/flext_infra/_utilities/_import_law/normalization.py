@@ -163,11 +163,18 @@ class FlextInfraUtilitiesImportLawNormalization(
                 declared_files=tuple(initializer_effects.values()),
             )
             stack.callback(source_project.close)
-            owned = set(
-                FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            # One population owns the exclusion: the source inventory the run
+            # captured. The workspace inventory also lists tracked modules the
+            # scan targets exclude (scenario data), and the source view can
+            # only witness the captured ones; reading the others would demand
+            # an observation this run never took.
+            owned = {
+                path
+                for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
                     snapshot, root, project=source_project
                 )
-            )
+                if path in sources or path in initializer_effects
+            }
             sources = {path: source_project.source_text(path) for path in owned}
             selected = tuple(sorted(owned.intersection(files)))
             resources = cls._import_law_import_resources(

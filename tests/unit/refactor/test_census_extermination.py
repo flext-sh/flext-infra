@@ -217,8 +217,9 @@ class TestsFlextInfraCensusExtermination:
             "def doubled(value):\n"
             "    return formatter(value, value)\n"
         )
-        _aliases, _duplicates, shortest = FlextInfraRefactorCensus.extermination_rows(
-            sources={path: source},
+        with TestsFlextInfraCensusExtermination._rows(
+            tmp_path,
+            {path: source},
             objects=(
                 TestsFlextInfraCensusExtermination._object(
                     path, "clone", kind="function"
@@ -227,10 +228,9 @@ class TestsFlextInfraCensusExtermination:
                     path, "doubled", kind="function"
                 ),
             ),
-            duplicates=(),
             census_kinds=frozenset({"helper"}),
-        )
-        by_target = {row.target: row for row in shortest}
+        ) as (_aliases, _duplicates, shortest):
+            by_target = {row.target: row for row in shortest}
         tm.that(by_target["clone"].kind, eq="single-statement")
         tm.that(by_target["clone"].canonical_form, eq="factory(value, 1)")
         tm.that(by_target["clone"].cure, eq="inline-helper")

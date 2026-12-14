@@ -367,17 +367,18 @@ class TestsFlextInfraUtilitiesCodegen(
                 msg = "An installed project probe cannot inject Python source paths"
                 raise ValueError(msg)
             command = [str(u.Infra.runtime_python(runtime_root)), "-I", "-c", probe]
-            request = m.Cli.RunRequest(
-                check=False,
-                cwd=cwd,
-                remove_env_keys=("PYTHONPATH", "PYTHONHOME"),
-            )
+            options = m.Cli.ProcessOptions(remove_env_keys=("PYTHONPATH", "PYTHONHOME"))
         else:
             probe_env = dict(os.environ)
             probe_env["PYTHONPATH"] = os.pathsep.join(python_paths)
             command = [sys.executable, "-c", probe]
-            request = m.Cli.RunRequest(check=False, cwd=cwd, env=probe_env)
-        result = tm.ok(u.Cli.run([*command, *arguments], request))
+            options = m.Cli.ProcessOptions(env=probe_env)
+        result = tm.ok(
+            u.Cli.run(
+                [*command, *arguments],
+                m.Cli.RunRequest.model_validate({**dict(options), "cwd": cwd}),
+            ),
+        )
         return result.stdout.splitlines()
 
     @staticmethod
@@ -519,6 +520,8 @@ class TestsFlextInfraUtilitiesCodegen(
     @staticmethod
     def create_lazy_init_service(
         repository_root: Path,
+        *,
+        facts: dict[str, tuple[m.Infra.CodegenFilePlan, ...]] | None = None,
     ) -> codegen.FlextInfraCodegenLazyInit:
         """Provide the typed test helper `create_lazy_init_service`.
 
@@ -526,7 +529,9 @@ class TestsFlextInfraUtilitiesCodegen(
             The resulting ``FlextInfraCodegenLazyInit``.
 
         """
-        return codegen.FlextInfraCodegenLazyInit(repository_root=repository_root)
+        return codegen.FlextInfraCodegenLazyInit(
+            repository_root=repository_root, facts=facts
+        )
 
     @staticmethod
     def lazy_init_scenario(

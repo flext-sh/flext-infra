@@ -7,15 +7,16 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import signal
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import override
 
+import flext_infra
 from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
 from flext_infra.gates import FlextInfraGatesSmells
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSmellsGate:
@@ -26,16 +27,10 @@ class TestsFlextInfraSmellsGate:
 
         @classmethod
         @override
-        def run_raw(
+        def run(
             cls,
             cmd: Sequence[str],
-            cwd: t.Cli.TextPath | None = None,
-            timeout: int | None = None,
-            *,
-            options: p.Cli.ProcessOptions | None = None,
-            capture: bool = True,
-            env: Mapping[str, str] | None = None,
-            remove_env_keys: Sequence[str] | None = None,
+            request: p.Cli.RunRequest | None = None,
         ) -> p.Result[p.Cli.CommandOutput]:
             """Retain the scanner streams and the supervisor's real signal status.
 
@@ -43,7 +38,7 @@ class TestsFlextInfraSmellsGate:
                 The unmodified native process result.
 
             """
-            return super().run_raw(
+            return super().run(
                 (
                     "sh",
                     "-c",
@@ -56,15 +51,10 @@ class TestsFlextInfraSmellsGate:
                     c.Infra.QLTY_BINARY,
                     *cmd,
                 ),
-                cwd=cwd,
-                timeout=timeout,
-                options=options,
-                capture=capture,
-                env=env,
-                remove_env_keys=remove_env_keys,
+                request,
             )
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def smells_project(
         tmp_path: Path,
@@ -94,8 +84,8 @@ class TestsFlextInfraSmellsGate:
         output = tm.ok(
             u.Cli.run(
                 [c.Infra.QLTY_BINARY, "config", "show"],
-                m.Cli.RunRequest(check=False, cwd=root),
-            )
+                m.Cli.RunRequest(cwd=root),
+            ),
         )
         path = root / "effective-qlty.yaml"
         path.write_text(output.stdout, encoding=c.DEFAULT_ENCODING)
@@ -271,11 +261,13 @@ class TestsFlextInfraSmellsGate:
         return project / "src" / project.name.replace("-", "_")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_registry_exposes_the_canonical_gate() -> None:
         """Test registry exposes the canonical gate."""
         gate = FlextInfraGateRegistry.default().get("smells")
         tm.ok(gate is FlextInfraGatesSmells)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_project_configuration_is_a_blocking_failure(
         self,
         tmp_path: Path,
@@ -296,6 +288,7 @@ class TestsFlextInfraSmellsGate:
             eq=True,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_project_configuration_is_an_operational_error(
         self,
         tmp_path: Path,
@@ -326,7 +319,11 @@ class TestsFlextInfraSmellsGate:
 
     @staticmethod
     def _configure(root: Path) -> None:
-        tm.ok(u.Cli.run_checked(["git", "init", "-q", str(root)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "-q", str(root)], m.Cli.RunRequest()).map(
+                lambda _: True
+            )
+        )
         config_dir = root / c.Infra.QLTY_CONFIG_DIRNAME
         config_dir.mkdir()
         generated_config = (
@@ -339,6 +336,7 @@ class TestsFlextInfraSmellsGate:
             encoding=c.DEFAULT_ENCODING,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_zero_findings_scan_is_a_pass(
         self,
         tmp_path: Path,
@@ -360,6 +358,7 @@ class TestsFlextInfraSmellsGate:
         )
         tm.that(len(execution.issues), eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_finding_states_the_concrete_problem_and_the_fix(
         self,
         tmp_path: Path,
@@ -391,6 +390,7 @@ class TestsFlextInfraSmellsGate:
         tm.fail(any("{" in message for message in messages))
         tm.ok(all(" Fix: " in message for message in messages))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_signal_retains_every_published_finding_and_native_receipt(
         self,
         tmp_path: Path,
@@ -461,6 +461,7 @@ class TestsFlextInfraSmellsGate:
             eq=interrupted.raw_output,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ignored_check_file_is_never_scanned(
         self,
         tmp_path: Path,
@@ -487,6 +488,7 @@ class TestsFlextInfraSmellsGate:
         tm.ok(execution.result.passed)
         tm.that(execution.issues, length=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_qlty_scan_runs_without_project_metadata(
         self,
         tmp_path: Path,
@@ -504,8 +506,8 @@ class TestsFlextInfraSmellsGate:
         tm.ok(execution.result.passed)
         tm.that(execution.issues, length=0)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "variation",
         ["current", "raised", "similar-only", "disabled"],
     )

@@ -6,13 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
+import flext_infra
 from flext_infra import r, u as infra_u
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, tm, u
 
 _NATIVE = "error: The environment is outdated"
 _REMEDY = "make setup"
@@ -32,16 +33,10 @@ class _FakeRunner(infra_u.Cli):
 
     @classmethod
     @override
-    def run_raw(
+    def run(
         cls,
         cmd: Sequence[str],
-        cwd: t.Cli.TextPath | None = None,
-        timeout: int | None = None,
-        *,
-        options: p.Cli.ProcessOptions | None = None,
-        capture: bool = True,
-        env: Mapping[str, str] | None = None,
-        remove_env_keys: Sequence[str] | None = None,
+        request: p.Cli.RunRequest | None = None,
     ) -> p.Result[p.Cli.CommandOutput]:
         return r[p.Cli.CommandOutput].ok(
             m.Cli.CommandOutput(outcome=cls.outcome, stderr=_NATIVE)
@@ -52,7 +47,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
     """The remedy names ``make setup`` only for the native outdated exit."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("return_code", "timed_out", "signal", "remedied"),
         [
             (1, False, None, True),
@@ -100,7 +95,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
         tm.that(_REMEDY in message, eq=remedied)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("gitmodules", "all_packages"),
         [
             (None, False),

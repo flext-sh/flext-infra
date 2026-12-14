@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,6 +22,7 @@ class TestsFlextInfraModernizerPackagedManifest:
     """Exercise declared data through the public modernizer and generator."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernization_replaces_authored_build_targets(
         infra_git_repo: Path,
     ) -> None:

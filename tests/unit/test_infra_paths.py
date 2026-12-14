@@ -74,17 +74,11 @@ class TestsFlextInfraInfraPaths:
         ).unwrap()
         u.Cli.run(
             ["git", "config", "user.email", "tests@flext.sh"],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=member,
-            ),
+            m.Cli.RunRequest(check=False, cwd=member),
         ).unwrap()
         u.Cli.run(
             ["git", "config", "user.name", "FLEXT Tests"],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=member,
-            ),
+            m.Cli.RunRequest(check=False, cwd=member),
         ).unwrap()
         (member / "tracked.txt").write_text("fixture\n", encoding="utf-8")
         u.Cli.run(
@@ -99,17 +93,11 @@ class TestsFlextInfraInfraPaths:
         ).unwrap()
         u.Cli.run(
             ["git", "config", "user.email", "tests@flext.sh"],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=superproject,
-            ),
+            m.Cli.RunRequest(check=False, cwd=superproject),
         ).unwrap()
         u.Cli.run(
             ["git", "config", "user.name", "FLEXT Tests"],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=superproject,
-            ),
+            m.Cli.RunRequest(check=False, cwd=superproject),
         ).unwrap()
         u.Cli.run(
             [
@@ -122,10 +110,7 @@ class TestsFlextInfraInfraPaths:
                 "./member",
                 "member",
             ],
-            m.Cli.RunRequest(
-                check=False,
-                cwd=superproject,
-            ),
+            m.Cli.RunRequest(check=False, cwd=superproject),
         ).unwrap()
 
         result = u.Infra.resolve_repository_root_or_cwd(member)

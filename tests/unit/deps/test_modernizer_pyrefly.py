@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.usefixtures("pyproject_conform_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("pyproject_conform_runtime")
 class TestsFlextInfraModernizerPyrefly:
     """Tests pyrefly settings phase behavior."""
 
@@ -64,6 +65,7 @@ class TestsFlextInfraModernizerPyrefly:
         return payload, pyrefly, changes
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_omits_checkout_specific_analyzer_virtualenvs(
         tmp_path: Path,
     ) -> None:
@@ -98,10 +100,7 @@ class TestsFlextInfraModernizerPyrefly:
                     "-m",
                     "fixture",
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=child_origin,
-                ),
+                m.Cli.RunRequest(check=False, cwd=child_origin),
             ),
         )
         workspace = tmp_path / "workspace"
@@ -118,20 +117,14 @@ class TestsFlextInfraModernizerPyrefly:
                     str(child_origin),
                     "attached",
                 ],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=workspace,
-                ),
+                m.Cli.RunRequest(check=False, cwd=workspace),
             ),
         )
         linked = tmp_path / "linked"
         tm.ok(
             u.Cli.run(
                 ["git", "worktree", "add", "--detach", str(linked)],
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=child_origin,
-                ),
+                m.Cli.RunRequest(check=False, cwd=child_origin),
             ),
         )
         for project_dir in (workspace / "attached", linked):
@@ -153,6 +146,7 @@ class TestsFlextInfraModernizerPyrefly:
                 lacks="python-interpreter-path",
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_payload_receives_canonical_fields(self) -> None:
         """Root payloads receive version, default search path, and strict errors."""
         _, pyrefly, changes = self._applied()
@@ -176,7 +170,8 @@ class TestsFlextInfraModernizerPyrefly:
             },
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "retired_key",
         ["fallback-python-interpreter-name", "ignore-errors-in-generated-code"],
     )
@@ -188,6 +183,7 @@ class TestsFlextInfraModernizerPyrefly:
         tm.that(pyrefly, lacks=retired_key)
         tm.that(changes, eq=[f"tool.pyrefly set to {pyrefly}"])
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_stale_error_keys_are_removed(self) -> None:
         """Error keys outside the strict policy are removed, policy keys stay."""
         stale_key = "annotation-mismatch-retired"
@@ -208,6 +204,7 @@ class TestsFlextInfraModernizerPyrefly:
         )
         tm.that(changes, eq=[f"tool.pyrefly set to {pyrefly}"])
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_phase_is_idempotent(self) -> None:
         """A second Pyrefly run over the converged payload changes nothing."""
         payload, _, _ = self._applied()
@@ -220,6 +217,7 @@ class TestsFlextInfraModernizerPyrefly:
         )
         tm.that(second, empty=True)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_context_contributes_existing_source_directories(
         self,
         tmp_path: Path,
@@ -245,6 +243,7 @@ class TestsFlextInfraModernizerPyrefly:
             eq=["tests/**/*.py*"],
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_future_roots_are_deterministic(self, tmp_path: Path) -> None:
         """Keep pre-write import roots identical across repeated declarations."""
         rules = config.Infra.tooling.tools.pyrefly.path_rules
@@ -269,6 +268,7 @@ class TestsFlextInfraModernizerPyrefly:
             eq=sorted(f"{directory}/**/*.py*" for directory in declared),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_complete_empty_roots_do_not_rediscover_disk(self, tmp_path: Path) -> None:
         """A complete empty declaration keeps project-includes empty."""
         rules = config.Infra.tooling.tools.pyrefly.path_rules
@@ -284,7 +284,7 @@ class TestsFlextInfraModernizerPyrefly:
         tm.that(list(u.Tests.strings(pyrefly[c.Infra.PROJECT_INCLUDES])), eq=[])
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_render_context_includes_live_roots_the_scaffold_never_creates(
         tmp_path: Path,
     ) -> None:
@@ -371,6 +371,7 @@ class TestsFlextInfraModernizerPyrefly:
                 msg=f"{key}: runtime={runtime!r}; rendered={rendered_values!r}",
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_python_roots_feed_project_includes(self, tmp_path: Path) -> None:
         """Existing Python roots feed project-scoped Pyrefly includes."""
         project_dir = tmp_path / "flext-core"
@@ -390,6 +391,7 @@ class TestsFlextInfraModernizerPyrefly:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_include_globs_derive_existing_python_roots(
         tmp_path: Path,
     ) -> None:
@@ -417,6 +419,7 @@ class TestsFlextInfraModernizerPyrefly:
         tm.that(includes, eq=["scripts/**/*.py*", "src/**/*.py*", "tests/**/*.py*"])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_context_keeps_workspace_dependencies_out_of_search_path(
         tmp_path: Path,
     ) -> None:

@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import m, p, r
+from flext_infra import c, m, p, r
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeModulePatch,
@@ -291,7 +291,7 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
         if is_model:
             for statement in node.body:
                 if isinstance(statement, ast.AnnAssign) or (
-                    isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    isinstance(statement, c.Infra.AST_FUNCTION_TYPES)
                     and any(
                         "computed_field" in ast.unparse(decorator)
                         for decorator in statement.decorator_list
@@ -328,7 +328,7 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
 
     def _visit_signature(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.AST:
         visited = self.generic_visit(node)
-        if not isinstance(visited, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not isinstance(visited, c.Infra.AST_FUNCTION_TYPES):
             return visited
         arguments = visited.args
         for argument in (
@@ -394,7 +394,7 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
             if left is node.left and right is node.right:
                 return node
             return ast.BinOp(left=left, op=ast.BitOr(), right=right)
-        if not isinstance(node, (ast.Tuple, ast.List)):
+        if not isinstance(node, c.Infra.AST_SEQUENCE_DISPLAY_TYPES):
             return node
         elements = [self._project(elt, field=field) for elt in node.elts]
         if all(new is old for new, old in zip(elements, node.elts, strict=True)):
@@ -472,7 +472,7 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
 
         """
         if isinstance(node, ast.Subscript):
-            if isinstance(node.value, (ast.Name, ast.Attribute)):
+            if isinstance(node.value, c.Infra.AST_NAME_REFERENCE_TYPES):
                 base = self._model_spec(node.value)
                 if base is not None:
                     return ast.Subscript(
@@ -481,7 +481,7 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
                         ctx=ast.Load(),
                     )
             return None
-        if not isinstance(node, (ast.Name, ast.Attribute)) or (
+        if not isinstance(node, c.Infra.AST_NAME_REFERENCE_TYPES) or (
             isinstance(node, ast.Attribute) and node.attr in self._NON_MODEL_M
         ):
             return None

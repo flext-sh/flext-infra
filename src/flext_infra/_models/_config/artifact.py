@@ -716,6 +716,10 @@ class FlextInfraModelsConfigArtifact(
                 ),
             ),
         ]
+        ci_infra_maintenance: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(description="Distributions with explicit native CI maintenance"),
+        ]
         docs_site_unpublished: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(
@@ -1362,10 +1366,9 @@ class FlextInfraModelsConfigArtifact(
     class ArtifactRenderRoute(m.StrictModel):
         """One artifact render dispatch: entry, destination and its context."""
 
-        entry: Annotated[
-            FlextInfraModelsConfigTemplates.TemplateEntrySpec,
-            m.Field(frozen=True, description="Catalog entry being rendered"),
-        ]
+        entry: FlextInfraModelsConfigTemplates.TemplateEntrySpec = m.Field(
+            frozen=True, description="Catalog entry being rendered"
+        )
         destination: Annotated[
             str, m.Field(description="Repository-relative destination path")
         ]

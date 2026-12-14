@@ -258,6 +258,16 @@ class FlextInfraProtocolsCodemod:
             """Exact distribution/module target pairs."""
             ...
 
+        @property
+        def files(self) -> tuple[t.NonEmptyStr, ...]:
+            """File globs a source path must match; empty admits all."""
+            ...
+
+        @property
+        def ignores(self) -> tuple[t.NonEmptyStr, ...]:
+            """File globs excluded even when files admits."""
+            ...
+
     @runtime_checkable
     class RopeContractRuleTarget(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

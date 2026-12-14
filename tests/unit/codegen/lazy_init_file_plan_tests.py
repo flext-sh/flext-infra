@@ -11,19 +11,21 @@ import sys
 from contextlib import ExitStack
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenLazyInitFilePlans:
     """Prove lazy-init describes effects without owning publication."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("injected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("injected", [False, True])
     def test_planned_initializer_publishes_without_touching_authored_tests(
         tmp_path: Path,
         *,
@@ -74,6 +76,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.that(conftest.read_bytes(), eq=authored)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_concurrent_target_edit_refuses_publication(tmp_path: Path) -> None:
         """A destination edited after planning is never overwritten."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -90,6 +93,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.that(target.read_bytes(), eq=foreign)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_initializer_keeps_executable_declarations_after_generation(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -164,16 +168,14 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
                         "print(VALUE, load().value)"
                     ),
                 ),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=root,
-                ),
+                m.Cli.RunRequest(cwd=root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
         tm.that(consumer.stdout.strip(), eq=f"{value} {value}")
 
-    @c.Tests.MARK.parametrize("family", ["m", "p", "u"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["m", "p", "u"])
     def test_facade_plan_selects_declared_family_and_only_requested_module(
         self,
         tmp_path: Path,
@@ -232,7 +234,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         )
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def seed_conform_scope_repositories(
         tmp_path: Path,
@@ -329,8 +331,10 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
             tm.ok(u.Cli.atomic_write_text_file(path, source))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("scope", tuple(c.Infra.CodegenConformScope))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scope", tuple(c.Infra.CodegenConformScope)
+    )
     def test_lazy_planning_owns_exact_conform_repositories(
         scope: c.Infra.CodegenConformScope,
         seed_conform_scope_repositories: tuple[Path, Path, list[Path]],
@@ -367,8 +371,10 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("scope", tuple(c.Infra.CodegenConformScope))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scope", tuple(c.Infra.CodegenConformScope)
+    )
     def test_lazy_publication_owns_exact_conform_repositories(
         scope: c.Infra.CodegenConformScope,
         seed_conform_scope_repositories: tuple[Path, Path, list[Path]],
@@ -416,6 +422,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scope_outside_workspace_fails_planning(
         tmp_path: Path,
     ) -> None:
@@ -443,7 +450,8 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.that(init_path.read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("injected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("injected", [False, True])
     def test_multi_root_epoch_elects_same_named_packages_by_physical_owner(
         tmp_path: Path,
         *,
@@ -494,7 +502,10 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.fail(service.plan_files(), has="target module is ambiguous")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("failed_first", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "failed_first", [False, True]
+    )
     def test_target_ambiguity_survives_candidate_planning_failure(
         tmp_path: Path,
         *,
@@ -526,6 +537,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execute_rejects_apply_and_preserves_planned_targets(
         tmp_path: Path,
     ) -> None:
@@ -541,6 +553,7 @@ class TestsFlextInfraCodegenLazyInitFilePlans:
         tm.that(init_path.read_bytes(), eq=before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_target_is_a_causal_plan_failure(tmp_path: Path) -> None:
         """A missing target fails instead of widening to the workspace."""
         _, _, init_path, service = u.Tests.lazy_init_scenario(tmp_path)

@@ -6,12 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, m, tm, u
-
-pytestmark = c.Tests.MARK.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +21,10 @@ class TestsFlextInfraLazyInitBootstrapPackage:
     """Every initializer publishes its owning modules' declared contract."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("subpackage_first", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "subpackage_first", [False, True]
+    )
     def test_shipped_bootstrap_packages_publish_their_declared_classes(
         *, subpackage_first: bool
     ) -> None:
@@ -104,8 +107,56 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(output.stdout, has="declared bootstrap exports resolved")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("class_name", ["PublishedOwner", "DifferentDeclaredType"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_bootstrap_root_publishes_helpers_outside_lazy_mapping(
+        tmp_path: Path,
+    ) -> None:
+        """The bootstrap root exports its eager helpers but never maps them lazily."""
+        repository_root, package_root = u.Tests.create_lazy_init_workspace(
+            tmp_path, package_name=c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
+        )
+        helpers = c.Infra.LAZY_BOOTSTRAP_HELPERS
+        bootstrap_leaf = c.Infra.LAZY_BOOTSTRAP_MODULE.rpartition(".")[2]
+        (package_root / f"{bootstrap_leaf}{c.Infra.EXT_PYTHON}").write_text(
+            '"""Bootstrap helpers."""\n\n'
+            "from __future__ import annotations\n\n"
+            + "".join(
+                f'def {name}(*args: object) -> None:\n    """Bootstrap helper."""\n\n'
+                for name in helpers
+            )
+            + f"__all__ = {helpers!r}\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package_root / f"owner{c.Infra.EXT_PYTHON}").write_text(
+            '"""Published owner."""\n\n'
+            "class PublishedOwner:\n"
+            '    """Declared class."""\n\n'
+            "__all__ = ('PublishedOwner',)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
+        declared, exports = u.Tests.LazyInit.native_exports(
+            repository_root, package_root
+        )
+        tm.that(declared, eq=True)
+        tm.that(set(exports), eq={"PublishedOwner", *helpers})
+        mapping = next(
+            ast.literal_eval(tm.not_none(node.value))
+            for node in ast.parse(
+                (package_root / c.Infra.INIT_PY).read_text(encoding=c.DEFAULT_ENCODING)
+            ).body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == c.Infra.LAZY_IMPORTS
+        )
+        tm.that(set(mapping), eq={"PublishedOwner"})
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "class_name", ["PublishedOwner", "DifferentDeclaredType"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "module_name",
         [
             "owner",

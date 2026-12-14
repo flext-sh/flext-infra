@@ -63,8 +63,10 @@ class FlextInfraConstantsDocs:
         QUALITY_GATES = ("Quality Gates", "Verificações de qualidade")
         QUALITY_BODY = (
             (
-                "Consult `make help` for the current command surface. Each verb "
-                "performs its declared operation. `make setup` installs the committed "
+                "Consult `make help` for the current command surface. Local agents "
+                "use `ai-hub run -- COMMAND`, for example `ai-hub run -- make lints`. "
+                "Keep bootstrap, internal recipes, hooks and CI direct. "
+                "`make setup` installs the committed "
                 "frozen locks; only `make upg` resolves updates and writes locks. "
                 "Ordinary validation uses `make check` (primary by default) and "
                 "incremental `make tests`. Request `make check-full` and "
@@ -80,8 +82,10 @@ class FlextInfraConstantsDocs:
                 "precedes installation."
             ),
             (
-                "Consulte `make help` para conhecer os comandos atuais. Cada verbo "
-                "executa sua operação declarada. `make setup` instala os locks "
+                "Consulte `make help` para conhecer os comandos atuais. Agentes "
+                "locais usam `ai-hub run -- COMANDO`, como `ai-hub run -- make lints`. "
+                "A instalação inicial, as receitas internas, os hooks e a CI "
+                "continuam diretos. `make setup` instala os locks "
                 "congelados e versionados; somente `make upg` resolve atualizações "
                 "e escreve locks. A validação ordinária usa `make check` (fase "
                 "primária por padrão) e `make tests` incremental. Solicite "
@@ -371,6 +375,9 @@ class FlextInfraConstantsDocs:
         "from the workspace root. -->"
     )
     "First line of a member guide projected from the workspace source."
+    DOCS_PROJECTION_DIGEST_PREFIX: ClassVar[str] = "<!-- Projection digest: sha256:"
+    "Third line of a member guide: the digest of its bytes without this line."
+    DOCS_PROJECTION_DIGEST_SUFFIX: ClassVar[str] = "; a hand edit fails make check. -->"
     PYTHON_FENCE_RUFF_EXTEND_IGNORE: ClassVar[Sequence[str]] = (
         # A documentation example's lines are its content: an import-only block
         # shows the API to use or avoid, a repeated name contrasts good and bad.

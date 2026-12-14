@@ -9,7 +9,9 @@ from __future__ import annotations
 import ast
 import concurrent.futures
 import difflib
+import hashlib
 import json
+import operator
 import os
 import re
 import sys
@@ -28,14 +30,16 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesLintRecipes,
     FlextInfraUtilitiesProcess,
     FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesResourceLimits,
 )
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitSemanticPaths,
     FlextInfraUtilitiesGitStateCheckpoint,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -72,83 +76,116 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 candidate is a caller defect, not a repair condition.
 
         """
-        arguments, line_limit = settings
+        arguments = settings[0]
         try:
             FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
-        except Exception as syntax_error:  # ruff: ignore[blind-except] - convert any rope parse failure to SyntaxError
+        except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
-        if before_source is None:
-            normalized = cls.normalize_python_text(path, source, settings=arguments)
-        else:
-            normalized = cls._normalize_edited_source(
+        if before_source is not None:
+            return cls._normalize_edited_source(
                 path, source, before_source, settings=arguments
+            ).flat_map(
+                lambda edited: cls._width_guarded(
+                    repository_root,
+                    path,
+                    edited[0],
+                    (before_source, edited[1]),
+                    settings=settings,
+                )
             )
-        if normalized.failure:
-            return normalized
-        # A protected edit never publishes bytes the destination's own format
-        # policy rejects: the declared width recipe and formatter must satisfy
-        # an introduced E501, or the live source stays untouched. An E501 already
-        # in authored bytes, like every finding the repair set does not own,
-        # belongs to ``make check``.
+        repaired = cls._repaired_python_text(path, source, settings=arguments)
+        if repaired.failure:
+            return r[str].from_failure(repaired)
+        text, width_clean = repaired.value
+        # The repair's explicit E501 listing ran over these exact bytes and
+        # reported no row. The destination's lint selection reports a subset of
+        # those findings, so the width guard cannot find the failure it exists
+        # for: a second Ruff run would only repeat the listing's answer.
+        if width_clean:
+            return r[str].ok(text)
+        return cls._width_guarded(repository_root, path, text, None, settings=settings)
+
+    @classmethod
+    def _width_guarded(
+        cls,
+        repository_root: Path,
+        path: Path,
+        normalized: str,
+        before: tuple[str, frozenset[str]] | None,
+        *,
+        settings: tuple[Sequence[str], int | None],
+    ) -> p.Result[str]:
+        """Refuse an introduced E501 the declared width recipe cannot satisfy.
+
+        ``before`` pairs a rewrite's existing bytes with the Ruff codes the
+        edited normalizer already read from exactly those bytes, so their
+        inherited findings are never read twice.
+
+        A protected edit never publishes bytes the destination's own format
+        policy rejects: the declared width recipe and formatter must satisfy
+        an introduced E501, or the live source stays untouched. An E501 already
+        in authored bytes, like every finding the repair set does not own,
+        belongs to ``make check``.
+
+        Returns:
+            The normalized source, its width repair, or the original failure.
+
+        """
+        arguments, line_limit = settings
         diagnostics: list[tuple[str, int, str]] = []
         remaining = cls._ruff_stdin_codes(
-            path, normalized.value, settings=arguments, diagnostics=diagnostics
+            path, normalized, settings=arguments, diagnostics=diagnostics
         )
         if remaining.failure:
             return r[str].from_failure(remaining)
         width = c.Infra.FORMATTER_UNSATISFIED_CODE
-        inherited: frozenset[str] = frozenset()
-        if before_source is not None:
-            before = cls._ruff_stdin_codes(path, before_source, settings=arguments)
-            if before.failure:
-                return r[str].from_failure(before)
-            inherited = before.value
-        if width in remaining.value and width not in inherited:
-            original = f"ruff check failed for {path}: {width}\n" + "\n".join(
-                detail for _name, _row, detail in diagnostics
+        before_source, inherited = before or (None, frozenset[str]())
+        if width not in remaining.value or width in inherited:
+            return r[str].ok(normalized)
+        original = f"ruff check failed for {path}: {width}\n" + "\n".join(
+            detail for _name, _row, detail in diagnostics
+        )
+        tooling = (
+            FlextInfraUtilitiesProjectManagedArtifacts
+            .load_tooling_inputs(repository_root)
+            .unwrap()
+            .document
+        )
+        rows = [
+            row
+            for name, row, _detail in diagnostics
+            if tooling.tools.ruff.lint.fix_recipes.get(name)
+            is c.Infra.LintFixRecipe.WRAP_LONG_LINE
+        ]
+        if not rows or (arguments and line_limit is None):
+            return r[str].fail(original)
+        limit = (
+            line_limit
+            if line_limit is not None
+            else FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
+                tooling, "ruff", "line-length", int
             )
-            tooling = (
-                FlextInfraUtilitiesProjectManagedArtifacts
-                .load_tooling_inputs(repository_root)
-                .unwrap()
-                .document
+        )
+        repaired = FlextInfraUtilitiesLintRecipes.wrap_long_lines(
+            normalized, rows, limit=limit
+        )
+        formatted = (
+            cls._ruff_stdin_pass(
+                path,
+                repaired,
+                (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply),
+                settings=arguments,
             )
-            rows = [
-                row
-                for name, row, _detail in diagnostics
-                if tooling.tools.ruff.lint.fix_recipes.get(name)
-                is c.Infra.LintFixRecipe.WRAP_LONG_LINE
-            ]
-            if not rows or (arguments and line_limit is None):
-                return r[str].fail(original)
-            limit = (
-                line_limit
-                if line_limit is not None
-                else FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                    tooling, "ruff", "line-length", int
-                )
+            if before_source is None
+            else cls._format_rewrite(
+                path, (before_source, repaired), settings=arguments
             )
-            repaired = FlextInfraUtilitiesLintRecipes.wrap_long_lines(
-                normalized.value, rows, limit=limit
+        )
+        return formatted.flat_map(
+            lambda formatted: cls._checked_width_repair(
+                path, formatted, original, settings=arguments
             )
-            formatted = (
-                cls._ruff_stdin_pass(
-                    path,
-                    repaired,
-                    (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply),
-                    settings=arguments,
-                )
-                if before_source is None
-                else cls._format_rewrite(
-                    path, (before_source, repaired), settings=arguments
-                )
-            )
-            return formatted.flat_map(
-                lambda formatted: cls._checked_width_repair(
-                    path, formatted, original, settings=arguments
-                )
-            )
-        return normalized
+        )
 
     @classmethod
     def _checked_width_repair(
@@ -181,27 +218,31 @@ class FlextInfraUtilitiesProtectedEditLinting:
         before_source: str,
         *,
         settings: Sequence[str] = (),
-    ) -> p.Result[str]:
+    ) -> p.Result[tuple[str, frozenset[str]]]:
         """Repair only the findings the edit introduced, then format.
 
         Returns:
-            The repaired and formatted source, or the repair failure.
+            The repaired and formatted source with the Ruff codes of
+            ``before_source``, or the repair failure.
 
         """
         source = cls.remove_orphaned_text_imports(before_source, source)
+        result_type = r[tuple[str, frozenset[str]]]
         before_codes = cls._ruff_stdin_codes(path, before_source, settings=settings)
         if before_codes.failure:
-            return r[str].from_failure(before_codes)
+            return result_type.from_failure(before_codes)
         after_codes = cls._ruff_stdin_codes(path, source, settings=settings)
         if after_codes.failure:
-            return r[str].from_failure(after_codes)
+            return result_type.from_failure(after_codes)
         introduced = sorted(after_codes.value - before_codes.value)
         if introduced:
             repaired = cls.ruff_select_fix(path, source, introduced, settings=settings)
             if repaired.failure:
-                return repaired
+                return result_type.from_failure(repaired)
             source = repaired.value
-        return cls._format_rewrite(path, (before_source, source), settings=settings)
+        return cls._format_rewrite(
+            path, (before_source, source), settings=settings
+        ).map(lambda formatted: (formatted, before_codes.value))
 
     @classmethod
     def _format_rewrite(
@@ -528,6 +569,36 @@ class FlextInfraUtilitiesProtectedEditLinting:
         return r[bool].ok(value=True)
 
     @classmethod
+    def normalize_python_identity(cls, path: Path) -> p.Result[str]:
+        """Digest every input ``normalize_python_text`` reads besides the source.
+
+        Those are the active environment's Ruff executable, the declared
+        repair and format surfaces, and the settings Ruff resolves for
+        ``path`` (an existing file whose owning configuration applies) under
+        the same environment, so a configuration-only change is a new digest.
+
+        Returns:
+            The hex digest of that normalizer, or Ruff's native failure.
+
+        """
+        executable = Path(cls._workspace_tool_command(c.Infra.RUFF)[0])
+        resolved = u.Cli.run(
+            (str(executable), c.Infra.CHECK, "--show-settings", str(path)),
+            m.Cli.RunRequest(
+                cwd=cls._command_cwd(path, path.parent),
+                env=cls._command_env(),
+                remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                timeout=cls._gate_deadline(),
+            ),
+        )
+        if resolved.failure:
+            return r[str].from_failure(resolved)
+        hasher = hashlib.sha256(executable.read_bytes())
+        hasher.update(config.Infra.codegen.make.ruff.model_dump_json().encode())
+        hasher.update(resolved.value.stdout.encode())
+        return r[str].ok(hasher.hexdigest())
+
+    @classmethod
     def normalize_python_text(
         cls, path: Path, source: str, *, settings: Sequence[str] = ()
     ) -> p.Result[str]:
@@ -541,6 +612,21 @@ class FlextInfraUtilitiesProtectedEditLinting:
 
         Returns:
             The repaired and formatted source, or Ruff's native failure.
+
+        """
+        return cls._repaired_python_text(path, source, settings=settings).map(
+            operator.itemgetter(0)
+        )
+
+    @classmethod
+    def _repaired_python_text(
+        cls, path: Path, source: str, *, settings: Sequence[str] = ()
+    ) -> p.Result[tuple[str, bool]]:
+        """Repair, format and wrap one candidate, keeping the width evidence.
+
+        Returns:
+            The repaired source and whether Ruff's E501 listing of exactly
+            those bytes reported no row, or Ruff's native failure.
 
         """
         declared = config.Infra.codegen.make.ruff
@@ -567,7 +653,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
     @classmethod
     def _wrap_long_annotations(
         cls, path: Path, source: str, *, settings: Sequence[str] = ()
-    ) -> p.Result[str]:
+    ) -> p.Result[tuple[str, bool]]:
         """Parenthesize annotated parameters the formatter cannot split.
 
         A ``name: Holder.Member,`` line longer than the project's limit has no
@@ -576,7 +662,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         configuration, so no limit is restated here.
 
         Returns:
-            The source with only its long annotation lines reformatted.
+            The source with only its long annotation lines reformatted, and
+            whether the listing proved the returned bytes free of E501 rows
+            (only when nothing was reported, so nothing was rewritten).
 
         """
         listed = cls._ruff_stdin_pass(
@@ -594,11 +682,13 @@ class FlextInfraUtilitiesProtectedEditLinting:
             settings=settings,
         )
         if listed.failure:
-            return listed
+            return r[tuple[str, bool]].from_failure(listed)
         rows = {
             int(finding["location"]["row"])
             for finding in json.loads(listed.value or "[]")
         }
+        if not rows:
+            return r[tuple[str, bool]].ok((source, True))
         lines = source.splitlines(keepends=True)
         wrapped = False
         for row in rows:
@@ -613,13 +703,13 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
             wrapped = True
         if not wrapped:
-            return r[str].ok(source)
+            return r[tuple[str, bool]].ok((source, False))
         return cls._ruff_stdin_pass(
             path,
             "".join(lines),
             (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply),
             settings=settings,
-        )
+        ).map(lambda formatted: (formatted, False))
 
     @classmethod
     def ruff_select_fix(
@@ -818,21 +908,6 @@ class FlextInfraUtilitiesProtectedEditLinting:
         return u.Cli.json_pick_str(finding, "name"), row, detail
 
     @classmethod
-    def _ruff_environment(cls) -> Mapping[str, str]:
-        """Run Ruff with the gate environment and the shared external cache.
-
-        Returns:
-            The lint environment carrying the shared external Ruff cache.
-
-        """
-        return {
-            **cls._command_env(),
-            c.Infra.RUFF_CACHE_ENVIRONMENT_VARIABLE: str(
-                FlextInfraUtilitiesResourceLimits.ruff_cache_directory()
-            ),
-        }
-
-    @classmethod
     def ruff_files(
         cls, arguments: Sequence[str], paths: Sequence[Path]
     ) -> p.Result[bool]:
@@ -850,19 +925,19 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for path in paths:
             grouped.setdefault(cls._command_cwd(path, path.parent), []).append(path)
         for project, members in grouped.items():
-            executed = u.Cli.run_checked(
+            executed = u.Cli.run(
                 (
                     *cls._workspace_tool_command(c.Infra.RUFF),
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                cwd=project,
-                options=m.Cli.ProcessOptions(
-                    env=cls._ruff_environment(),
+                m.Cli.RunRequest(
+                    cwd=project,
+                    env=cls._command_env(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
+                    timeout=cls._gate_deadline(),
                 ),
-                timeout=cls._gate_deadline(),
-            )
+            ).map(lambda _: True)
             if executed.failure:
                 return r[bool].from_failure(executed)
         return r[bool].ok(value=True)
@@ -891,7 +966,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             f"normalize: ruff {arguments[0]} settings source="
             f"{'staged' if settings else 'none'} project={command_cwd} path={path}"
         ).unwrap()
-        environment = cls._ruff_environment()
+        environment = cls._command_env()
         executed = u.Cli.run(
             (
                 *cls._workspace_tool_command(c.Infra.RUFF),
@@ -1543,7 +1618,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
         environment = dict(cls._command_env())
         if tool_name == c.Infra.RUFF:
-            environment = dict(cls._ruff_environment())
+            environment = dict(cls._command_env())
         run_result = u.Cli.run(
             cmd,
             m.Cli.RunRequest(
@@ -1778,6 +1853,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
+        )
         with FlextInfraUtilitiesBase.bounded_pool(
             config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
@@ -1787,7 +1865,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     path,
                     workspace,
                     gates=gates,
-                    remaining=pool.share,
+                    remaining=share,
                 ): path
                 for path in ordered_paths
             }

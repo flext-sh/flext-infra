@@ -205,6 +205,10 @@ class FlextInfraConstantsSharedInfra:
     DEFAULT_SRC_DIR: ClassVar[str] = "src"
 
     # --- Fresh-process import probe templates ---
+    # The prelude imports only the standard library and the third-party
+    # validators: no FLEXT package loads before every probed package's import
+    # and eager-binding snapshot, so a check owner's own import can never bind
+    # a probed package's exports and grade the probe instead of the package.
     FRESH_IMPORT_PRELUDE: ClassVar[str] = (
         "import importlib, sys\n"
         "from importlib.metadata import EntryPoint\n"
@@ -220,9 +224,20 @@ class FlextInfraConstantsSharedInfra:
         "if len(_modules_loaded) > {max_modules!r}:\n"
         "    raise ImportError(\n"
         "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
-        "        f'modules, over the {{max_modules!r}} budget'\n"
+        "        'modules, over the {max_modules!r} budget'\n"
         "    )\n"
         "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
+        # Only Core publishes the installer it uses to attach the lazy hooks.
+        # Inspect the already loaded owner without resolving a single export.
+        "if module.__name__ == {bootstrap_root!r}:\n"
+        "    _owner = sys.modules.get({bootstrap_module!r})\n"
+        "    _lazy = vars(module).get('_LAZY_IMPORTS')\n"
+        "    if _owner is not None and isinstance(_lazy, dict):\n"
+        "        _eager = [n for n in _eager if not (\n"
+        "            n in {bootstrap_helpers!r} and n not in _lazy\n"
+        "            and callable(vars(module)[n])\n"
+        "            and vars(module)[n] is vars(_owner).get(n)\n"
+        "        )]\n"
         "if _eager:\n"
         "    raise ImportError(\n"
         "        f'{{module.__name__}}: pre-discovery bound {{_eager[:5]}} '\n"
@@ -239,7 +254,10 @@ class FlextInfraConstantsSharedInfra:
     # Finally, every pydantic class reachable from them must be complete at
     # import: a deferred annotation would need the banned ``model_rebuild`` or
     # fail at first use.
+    # Each resolution re-reads its own probed package, because the imports of
+    # every probed package run first, before the check owners load.
     FRESH_IMPORT_EXPORT_RESOLVE_CODE: ClassVar[str] = (
+        "module = sys.modules[{package!r}]\n"
         "for name in (*{exports!r}, *getattr(module, '__all__', ())):\n"
         "    getattr(module, name)\n"
         "if not isinstance(getattr(module, '__all__', ()), tuple):\n"

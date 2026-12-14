@@ -11,7 +11,9 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import check, codegen, infra, u
+from flext_infra import infra, u
+from flext_infra.check import FlextInfraGateRegistry
+from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, config, m, p, t
 from tests._utilities import TestsFlextInfraUtilitiesToml
 
@@ -42,7 +44,7 @@ class TestsFlextInfraUtilitiesConform:
 
         """
         ruff_cfg = config.Infra.tooling.tools.ruff
-        delegated = check.FlextInfraGateRegistry.default().delegated_lint_rules(
+        delegated = FlextInfraGateRegistry.default().delegated_lint_rules(
             ruff_cfg.lint.rule_owners,
             check_gates=config.Infra.codegen.make.check_gates_default,
             repair_gates=(
@@ -146,7 +148,7 @@ class TestsFlextInfraUtilitiesConform:
             The planning result exactly as the public conform boundary binds it.
 
         """
-        return codegen.FlextInfraCodegenConform.Generate(
+        return FlextInfraCodegenConform.Generate(
             repository_root=root,
             state=m.Infra.CodegenConformState(
                 repository_root=root,

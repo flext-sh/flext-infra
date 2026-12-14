@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, t, tm, u
 
@@ -91,8 +92,10 @@ class TestsFlextInfraModCheckApplyParity:
         )
         return root, source
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("options", [("--check",), ()])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "options", [("--check",), ()]
+    )
     def test_invalid_rule_fixture_stops_every_mode_before_the_scan(
         self,
         mod_workspace: Path,
@@ -109,7 +112,7 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, lacks="mod: ast-grep scan providers")
         tm.that(sample.read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_plans_and_lists_the_module_naming_campaign(
         self,
         tmp_path: Path,
@@ -126,8 +129,10 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, has="1 pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("options", [("--check",), ()])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "options", [("--check",), ()]
+    )
     def test_rule_selection_does_not_plan_module_naming(
         self,
         tmp_path: Path,

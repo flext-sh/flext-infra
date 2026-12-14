@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -16,7 +17,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
     """Drive the public rule plan against target repositories."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unprovisioned_target_fails_loud_with_its_environment(
         tmp_path: Path,
     ) -> None:
@@ -28,7 +29,11 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             'dependencies = ["pulumi-oci"]\n',
             encoding="utf-8",
         )
-        tm.ok(u.Cli.capture(["git", "init", "--quiet", str(project)]))
+        tm.ok(
+            u.Cli.run(["git", "init", "--quiet", str(project)], m.Cli.RunRequest()).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         probe = (
             "from pathlib import Path\n"
             "from flext_infra import u\n"
@@ -43,13 +48,15 @@ class TestsFlextInfraRulePlanTargetEnvironment:
             u.Cli.run(
                 (sys.executable, "-c", probe),
                 m.Cli.RunRequest(
-                    check=False, cwd=project, env={"RUNTIME_ROOT": str(project)}
+                    cwd=project,
+                    env={"RUNTIME_ROOT": str(project)},
                 ),
             )
         )
         tm.that(observed.stdout, has="target repository environment is not provisioned")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_target_elects_from_its_own_environment() -> None:
         """The provisioned workspace target composes its plan from its own venv."""
         root = u.Infra.runtime_owner_root(Path(__file__).resolve().parent).unwrap()

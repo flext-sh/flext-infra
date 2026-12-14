@@ -10,6 +10,7 @@ import sys
 from itertools import permutations
 from pathlib import Path
 
+import flext_infra
 from tests import c, config, infra, m, t, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrix
 
@@ -18,7 +19,8 @@ class TestsFlextInfraRuntimeModuleOwners:
     """Resolve declarations through the same strict layers as generation."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "roles",
         [
             {"unknown": "configuration"},
@@ -57,6 +59,7 @@ class TestsFlextInfraRuntimeModuleOwners:
         tm.fail((tmp_path / "src").exists())
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_override_does_not_change_other_fleet_owners(
         tmp_path: Path,
     ) -> None:
@@ -109,8 +112,10 @@ class TestsFlextInfraRuntimeModuleOwners:
                     )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(c.MergeStrategy.OVERRIDE, [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.MergeStrategy.OVERRIDE, [False, True]
+    )
     def test_generated_owners_keep_lazy_singletons_for_every_import_order(
         tmp_path: Path, *, override: bool
     ) -> None:
@@ -218,10 +223,7 @@ for singleton in (config, settings):
                         names["settings"],
                         *order,
                     ],
-                    m.Cli.RunRequest(
-                        check=False,
-                        cwd=root,
-                    ),
+                    m.Cli.RunRequest(check=False, cwd=root),
                 )
             )
             tm.that(

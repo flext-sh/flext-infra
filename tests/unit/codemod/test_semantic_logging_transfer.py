@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, m, p, r, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +26,8 @@ class TestsFlextInfraSemanticLoggingTransfer:
     """Native receivers, old owners and generated exports cut over together."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "complete",
@@ -71,7 +73,9 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
         }
         if case == "source-drift":
-            with u.Tests.raises(ValueError, match=r"source|directory|identity"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"source|directory|identity"
+            ):
                 TestsFlextInfraSemanticLoggingTransfer._plan_logging_source_drift(
                     root, report, legacy, original[legacy]
                 )
@@ -93,7 +97,9 @@ class TestsFlextInfraSemanticLoggingTransfer:
             }
             with (
                 infra.rope_workspace(root) as workspace,
-                u.Tests.raises(ValueError, match=messages[case]),
+                flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match=messages[case]
+                ),
             ):
                 FlextInfraCodemodSemanticApply.apply(
                     root,
@@ -453,4 +459,4 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 m.Cli.RunRequest(check=False, cwd=root),
             )
         )
-        tm.that(outcome.outcome.raw_return_code, eq=0, msg=outcome.stderr)
+        tm.that(u.Cli.process_succeeded(outcome.outcome), eq=True, msg=outcome.stderr)

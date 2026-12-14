@@ -993,9 +993,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             bindings = self._provider_source_bindings(module_name, provider, resource)
             # A lexical collector may shadow an initializer export with None;
             # the installer literal remains the declaration SSOT for that name.
-            reference = bindings.get(attributes[0]) or self._lazy_declared_reference(
-                module_name, resource, attributes[0]
-            )
+            reference = bindings.get(attributes[0]) or self._provider_lazy_bindings(
+                self._providers[module_name]
+            ).get(attributes[0])
             if reference is None:
                 return self._unresolved_declared_reference(
                     provider,
@@ -1073,31 +1073,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 )
                 self._modules[module_name] = bindings
             return bindings
-
-        def _lazy_declared_reference(
-            self,
-            module_name: str,
-            resource: p.Infra.RopeResource,
-            name: str,
-        ) -> p.Infra.SourceClassReference | None:
-            """Read the core installer's declared route when inventory shadows it.
-
-            The literal ``install_lazy_exports`` mapping is the declaration
-            SSOT for initializers; a lexical collector that shadows an exported
-            name with ``None`` must not erase the publisher route.
-
-            Returns:
-                The declared reference, or None when nothing is declared.
-
-            """
-            captured = self._sources.get(module_name)
-            if captured is not None:
-                source_path = captured[0]
-            else:
-                source_path = Path(resource.real_path)
-                if resource.is_folder():
-                    source_path /= c.Infra.INIT_PY
-            return self._initializer_declarations(module_name, source_path).get(name)
 
         def _initializer_declarations(
             self, module_name: str, source_path: Path
@@ -1395,7 +1370,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             self,
             module: t.Infra.RopeSemanticModule,
             name: str,
-        ) -> m.Infra.SourceClassReference | None:
+        ) -> p.Infra.SourceClassReference | None:
             """Read a module-level ``__getattr__`` import for a declared name.
 
             A stdlib package may publish a name only through the PEP 562
@@ -1477,7 +1452,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     literal = ast.literal_eval(node.value)
                 except ValueError:
                     return ()
-                if isinstance(literal, (list, tuple)):
+                if isinstance(literal, c.SEQUENCE_PAIR_TYPES):
                     return tuple(str(item) for item in literal)
             return ()
 
@@ -2267,12 +2242,51 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 return (self._object_id,)
             if identity in self._definitions:
                 declared = self._definitions[identity].bases
+                if declared is None:
+                    declared = self._declared_source_bases(identity)
                 return (
                     tuple(self._resolve(base) for base in declared)
                     if declared
                     else (self._object_id,)
                 )
             return self._external_bases(identity)
+
+        def _declared_source_bases(
+            self, identity: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Materialize the requested declaration through the existing collector.
+
+            Returns:
+                Base references from the declaration's original lexical bindings.
+
+            Raises:
+                ValueError: The native provider cannot identify the declaration.
+
+            """
+            module_name, _class_name, line = identity.rsplit(":", 2)
+            provider = self._providers[module_name]
+            resource = provider.get_resource()
+            if resource is None:
+                message = f"Source class has no declared resource: {identity}"
+                raise ValueError(message)
+            request = m.Infra.SourceBindingInventoryRequest(
+                project=self._project,
+                module=module_name,
+                path=Path(resource.real_path),
+                source=provider.source_code,
+                required_base_line=int(line),
+                allow_conditional=True,
+            )
+            FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+                request,
+                self._definitions,
+                provider=provider,
+            )
+            declared = self._definitions[identity].bases
+            if declared is None:
+                message = f"Requested source bases were not declared: {identity}"
+                raise ValueError(message)
+            return declared
 
         def _external_bases(self, identity: str) -> t.StrTuple:
             """Return the native base identities of one external builtin class.

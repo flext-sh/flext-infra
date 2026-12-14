@@ -9,16 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, settings
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMiseToolchainRepair:
     """Exercise process-start settings through the actual public CLI."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def legacy_mise_workspace(
         tmp_path: Path,
@@ -51,12 +52,12 @@ class TestsFlextInfraMiseToolchainRepair:
         generated = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(options),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -71,6 +72,7 @@ class TestsFlextInfraMiseToolchainRepair:
         return tmp_path, reader, legacy_version, options
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_platform_repair_migrates_a_native_legacy_lock(
         legacy_mise_workspace: tuple[Path, Path, int, m.Cli.ProcessOptions],
     ) -> None:
@@ -135,12 +137,12 @@ class TestsFlextInfraMiseToolchainRepair:
         verified = tm.ok(
             u.Cli.run(
                 (str(reader), "-C", str(tmp_path), "lock", "--check"),
-                m.Cli.RunRequest(
-                    check=False,
-                    cwd=tmp_path,
-                    timeout=c.Infra.TIMEOUT_LONG,
-                    options=options,
-                ),
+                m.Cli.RunRequest.model_validate({
+                    **dict(options),
+                    "cwd": tmp_path,
+                    "timeout": c.Infra.TIMEOUT_LONG,
+                    "check": False,
+                }),
             ),
         )
         tm.that(
@@ -150,6 +152,7 @@ class TestsFlextInfraMiseToolchainRepair:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_verifies_without_replacing_the_native_installation() -> None:
         """The shared execution mode retains the selected binary's identity."""
         root = tm.ok(
@@ -170,9 +173,7 @@ class TestsFlextInfraMiseToolchainRepair:
                         entry.selector or entry.name,
                     ),
                     m.Cli.RunRequest(
-                        check=False,
-                        cwd=root,
-                        timeout=c.Infra.TIMEOUT_SHORT,
+                        check=False, cwd=root, timeout=c.Infra.TIMEOUT_SHORT
                     ),
                 ),
             )
@@ -217,7 +218,8 @@ class TestsFlextInfraMiseToolchainRepair:
         tm.that(after, eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("selected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("selected", [False, True])
     def test_invalid_selection_fails_before_installation(
         tmp_path: Path,
         *,

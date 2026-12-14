@@ -157,17 +157,18 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         """
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         finder = refactors.semantic_finder(module)
+        result_arguments = {"result": "object=flext_core.result.FlextResult"}
         result_finder = refactors.semantic_finder(
             module,
-            arguments={"result": "name=flext_core.result.FlextResult"},
+            arguments=result_arguments,
         )
         regions: set[tuple[int, int, int | None]] = set()
-        for matcher, pattern in (
-            (finder, "${declared}: ${annotation}"),
-            (finder, "${declared}: ${annotation} = ${value}"),
-            (result_finder, "${result}[${annotation}]"),
+        for matcher, pattern, arguments in (
+            (finder, "${declared}: ${annotation}", None),
+            (finder, "${declared}: ${annotation} = ${value}", None),
+            (result_finder, "${result}[${annotation}]", result_arguments),
         ):
-            for match in matcher.get_matches(pattern):
+            for match in matcher.get_matches(pattern, arguments):
                 begin, end = refactors.semantic_capture_region(
                     module, match, "annotation"
                 )

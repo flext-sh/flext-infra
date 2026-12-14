@@ -18,6 +18,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -94,7 +95,7 @@ class TestsFlextInfraRuntimeModelAlias:
     """Keep a runtime model's alias import at runtime, not under TYPE_CHECKING."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_model_class_body_alias_gets_a_module_level_import(
         tmp_path: Path,
     ) -> None:
@@ -114,10 +115,7 @@ class TestsFlextInfraRuntimeModelAlias:
             "print(row.skills[0], row.rows[0])\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="skill row")
 
@@ -187,7 +185,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(updated, eq=_AUTHORED_PROTOCOL_USES_ALIASES)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_protocol_header_binds_bare_and_renamed_annotation_providers(
         tmp_path: Path,
     ) -> None:
@@ -224,15 +222,12 @@ class TestsFlextInfraRuntimeModelAlias:
             "print(isinstance(Consumer(), Reader))\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="True")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_renamed_module_import_remains_available_to_runtime_bases(
         tmp_path: Path,
     ) -> None:
@@ -252,15 +247,12 @@ class TestsFlextInfraRuntimeModelAlias:
             "with Resource() as value: print(value)\n"
         )
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="value")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_imports_do_not_supply_a_module_runtime_binding(
         tmp_path: Path,
     ) -> None:
@@ -283,9 +275,6 @@ class TestsFlextInfraRuntimeModelAlias:
         (tmp_path / "lexical_header.py").write_text(updated, encoding="utf-8")
         probe = "from lexical_header import Consumer\nprint(Consumer()('value'))\n"
         outcome = tm.ok(
-            u.Cli.run(
-                [sys.executable, "-c", probe],
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
-            )
+            u.Cli.run([sys.executable, "-c", probe], m.Cli.RunRequest(cwd=tmp_path))
         )
         tm.that(outcome.stdout.strip(), eq="value")

@@ -9,3 +9,38 @@ rules:
     goal: ''
     arguments:
       helpers: name=tests.utilities.TestsFlextInfraUtilities.Tests
+  - id: infra-hoist-optional-out-of-port
+    phase: contract-normalization
+    scope:
+      targets:
+        - distribution: flext-infra
+          module: tests.unit.codemod.test_engine_parity
+    pattern: '${port}[${member} | None]'
+    goal: '${port}[${member}] | None'
+    arguments: {}
+  - id: infra-cli-repository-root-option
+    phase: contract-normalization
+    scope:
+      targets:
+        - distribution: flext-infra
+          module: tests.unit.codemod.test_engine_parity
+      files:
+        - "tests/unit/**/*.py"
+    pattern: '"--workspace"'
+    goal: '"--repository-root"'
+    arguments: {}
+  - id: infra-cli-runtime-migration-capture
+    phase: contract-normalization
+    scope:
+      targets:
+        - distribution: flext-infra
+          module: tests.unit.codemod.test_engine_parity
+      files:
+        - "src/**/*.py"
+        - "tests/**/*.py"
+        - "**/tests/**/*.py"
+      ignores:
+        - "**/fixtures/**"
+    pattern: 'u.Cli.capture(${command})'
+    goal: 'u.Cli.run(${command}).map(lambda out: out.stdout.strip())'
+    arguments: {}

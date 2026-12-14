@@ -391,7 +391,7 @@ class FlextInfraModTextGateEngine:
 
         """
         raw_declared = entry.get(c.Infra.CODEMOD_TEXT_KEY_DISTRIBUTIONS, ())
-        if not isinstance(raw_declared, (list, tuple)) or any(
+        if not isinstance(raw_declared, c.SEQUENCE_PAIR_TYPES) or any(
             not isinstance(name, str) or not name.strip() or name != name.strip()
             for name in raw_declared
         ):
@@ -512,7 +512,7 @@ class FlextInfraModTextGateEngine:
             if key not in entry.value:
                 continue
             declared = entry.value[key]
-            if not isinstance(declared, (list, tuple)) or any(
+            if not isinstance(declared, c.SEQUENCE_PAIR_TYPES) or any(
                 not isinstance(glob, str) or not glob.strip() for glob in declared
             ):
                 return r[p.Infra.ModTextRule].fail(
@@ -698,7 +698,10 @@ class FlextInfraModTextGateEngine:
                 f"text source include escapes repository: {escaped[0]}",
             )
         paths = sorted({
-            path for pattern in patterns for path in root.glob(str(pattern))
+            path
+            for pattern in patterns
+            for path in root.glob(str(pattern))
+            if path.is_file()
         })
         aliased = [path for path in paths if not cls._physical_source(path)]
         if aliased:

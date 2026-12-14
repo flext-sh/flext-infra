@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, tm, u
 
@@ -69,6 +70,7 @@ class TestsFlextInfraDepsModernizerUnmanagedSubmodules:
             "member",
         ])
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernize_skips_opted_out_submodule(
         self,
         modernizer_workspace: Path,
@@ -83,6 +85,7 @@ class TestsFlextInfraDepsModernizerUnmanagedSubmodules:
         )
         tm.fail((workspace / "vendored" / c.PYPROJECT_FILENAME).exists())
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernize_fails_for_governed_member_without_pyproject(
         self,
         modernizer_workspace: Path,

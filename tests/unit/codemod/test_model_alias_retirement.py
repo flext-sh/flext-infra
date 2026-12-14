@@ -10,9 +10,10 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,7 +69,10 @@ class TestsFlextInfraModelAliasRetirement:
         }
 
     @staticmethod
-    @c.Tests.MARK.parametrize("export_usage", [None, False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "export_usage", [None, False, True]
+    )
     def test_public_planner_rewires_aliases_annotations_and_runtime_identity(
         tmp_path: Path,
         *,
@@ -154,7 +158,9 @@ class TestsFlextInfraModelAliasRetirement:
         result = tm.ok(u.Cli.run(command, m.Cli.RunRequest(check=False)))
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
-    @c.Tests.MARK.parametrize(
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer",
         [
             "ESCAPE = RedundantRelay\n",
@@ -164,7 +170,6 @@ class TestsFlextInfraModelAliasRetirement:
             "RedundantRelay.First = str\n",
         ],
     )
-    @staticmethod
     def test_type_value_escapes_fail_before_any_source_effect(
         tmp_path: Path, consumer: str
     ) -> None:
@@ -174,7 +179,9 @@ class TestsFlextInfraModelAliasRetirement:
         )
         with (
             u.Tests.authenticated_rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match=r"model alias|model import"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"model alias|model import"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -187,6 +194,7 @@ class TestsFlextInfraModelAliasRetirement:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_utility_behavior_is_not_an_alias_namespace(tmp_path: Path) -> None:
         """A method makes a utility owner legitimate, even beside model aliases."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(

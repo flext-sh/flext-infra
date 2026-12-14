@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, config, deps
+import flext_infra
+from flext_infra import FlextInfraCli, config
+from flext_infra.deps import FlextInfraRuntimeDevDependencyDetector
 from tests import c, m, t, tm, u
 
 
@@ -16,9 +18,11 @@ class TestsFlextInfraDepsDetectorMain:
     """Tests for ``FlextInfraDepsDetectorMain``."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.remote
-    @c.Tests.MARK.parametrize("entrypoint", ["cli", c.ContextScope.REQUEST])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "entrypoint", ["cli", c.ContextScope.REQUEST]
+    )
     def test_run_reports_without_mutating_the_project(
         real_detector_project: Path,
         entrypoint: str,
@@ -30,7 +34,7 @@ class TestsFlextInfraDepsDetectorMain:
             params = m.Infra.DetectCommand(repository_root=root, no_pip_check=True)
             before_request = params.model_dump()
             tm.that(
-                tm.ok(deps.FlextInfraRuntimeDevDependencyDetector.execute(params)),
+                tm.ok(FlextInfraRuntimeDevDependencyDetector.execute(params)),
                 eq=True,
             )
             tm.that(params.model_dump(), eq=before_request)
@@ -50,6 +54,7 @@ class TestsFlextInfraDepsDetectorMain:
         tm.that(root.name in report.projects, eq=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_main_reports_repository_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -78,8 +83,8 @@ class TestsFlextInfraDepsDetectorMain:
     # binaries. This rewrites the retired "authoritative parent environment"
     # expectation to the current, intentional contract.
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.remote
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
     def test_member_without_own_venv_fails_closed_not_parent_environment(
         real_detector_project: Path,
     ) -> None:

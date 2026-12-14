@@ -45,7 +45,11 @@ class TestsFlextInfraUtilitiesGates:
 
         """
         TestsFlextInfraUtilitiesToolingFixture.copy_tracked_mise_seeds(tmp_path)
-        tm.ok(u.Cli.run_checked(["mise", "trust", str(tmp_path / ".mise.toml")]))
+        tm.ok(
+            u.Cli.run(
+                ["mise", "trust", str(tmp_path / ".mise.toml")], m.Cli.RunRequest()
+            ).map(lambda _: True)
+        )
         project = installed_dependency_path / "scanner_contract"
         TestsFlextInfraUtilitiesHermeticGit.write_native_resolution_project(
             project, "scanner-contract"
@@ -136,7 +140,7 @@ class TestsFlextInfraUtilitiesGates:
         *,
         passed: bool = True,
         issues: Sequence[p.Infra.Issue] | None = None,
-    ) -> m.Infra.GateExecution:
+    ) -> p.Infra.GateExecution:
         """Create a typed quality-gate execution fixture.
 
         The native outcome follows the findings, as a completed tool run

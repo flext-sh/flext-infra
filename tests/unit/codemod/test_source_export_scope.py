@@ -8,17 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSourceExportScope:
     """Exercise both export verdicts through the real public AST command."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("exported", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("exported", [False, True])
     def test_suite_export_policy_preserves_source_publication(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],

@@ -15,36 +15,72 @@ valid:
 - |
   # the facade is not bound as the plain name `u`: the emitted text would be unbound
   import flext_cli
-  outcome = flext_cli.u.Cli.run(command, cwd=root)
+  outcome = flext_cli.u.Cli.run_raw(command, cwd=root)
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, root)
+  outcome = u.Cli.run_raw(command, root)
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, **launch)
+  outcome = u.Cli.run_raw(command, **launch)
 - |
   from flext_cli import u
-  outcome = u.Cli.capture(command, capture=False)
-- |
-  from flext_cli import u
-  outcome = u.Cli.run_checked(command, options=launch_options)
-- |
-  from flext_cli import u
-  outcome = u.Cli.run(
+  outcome = u.Cli.run_raw(
       command,
       # kept: a comment inside the call has no argument to move with
       cwd=root,
   )
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, cwd=root, options=m.Cli.ProcessOptions(**launch))
+  outcome = u.Cli.run_to_file(command, target, cwd=root)
+- |
+  # the canonical surface: no legacy keyword, already one request
+  from flext_cli import m, u
+  outcome = u.Cli.run(command)
+  outcome = u.Cli.run(command, request)
+  outcome = u.Cli.run(command, m.Cli.RunRequest(cwd=root))
 - |
   from flext_cli import u
-  outcome = u.Cli.run_to_file(command, target, cwd=root)
+  outcome = u.Cli.run(command, root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, cwd=root, request=request)
+- |
+  # a non-literal options value may be `None`: `**dict(None)` raises
+  from flext_cli import p, u
+  def launch(root, options: p.Cli.ProcessOptions | None = None):
+      return u.Cli.run_raw(command, cwd=root, options=options)
+- |
+  # ast-grep re-indents a multi-line metavariable: the string bytes would change
+  from flext_cli import u
+  def probe(root):
+      if root:
+          return u.Cli.run_raw(
+              [
+                  "python",
+                  "-c",
+                  """
+  import sys
+  print(sys.argv)
+  """,
+              ],
+              cwd=root,
+          )
 invalid:
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, cwd=root)
+  outcome = u.Cli.run_raw(command, options=None, cwd=root)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions(), timeout=30)
+- |
+  from flext_cli import u
+  outcome = u.Cli.capture(command, capture=False)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run(command, capture=False)
+- |
+  from flext_cli import u
+  outcome = u.Cli.run_raw(command, cwd=root)
 - |
   from flext_cli import u
   outcome = u.Cli.run_live(command, options=m.Cli.ProcessOptions(env=environment), cwd=root)
@@ -56,13 +92,13 @@ invalid:
   outcome = u.Cli.run_to_file(command, timeout=30, cwd=root, output_file=target)
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, options=m.Cli.ProcessOptions())
+  outcome = u.Cli.run_raw(command, options=m.Cli.ProcessOptions())
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, cwd=root, timeout=30)
+  outcome = u.Cli.run_raw(command, cwd=root, timeout=30)
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command)
+  outcome = u.Cli.run_raw(command)
 - |
   from flext_cli import u
   outcome = u.Cli.run_checked(command, cwd=root)
@@ -80,11 +116,22 @@ invalid:
   outcome = u.Cli.run_to_file(command, output_file=target, cwd=root)
 - |
   from flext_cli import u
-  outcome = u.Cli.run(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
+  outcome = u.Cli.run_raw(command, cwd=root, options=m.Cli.ProcessOptions(env=environment))
 - |
   from flext_cli import u
   outcome = u.Cli.capture(
       [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
       options=m.Cli.ProcessOptions(env=environment, input_data=payload),
       cwd=root,
+  )
+- |
+  from flext_cli import u
+  # a trailing comma after the last launch field must not become `...,, ...`
+  outcome = u.Cli.run_bytes(
+      command,
+      cwd=root,
+      options=m.Cli.ProcessOptions(
+          input_data=payload,
+      ),
+      timeout=30,
   )

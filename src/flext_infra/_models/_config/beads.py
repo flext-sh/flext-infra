@@ -89,12 +89,12 @@ class FlextInfraModelsConfigBeads:
             bool,
             m.Field(
                 description=(
-                    "Gas City runtime-contract participation; False drops the "
-                    "gc endpoint keys and makes Beads own a repository-local "
-                    "Dolt server (dolt.auto-start: true)."
+                    "Explicit Gas City runtime-contract participation (opt-in, "
+                    "default off); False renders no gc endpoint keys and leaves "
+                    "the Dolt server lifecycle to the bd client's own defaults."
                 ),
             ),
-        ] = True
+        ] = False
         custom_issue_types: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Union of project and required custom bead types"),

@@ -16,7 +16,6 @@ from flext_cli import m, t
 from flext_infra import c, p
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
-    FlextInfraExternalCacheDirectorySpec,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMakeClean,
     FlextInfraModelsConfigMakeDocs,
@@ -95,21 +94,6 @@ class FlextInfraModelsConfigMake(
         timeout_seconds: Annotated[
             int, m.Field(gt=0, description="Native module check wall-time limit")
         ] = c.Infra.TIMEOUT_DEFAULT
-
-    class RuffCacheSpec(FlextInfraExternalCacheDirectorySpec.Directory[str]):
-        """External Ruff cache with the declared default environment keys."""
-
-        data_home_environment_variable: Annotated[
-            str,
-            m.Field(min_length=1, description="XDG persistent cache-home variable"),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.DATA_HOME.value
-        user_home_environment_variable: Annotated[
-            str,
-            m.Field(
-                min_length=1,
-                description="User home variable for the XDG default",
-            ),
-        ] = FlextInfraConstantsConfig.CacheHomeEnvironment.USER_HOME.value
 
     class MakeCiSpec(FlextInfraModelsConfigContract.ConfigContract):
         """The only permitted environment delta between local and CI execution."""
@@ -652,12 +636,6 @@ class FlextInfraModelsConfigMake(
                 description="Invocation-owned checker report destination transport",
             ),
         ]
-        ruff_cache: Annotated[
-            FlextInfraModelsConfigMake.RuffCacheSpec,
-            m.Field(
-                description="Shared external Ruff cache; Ruff keys its own entries"
-            ),
-        ]
 
     class MakeAdmissionOverrideSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Explicit per-verb exception to the admission limits; unset keeps defaults."""
@@ -673,6 +651,21 @@ class FlextInfraModelsConfigMake(
         max_processes: Annotated[
             t.PositiveInt,
             m.Field(description="Worker limit of each verb recipe"),
+        ]
+
+    class MakeAdmissionClassMarkerSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Make variable the commit hook passes to mark its admission class."""
+
+        variable: Annotated[
+            str,
+            m.Field(
+                pattern=r"^[A-Z][A-Z0-9_]*$",
+                description="Make variable the generated commit hook passes",
+            ),
+        ]
+        value: Annotated[
+            c.Infra.GateAdmissionClass,
+            m.Field(description="Admission class the commit hook's rows declare"),
         ]
 
     class MakeAdmissionSpec(MakeAdmissionLimitsSpec):
@@ -691,8 +684,8 @@ class FlextInfraModelsConfigMake(
         false renders a Makefile without the export, for fixture projects the
         test fabric builds inside an admitted verb.
 
-        Operator order 2026-12-08: no recipe is ever wrapped in
-        ``systemd-run --user``, so no cgroup bound is declared here.
+        Operator order 2026-12-08: no recipe is ever wrapped in a transient
+        service or scope launcher, so no cgroup bound is declared here.
         """
 
         host_load_gate: Annotated[
@@ -715,6 +708,15 @@ class FlextInfraModelsConfigMake(
                 description=(
                     "ADR-0044 pressure snapshot path under $XDG_STATE_HOME "
                     "(default ~/.local/state)"
+                ),
+            ),
+        ]
+        hook_admission: Annotated[
+            FlextInfraModelsConfigMake.MakeAdmissionClassMarkerSpec,
+            m.Field(
+                description=(
+                    "Class marker the generated commit hook passes to its rows "
+                    "(ADR-032 amendment 2026-12-11 item 3)"
                 ),
             ),
         ]
@@ -1333,7 +1335,10 @@ class FlextInfraModelsConfigMake(
         @m.computed_field
         @property
         def check_gates_fixable(self) -> tuple[str, ...]:
-            """Repair-capable gates outside the declared formatter operation.
+            """Repair-capable gates outside the formatter and upgrade operations.
+
+            Resolution-metadata repairs belong to ``make upg``, which locks in
+            the same pass; the ``make check`` fix phase never changes them.
 
             Asking for a gate that cannot fix anything still pays its full cost;
             a fix pass built from the ALLOWED vocabulary once timed out doing
@@ -1343,10 +1348,11 @@ class FlextInfraModelsConfigMake(
                 The resulting ``tuple[str, ...],``.
 
             """
+            excluded = {*self.fmt_gates, *c.Infra.UPG_REPAIR_GATE_IDS}
             return tuple(
                 gate
                 for gate in c.Infra.CANONICAL_FIXABLE_GATE_IDS
-                if gate not in self.fmt_gates
+                if gate not in excluded
             )
 
         @m.computed_field

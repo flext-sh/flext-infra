@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, infra, m, tm, u
 
 
@@ -54,6 +55,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         return tm.ok(planned)[0].updated_source
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_carries_no_blank_line_with_indentation(
         self,
         tmp_path: Path,
@@ -67,6 +69,7 @@ class TestsFlextInfraNestingCutoverOutput:
 
         tm.that(indented_blanks, empty=True)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_keeps_docstrings_at_their_new_depth(
         self,
         tmp_path: Path,
@@ -89,7 +92,7 @@ class TestsFlextInfraNestingCutoverOutput:
             tm.ok(line.startswith(" " * depth) or not line.startswith(" "))
             break
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_emitted_source_passes_the_whitespace_and_docstring_gates(
         self,
         tmp_path: Path,
@@ -119,10 +122,10 @@ class TestsFlextInfraNestingCutoverOutput:
         tm.ok(linted)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("existing_owner", "documented"), [(False, False), (True, False), (True, True)]
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_trivia_moves_with_code_not_classvar_payload(
         tmp_path: Path, *, existing_owner: bool, documented: bool
     ) -> None:
@@ -199,7 +202,7 @@ class TestsFlextInfraNestingCutoverOutput:
         tm.that(emitted, has="# Import-only contract.\nfrom functools")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "owner_body"),
         [
             ("type Self[Self] = tuple[Self]\n", "    pass\n"),
@@ -209,7 +212,7 @@ class TestsFlextInfraNestingCutoverOutput:
             ),
         ],
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_generic_declaration_scope_fails_before_source_effects(
         tmp_path: Path, declaration: str, owner_body: str
     ) -> None:
