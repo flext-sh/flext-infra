@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.10 supersedes 2026-12-13.9.
+Revision 2026-12-13.11 supersedes 2026-12-13.10.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -950,6 +950,13 @@ identity. Keep existing internal projects and third-party forks outside this
 exception. Do not change the global kind classifier to bootstrap generation.
 The first plan must contain control artifacts and managed sources together;
 metadata-only publication followed by reclassification is not convergence.
+The pre-Python control cohort retains its existing seed outcome instead of
+discarding it and rendering the identical single target again. Reuse requires a
+one-node dependency order, the invoking root and repository identity, and no
+subprojects. Identity election, graph validation, provider scope, original witnesses
+and final admission still run. Workspaces with members retain ordered provider
+planning because their candidate manifests may change. The removed seed wrapper
+adds no replacement cache or DTO. Runtime savings require measured execution.
 
 Pyrefly consumes the injected source view at public context ingress and again
 through its existing phase after all source plans are known. Candidate presence
@@ -5337,6 +5344,52 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+The installed toolchain identity includes the full package version and its native
+PEP 610 provenance. For a noneditable local-directory installation, it also needs
+the installer's RECORD: a rebuild may change code without changing the version or
+the local URL. Editable paths keep their existing source-tracking semantics; Git
+receipts already distinguish immutable revisions. Missing or empty RECORD cannot
+establish this local installation's identity and must fail visibly. This is an
+incremental-selection requirement, not a claim that Python packaging universally
+requires RECORD. The [installed-project specification](https://packaging.python.org/en/latest/specifications/recording-installed-packages/)
+permits missing RECORD and unhashed entries; its content identifies the installer's
+recorded files, not unrecorded tampering after installation. Reuse the existing
+identity owner and its process cache; do not add a source crawler, parser or cache.
+
+The CI of head `7fb442c` built Infra 0.12.5 from the checkout's unchanged local URL.
+Its primary phase collected and deselected all 7,042 items; 40 explicit Make
+contracts passed. The additional selection collected 67, deselected two and selected
+65. JUnit retained 26 passed cases, including all four generated-project E2E, before
+the aggregate deadline interrupted the process (`raw_return_code=-9`,
+`timed_out=true`, receipt `20261214T044843.895816Z-10178`). The other 39 selected cases
+have no final result. The installed Testmon 2.4.1 source omits sysconfig library
+paths. This establishes an identity gap for rebuilt local noneditable packages,
+but does not prove that gap caused this run's empty primary selection. New slow
+contracts were explicitly selected. Keep that distinction until inventory and a
+real same-version reinstall establish the consumer behavior.
+
+Public identity tests use real on-disk distribution metadata and a fresh process
+for each observation. Seven rows cover Git revision, rebuilt and unchanged local
+RECORD, editable and registry preservation, and missing/empty local RECORD; the
+existing editable-path case remains. The eight identity cases passed in receipt
+`20261214T050956.716862Z-267`, before an unrelated upload-template assertion failed.
+This verifies the public fingerprint and refusal, not a complete install/reinstall
+Testmon scenario. After repairing the template's empty path line, five public
+upload, progress and first-plan cases passed in 29.70 seconds with zero captured
+warnings (`20261214T051120.883698Z-267`). The first-plan case took 16.85 seconds;
+neither that measurement nor the earlier runs proves a percentage speedup.
+
+Generated standalone consumers are a distinct CI operation: their four cases keep
+both shared bootstrap templates, private per-case trees, CHECK/docs, CLI and the
+generated tests. Infrastructure/plugin/planning and consumer selections retain
+every prior node exactly once. Both use the same job, environment and native Make
+route with unchanged deadlines and fail-fast behavior. Consumer triggers
+conservatively include the whole installed SDK, its configuration, locks and shared
+fixtures. This includes the runner, plugins and policy used by generated tests and
+admits new provider modules without another hand-maintained map.
+Grouping follows responsibility and lifecycle, never a case-count threshold; it
+does not demonstrate a reduction in total CI time or certify an incomplete run.
+
 When the runner records a suite interruption, a node may report setup and its
 call before teardown is interrupted. Keep those phases in the receipt. JUnit
 continues to count completed cases, and the incomplete run retains its native
@@ -5446,16 +5499,16 @@ regresses, revert the manifest and regenerate writer and readers together.
 For a non-cancelled job, CI uploads the existing structured reports after at least
 one post-setup approval row has succeeded or failed. Its allowlist includes
 structured check summaries from successful checks, completed failures and interrupted
-operations. This upload also runs when no test workflow row is selected, preserving
-the check reports independently. Raw process and test logs remain outside that
-structured artifact.
-On failure, the existing failure artifact preserves the files produced under
-`make.gate_receipts_directory` and `make.testmon_cache.reports_directory`, provided
-a post-setup approval row has succeeded or failed. This includes the original suite,
-selection and inventory process outcomes, selection manifests, run context and
-accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
-produced. A later custom post-step failure retains these diagnostics even when
-the approval rows succeeded.
+operations. Both the normal upload and the existing failure upload use the same
+`gate_receipt_globs.j2` allowlist. It also includes the pytest JUnit, run context,
+accounting, selection plan, selection and inventory manifests, selection and suite
+outcomes, and before/after cache integrity receipts actually produced under
+`make.testmon_cache.reports_directory`. The normal upload retains these on a green
+zero-execution cache hit as well as on failure. It also runs when no test workflow
+row is selected, preserving check reports independently. Raw process/test logs,
+profiles, coverage databases and arbitrary JSON files stay outside both uploads;
+other diagnostics retain their local report owners. A later custom post-step
+failure retains the declared receipts even when the approval rows succeeded.
 A setup failure alone does not trigger this upload.
 Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and

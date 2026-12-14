@@ -228,11 +228,11 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
     """Validate real PEP 610 and distribution file metadata."""
 
     @staticmethod
-    def _toolchain_identity(site_packages: Path) -> str:
+    def _toolchain_identity(site_packages: Path, *, error: str | None = None) -> str:
         """Read real installed metadata in a fresh process's public search path.
 
         Returns:
-            The fingerprint emitted by the workspace provenance owner.
+            The fingerprint, or empty stdout after the expected refusal.
 
         """
         outcome = tm.ok(
@@ -257,9 +257,12 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         u.Tests.record_dependency_command_output(outcome)
         tm.that(
             u.Cli.process_succeeded(outcome.outcome),
-            eq=True,
+            eq=error is None,
             msg=outcome.stdout + outcome.stderr,
         )
+        if error is not None:
+            tm.that(outcome.stderr, has=f"ValueError: {error}")
+            tm.that(outcome.stdout, eq="")
         return outcome.stdout.strip()
 
     @c.Tests.MARK.slow
@@ -282,29 +285,102 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
         tm.that(identities[0], eq=identities[1])
 
     @c.Tests.MARK.slow
-    def test_toolchain_identity_distinguishes_git_revisions_at_equal_version(
+    @c.Tests.MARK.parametrize(
+        ("origin", "records", "reidentified"),
+        (
+            ("git", ("sample.py,sha256=AAAA,1\n",) * 2, True),
+            (
+                "directory",
+                ("sample.py,sha256=AAAA,1\n", "sample.py,sha256=BBBB,1\n"),
+                True,
+            ),
+            ("directory", ("sample.py,sha256=AAAA,1\n",) * 2, False),
+            (
+                "editable",
+                ("sample.py,sha256=AAAA,1\n", None),
+                False,
+            ),
+            (
+                "registry",
+                ("sample.py,sha256=AAAA,1\n", None),
+                False,
+            ),
+            ("directory", (None,), None),
+            ("directory", ("",), None),
+        ),
+        ids=(
+            "git-revision",
+            "local-rebuild",
+            "local-unchanged",
+            "editable",
+            "registry",
+            "missing-record",
+            "empty-record",
+        ),
+    )
+    def test_toolchain_identity_observes_native_installation_provenance(
         self,
         tmp_path: Path,
+        origin: str,
+        records: tuple[str | None, ...],
+        *,
+        reidentified: bool | None,
     ) -> None:
-        """Installed PEP 610 commits participate even when METADATA is unchanged."""
+        """Native receipts identify same-version builds or refuse missing proof."""
+        site_packages = tmp_path / "installed"
+        self._installed_editable(
+            site_packages,
+            "sample-member",
+            direct_root=tmp_path,
+            source_root=tmp_path,
+        )
+        metadata = site_packages / "sample_member-1.0.dist-info"
+        direct_url = metadata / c.Infra.DISTRIBUTION_DIRECT_URL_FILE
+        if origin == "registry":
+            direct_url.unlink()
         identities: list[str] = []
-        for ordinal, commit in enumerate(("a" * 40, "b" * 40)):
-            site_packages = tmp_path / str(ordinal)
-            self._installed_editable(
-                site_packages,
-                "sample-member",
-                direct_root=tmp_path,
-                source_root=tmp_path,
+        for ordinal, record in enumerate(records):
+            if origin != "registry":
+                receipt = m.Infra.DirectUrlReceipt(
+                    url=(
+                        u.Tests.WorktreeFixture.governed_repository_url("sample-member")
+                        if origin == "git"
+                        else tmp_path.as_uri()
+                    ),
+                    vcs_info=(
+                        m.Infra.DirectUrlVcsInfo(
+                            vcs="git", commit_id=("a", "b")[ordinal] * 40
+                        )
+                        if origin == "git"
+                        else None
+                    ),
+                    dir_info=(
+                        None
+                        if origin == "git"
+                        else m.Infra.DirectUrlDirectoryInfo(
+                            editable=origin == "editable"
+                        )
+                    ),
+                )
+                direct_url.write_text(receipt.model_dump_json(), encoding="utf-8")
+            record_path = metadata / "RECORD"
+            if record is None:
+                record_path.unlink()
+            else:
+                record_path.write_text(record, encoding="utf-8")
+            identities.append(
+                self._toolchain_identity(
+                    site_packages,
+                    error=(
+                        "installed local distribution requires a nonempty RECORD "
+                        "for toolchain identity: sample-member"
+                        if reidentified is None
+                        else None
+                    ),
+                )
             )
-            receipt = m.Infra.DirectUrlReceipt(
-                url=u.Tests.WorktreeFixture.governed_repository_url("sample-member"),
-                vcs_info=m.Infra.DirectUrlVcsInfo(vcs="git", commit_id=commit),
-            )
-            (
-                site_packages / "sample_member-1.0.dist-info" / "direct_url.json"
-            ).write_text(receipt.model_dump_json(), encoding="utf-8")
-            identities.append(self._toolchain_identity(site_packages))
-        tm.ok(identities[0] != identities[1])
+        if reidentified is not None:
+            tm.that(identities[0] != identities[1], eq=reidentified)
 
     @staticmethod
     def pytest_generate_tests(metafunc: t.Tests.Metafunc) -> None:
