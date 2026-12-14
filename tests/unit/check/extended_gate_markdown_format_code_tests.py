@@ -566,3 +566,97 @@ class TestsFlextInfraMarkdownCodeHiddenPythonGate:
 
         tm.ok(result.result.passed)
         tm.that(readme.read_text(encoding="utf-8"), eq=self.PROMOTED_NOTEST)
+
+
+class TestsFlextInfraMarkdownCodeLintGate:
+    """Public contract: the gate is the single ruff lint owner of fences."""
+
+    UNBOUND = "# Test\n\n```python\nresult = unavailable_name()\n```\n"
+    PARTIAL = "# Test\n\n```python\nimport os\n\nresult = unavailable_name()\n```\n"
+    ISOLATED = (
+        "# Test\n\n```python\nimport json\n```\n\n"
+        "```python\nimport json\n\nprint(json.dumps({}))\n```\n"
+    )
+    DOCUMENTED = (
+        "# Test\n\n```python\ndef ready() -> bool:\n"
+        '    """Report readiness.\n\n    Returns:\n'
+        '        Whether the service is ready.\n    """\n    return True\n```\n'
+    )
+
+    @staticmethod
+    def test_code_gate_reports_unbound_name(tmp_path: Path) -> None:
+        """A snippet cannot rely on an unseen surrounding import."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-unbound")
+        (project_dir / "README.md").write_text(
+            TestsFlextInfraMarkdownCodeLintGate.UNBOUND, encoding="utf-8"
+        )
+
+        result = u.Tests.check_gate_asserting(
+            FlextInfraGatesMarkdownCode,
+            tmp_path,
+            project_dir,
+            passed=False,
+            issues_len=1,
+        )
+
+        tm.that(result.issues[0].file, eq="README.md")
+        tm.that(result.issues[0].message, has="F821")
+
+    @staticmethod
+    def test_code_gate_isolates_fences(tmp_path: Path) -> None:
+        """A name used by a later fence never satisfies an earlier fence."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-isolated")
+        (project_dir / "README.md").write_text(
+            TestsFlextInfraMarkdownCodeLintGate.ISOLATED, encoding="utf-8"
+        )
+
+        result = u.Tests.check_gate_asserting(
+            FlextInfraGatesMarkdownCode,
+            tmp_path,
+            project_dir,
+            passed=False,
+            issues_len=1,
+        )
+
+        tm.that(
+            result.issues[0].message,
+            has=FlextInfraMarkdownCodeSources.source_name("README.md", 0),
+        )
+
+    @staticmethod
+    def test_code_gate_ignores_snippet_only_rules(tmp_path: Path) -> None:
+        """Module docstring and copyright rules do not apply to a fence."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-documented")
+        (project_dir / "README.md").write_text(
+            TestsFlextInfraMarkdownCodeLintGate.DOCUMENTED, encoding="utf-8"
+        )
+
+        _ = u.Tests.check_gate_asserting(
+            FlextInfraGatesMarkdownCode,
+            tmp_path,
+            project_dir,
+            passed=True,
+            issues_len=0,
+        )
+
+    @staticmethod
+    def test_code_gate_fix_repairs_lint_and_keeps_residue(tmp_path: Path) -> None:
+        """The repair applies ruff's fixes; the residue still blocks the verdict."""
+        project_dir = u.Tests.mk_project(tmp_path, "markdown-code-partial")
+        readme = project_dir / "README.md"
+        readme.write_text(TestsFlextInfraMarkdownCodeLintGate.PARTIAL, encoding="utf-8")
+        u.Tests.initialize_git_repo(project_dir)
+        context = m.Infra.GateContext(
+            repository_root=tmp_path,
+            reports_dir=tmp_path,
+            apply_fixes=True,
+        )
+
+        result = FlextInfraGatesMarkdownCode(tmp_path).fix(project_dir, context)
+
+        repaired = readme.read_text(encoding="utf-8")
+        tm.that(repaired, lacks="import os")
+        tm.that(repaired, has="unavailable_name()")
+        tm.fail(result.result.passed)
+        tm.that(len(result.issues), eq=1)
+        tm.that(result.issues[0].message, has="F821")

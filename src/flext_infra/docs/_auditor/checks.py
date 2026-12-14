@@ -88,7 +88,6 @@ class FlextInfraDocsAuditorChecks:
             ("generated-ownership", u.Infra.generated_ownership_issues),
             ("command-contract", u.Infra.docs_command_contract_issues),
             ("docstrings", u.Infra.docs_public_docstring_issues),
-            ("python-codeblocks", u.Infra.docs_python_codeblock_issues),
             (
                 "python-fence-language",
                 u.Infra.docs_python_fence_language_issues,

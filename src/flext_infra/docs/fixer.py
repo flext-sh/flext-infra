@@ -161,20 +161,14 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
             updated, item = u.Infra.docs_process_markdown_file(
                 before.path, content=original
             )
-            fixed = u.Infra.fix_python_codeblocks(
-                scope, path=before.path, content=updated
-            )
-            final, toc_changed = (
-                u.Infra.contract_update_toc(fixed) if fixed != updated else (updated, 0)
-            )
-            if final.encode(c.DEFAULT_ENCODING) == before.content:
+            if updated.encode(c.DEFAULT_ENCODING) == before.content:
                 continue
             planned.append(
                 m.Infra.SemanticFilePlan.model_validate({
                     "project": (scope.path),
                     "path": (before.path),
                     "before": (before),
-                    "desired_content": (final.encode(c.DEFAULT_ENCODING)),
+                    "desired_content": (updated.encode(c.DEFAULT_ENCODING)),
                     "desired_mode": (before.mode),
                 })
             )
@@ -182,8 +176,6 @@ class FlextInfraDocFixer(FlextInfraDocServiceBase):
                 item.model_copy(
                     update={
                         "file": before.path.relative_to(scope.path).as_posix(),
-                        "toc": int(bool(item.toc or toc_changed)),
-                        "codeblocks": item.codeblocks + int(fixed != updated),
                     }
                 )
             )
