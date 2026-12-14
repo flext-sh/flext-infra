@@ -1263,6 +1263,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         entry: p.Infra.TemplateEntrySpec,
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
+        codegen: p.Infra.CodegenConfigSpec,
     ) -> bool:
         """Whether the scaffold of this target can render one template entry.
 
@@ -1274,6 +1275,9 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return (
             entry.source is not None
             and target.make_profile in entry.profiles
+            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
+                codegen, target, entry
+            )
             and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             and (not entry.requires_release_protocol or target.publishes_release)
             and (not entry.requires_beads or workspace.beads is not None)
@@ -1323,7 +1327,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             self._scaffold_entry_destination(entry, target, project, codegen)
             for entry in codegen.templates.entries
             if entry.destination in required
-            and self._scaffold_entry_available(entry, target, workspace)
+            and self._scaffold_entry_available(entry, target, workspace, codegen)
         )
 
     def _control_bootstrap_outcome(
@@ -1644,7 +1648,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if (
                 profile not in entry.profiles
                 or (entry.requires_release_protocol and not target.publishes_release)
-                or not self._maintenance_enabled(render_inputs, entry)
+                or not self._maintenance_enabled(codegen, target, entry)
                 or not u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             ):
                 if managed.policy != c.Infra.MANAGED_FILE_POLICY_FULL:
@@ -1680,14 +1684,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
     @staticmethod
     def _maintenance_enabled(
-        render_inputs: p.Infra.CodegenRenderInputs,
+        codegen: p.Infra.CodegenConfigSpec,
+        target: p.Infra.RepositoryConformTarget,
         entry: p.Infra.TemplateEntrySpec,
     ) -> bool:
         """Select the comment workflow only for distributions that opted in."""
         return (
             entry.destination != ".github/workflows/infra-maintenance.yml"
-            or render_inputs.target.repository.distribution
-            in render_inputs.codegen.ci_infra_maintenance
+            or target.repository.distribution in codegen.ci_infra_maintenance
         )
 
     @staticmethod
@@ -1812,7 +1816,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             target.make_profile in entry.profiles
             and (not entry.requires_release_protocol or target.publishes_release)
             and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
-                render_inputs, entry
+                render_inputs.codegen, target, entry
             )
             and u.Infra.codegen_bootstrap_provider_available(
                 entry, render_inputs.workspace
@@ -2170,6 +2174,9 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return any(
             entry.destination == relative.as_posix()
             and target.make_profile in entry.profiles
+            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
+                codegen, target, entry
+            )
             and (not entry.requires_beads or target.beads is not None)
             and (not entry.requires_release_protocol or target.publishes_release)
             for entry in codegen.templates.entries
