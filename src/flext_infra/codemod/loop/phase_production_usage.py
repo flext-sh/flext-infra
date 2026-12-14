@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 from time import perf_counter
 
@@ -20,6 +21,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     """Compose native renames and retirements against one Rope candidate."""
 
     name = "production-usage"
+
+    def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
+        self._consumer_roots = consumer_roots
 
     def plan(
         self,
@@ -101,6 +105,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             member = u.Infra.workspace_source(rope_workspace.snapshot, path).member
             if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
                 self._collect_production(path)
+        self._external = self._consumer_reads(root)
+        self._consumers: dict[str, p.Infra.RopeSourceModule] = {}
         self._index = rope_workspace.reference_files(
             frozenset(name for name, _, _ in self._definitions.values())
         )
@@ -113,6 +119,78 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 for path in sorted(self._changes.keys() | self._retired_imports.keys())
             )
         )
+
+    @staticmethod
+    @cache
+    def _external_names(source: str) -> frozenset[str]:
+        """Index immutable consumer text once across all selected producers."""
+        module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            None, source
+        )
+        index = module.get_source_binding_index()
+        return index.accessed_names().union(
+            imported
+            for layout in index.import_layouts()
+            for imported, _, _ in layout.aliases
+        )
+
+    def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
+        """Collect possible production reads outside the writable workspace."""
+        reads: dict[str, list[str]] = defaultdict(list)
+        names = {name for name, _, _ in self._definitions.values()}
+        members = set(self._workspace.snapshot.members)
+        projects = u.Infra.import_project_roots(root, include_consumers=True)
+        roots = set(projects)
+        inputs = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+                projects[0]
+            ).unwrap()
+        )
+        inventory = _utilities.FlextInfraUtilitiesWorkspaceInventory
+        for guest in inventory.discover_external_consumers(
+            projects[0], inputs, usage_only=True
+        ).unwrap():
+            roots.add(guest.root)
+        for consumer in self._consumer_roots:
+            roots.update(u.Infra.import_project_roots(consumer.resolve()))
+        for consumer in sorted(roots - members):
+            for target in u.Infra.ast_grep_scan_targets(consumer):
+                path = consumer / target
+                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
+                    continue
+                state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+                if state.content is None:
+                    message = f"Missing consumer source: {path}"
+                    raise ValueError(message)
+                source = state.content.decode(c.DEFAULT_ENCODING)
+                for name in names.intersection(self._external_names(source)):
+                    reads[name].append(source)
+        return reads
+
+    def _external_reference(self, path: Path, name: str, offset: int) -> bool:
+        """Ask Rope whether a consumer binds or may bind this declaration."""
+        if name not in self._external:
+            return False
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        project = self._workspace.rope_project
+        binding = runtime.runtime_callable("rope.base.evaluate", "eval_location")(
+            self._module(path), offset
+        )
+        if not isinstance(binding, p.Infra.RopePyName):
+            return True
+        finder = runtime.create_occurrence_finder(
+            project, name, binding, imports=True, in_hierarchy=True, include_unsure=True
+        )
+        for source in self._external[name]:
+            if source not in self._consumers:
+                self._consumers[source] = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                        project, source
+                    )
+                )
+            if any(finder.find_occurrences(pymodule=self._consumers[source])):
+                return True
+        return False
 
     def _register(self, member: Path, config: object) -> None:
         """Protect plugin targets loaded by metadata outside Python call sites."""
@@ -364,6 +442,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             return
         hits = self._references(path, name, offset)
         if not hits or any(hit.unsure for hit in hits):
+            self._unknown.add(key)
+            return
+        if self._external_reference(path, name, offset):
             self._unknown.add(key)
             return
         module = self._module(path)

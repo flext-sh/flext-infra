@@ -156,9 +156,30 @@ def test_live():
     @c.Tests.MARK.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
-        member = u.Tests.WorktreeFixture.governed_workspace_with_member(tmp_path)
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(workspace)
+        guest = tmp_path / "guest"
+        external = guest / "src" / "consumer.py"
+        external.parent.mkdir(parents=True)
+        (guest / "pyproject.toml").write_text(
+            '[project]\nname="guest"\nversion="1.0"\n', encoding="utf-8"
+        )
+        external.write_text(
+            """from sample_member.service import Service
+value = Service().external_only()
+
+class Different:
+    def homonym(self):
+        return 9
+
+assert Different().homonym() == 9
+""",
+            encoding="utf-8",
+        )
+        u.Tests.initialize_git_repo(guest)
         provider = member / "src/sample_member/service.py"
-        client = tmp_path / "src/sample_workspace/consumer.py"
+        client = workspace / "src/sample_workspace/consumer.py"
         for path in (provider, client):
             path.parent.mkdir(parents=True, exist_ok=True)
             (path.parent / "__init__.py").touch()
@@ -170,6 +191,12 @@ def test_live():
     def answer(self):
         return self.compute_answer()
 
+    def external_only(self):
+        return self.answer()
+
+    def homonym(self):
+        return 123
+
     def obsolete_method(self):
         return None
 """,
@@ -177,17 +204,20 @@ def test_live():
         )
         consumer = "from sample_member.service import Service\nvalue = Service().answer()\n"
         client.write_text(consumer, encoding="utf-8")
-        for repository in (member, tmp_path):
+        for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):
             request = m.Infra.ModCommand(
-                repository_root=tmp_path,
+                repository_root=workspace,
+                consumer_roots=(guest,),
                 rule_id="callback:production-usage",
                 check=check,
             )
             tm.ok(infra.mod(request, FlextInfraCliModProgress()))
             source = provider.read_text(encoding="utf-8")
             tm.that(source, lacks="obsolete_method")
+            tm.that(source, lacks="homonym")
+            tm.that(source, has="def external_only(")
             tm.that(source, has="self._compute_answer()")
             tm.that(source, has="def answer(")
             tm.that(client.read_text(encoding="utf-8"), eq=consumer)

@@ -387,6 +387,7 @@ class FlextInfraModHandlers:
     def _callback(
         name: str,
         rope_project: p.Infra.RopeProject,
+        consumer_roots: tuple[Path, ...],
     ) -> p.Infra.ModRuleOwnerRunner:
         """Construct the one callback explicitly admitted by configuration.
 
@@ -395,7 +396,9 @@ class FlextInfraModHandlers:
 
         """
         callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
-            "production-usage": FlextInfraCodemodLoopPhaseProductionUsage,
+            "production-usage": partial(
+                FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
+            ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
             "lazy-imports": partial(
                 FlextInfraCodemodLoopPhaseImportNormalization, lazy_only=True
@@ -769,7 +772,9 @@ class FlextInfraModHandlers:
             callback = (
                 facade
                 if owner.callback == facade.name
-                else FlextInfraModHandlers._callback(owner.callback, rope.rope_project)
+                else FlextInfraModHandlers._callback(
+                    owner.callback, rope.rope_project, request.consumer_roots
+                )
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
@@ -1100,7 +1105,7 @@ class FlextInfraModHandlers:
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),
-                        FlextInfraCodemodLoopPhaseProductionUsage(),
+                        FlextInfraCodemodLoopPhaseProductionUsage(request.consumer_roots),
                         FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
                     )
                     if campaigns is not None
