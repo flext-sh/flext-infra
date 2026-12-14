@@ -12,10 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from flext_infra import c, m, p
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitStateSnapshot,
-    FlextInfraUtilitiesGitWorktreeIO,
-)
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitStateSnapshot
 
 
 class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
@@ -37,15 +35,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         ):
             repo.git.read_tree(commit)
             raw = repo.git.ls_files("--stage", "-z", "--", *cls._state_pathspecs(paths))
-        entries: list[p.Infra.GitWorktreeIndexEntry] = []
-        for row in raw.split("\0"):
-            if row:
-                metadata, path = row.split("\t", 1)
-                mode, oid, _stage = metadata.split()
-                entries.append(
-                    m.Infra.GitWorktreeIndexEntry(path=Path(path), mode=mode, oid=oid),
-                )
-        return tuple(entries)
+        return cls._index_entries(raw)
 
     @classmethod
     def state_index_update(
@@ -71,7 +61,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
                     for entry in entries
                 )
                 payload = (removals + additions).encode("utf-8", "surrogateescape")
-                with FlextInfraUtilitiesGitWorktreeIO.git_stdin(payload) as stream:
+                with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(payload) as stream:
                     repo.git.update_index("-z", "--index-info", istream=stream)
 
     @classmethod

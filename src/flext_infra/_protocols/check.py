@@ -17,6 +17,7 @@ from flext_cli import FlextCliProtocols
 
 from flext_infra import c
 from flext_infra._protocols import FlextInfraProtocolsMixins
+from flext_infra._protocols._git.ports import FlextInfraProtocolsGitPorts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from flext_infra._protocols._git import FlextInfraProtocolsGitIdentity
 
 
-class FlextInfraProtocolsCheck:
+class FlextInfraProtocolsCheck(FlextInfraProtocolsGitPorts):
     """Check-domain protocol definitions."""
 
     @runtime_checkable
@@ -115,15 +116,6 @@ class FlextInfraProtocolsCheck:
         def formatted(self) -> str:
             """Format issue as ``file:line:col [code] message``."""
             ...
-
-    @runtime_checkable
-    class GitScopeFacts(Protocol):
-        """Share one invocation's tracked Git scope inventory across consumers."""
-
-        def tracked_scope_relative_paths(
-            self,
-            scope_root: Path,
-        ) -> Sequence[str] | None: ...
 
     @runtime_checkable
     class NativeStorageSlot[ValueT](Protocol):

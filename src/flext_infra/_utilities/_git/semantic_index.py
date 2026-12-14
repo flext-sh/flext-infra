@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
-
 from flext_infra import c, m, p, r
+from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitStateFiles
 
 if TYPE_CHECKING:
@@ -76,7 +75,7 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
             repo = cls._repo(request.repo_root)
             subject = repo.git.log("-1", "--format=%s")
             numstat = repo.git.diff("--numstat", "HEAD~1", c.Infra.GIT_HEAD)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitNumstatReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitNumstatReport].fail(
@@ -101,7 +100,7 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
         try:
             repo = cls._repo(request.repo_root)
             paths_z, index_z, head = cls._git_capture_fingerprint(repo)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitFingerprintInputsReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitFingerprintInputsReport].fail(
@@ -117,7 +116,9 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
         )
 
     @staticmethod
-    def _git_capture_fingerprint(repo: Repo) -> tuple[bytes, bytes, bytes]:
+    def _git_capture_fingerprint(
+        repo: _git.FlextInfraGitNative.git.Repo,
+    ) -> tuple[bytes, bytes, bytes]:
         """Capture (paths_z, index_z, head) bytes for fingerprinting.
 
         Returns:
@@ -160,7 +161,7 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
                 request.oid,
                 request.relative_path,
             )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -186,7 +187,11 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
         try:
             repo = cls._repo(request.repo_root)
             staged = repo.git.ls_files("--stage", "--", request.reference)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitOidReport].fail(
                 f"failed to read the staged gitlink for {request.reference}: {exc}",
                 exception=exc,
@@ -224,7 +229,11 @@ class FlextInfraUtilitiesGitSemanticIndex(FlextInfraUtilitiesGitStateFiles):
         try:
             repo = cls._repo(repository_root)
             staged = repo.git.ls_files("--stage")
-        except (GitCommandError, InvalidGitRepositoryError, NoSuchPathError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            _git.FlextInfraGitNative.git.InvalidGitRepositoryError,
+            _git.FlextInfraGitNative.git.NoSuchPathError,
+        ) as exc:
             return r[Sequence[str]].fail(
                 f"failed to read the Git index: {exc}",
                 exception=exc,

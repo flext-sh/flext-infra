@@ -34,6 +34,39 @@ class FlextInfraProtocolsGit(
     """Own the structural contracts declared by its model source."""
 
     @runtime_checkable
+    class GateSigningIdentity(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def repo_root(self) -> Path:
+            """Inspected repository root."""
+            ...
+
+        @property
+        def signing_key(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Native user.signingkey: a key file path or an inline key:: / ssh- public
+            key literal.
+            """
+            ...
+
+        @property
+        def inline_public_key(self) -> bool:
+            """Whether signing_key is an inline public key."""
+            ...
+
+        @property
+        def allowed_signers_path(self) -> Path:
+            """Native gpg.ssh.allowedSignersFile trust file."""
+            ...
+
+        @property
+        def email(self) -> t.NonEmptyStr:
+            """Native user.email principal of the signer."""
+            ...
+
+    @runtime_checkable
     class GitRepoRequest(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

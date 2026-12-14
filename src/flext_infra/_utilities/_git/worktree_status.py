@@ -6,20 +6,273 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from itertools import batched
 from pathlib import Path
 
-from git import GitCommandError, Repo
-
+import flext_infra
 from flext_infra import c, m, p, r
+from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     """Own worktree status operations."""
 
+    @staticmethod
+    def git_staged_paths(
+        root: Path, *, timeout: int, paths: tuple[Path, ...] = ()
+    ) -> p.Result[tuple[Path, ...]]:
+        """Read staged paths without losing rename sources or special filenames.
+
+        Returns:
+            Repository-relative paths in Git order, or the native failure.
+
+        """
+        result = r[tuple[Path, ...]]
+        try:
+            rows = _git.FlextInfraGitNative.git.Git(root).diff(
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "--ignore-submodules=none",
+                "-z",
+                "--",
+                *(f":(literal){path.as_posix()}" for path in paths),
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return result.fail_op("git diff --cached", exc)
+        return result.ok(tuple(Path(row) for row in rows.split("\0") if row))
+
     @classmethod
-    def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
+    def git_modified_patches(
+        cls, root: Path, paths: tuple[Path, ...], *, timeout: int
+    ) -> p.Result[dict[Path, tuple[str, bool]]]:
+        """Pair in-place patches with index membership in two reads per batch.
+
+        Returns:
+            Literal paths with their complete patch and staged flag. A malformed
+            or incomplete stream fails before any path can receive another patch.
+
+        """
+        result = r[dict[Path, tuple[str, bool]]]
+        try:
+            return cls._modified_patches(root, paths, timeout)
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return result.fail_op("git diff --raw --patch", exc)
+
+    @classmethod
+    def _modified_patches(
+        cls, root: Path, paths: tuple[Path, ...], timeout: int
+    ) -> p.Result[dict[Path, tuple[str, bool]]]:
+        result = r[dict[Path, tuple[str, bool]]]
+        patches: dict[Path, tuple[str, bool]] = {}
+        git = _git.FlextInfraGitNative.git.Git(root)
+        for batch in batched(paths, 128, strict=False):
+            raw = git.diff(
+                "--raw",
+                "--patch",
+                "-z",
+                "--no-renames",
+                "--diff-filter=M",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                "HEAD",
+                "--",
+                *(f":(literal){path.as_posix()}" for path in batch),
+                kill_after_timeout=timeout,
+                strip_newline_in_stdout=False,
+            )
+            if not raw:
+                continue
+            metadata, separator, body = raw.partition("\0\0")
+            rows = metadata.split("\0")
+            if not separator or len(rows) % 2 or not body.startswith("diff --git "):
+                return result.fail("incomplete git diff --raw --patch stream")
+            names = tuple(Path(name) for name in rows[1::2])
+            if not set(names).issubset(batch) or len(set(names)) != len(names):
+                return result.fail("unexpected paths in git diff --raw --patch")
+            staged = cls.git_staged_paths(root, paths=names, timeout=timeout)
+            if staged.failure:
+                return result.from_failure(staged)
+            indexed = frozenset(staged.value)
+            parts = re.split(r"(?m)^(?=diff --git )", body)[1:]
+            for path, patch in zip(names, parts, strict=True):
+                patches[path] = patch, path in indexed
+        return result.ok(patches)
+
+    @staticmethod
+    def git_worktree_changes(
+        root: Path,
+        *,
+        timeout: int,
+        include_ignored: tuple[Path, ...] = (),
+        unstaged: bool = False,
+        intent_only: bool = False,
+    ) -> p.Result[tuple[tuple[str, Path], ...]]:
+        """Report literal changes, excluding dirt inside child repositories.
+
+        Returns:
+            Ordered, unique paths. A rename includes both sides unless only
+            pending worktree changes were requested.
+
+        """
+        result = r[tuple[tuple[str, Path], ...]]
+        git = _git.FlextInfraGitNative.git.Git(root)
+        scope = (
+            ("--ignored=matching", "--", *(f":(literal){p}" for p in include_ignored))
+            if include_ignored else ()
+        )
+        try:
+            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+                raw = git.status(
+                    "--porcelain", "-z", "--untracked-files=all",
+                    "--ignore-submodules=dirty", *scope, kill_after_timeout=timeout,
+                )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return result.fail_op("git status --porcelain", exc)
+        changes: dict[Path, str] = {}
+        fields = iter(raw.split("\0"))
+        for row in fields:
+            if not row:
+                continue
+            status = row[:2]
+            if not row[3:] or row[2] != " ":
+                return result.fail("malformed Git porcelain entry")
+            original = ""
+            if "R" in status or "C" in status:
+                original = next(fields, "")
+                if not original:
+                    return result.fail("missing Git rename or copy source")
+            if (unstaged and status[1] == " ") or (intent_only and status != " A"):
+                continue
+            letter = "??" if status == "??" else (status[0].strip() or status[1])
+            changes.setdefault(Path(row[3:]), letter)
+            if original and not unstaged:
+                changes.setdefault(Path(original), "D")
+        return result.ok(tuple((code, path) for path, code in changes.items()))
+
+    @staticmethod
+    def git_untracked_paths(
+        root: Path, *, timeout: int, paths: tuple[Path, ...] = ()
+    ) -> p.Result[tuple[Path, ...]]:
+        """List non-ignored untracked files, optionally limited to literal paths.
+
+        Returns:
+            Relative paths or the native lookup failure.
+
+        """
+        result = r[tuple[Path, ...]]
+        try:
+            rows = _git.FlextInfraGitNative.git.Git(root).ls_files(
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                *(f":(literal){path}" for path in paths),
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return result.fail_op("git ls-files --others", exc)
+        return result.ok(tuple(Path(row) for row in rows.split("\0") if row))
+
+    @staticmethod
+    def git_check_resolution(
+        root: Path, paths: tuple[str, ...], *, timeout: int
+    ) -> p.Result[bool]:
+        """Check conflict resolutions against the current side before staging.
+
+        Returns:
+            Success or the native conflict-marker diagnostic.
+
+        """
+        try:
+            _git.FlextInfraGitNative.git.Git(root).diff(
+                "--ours",
+                "--check",
+                "--",
+                *(f":(literal){path}" for path in paths),
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[bool].fail_op("git diff --ours --check", exc)
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def git_worktree_counts(
+        worktree_root: Path,
+        integration_branch: str = "main",
+    ) -> tuple[int | None, int | None]:
+        """Probe both retirement facts in one status call when upstream exists.
+
+        Returns:
+            Dirty entries and commits ahead, or None for unknown facts.
+
+        """
+        git = _git.FlextInfraGitNative.git.Git(worktree_root)
+        timeout = flext_infra.settings.Infra.git_command_timeout_seconds
+        try:
+            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+                status = git.status(
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
+                    kill_after_timeout=timeout,
+                )
+        except (_git.FlextInfraGitNative.git.GitCommandError, OSError, ValueError):
+            return None, None
+        dirty = 0
+        ahead = None
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                count = line.removeprefix("# branch.ab +").partition(" ")[0]
+                if count.isdecimal():
+                    ahead = int(count)
+            elif line and not line.startswith("# "):
+                dirty += 1
+        if ahead is not None:
+            return dirty, ahead
+        try:
+            count = git.rev_list(
+                "--count",
+                f"origin/{integration_branch}..HEAD",
+                kill_after_timeout=timeout,
+            )
+        except (_git.FlextInfraGitNative.git.GitCommandError, OSError, ValueError):
+            return dirty, None
+        return dirty, int(count) if count.isdecimal() else None
+
+    @classmethod
+    def _lifecycle_porcelain(
+        cls, repo: _git.FlextInfraGitNative.git.Repo, repo_path: Path, porcelain: str
+    ) -> str:
+        if not porcelain.startswith("?? ") and "\n?? " not in porcelain:
+            return porcelain
         registered = {
             entry.path
             for entry in cls._registered_worktree_entries(
@@ -69,7 +322,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     repo_path,
                     repo.git.status("--porcelain", "--untracked-files=all"),
                 )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitStatusReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitStatusReport].fail(
@@ -120,7 +373,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 if name
             )
             relative_paths = tuple(dict.fromkeys((*changed, *repo.untracked_files)))
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[Sequence[Path]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[Sequence[Path]].fail(
@@ -135,18 +388,109 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             ),
         )
 
-    @classmethod
+    @staticmethod
+    def git_history_touches_paths(
+        root: Path, base: str, head: str, paths: Sequence[Path], *, timeout: int
+    ) -> p.Result[bool]:
+        """Stop on the first commit affecting a literal path in the range.
+
+        Returns:
+            Whether any selected path occurred in the full history.
+
+        """
+        if not paths:
+            return r[bool].ok(value=False)
+        try:
+            output = _git.FlextInfraGitNative.git.Git(root).rev_list(
+                "--max-count=1",
+                "--full-history",
+                f"{base}..{head}",
+                "--",
+                *(f":(literal){path.as_posix()}" for path in paths),
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[bool].fail_op("git rev-list", exc)
+        return r[bool].ok(value=bool(output))
+
+    @staticmethod
+    def git_history_paths(
+        root: Path, base: str, head: str, *, timeout: int
+    ) -> p.Result[frozenset[str]]:
+        """Read all changed paths, including edits reverted before the tip.
+
+        Returns:
+            Literal paths touched by commits in the requested range.
+
+        """
+        try:
+            output = _git.FlextInfraGitNative.git.Git(root).log(
+                "--format=",
+                "--name-only",
+                "--diff-merges=combined",
+                "--ignore-submodules=none",
+                "--no-renames",
+                "-z",
+                f"{base}..{head}",
+                "--",
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[frozenset[str]].fail_op("git history paths", exc)
+        return r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
+
+    @staticmethod
+    def git_worktree_has_changes(
+        repo_root: Path, *, timeout: int, path: str | None = None
+    ) -> p.Result[bool]:
+        """Detect changes without enumerating whole untracked trees.
+
+        Returns:
+            Whether the checkout or a submodule has changes.
+
+        """
+        git = _git.FlextInfraGitNative.git.Git(repo_root)
+        try:
+            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
+                status = git.status(
+                    "--porcelain",
+                    "--untracked-files=normal",
+                    *(
+                        ("--ignore-submodules=none",)
+                        if path is None
+                        else ("--", f":(literal){path}")
+                    ),
+                    kill_after_timeout=timeout,
+                )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[bool].fail(str(exc), exception=exc)
+        return r[bool].ok(value=bool(status))
+
+    @staticmethod
     def git_range_changed_paths(
-        cls,
         request: p.Infra.GitRepoRequest,
         base: str,
         commitish: str,
+        *,
+        delivery_from_merge_base: bool | None = None,
+        timeout: int | None = None,
     ) -> p.Result[tuple[str, ...]]:
         """Return the paths one commit range adds over its merge base.
 
-        The comparison is ``base...commitish``, so a checkout measured against
-        its integration tip reports only the paths its own commits add: a
-        branch superseded by ancestry yields no path.
+        Compare from the merge base by default. Delivery includes submodule
+        changes and both sides of renames regardless of local preferences.
 
         Returns:
             The resulting ``p.Result[tuple[str, ...]]``.
@@ -154,18 +498,26 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         """
         repo_path = request.repo_root.expanduser().resolve()
         try:
-            repo = cls._repo(repo_path)
-            changed = tuple(
-                name
-                for name in repo.git.diff(
-                    "--name-only",
-                    "-z",
-                    f"{base}...{commitish}",
-                    "--",
-                ).split("\0")
-                if name
+            endpoints = (
+                (base, commitish)
+                if delivery_from_merge_base is False
+                else (f"{base}...{commitish}",)
             )
-        except GitCommandError as exc:
+            flags = (
+                ("--ignore-submodules=none", "--no-renames", "--no-ext-diff")
+                if delivery_from_merge_base is not None
+                else ()
+            )
+            output = _git.FlextInfraGitNative.git.Git(repo_path).diff(
+                "--name-only",
+                "-z",
+                *flags,
+                *endpoints,
+                "--",
+                kill_after_timeout=timeout,
+            )
+            changed = tuple(name for name in output.split("\0") if name)
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[tuple[str, ...]].fail(
@@ -216,7 +568,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 with_extended_output=True,
                 with_exceptions=False,
             )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(

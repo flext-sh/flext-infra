@@ -13,11 +13,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, m, p, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
+from flext_infra import FlextInfraConfig, _utilities, c, m, p, r
 
 
 class FlextInfraUtilitiesGitignore:
@@ -66,7 +62,7 @@ class FlextInfraUtilitiesGitignore:
             # never consulted, where divergent member libraries would leak in
             # as artifact sources.
             engine_root = FlextInfraConfig.ssot_config_dir().parent.parent
-            package = FlextInfraUtilitiesDiscovery.declared_package_dir(
+            package = _utilities.FlextInfraUtilitiesDiscovery.declared_package_dir(
                 entry.source_package,
                 search_paths=(str(engine_root),),
             )
@@ -142,7 +138,7 @@ class FlextInfraUtilitiesGitignore:
         project_patterns: Sequence[str] = ()
         preserved_blocks: tuple[p.Infra.ProjectGitignorePreservedBlock, ...] = ()
         if project_dir is not None:
-            managed = FlextInfraUtilitiesProjectManagedArtifacts
+            managed = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
             resolved = managed.load_project_managed_artifacts(project_dir)
             if resolved.failure:
                 return r[str].from_failure(resolved)

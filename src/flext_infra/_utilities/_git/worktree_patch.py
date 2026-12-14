@@ -8,43 +8,43 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from git import GitCommandError
-
 from flext_infra import c, p, r
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRepo,
-    FlextInfraUtilitiesGitWorktreeIO,
-)
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
     """Own worktree patch operations."""
 
-    @classmethod
-    def _git_check_patch_at(
-        cls,
+    @staticmethod
+    def git_apply_worktree_patch(
         repository_root: Path,
         patch: bytes,
         *,
         reverse: bool,
+        check: bool,
+        timeout: int | None = None,
     ) -> p.Result[bool]:
-        """Check one patch direction against an explicit repository root.
+        """Check or apply one patch without modifying the staging area.
 
         Returns:
-            The resulting ``p.Result[bool]``.
+            Success or Git's refusal, keeping direction and check independent.
 
         """
-        if not patch:
-            return r[bool].ok(value=True)
-        direction: list[str] = ["--reverse"] if reverse else []
+        flags = ["--check"] if check else []
+        if reverse:
+            flags.append("--reverse")
         try:
-            repo = cls._repo(repository_root)
-            with FlextInfraUtilitiesGitWorktreeIO.git_stdin(patch) as istream:
-                repo.git.apply("--check", "--binary", *direction, "-", istream=istream)
-        except GitCommandError as exc:
+            with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(patch) as stream:
+                _git.FlextInfraGitNative.git.Git(repository_root).apply(
+                    "--binary", *flags, "-", istream=stream, kill_after_timeout=timeout
+                )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[bool].fail(f"git apply --check failed: {exc}", exception=exc)
         return r[bool].ok(value=True)
 
     @classmethod
@@ -55,7 +55,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[bool]``.
 
         """
-        return cls._git_check_patch_at(delta.source_root, delta.patch, reverse=False)
+        if not delta.patch:
+            return r[bool].ok(value=True)
+        return cls.git_apply_worktree_patch(
+            delta.source_root, delta.patch, reverse=False, check=True
+        )
 
     @classmethod
     def git_check_isolated_patch(cls, delta: p.Infra.RepositoryDelta) -> p.Result[bool]:
@@ -65,7 +69,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[bool]``.
 
         """
-        return cls._git_check_patch_at(delta.worktree_root, delta.patch, reverse=True)
+        if not delta.patch:
+            return r[bool].ok(value=True)
+        return cls.git_apply_worktree_patch(
+            delta.worktree_root, delta.patch, reverse=True, check=True
+        )
 
     @classmethod
     def _git_source_has_patch(cls, delta: p.Infra.RepositoryDelta) -> p.Result[bool]:
@@ -75,7 +83,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             Success when the live source already contains the patch target.
 
         """
-        return cls._git_check_patch_at(delta.source_root, delta.patch, reverse=True)
+        if not delta.patch:
+            return r[bool].ok(value=True)
+        return cls.git_apply_worktree_patch(
+            delta.source_root, delta.patch, reverse=True, check=True
+        )
 
     @staticmethod
     def _git_patch_added_paths(patch: bytes) -> tuple[Path, ...]:
@@ -134,7 +146,11 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
                         commit,
                         current.as_posix(),
                     )
-                except (GitCommandError, OSError, ValueError) as exc:
+                except (
+                    _git.FlextInfraGitNative.git.GitCommandError,
+                    OSError,
+                    ValueError,
+                ) as exc:
                     return r[bool].fail(
                         f"failed to apply gitlink: {current}: {exc}",
                         exception=exc,
@@ -166,9 +182,15 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             for path in collisions:
                 (delta.source_root / path).unlink()
             repo = cls._repo(delta.source_root)
-            with FlextInfraUtilitiesGitWorktreeIO.git_stdin(delta.patch) as istream:
+            with (_git.FlextInfraUtilitiesGitWorktreeIO).git_stdin(
+                delta.patch
+            ) as istream:
                 repo.git.apply("--binary", "-", istream=istream)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             # Rollback restores the ignored files this invocation removed; the
             # apply failure stays the reported cause.
             for path, content in original.items():
@@ -203,9 +225,15 @@ class FlextInfraUtilitiesGitWorktreePatch(FlextInfraUtilitiesGitRepo):
             return r[bool].from_failure(check_result)
         try:
             repo = cls._repo(delta.source_root)
-            with FlextInfraUtilitiesGitWorktreeIO.git_stdin(delta.patch) as istream:
+            with (_git.FlextInfraUtilitiesGitWorktreeIO).git_stdin(
+                delta.patch
+            ) as istream:
                 repo.git.apply("--binary", "-", istream=istream)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(f"git apply failed: {exc}", exception=exc)
         return cls._git_apply_gitlinks(delta.source_root, delta.patch)
 

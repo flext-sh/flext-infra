@@ -11,9 +11,9 @@ from pathlib import Path
 from tempfile import TemporaryFile
 
 from flext_cli import u
-from git import Git, GitCommandError
 
 from flext_infra import c, m, p, r
+from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
@@ -77,7 +77,11 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
                 "--show-superproject-working-tree",
             ).strip()
             root = superproject or repo.git.rev_parse("--show-toplevel").strip()
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[Path].fail(
                 f"failed to resolve repository root: {exc}",
                 exception=exc,
@@ -134,7 +138,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
                         ),
                         source_project=source_project,
                     ).strip()
-                except (GitCommandError, OSError) as exc:
+                except (_git.FlextInfraGitNative.git.GitCommandError, OSError) as exc:
                     return result.fail(
                         f"invalid Git submodule management declaration: {exc}",
                         exception=exc,
@@ -204,7 +208,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
                 ("--null", "--list"),
                 source_project=source_project,
             )
-        except (GitCommandError, OSError) as exc:
+        except (_git.FlextInfraGitNative.git.GitCommandError, OSError) as exc:
             return result.fail(
                 f"failed to read Git submodule declarations: {exc}",
                 exception=exc,
@@ -236,7 +240,7 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
         """
         if source_project is None:
             return u.type_adapter(str).validate_python(
-                Git(repository_root).config(
+                _git.FlextInfraGitNative.git.Git(repository_root).config(
                     "--file",
                     str(repository_root / c.Infra.GITMODULES),
                     *arguments,
@@ -248,7 +252,9 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             source.write(content.encode(c.DEFAULT_ENCODING))
             source.seek(0)
             return u.type_adapter(str).validate_python(
-                Git(repository_root).config("--file", "-", *arguments, istream=source),
+                _git.FlextInfraGitNative.git.Git(repository_root).config(
+                    "--file", "-", *arguments, istream=source
+                ),
                 strict=True,
             )
 

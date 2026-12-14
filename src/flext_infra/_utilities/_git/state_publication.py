@@ -8,13 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from git import GitCommandError
-
 from flext_infra import c, m, p, r
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRemote,
-    FlextInfraUtilitiesGitStateCheckpoint,
-)
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitStateCheckpoint
 
 
 class FlextInfraUtilitiesGitStatePublication(
@@ -23,14 +19,39 @@ class FlextInfraUtilitiesGitStatePublication(
     """Bind retained history to one configured credential-free Git endpoint."""
 
     @classmethod
-    def _state_remote_url(cls, root: Path, remote: str) -> str:
+    def git_checkpoint_endpoint(
+        cls, root: Path, remote: str, *, timeout: int
+    ) -> p.Result[str]:
+        """Resolve one credential-free fetch and push endpoint.
 
-        repo = cls._repo(root)
-        fetch = repo.git.remote("get-url", "--all", remote).splitlines()
-        push = repo.git.remote("get-url", "--push", "--all", remote).splitlines()
+        Returns:
+            The shared literal URL or a refusal before any publication.
+
+        """
+        try:
+            endpoint = cls._state_remote_url(root, remote, timeout=timeout)
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[str].fail(str(exc), exception=exc)
+        return r[str].ok(endpoint)
+
+    @staticmethod
+    def _state_remote_url(
+        root: Path, remote: str, *, timeout: int | None = None
+    ) -> str:
+        git = _git.FlextInfraGitNative.git.Git(root)
+        fetch = git.remote(
+            "get-url", "--all", remote, kill_after_timeout=timeout
+        ).splitlines()
+        push = git.remote(
+            "get-url", "--push", "--all", remote, kill_after_timeout=timeout
+        ).splitlines()
         match fetch, push:
             case [str() as url], [str() as push_url] if url == push_url:
-                if FlextInfraUtilitiesGitRemote.redact_origin_remote(url) != url:
+                if _git.FlextInfraUtilitiesGitRemote.redact_origin_remote(url) != url:
                     msg = "checkpoint remote must not embed credentials"
                     raise ValueError(msg)
                 return url
@@ -41,14 +62,18 @@ class FlextInfraUtilitiesGitStatePublication(
                 )
                 raise ValueError(msg)
 
-    @classmethod
-    def _state_advertised(cls, root: Path, remote: str, reference: str) -> str:
-        return cls._repo(root).git.execute(
-            [c.Infra.GIT, "ls-remote", "--refs", remote, reference],
-            with_extended_output=False,
-            as_process=False,
-            stdout_as_string=True,
+    @staticmethod
+    def _state_advertised(
+        root: Path, remote: str, reference: str, *, timeout: int | None = None
+    ) -> str:
+        output = _git.FlextInfraGitNative.git.Git(root).ls_remote(
+            "--refs", "--", remote, reference, kill_after_timeout=timeout
         )
+
+        if not isinstance(output, str):
+            msg = "git ls-remote did not return text"
+            raise TypeError(msg)
+        return output
 
     @classmethod
     def _state_verify_remote(
@@ -115,7 +140,11 @@ class FlextInfraUtilitiesGitStatePublication(
         """
         try:
             publication = cls._state_read_publication(repo_root, reference, remote)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitWorktreeCheckpointPublication].fail(
                 str(exc), exception=exc
             )
@@ -141,19 +170,28 @@ class FlextInfraUtilitiesGitStatePublication(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
         remote: str,
+        *,
+        endpoint: str | None = None,
+        timeout: int | None = None,
     ) -> p.Infra.GitWorktreeCheckpointPublication:
         cls._state_validate_checkpoint(checkpoint)
         root = checkpoint.snapshot.repo_root
+        url = cls._state_remote_url(root, remote, timeout=timeout)
+        if endpoint is not None and endpoint != url:
+            msg = "checkpoint remote endpoint changed before publication"
+            raise ValueError(msg)
+        destination = remote if endpoint is None else endpoint
         publication = m.Infra.GitWorktreeCheckpointPublication(
             remote_name=remote,
-            remote_url=cls._state_remote_url(root, remote),
+            remote_url=url,
             checkpoint_ref=checkpoint.checkpoint_ref,
             checkpoint_oid=checkpoint.worktree_commit,
         )
         advertised = cls._state_advertised(
             root,
-            remote,
+            destination,
             checkpoint.checkpoint_ref,
+            timeout=timeout,
         ).splitlines()
         if advertised and advertised != [
             f"{checkpoint.worktree_commit}\t{checkpoint.checkpoint_ref}",
@@ -161,10 +199,12 @@ class FlextInfraUtilitiesGitStatePublication(
             msg = "remote checkpoint reference belongs to a different capture"
             raise ValueError(msg)
         if not advertised:
-            cls._repo(root).git.push(
+            _git.FlextInfraGitNative.git.Git(root).push(
                 "--atomic",
-                remote,
+                "--",
+                destination,
                 f"{checkpoint.worktree_commit}:{checkpoint.checkpoint_ref}",
+                kill_after_timeout=timeout,
             )
         cls._state_verify_publication(checkpoint, publication)
         return publication
@@ -231,7 +271,11 @@ class FlextInfraUtilitiesGitStatePublication(
         try:
             with cls.state_leases((snapshot.repo_root,)):
                 checkpoint = cls._state_fetch_checkpoint(snapshot, publication)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return result.fail(str(exc), exception=exc)
         return result.ok(checkpoint)
 
@@ -240,6 +284,9 @@ class FlextInfraUtilitiesGitStatePublication(
         cls,
         checkpoint: p.Infra.GitWorktreeStateCheckpoint,
         remote: str,
+        *,
+        endpoint: str | None = None,
+        timeout: int | None = None,
     ) -> p.Result[p.Infra.GitWorktreeCheckpointPublication]:
         """Publish once by ordinary atomic push and return its exact remote proof.
 
@@ -248,8 +295,14 @@ class FlextInfraUtilitiesGitStatePublication(
 
         """
         try:
-            publication = cls._state_publish(checkpoint, remote)
-        except (GitCommandError, OSError, ValueError) as exc:
+            publication = cls._state_publish(
+                checkpoint, remote, endpoint=endpoint, timeout=timeout
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitWorktreeCheckpointPublication].fail(
                 str(exc),
                 exception=exc,
@@ -270,7 +323,11 @@ class FlextInfraUtilitiesGitStatePublication(
         """
         try:
             cls._state_verify_publication(checkpoint, publication)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 
@@ -318,7 +375,11 @@ class FlextInfraUtilitiesGitStatePublication(
                     checkpoint.worktree_commit,
                     "",
                 )
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 
@@ -375,7 +436,11 @@ class FlextInfraUtilitiesGitStatePublication(
         try:
             with cls.state_leases((root,)):
                 cls._state_push_checkpoint_branch(checkpoint, publication, branch)
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 
@@ -427,7 +492,11 @@ class FlextInfraUtilitiesGitStatePublication(
                     branch,
                     expected_oid,
                 )
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 

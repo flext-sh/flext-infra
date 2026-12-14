@@ -15,10 +15,8 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import m, p
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRepo,
-    FlextInfraUtilitiesGitWorktreeIO,
-)
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
@@ -75,7 +73,7 @@ class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
             TypeError: If hash-object returned a non-text object identifier.
 
         """
-        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(content) as stream:
+        with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(content) as stream:
             oid = cls._repo(root).git.hash_object("--stdin", istream=stream)
         if not isinstance(oid, str):
             msg = "hash-object returned a non-text object identifier"

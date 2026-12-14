@@ -16,16 +16,12 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_cli import u
-from git import GitCommandError
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRepo,
-    FlextInfraUtilitiesGitSemanticRefs,
-    FlextInfraUtilitiesGitWorktreeRoots,
-)
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
@@ -47,7 +43,11 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             repo.git.submodule(
                 c.MergeStrategy.UPDATE, "--init", "--", request.reference
             )
-        except (GitCommandError, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"could not initialize the governed gitlink {request.reference}: {exc}",
                 exception=exc,
@@ -75,7 +75,7 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             return result.from_failure(members)
         sources: list[p.Infra.DependencyCommitSourceSpec] = []
         for declaration, manifest in members.value:
-            recorded = FlextInfraUtilitiesGitSemanticRefs.git_rev_parse(
+            recorded = _git.FlextInfraUtilitiesGitSemanticRefs.git_rev_parse(
                 m.Infra.GitCommitishRequest(
                     repo_root=superproject_root,
                     commitish=f"{c.Infra.GIT_HEAD}:{declaration.path.as_posix()}",
@@ -196,7 +196,7 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
                 ...,
             ]
         ]
-        declared = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
+        declared = _git.FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
             superproject_root
         )
         if declared.failure:

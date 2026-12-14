@@ -6,26 +6,295 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from git import (
-    Git,
-    GitCommandError,
-    GitCommandNotFound,
-    InvalidGitRepositoryError,
-    NoSuchPathError,
-    Repo,
-)
-
-from flext_infra import c, m, p, r, settings
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitRemote,
-    FlextInfraUtilitiesGitRepo,
-)
+import flext_infra
+from flext_infra import c, m, p, r
+from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
     """Own semantic identity operations."""
+
+    @staticmethod
+    def git_has_marker(root: Path, *, pointer: bool | None = None) -> bool:
+        """Check the exact marker without opening a repository or following gitdir.
+
+        Returns:
+            Presence, optionally restricted to a marker file or directory.
+
+        """
+        marker = root / ".git"
+        if pointer is None:
+            return marker.exists()
+        return marker.is_file() if pointer else marker.is_dir()
+
+    @classmethod
+    def git_nearest_marker(
+        cls, start: Path, *, limit: int | None = None, stop: Path | None = None
+    ) -> Path | None:
+        """Walk lexical parents within an optional exclusive boundary.
+
+        Returns:
+            The first checkout with a marker, including an unreadable checkout.
+
+        """
+        current = start
+        while current != stop and (limit is None or limit > 0):
+            if cls.git_has_marker(current):
+                return current
+            parent = current.parent
+            if current == parent:
+                break
+            current = parent
+            if limit is not None:
+                limit -= 1
+        return None
+
+    @classmethod
+    def git_inventory_fingerprint(
+        cls,
+        root: Path,
+        branch: str | None,
+        integration: str | None,
+        *,
+        project_inputs: tuple[str, ...] = (),
+    ) -> tuple[tuple[int, int] | None, ...] | None:
+        """Observe checkout, shared refs and caller-selected project inputs once.
+
+        Returns:
+            Ordered timestamps and sizes, or None for an absent control directory.
+
+        """
+        directories = cls.git_inventory_dirs(root)
+        if directories is None:
+            return None
+        private, common = directories
+        refs = common / "refs"
+        remotes = refs / "remotes"
+        files = [
+            private / "HEAD",
+            private / "index",
+            private / "FETCH_HEAD",
+            common / "packed-refs",
+            common / "config",
+            common.parent / ".gitmodules",
+            remotes / "origin" / "HEAD",
+            remotes / "upstream",
+            remotes / "upstream" / "HEAD",
+        ]
+        if private != common:
+            files.extend((common / "FETCH_HEAD", private / "commondir", root / ".git"))
+        files.extend(common.parent / name for name in project_inputs)
+        if branch is not None:
+            files.append(refs / "heads" / branch)
+        if integration is not None:
+            files.append(remotes / "origin" / integration)
+        stamps: list[tuple[int, int] | None] = []
+        for file in files:
+            try:
+                info = file.stat()
+            except FileNotFoundError:
+                stamps.append(None)
+            else:
+                stamps.append((info.st_mtime_ns, info.st_size))
+        return tuple(stamps)
+
+    @staticmethod
+    def git_worktree_pointer(root: Path) -> Path | None:
+        """Read a linked checkout marker without opening its object database.
+
+        Returns:
+            The resolved target or None for a missing or invalid marker.
+
+        """
+        marker = root / ".git"
+        if not marker.is_file():
+            return None
+        try:
+            prefix, _, value = marker.read_text(encoding="utf-8").partition(":")
+        except (OSError, UnicodeError):
+            return None
+        if prefix != "gitdir" or not value.strip():
+            return None
+        return (root / value.strip()).resolve()
+
+    @classmethod
+    def git_control_directory(cls, root: Path) -> Path | None:
+        """Locate the exact marker for inventory reads, without parent discovery.
+
+        Returns:
+            The checkout directory or None when there is no marker.
+
+        """
+        marker = root / ".git"
+        return marker if marker.is_dir() else cls.git_worktree_pointer(root)
+
+    @classmethod
+    def git_inventory_dirs(cls, root: Path) -> tuple[Path, Path] | None:
+        """Locate checkout and shared state for a cache fingerprint.
+
+        Returns:
+            The private and common directories or None for a dead marker.
+
+        """
+        directory = cls.git_control_directory(root)
+        if directory is None or not directory.is_dir():
+            return None
+        try:
+            common = (directory / "commondir").read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return directory, directory
+        return directory, (directory / common).resolve()
+
+    @classmethod
+    def git_inventory_branch(cls, root: Path) -> str:
+        """Read the symbolic branch without spawning Git or scanning the index.
+
+        Returns:
+            The short branch name or an empty string for detached HEAD.
+
+        """
+        directory = cls.git_control_directory(root)
+        if directory is None:
+            return ""
+        try:
+            head = (directory / "HEAD").read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return ""
+        prefix = "ref: refs/heads/"
+        return head.removeprefix(prefix) if head.startswith(prefix) else ""
+
+    @classmethod
+    def git_checkout_is_live(cls, root: Path) -> bool:
+        """Require an exact checkout marker with a live HEAD.
+
+        Returns:
+            Whether the exact checkout still has a HEAD file.
+
+        """
+        directory = cls.git_control_directory(root.expanduser().resolve())
+        return directory is not None and (directory / "HEAD").is_file()
+
+    @classmethod
+    def git_registered_pointer(cls, root: Path) -> bool:
+        """Identify a worktree registry pointer, including a pruned lane.
+
+        Returns:
+            Whether the marker points into the worktrees registry.
+
+        """
+        directory = cls.git_worktree_pointer(root)
+        return directory is not None and directory.parent.name == "worktrees"
+
+    @staticmethod
+    def git_remote_head(root: Path, remote: str, *, live: bool) -> p.Result[str]:
+        """Read a remote's advertised or local tracking HEAD.
+
+        Returns:
+            Branch name, empty only if the local tracking HEAD is absent.
+
+        """
+        git = _git.FlextInfraGitNative.git.Git(root)
+        timeout = flext_infra.settings.Infra.git_command_timeout_seconds
+        prefix = f"refs/remotes/{remote}/"
+        try:
+            if live:
+                output = git.ls_remote(
+                    "--symref", "--", remote, "HEAD", kill_after_timeout=timeout
+                )
+                return FlextInfraUtilitiesGitSemanticIdentity._remote_head_name(
+                    output, remote, root
+                )
+            ref = git.symbolic_ref(
+                "--quiet", f"{prefix}HEAD", kill_after_timeout=timeout
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+            if not live and exc.status == 1:
+                return r[str].ok("")
+            return r[str].fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return r[str].fail_op("git remote HEAD", exc)
+        if not ref.startswith(prefix):
+            return r[str].fail(f"unexpected symbolic ref: {ref}")
+        return r[str].ok(ref.removeprefix(prefix))
+
+    @staticmethod
+    def _remote_head_name(output: object, remote: str, root: Path) -> p.Result[str]:
+        if not isinstance(output, str):
+            return r[str].fail("git ls-remote did not return text")
+        for row in output.splitlines():
+            ref, _, name = row.partition("\t")
+            if name == "HEAD" and ref.startswith("ref: refs/heads/"):
+                return r[str].ok(ref.removeprefix("ref: refs/heads/"))
+        return r[str].fail(f"{remote} publishes no default branch: {root}")
+
+    @staticmethod
+    def git_contribution(root: Path, upstream: str) -> p.Result[int]:
+        """Count commits whose patch the upstream lacks.
+
+        Returns:
+            Number of non-equivalent patches reachable from HEAD.
+
+        """
+        try:
+            rows = _git.FlextInfraGitNative.git.Git(root).cherry(
+                upstream,
+                "HEAD",
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[int].fail_op("git cherry", exc)
+        return r[int].ok(sum(row.startswith("+") for row in rows.splitlines()))
+
+    @staticmethod
+    def git_remote_branch_oid(
+        request: p.Infra.GitRemoteBranchRequest,
+        *,
+        timeout: int | None = None,
+    ) -> p.Result[p.Infra.GitTextReport]:
+        """Ask the remote itself for one branch tip; empty text means absent.
+
+        Unlike a remote-tracking ref this is the live remote state, so it
+        proves a publication rather than remembering one.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitTextReport]``.
+
+        """
+        try:
+            text = _git.FlextInfraGitNative.git.Git(request.repo_root).ls_remote(
+                "--heads",
+                "--",
+                request.remote,
+                f"refs/heads/{request.branch}",
+                kill_after_timeout=timeout
+                or flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+            return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return r[p.Infra.GitTextReport].fail(
+                f"failed to query {request.remote} for {request.branch}: {exc}",
+                exception=exc,
+            )
+        if not isinstance(text, str):
+            return r[p.Infra.GitTextReport].fail("git ls-remote did not return text")
+        oid, _, ref = text.partition("\t")
+        if text and (
+            ref != f"refs/heads/{request.branch}"
+            or re.fullmatch(r"[0-9a-f]{40,64}", oid) is None
+        ):
+            return r[p.Infra.GitTextReport].fail(
+                f"git ls-remote returned no unique refs/heads/{request.branch}"
+            )
+        return r[p.Infra.GitTextReport].ok(m.Infra.GitTextReport(text=oid))
 
     @classmethod
     def git_identity(
@@ -70,7 +339,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
                     requested_path=request.repo_root,
                     include_status=include_status,
                 )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitIdentityReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitIdentityReport].fail(
@@ -114,11 +383,16 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
                     None,
                 )
                 identity = (
-                    FlextInfraUtilitiesGitRemote.canonical_origin_remote(origin)
+                    _git.FlextInfraUtilitiesGitRemote.canonical_origin_remote(origin)
                     if origin
                     else str(Path(repo.common_dir).resolve())
                 )
-        except (GitCommandError, GitCommandNotFound, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            _git.FlextInfraGitNative.git.GitCommandNotFound,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[str].fail(
                 f"failed to resolve repository cache namespace: {exc}",
                 exception=exc,
@@ -126,7 +400,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         return r[str].ok(f"{identity}\0{resolved.relative_to(toplevel).as_posix()}")
 
     @staticmethod
-    def _git_head_is_unborn(repo: Repo) -> bool:
+    def _git_head_is_unborn(repo: _git.FlextInfraGitNative.git.Repo) -> bool:
         """Distinguish an absent symbolic branch from broken refs or objects.
 
         Returns:
@@ -142,7 +416,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         branch_ref = repo.git.symbolic_ref(
             "--quiet",
             "HEAD",
-            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         )
         if not isinstance(branch_ref, str):
             msg = "symbolic-ref returned a non-text reference"
@@ -152,12 +426,12 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             branch_ref,
             with_extended_output=True,
             with_exceptions=False,
-            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         )
         if status == c.Infra.GIT_REF_MISSING_EXIT_CODE:
             return branch_ref.startswith(c.Infra.GIT_REFS_HEADS)
         if status:
-            raise GitCommandError(
+            raise _git.FlextInfraGitNative.git.GitCommandError(
                 ["git", "show-ref", "--exists", branch_ref],
                 status,
                 stderr=stderr,
@@ -206,14 +480,21 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         try:
             with opened.value as repo:
                 return cls._exact_worktree_control(repo, requested)
-        except (GitCommandError, GitCommandNotFound, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            _git.FlextInfraGitNative.git.GitCommandNotFound,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[Path].fail(
                 f"failed to resolve exact Git worktree control directory: {exc}",
                 exception=exc,
             )
 
     @classmethod
-    def _exact_worktree_control(cls, repo: Repo, requested: Path) -> p.Result[Path]:
+    def _exact_worktree_control(
+        cls, repo: _git.FlextInfraGitNative.git.Repo, requested: Path
+    ) -> p.Result[Path]:
         """Resolve authenticated control storage on the owned open handle.
 
         Returns:
@@ -242,8 +523,13 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         parent = requested.parent
         if parent != requested:
             try:
-                outer = Repo(parent, search_parent_directories=True)
-            except (InvalidGitRepositoryError, NoSuchPathError):
+                outer = _git.FlextInfraGitNative.git.Repo(
+                    parent, search_parent_directories=True
+                )
+            except (
+                _git.FlextInfraGitNative.git.InvalidGitRepositoryError,
+                _git.FlextInfraGitNative.git.NoSuchPathError,
+            ):
                 return r[Path].ok(git_dir)
             with outer:
                 outer_root = outer.git.rev_parse("--show-toplevel").strip()
@@ -278,12 +564,18 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         resolved = request.repo_root.expanduser().resolve()
         try:
             # Why: same nested-path contract as git_open_repo.
-            repo = Repo(resolved, search_parent_directories=search_parent_directories)
-        except InvalidGitRepositoryError:
+            repo = _git.FlextInfraGitNative.git.Repo(
+                resolved, search_parent_directories=search_parent_directories
+            )
+        except _git.FlextInfraGitNative.git.InvalidGitRepositoryError:
             return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
-        except NoSuchPathError:
+        except _git.FlextInfraGitNative.git.NoSuchPathError:
             return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
-        except (GitCommandNotFound, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandNotFound,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"failed to probe Git work tree: {exc}",
                 exception=exc,
@@ -293,10 +585,18 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         try:
             return r[p.Infra.GitBoolReport].ok(
                 m.Infra.GitBoolReport(
-                    value=Git(resolved).rev_parse("--is-inside-work-tree") == "true",
+                    value=_git.FlextInfraGitNative.git.Git(resolved).rev_parse(
+                        "--is-inside-work-tree"
+                    )
+                    == "true",
                 ),
             )
-        except (GitCommandError, GitCommandNotFound, OSError, ValueError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            _git.FlextInfraGitNative.git.GitCommandNotFound,
+            OSError,
+            ValueError,
+        ) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"failed to probe Git work tree: {exc}",
                 exception=exc,
@@ -305,7 +605,9 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
             repo.close()
 
     @classmethod
-    def _redacted_remotes(cls, repo: Repo) -> tuple[str | None, str | None]:
+    def _redacted_remotes(
+        cls, repo: _git.FlextInfraGitNative.git.Repo
+    ) -> tuple[str | None, str | None]:
         """Return the redacted origin and upstream remote URLs.
 
         Returns:
@@ -316,10 +618,10 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         origin = remotes.get("origin")
         upstream = remotes.get("upstream")
         return (
-            FlextInfraUtilitiesGitRemote.redact_origin_remote(origin)
+            _git.FlextInfraUtilitiesGitRemote.redact_origin_remote(origin)
             if origin
             else None,
-            FlextInfraUtilitiesGitRemote.redact_origin_remote(upstream)
+            _git.FlextInfraUtilitiesGitRemote.redact_origin_remote(upstream)
             if upstream
             else None,
         )
@@ -327,7 +629,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
     @classmethod
     def _superproject_root(
         cls,
-        repo: Repo,
+        repo: _git.FlextInfraGitNative.git.Repo,
         *,
         primary_root: Path,
         working_tree: Path,
@@ -346,7 +648,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         """
         raw_super = repo.git.rev_parse(
             "--show-superproject-working-tree",
-            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         ).strip()
         if raw_super:
             return Path(raw_super).resolve(), True
@@ -356,7 +658,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         try:
             raw_super = primary_repo.git.rev_parse(
                 "--show-superproject-working-tree",
-                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
             ).strip()
         finally:
             # The secondary handle is only opened for this one probe; every
@@ -365,7 +667,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         return (Path(raw_super).resolve() if raw_super else None), False
 
     @staticmethod
-    def _has_gitlink_stages(repo: Repo) -> bool:
+    def _has_gitlink_stages(repo: _git.FlextInfraGitNative.git.Repo) -> bool:
         """Report whether the index stages any gitlink (submodule) entry.
 
         Returns:
@@ -374,7 +676,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
         """
         staged_entries = repo.git.ls_files(
             "--stage",
-            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
         )
         return any(
             line.startswith(f"{c.Infra.GIT_GITLINK_MODE_TEXT} ")
@@ -384,7 +686,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
     @classmethod
     def _collect_identity_facts(
         cls,
-        repo: Repo,
+        repo: _git.FlextInfraGitNative.git.Repo,
         *,
         primary_root: Path | None,
         requested_path: Path | None = None,
@@ -413,7 +715,7 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
                 porcelain = repo.git.status(
                     "--porcelain",
                     "--untracked-files=all",
-                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
                 )
         if primary_root is None:
             return m.Infra.GitIdentityReport(

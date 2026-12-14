@@ -9,14 +9,192 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_cli import u
-from git import BadName, GitCommandError
 
+import flext_infra
 from flext_infra import c, m, p, r
+from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
     """Own semantic refs operations."""
+
+    @staticmethod
+    def git_merge_base(
+        root: Path, left: str, right: str, *, timeout: int | None = None
+    ) -> p.Result[str]:
+        """Return the common ancestor or an empty value for unrelated histories."""
+        try:
+            status, output, error = _git.FlextInfraGitNative.git.Git(root).merge_base(
+                left,
+                right,
+                with_extended_output=True,
+                with_exceptions=False,
+                kill_after_timeout=(
+                    timeout
+                    if timeout is not None
+                    else flext_infra.settings.Infra.git_command_timeout_seconds
+                ),
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[str].fail_op("git merge-base", exc)
+        if status and not (status == 1 and not output.strip()):
+            return r[str].fail(error or "merge-base failed")
+        return r[str].ok(output.strip())
+
+    @staticmethod
+    def git_commits_between(
+        root: Path, base: str, tip: str
+    ) -> p.Result[tuple[tuple[str, str], ...]]:
+        """List commits present at the tip but absent at the base.
+
+        Returns:
+            Commit identifiers and subjects, newest first.
+
+        """
+        try:
+            output = _git.FlextInfraGitNative.git.Git(root).log(
+                "--format=%H%x1f%s",
+                "--end-of-options",
+                f"{base}..{tip}",
+                "--",
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[tuple[tuple[str, str], ...]].fail_op("git log", exc)
+        return r[tuple[tuple[str, str], ...]].ok(
+            tuple(
+                (oid, subject)
+                for oid, _, subject in (
+                    row.partition("\x1f") for row in output.splitlines()
+                )
+            )
+        )
+
+    @staticmethod
+    def git_object_oid(
+        request: p.Infra.GitCommitishRequest, *, timeout: int | None = None
+    ) -> p.Result[str]:
+        """Resolve an object, returning empty text when absent.
+
+        Returns:
+            The verified identifier or the original Git failure.
+
+        """
+        try:
+            oid = _git.FlextInfraGitNative.git.Git(request.repo_root).rev_parse(
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                request.commitish,
+                kill_after_timeout=(
+                    timeout
+                    if timeout is not None
+                    else flext_infra.settings.Infra.git_command_timeout_seconds
+                ),
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+            if exc.status == 1:
+                return r[str].ok("")
+            return r[str].fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return r[str].fail_op("resolve git object", exc)
+        return r[str].ok(oid)
+
+    @staticmethod
+    def _missing_endpoint(
+        git: _git.FlextInfraGitNative.git.Git, left: str, right: str
+    ) -> bool:
+        for ref in (left, right):
+            status, _, _ = git.rev_parse(
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                ref,
+                with_extended_output=True,
+                with_exceptions=False,
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+            if status:
+                return status == 1
+        return False
+
+    @classmethod
+    def git_divergence(
+        cls, root: Path, local: str, upstream: str
+    ) -> p.Result[tuple[int | None, int | None]]:
+        """Read both counts from one traversal of the symmetric difference.
+
+        Returns:
+            Ahead and behind, both unknown for absent refs or an unborn HEAD.
+
+        """
+        counts = tuple[int | None, int | None]
+        git = _git.FlextInfraGitNative.git.Git(root)
+        try:
+            status, output, error = git.rev_list(
+                "--left-right",
+                "--count",
+                "--end-of-options",
+                f"{local}...{upstream}",
+                "--",
+                with_extended_output=True,
+                with_exceptions=False,
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+            if status:
+                if cls._missing_endpoint(git, local, upstream):
+                    return r[counts].ok((None, None))
+                return r[counts].fail(error or "rev-list probe failed")
+            ahead, behind = output.split()
+            return r[counts].ok((int(ahead), int(behind)))
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[counts].fail_op("git divergence", exc)
+
+    @classmethod
+    def git_unpublished_commits(
+        cls, root: Path, local: str, upstream: str
+    ) -> p.Result[tuple[str, ...]]:
+        """Read short commit names and subjects from one local-only log.
+
+        Returns:
+            One line per unpublished commit, empty for absent refs.
+
+        """
+        git = _git.FlextInfraGitNative.git.Git(root)
+        try:
+            status, output, error = git.log(
+                "--format=%h %s",
+                "--end-of-options",
+                f"{upstream}..{local}",
+                "--",
+                with_extended_output=True,
+                with_exceptions=False,
+                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            )
+            if status:
+                if cls._missing_endpoint(git, local, upstream):
+                    return r[tuple[str, ...]].ok(())
+                return r[tuple[str, ...]].fail(error or "git log failed")
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[tuple[str, ...]].fail_op("git log", exc)
+        return r[tuple[str, ...]].ok(tuple(output.splitlines()))
 
     @classmethod
     def git_list_worktrees(
@@ -34,7 +212,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
             repo = cls._repo(repo_root)
             porcelain = repo.git.worktree(c.Action.LIST, "--porcelain")
             entries = cls._worktree_registry(repo, porcelain)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitWorktreeListReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitWorktreeListReport].fail(
@@ -70,7 +248,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             repo.git.check_ref_format("--branch", request.branch)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             # check-ref-format documents exit 1 for an invalid name; any other
             # status is a real failure.
             if exc.status == c.Infra.GIT_EXIT_NEGATIVE:
@@ -100,7 +278,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             repo.git.show_ref("--verify", "--quiet", request.reference)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             # show-ref documents exit 1 for a missing ref; any other status is
             # a real failure.
             if exc.status == c.Infra.GIT_EXIT_NEGATIVE:
@@ -130,7 +308,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = repo.git.rev_parse("--show-superproject-working-tree")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -162,7 +340,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 return r[p.Infra.GitRootReport].fail(
                     "failed to resolve Git top level: working tree is None",
                 )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitRootReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitRootReport].fail(
@@ -185,7 +363,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             branch = repo.active_branch.name
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (TypeError, OSError, ValueError) as exc:
             # active_branch raises TypeError on detached HEAD.
@@ -209,7 +387,10 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             oid = repo.commit(request.commitish).hexsha
-        except (BadName, GitCommandError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.BadName,
+            _git.FlextInfraGitNative.git.GitCommandError,
+        ) as exc:
             return r[p.Infra.GitOidReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitOidReport].fail(
@@ -239,7 +420,10 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 repo.commit(request.ancestor),
                 repo.commit(request.descendant),
             )
-        except (BadName, GitCommandError) as exc:
+        except (
+            _git.FlextInfraGitNative.git.BadName,
+            _git.FlextInfraGitNative.git.GitCommandError,
+        ) as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -262,7 +446,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             oid = repo.git.rev_parse(request.commitish).strip()
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitOidReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitOidReport].fail(
@@ -289,7 +473,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = repo.git.for_each_ref("--format=%(refname)%00%(objectname)", prefix)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitRefHeadsReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitRefHeadsReport].fail(
@@ -317,7 +501,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = repo.git.stash(c.Action.LIST, "--format=%H")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitOidListReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitOidListReport].fail(
@@ -350,7 +534,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
         index = listed.value.oids.index(request.oid)
         try:
             cls._repo(request.repo_root).git.stash("drop", f"stash@{{{index}}}")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -358,39 +542,6 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 exception=exc,
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def git_remote_branch_oid(
-        cls,
-        request: p.Infra.GitRemoteBranchRequest,
-    ) -> p.Result[p.Infra.GitTextReport]:
-        """Ask the remote itself for one branch tip; empty text means absent.
-
-        Unlike a remote-tracking ref this is the live remote state, so it
-        proves a publication rather than remembering one.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitTextReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            text = repo.git.ls_remote(
-                "--heads",
-                request.remote,
-                f"refs/heads/{request.branch}",
-            )
-        except GitCommandError as exc:
-            return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitTextReport].fail(
-                f"failed to query {request.remote} for {request.branch}: {exc}",
-                exception=exc,
-            )
-        output = text if isinstance(text, str) else str(text)
-        return r[p.Infra.GitTextReport].ok(
-            m.Infra.GitTextReport(text=output.partition("\t")[0].strip()),
-        )
 
     @classmethod
     def git_merge_is_noop(
@@ -415,7 +566,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 request.commitish,
             ).splitlines()[0]
             base_tree = repo.git.rev_parse(f"{request.base}^{{tree}}").strip()
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             if exc.status == c.Infra.GIT_EXIT_NEGATIVE:
                 return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=False))
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
@@ -469,7 +620,7 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 "--format=%gd",
                 request.commitish,
             ).strip()
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTimestampReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTimestampReport].fail(

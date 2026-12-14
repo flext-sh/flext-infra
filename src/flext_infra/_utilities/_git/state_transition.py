@@ -12,7 +12,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p
+import flext_infra
+from flext_infra import c, m, p
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateFiles,
     FlextInfraUtilitiesGitStateTrees,
@@ -298,7 +299,7 @@ class FlextInfraUtilitiesGitStateTransition(
             plan = u.Cli.atomic_plan_directory_chain(destination.parent).unwrap()
             u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=config.Infra.codegen.modes.directory_generated,
+                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
             ).unwrap()
             cls._state_effect_file(root, path, entry, allowed)
         # An index change made by another writer remains visible before the

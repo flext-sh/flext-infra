@@ -9,15 +9,44 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from git import GitCommandError, Repo
-
-from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesBase
+from flext_infra import _utilities, c, m, p, r
+from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     """Own semantic publish operations."""
+
+    @staticmethod
+    def git_commit_tree(
+        root: Path,
+        tree: str,
+        parents: tuple[str, ...],
+        message: str,
+        *,
+        timeout: int,
+    ) -> p.Result[str]:
+        """Write one commit object without moving a reference.
+
+        Returns:
+            The commit identifier or the native failure.
+
+        """
+        try:
+            oid = _git.FlextInfraGitNative.git.Git(root).commit_tree(
+                tree,
+                *(arg for parent in parents for arg in ("-p", parent)),
+                "-m",
+                message,
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[str].fail_op("git commit-tree", exc)
+        return r[str].ok(oid)
 
     @classmethod
     def git_merge_no_edit(
@@ -33,7 +62,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = repo.git.merge("--no-ff", "--no-edit", request.commitish)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -59,7 +88,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                 "--diff-filter=U",
                 "-z",
             )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[tuple[str, ...]].fail(
@@ -91,7 +120,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             if not marker.is_file():
                 return r[tuple[str, ...]].ok(())
             listed = repo.git.diff("--name-only", "-z", "HEAD...MERGE_HEAD", "--")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[tuple[str, ...]].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[tuple[str, ...]].fail(
@@ -113,7 +142,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         """
         try:
             cls._repo(request.repo_root).git.merge("--abort")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -139,7 +168,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                 "--",
                 *request.paths,
             )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -168,7 +197,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             if request.paths:
                 git.add("--", *request.paths)
             git.commit("--no-edit")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -179,7 +208,10 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
     @classmethod
     def _branch_witnesses(
-        cls, repo: Repo, reference: str, locked: dict[str, str] | None = None
+        cls,
+        repo: _git.FlextInfraGitNative.git.Repo,
+        reference: str,
+        locked: dict[str, str] | None = None,
     ) -> dict[str, str]:
         """Elect independent direct refs containing the tip and both reflog endpoints.
 
@@ -212,7 +244,9 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         return witnesses
 
     @classmethod
-    def _require_unchecked_branch(cls, repo: Repo, reference: str) -> None:
+    def _require_unchecked_branch(
+        cls, repo: _git.FlextInfraGitNative.git.Repo, reference: str
+    ) -> None:
         """Check the branch is direct and unused by the registered worktrees.
 
         Raises:
@@ -234,7 +268,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
     @classmethod
     def _delete_retained_branch(
-        cls, repo: Repo, reference: str, expected_oid: str
+        cls, repo: _git.FlextInfraGitNative.git.Repo, reference: str, expected_oid: str
     ) -> None:
         """Recheck the recovery proof while native Git holds the target and witnesses.
 
@@ -251,7 +285,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         child_fd, writer_fd = os.pipe()
         with (
             os.fdopen(writer_fd, "wb") as stream,
-            FlextInfraUtilitiesBase.bounded_pool(1) as reader,
+            _utilities.FlextInfraUtilitiesBase.bounded_pool(1) as reader,
         ):
             with os.fdopen(child_fd, "rb") as source:
                 transaction = repo.git.update_ref(
@@ -294,7 +328,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                     )
                 else:
                     repo.git.update_ref("-d", request.reference, request.expected_oid)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -317,7 +351,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             repo.remotes[c.Infra.GIT_DEFAULT_REMOTE].fetch()
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError, AssertionError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -346,7 +380,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                 request.remote,
                 f"{request.source}:{c.Infra.GIT_REFS_HEADS}{request.branch}",
             )
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -355,10 +389,64 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             )
         return r[p.Infra.GitTextReport].ok(m.Infra.GitTextReport(text=text))
 
-    @classmethod
+    @staticmethod
+    def git_transport_overrides(
+        root: Path, endpoint: str, *, timeout: int
+    ) -> p.Result[tuple[bool, bool]]:
+        """Inspect only settings that affect the selected SSH endpoint.
+
+        Returns:
+            Presence of an SSH command and a matching URL rewrite.
+
+        """
+        try:
+            status, output, error = _git.FlextInfraGitNative.git.Git(root).config(
+                "--null",
+                "--get-regexp",
+                r"^(core\.sshcommand|url\..*\.insteadof)$",
+                with_extended_output=True,
+                with_exceptions=False,
+                kill_after_timeout=timeout,
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[tuple[bool, bool]].fail_op("git transport settings", exc)
+        if status and (status != 1 or error or output):
+            return r[tuple[bool, bool]].fail(error or "git config query failed")
+        command = rewrite = False
+        for record in output.split("\0"):
+            name, _, value = record.partition("\n")
+            if name == "core.sshcommand":
+                command = True
+            elif name.endswith(".insteadof") and endpoint.startswith(value):
+                rewrite = True
+        return r[tuple[bool, bool]].ok((command, rewrite))
+
+    @staticmethod
+    def git_remote_reachable(
+        root: Path, remote: str, *, timeout: int
+    ) -> p.Result[bool]:
+        """Return success when the endpoint responds, even for an empty repository."""
+        try:
+            _git.FlextInfraGitNative.git.Git(root).ls_remote(
+                "--", remote, "HEAD", kill_after_timeout=timeout
+            )
+        except (
+            _git.FlextInfraGitNative.git.GitCommandError,
+            OSError,
+            ValueError,
+        ) as exc:
+            return r[bool].fail_op("git ls-remote", exc)
+        return r[bool].ok(value=True)
+
+    @staticmethod
     def git_remote_url(
-        cls,
         request: p.Infra.GitRemoteUrlRequest,
+        *,
+        timeout: int | None = None,
     ) -> p.Result[p.Infra.GitTextReport]:
         """Resolve ``remote get-url <remote>`` as a text report.
 
@@ -367,9 +455,10 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            url = repo.remotes[request.remote].url
-        except GitCommandError as exc:
+            url = _git.FlextInfraGitNative.git.Git(request.repo_root).remote(
+                "get-url", request.remote, kill_after_timeout=timeout
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError, IndexError, AssertionError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -382,6 +471,9 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
     def git_fetch_remote(
         cls,
         request: p.Infra.GitRemoteRequest,
+        *,
+        endpoint: str | None = None,
+        timeout: int | None = None,
     ) -> p.Result[p.Infra.GitBoolReport]:
         """Fetch one named remote, pruning remote-tracking refs it deleted.
 
@@ -390,9 +482,20 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            repo.git.fetch("--prune", request.remote)
-        except GitCommandError as exc:
+            target = (
+                ("--", request.remote)
+                if endpoint is None
+                else (
+                    "--no-tags",
+                    "--",
+                    endpoint,
+                    f"+refs/heads/*:refs/remotes/{request.remote}/*",
+                )
+            )
+            _git.FlextInfraGitNative.git.Git(request.repo_root).fetch(
+                "--prune", *target, kill_after_timeout=timeout
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -424,7 +527,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             repo.git.push(*lease, request.remote, f":{ref}")
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -447,7 +550,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = repo.git.merge("--ff-only", request.commitish)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -476,7 +579,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                 repo.git.switch("--create", request.branch, request.start)
             else:
                 repo.git.branch(request.branch, request.start)
-        except GitCommandError as exc:
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
@@ -485,10 +588,12 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
-    @classmethod
+    @staticmethod
     def git_switch_branch(
-        cls,
         request: p.Infra.GitBranchRequest,
+        *,
+        ignore_other_worktrees: bool = False,
+        timeout: int | None = None,
     ) -> p.Result[p.Infra.GitBoolReport]:
         """Switch the worktree to an existing branch; local changes block it.
 
@@ -497,9 +602,11 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            repo.git.switch(request.branch)
-        except GitCommandError as exc:
+            flags = ("--ignore-other-worktrees",) if ignore_other_worktrees else ()
+            _git.FlextInfraGitNative.git.Git(request.repo_root).switch(
+                *flags, "--", request.branch, kill_after_timeout=timeout
+            )
+        except _git.FlextInfraGitNative.git.GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
