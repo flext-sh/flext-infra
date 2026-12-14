@@ -138,12 +138,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             None, source
         )
-        index = module.get_source_binding_index()
-        return index.accessed_names().union(
-            imported
-            for layout in index.import_layouts()
-            for imported, _, _ in layout.aliases
-        )
+        return module.get_occurrence_names()
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
         """Collect possible production reads outside the writable workspace."""
