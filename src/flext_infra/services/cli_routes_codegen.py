@@ -26,6 +26,18 @@ class FlextInfraCodegenRoutes:
         return deps.FlextInfraCooldownAdmission.admit(request, u.Cli)
 
     @staticmethod
+    def execute_upg_uv_locks(
+        request: p.Infra.UpgUvLocksRequest,
+    ) -> p.Result[bool]:
+        """Resolve every governed project's lock through native uv.
+
+        Returns:
+            Success once every governed lock is written, or the first failure.
+
+        """
+        return deps.FlextInfraUvLockResolver.resolve(request, u.Cli)
+
+    @staticmethod
     def execute_upg_bounds(
         request: p.Infra.WorkspaceRequest,
     ) -> p.Result[bool]:
@@ -219,6 +231,13 @@ class FlextInfraCodegenRoutes:
                 m.Infra.WorkspaceRequest,
                 FlextInfraCodegenRoutes.execute_upg_bounds,
                 "upg-owned bounds match the resolved locks",
+            ),
+            (
+                "upg-uv-locks",
+                "Resolve each governed project's uv.lock through native uv",
+                m.Infra.UpgUvLocksRequest,
+                FlextInfraCodegenRoutes.execute_upg_uv_locks,
+                "every governed uv.lock resolved",
             ),
             (
                 "detect",

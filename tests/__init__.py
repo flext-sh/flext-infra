@@ -100,6 +100,7 @@ if TYPE_CHECKING:
         FlextInfraLockIntegrityVerifier,
         FlextInfraPyprojectModernizer,
         FlextInfraRuntimeDevDependencyDetector,
+        FlextInfraUvLockResolver,
     )
     from flext_infra.deps.phases import (
         FlextInfraConsolidateGroupsPhase,
@@ -385,6 +386,7 @@ __all__: tuple[str, ...] = (
     "FlextInfraTransformersSemantic",
     "FlextInfraTypes",
     "FlextInfraUtilities",
+    "FlextInfraUvLockResolver",
     "FlextInfraValidateFreshImport",
     "FlextInfraValidateLazyMapFreshness",
     "FlextInfraValidatePytest",
@@ -588,6 +590,7 @@ install_lazy_exports(
         "FlextInfraTransformersSemantic": "flext_infra.transformers",
         "FlextInfraTypes": "flext_infra",
         "FlextInfraUtilities": "flext_infra",
+        "FlextInfraUvLockResolver": "flext_infra.deps",
         "FlextInfraValidateFreshImport": "flext_infra.validate",
         "FlextInfraValidateLazyMapFreshness": "flext_infra.validate",
         "FlextInfraValidatePytest": "flext_infra.validate",

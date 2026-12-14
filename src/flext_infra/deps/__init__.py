@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from flext_infra.deps.lock_integrity import FlextInfraLockIntegrityVerifier
     from flext_infra.deps.modernizer import FlextInfraPyprojectModernizer
     from flext_infra.deps.pyrefly import FlextInfraDepsPyrefly
+    from flext_infra.deps.uv_lock import FlextInfraUvLockResolver
 
 
 __all__: tuple[str, ...] = (
@@ -33,6 +34,7 @@ __all__: tuple[str, ...] = (
     "FlextInfraLockIntegrityVerifier",
     "FlextInfraPyprojectModernizer",
     "FlextInfraRuntimeDevDependencyDetector",
+    "FlextInfraUvLockResolver",
 )
 
 install_lazy_exports(
@@ -48,6 +50,7 @@ install_lazy_exports(
         "FlextInfraLockIntegrityVerifier": ".lock_integrity",
         "FlextInfraPyprojectModernizer": ".modernizer",
         "FlextInfraRuntimeDevDependencyDetector": ".detector",
+        "FlextInfraUvLockResolver": ".uv_lock",
     },
     public_exports=__all__,
 )

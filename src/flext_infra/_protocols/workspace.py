@@ -325,6 +325,20 @@ class FlextInfraProtocolsWorkspace:
             ...
 
     @runtime_checkable
+    class UpgUvLocksRequest(WorkspaceRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def upgrade(self) -> bool:
+            """Move every pin to the newest admitted release."""
+            ...
+
+        @property
+        def packages(self) -> tuple[str, ...]:
+            """Distributions the upgrade may move."""
+            ...
+
+    @runtime_checkable
     class NativeGateRequest(WorkspaceRequest, Protocol):
         """Structural data contract projected from the owning model."""
 

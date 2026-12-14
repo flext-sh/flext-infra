@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import bootstrap_operation_report, tool_bootstrap_recipe, mise_network_admission, direnv_allow_governed, mise_declared_reader, mise_staging_cleanup, mise_acquisition, mise_install, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -1018,14 +1018,13 @@ _builtin_require_environment: _builtin_require_interpreter
 # admission (ADR-030 release eligibility) asks native uv which requirements
 # the [tool.uv] exclude-newer window refuses, drops each refused
 # [tool.flext.upg]-owned floor or pin and reports every other refusal at
-# once, before any lock is written. Then the
-# native `uv lock --upgrade` runs with that Python once per project: each
-# governed member in .gitmodules order forms its own uv.lock, then this
-# project, whose lock is their composition. The executor writes the upg-owned
-# bounds from those locks, the locks record them without upgrading, and the
-# frozen installation follows. The executor never imports the project, so a
-# project whose source no longer imports still has every lock written. It
-# generates no projection.
+# once, before any lock is written. Then the dependency service
+# (`deps upg-uv-locks`) runs native `uv lock --upgrade` once per project: each
+# governed member forms its own uv.lock, then this project, whose lock is their
+# composition. The executor writes the upg-owned bounds from those locks, the
+# service keeps them while the declarations settle, and the frozen installation
+# follows. The executor never imports the project, so a project whose source no
+# longer imports still has every lock written. It generates no projection.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace _builtin_require_github_credential
 	+@set -eu; \
@@ -1052,24 +1051,12 @@ _upg_lifecycle:
 	{{ mise_network_admission() }} \
 	mise_bin="$(MISE)"; \
 	$(RESOLVE_DESIRED_PYTHON); \
-	set -f; \
-	$(GOVERNED_CHECKOUTS); \
-	for checkout in $$checkouts; do \
-		member="$$root/$$checkout"; \
-		if [ "$$checkout" = . ] || [ ! -f "$$member/pyproject.toml" ]; then continue; fi; \
-		owner="$$( $(UV) workspace dir --project "$$member")"; \
-		if [ "$${OS:-}" = Windows_NT ]; then owner="$$(cygpath --unix "$$owner")"; fi; \
-		if [ ! "$$owner" -ef "$$member" ]; then \
-			printf 'ERROR[upg] %s: uv resolves the member lock in %s\n' "$$member" "$$owner" >&2; exit 2; \
-		fi; \
-	done; \
-	set +f; \
 	[ -f "$(RUNTIME_ROOT)/{{ uv_lock_filename }}" ] || $(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	$(SYNC_UPGRADE_EXECUTOR_PRE_RESOLUTION_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
-	{{ uv_lock_resolution(true) }} \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps upg-uv-locks --repository-root "$(RUNTIME_ROOT)" --upgrade$(foreach package,$(UPG_PACKAGES), --packages $(package)); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps upg-bounds --repository-root "$(RUNTIME_ROOT)"; \
-	{{ uv_lock_resolution(false) }} \
+	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps upg-uv-locks --repository-root "$(RUNTIME_ROOT)"; \
 	$(INSTALL_RUNTIME_RECIPE); \
 	$(SYNC_UPGRADE_EXECUTOR_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(EXECUTOR_FLEXT_INFRA) deps verify-pin-convergence --repository-root "$(RUNTIME_ROOT)"; \
