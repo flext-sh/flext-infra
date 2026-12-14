@@ -288,7 +288,7 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """POSIX path relative to its workspace root."""
             ...
 
