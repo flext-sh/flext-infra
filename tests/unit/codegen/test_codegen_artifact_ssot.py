@@ -271,7 +271,10 @@ class TestsFlextInfraCodegenArtifactSsot:
         codegen: p.Infra.CodegenConfigSpec,
         profile: c.Infra.MakeProfile,
     ) -> None:
-        """Track portable governance and exclude machine-owned provider settings."""
+        """Track portable governance and exclude machine-owned provider settings.
+
+        Gemini ``settings.json`` is per-machine agent wiring (ai-hub ADR-0018).
+        """
         rendered = tm.ok(
             u.Infra.render_project_gitignore(
                 codegen,
@@ -288,7 +291,6 @@ class TestsFlextInfraCodegenArtifactSsot:
             ".codex/hooks.json",
             ".cursor/hooks.json",
             ".github/skills/flext-development/SKILL.md",
-            ".gemini/settings.json",
             ".opencode/skills/flext-development/SKILL.md",
         )
         for relative_path in tracked:
@@ -297,7 +299,10 @@ class TestsFlextInfraCodegenArtifactSsot:
                 eq=True,
                 msg=f"{profile.value}: {relative_path} must be trackable",
             )
-        for relative_path in (".claude/settings.local.json",):
+        for relative_path in (
+            ".claude/settings.local.json",
+            ".gemini/settings.json",
+        ):
             tm.that(
                 u.Tests.is_tracked_under(rendered, relative_path),
                 eq=False,
@@ -332,15 +337,15 @@ class TestsFlextInfraCodegenArtifactSsot:
     def test_commit_workflow_provisions_before_primary_validation(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
-        """Commit provisions the toolchain before the read-only primary check."""
+        """Commit provisions, runs the read-only primary check, then the tests."""
         pre_commit = tuple(
             step for step in codegen.make.workflow if "pre_commit" in step.contexts
         )
         tm.that(
             tuple(step.verb for step in pre_commit),
-            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK),
+            eq=(c.Infra.VERB_SETUP, c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
         )
-        tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
+        tm.that(pre_commit[1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
     def test_rendered_vscode_document_consumes_projection_maps(

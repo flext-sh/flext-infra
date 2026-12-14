@@ -194,7 +194,16 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
         tm.that(process.outcome.raw_return_code, ne=0)
-        tm.that(process.stderr, has="workspace interpreter is not provisioned")
+        # CI is pre-activated, so the Make guard owns the refusal there; locally
+        # the direnv activation does.
+        tm.that(
+            process.stderr,
+            has=(
+                "missing environment interpreter"
+                if inherited == "ci"
+                else "workspace interpreter is not provisioned"
+            ),
+        )
 
     def test_check_and_apply_never_overwrite_foreign_hook_shims(
         self,
