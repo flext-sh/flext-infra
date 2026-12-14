@@ -558,7 +558,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
     ) -> None:
         """The bootstrap recovers only the mise.lock pin and proves its receipt.
 
-        The native bootstrap installs the declared selector in locked mode,
+        The native bootstrap installs the declared selector, never locked,
         reads its active pin, and verifies the resolved reader's version.
         """
         makefile = u.Tests.scaffold_text(
@@ -566,7 +566,7 @@ class TestsFlextInfraCodegenCatalogExtensions:
             c.Infra.MAKEFILE_FILENAME,
         )
         toolchain = config.Infra.codegen.toolchain
-        locked_mise = 'MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
+        locked_mise = '"$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)"'
         tm.that(
             makefile,
             has=[

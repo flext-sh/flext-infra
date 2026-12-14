@@ -288,26 +288,35 @@ class TestsFlextInfraToolchainMake:
         """Setup leaves bytecode to first import on every runner and job."""
         project = tmp_path / "project"
         TestsFlextInfraToolchainMake._render_project(project)
-        for runner, workflow, job in (
-            ("github-hosted", "docs", "docs-quality"),
-            ("github-hosted", "release", "publish"),
-            ("self-hosted", "ci", "ci"),
-        ):
+        contexts: list[tuple[dict[str, str], tuple[str, ...]]] = [
+            (
+                {
+                    "GITHUB_ACTIONS": "true",
+                    "RUNNER_ENVIRONMENT": runner,
+                    "GITHUB_JOB": job,
+                    "GITHUB_REPOSITORY": "example/project",
+                    "GITHUB_WORKFLOW_REF": (
+                        f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                    ),
+                },
+                (),
+            )
+            for runner, workflow, job in (
+                ("github-hosted", "docs", "docs-quality"),
+                ("github-hosted", "release", "publish"),
+                ("self-hosted", "ci", "ci"),
+            )
+        ]
+        # A local run, where GITHUB_ACTIONS is absent from the environment.
+        contexts.append(({}, ("GITHUB_ACTIONS",)))
+        for environment, unset in contexts:
             output = tm.ok(
                 u.Cli.run(
                     [c.Infra.MAKE, "-pn", "help"],
                     m.Cli.RunRequest(
                         cwd=project,
-                        env={
-                            "GITHUB_ACTIONS": "true",
-                            "RUNNER_ENVIRONMENT": runner,
-                            "GITHUB_JOB": job,
-                            "GITHUB_REPOSITORY": "example/project",
-                            "GITHUB_WORKFLOW_REF": (
-                                f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
-                            ),
-                        },
-                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                        env=environment,
+                        remove_env_keys=(*c.Tests.MAKE_ISOLATION_ENV_KEYS, *unset),
                     ),
                 )
             )
@@ -317,4 +326,5 @@ class TestsFlextInfraToolchainMake:
                 if line.startswith("SETUP_SYNC_ARGS := ")
             )
             tm.that(args, lacks="--compile-bytecode")
-            tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
+            if environment:
+                tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])

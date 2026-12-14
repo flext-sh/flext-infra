@@ -319,4 +319,21 @@ class TestsFlextInfraDirenvGate:
                 "export OK=1\n",
                 "DIRENV_ACTIVATE",
             )
-            tm.that(execution.issues[0].message, ne="")
+            message = execution.issues[0].message
+            tm.that(message, has=f"direnv exec {tmp_path} true failed: ")
+            tm.that(message, lacks="\n")
+
+        @staticmethod
+        def test_activation_failure_reports_the_envrc_cause(tmp_path: Path) -> None:
+            """A failing approved envrc reports its own error, not direnv's trailer."""
+            _ = (tmp_path / c.Infra.ENVRC_FILENAME).write_text(
+                'log_error "pin absent; run make setup"\nreturn 1\n',
+                encoding="utf-8",
+            )
+            execution = TestsFlextInfraDirenvGate.allowed_check(tmp_path)
+            tm.fail(execution.result.passed)
+            tm.that(
+                TestsFlextInfraDirenvGate.issue_codes(execution),
+                eq=["DIRENV_ACTIVATE"],
+            )
+            tm.that(execution.issues[0].message, has="pin absent; run make setup")

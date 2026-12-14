@@ -132,11 +132,22 @@ class TestsFlextInfraMisePinBootstrap:
                 ),
             ),
         )
+        # Setup acquires Mise before the locked bootstrap, as the generated
+        # Makefile's _setup_trust does, expanding the recipe's own definitions.
         (tmp_path / "Makefile").write_text(
             "PROJECT_ROOT := $(CURDIR)\n"
             "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
             "export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/.mise.toml\n"
-            "setup: bootstrap\n" + recipe,
+            "setup: bootstrap\n"
+            "bootstrap: _setup_trust\n"
+            "_setup_trust:\n"
+            "\t+@set -eu; \\\n"
+            "\tmise_stage=; bootstrap_status=0; \\\n"
+            "\ttrap 'bootstrap_status=$$?; trap - EXIT; \\\n"
+            "\t\t$(MISE_STAGING_CLEANUP) \\\n"
+            '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
+            "\ttrap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; \\\n"
+            "\t$(MISE_ACQUISITION)\n" + recipe,
             encoding="utf-8",
         )
         mise_config = (
@@ -160,6 +171,29 @@ class TestsFlextInfraMisePinBootstrap:
                 ),
             ).map(lambda _: True),
         )
+
+    @staticmethod
+    def _warm_mise(tmp_path: Path) -> Path:
+        """Warm the acquired Mise and the self pin's own install from the host.
+
+        The host release is the declared pin, so setup and upgrade download
+        neither the installer nor the pinned release.
+
+        Returns:
+            The acquired Mise executable.
+
+        """
+        host_mise = tm.not_none(shutil.which("mise"))
+        bootstrap = tmp_path / "home" / ".local" / "bin"
+        bootstrap.mkdir(parents=True)
+        shutil.copy2(host_mise, bootstrap / "mise")
+        pinned = (
+            Path(TestsFlextInfraMisePinBootstrap.environment(tmp_path)["MISE_DATA_DIR"])
+            / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        )
+        pinned.parent.mkdir(parents=True)
+        pinned.symlink_to(host_mise)
+        return bootstrap / "mise"
 
     @u.Tests.fixture()
     def missing_mise_lock_project(self, tmp_path: Path, *, git_metadata: bool) -> Path:
@@ -337,20 +371,29 @@ class TestsFlextInfraMisePinBootstrap:
             The isolated checkout with its warmed tool installation.
 
         """
-        platform_tool = m.Infra.MiseToolEntry(
-            name="node",
-            version="1.0.0",
-            os=("macos",) if sys.platform == "linux" else ("linux",),
-            version_probe=config.Infra.codegen.toolchain.tools[0].version_probe,
+        return self._installed_pin(
+            tmp_path,
+            m.Infra.MiseToolEntry(
+                name="node",
+                version="1.0.0",
+                os=("macos",) if sys.platform == "linux" else ("linux",),
+                version_probe=config.Infra.codegen.toolchain.tools[0].version_probe,
+            ),
         )
-        self._project(tmp_path, platform_tool=platform_tool)
+
+    @staticmethod
+    def _installed_pin(tmp_path: Path, platform_tool: m.Infra.MiseToolEntry) -> Path:
+        """Provision the locked release beside ``platform_tool``, lifecycle unrun.
+
+        Returns:
+            The isolated checkout holding the committed repository lock.
+
+        """
+        TestsFlextInfraMisePinBootstrap._project(tmp_path, platform_tool=platform_tool)
         (tmp_path / "mise.lock").write_text(
             u.Tests.repo_mise_lock(), encoding=c.DEFAULT_ENCODING
         )
-        bootstrap = tmp_path / "home" / ".local" / "bin"
-        bootstrap.mkdir(parents=True)
-        mise = bootstrap / "mise"
-        shutil.copy2(tm.not_none(shutil.which("mise")), mise)
+        mise = TestsFlextInfraMisePinBootstrap._warm_mise(tmp_path)
         tm.ok(
             u.Cli.run(
                 [
@@ -359,11 +402,275 @@ class TestsFlextInfraMisePinBootstrap:
                     config.Infra.codegen.toolchain.mise_selector,
                 ],
                 m.Cli.RunRequest(
-                    cwd=tmp_path, env={**self.environment(tmp_path), "MISE_LOCKED": "1"}
+                    cwd=tmp_path,
+                    env={
+                        **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+                        "MISE_LOCKED": "1",
+                    },
                 ),
             ).map(lambda _: True),
         )
         return tmp_path
+
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize("masked_failure", [False, True])
+    def test_lagging_lock_installs_locked_tools_and_reports_the_rest(
+        self,
+        tmp_path: Path,
+        *,
+        masked_failure: bool,
+    ) -> None:
+        """Setup never resolves or locks an unlocked tool, and never fails on it.
+
+        Premise (flext-l4owf): the committed lock lacks a declared host tool.
+        Setup must keep the lock bytes, install nothing for that tool, run the
+        lifecycle, and name it in one actionable line with no Mise WARN/ERROR.
+        With ``masked_failure`` (flext-l4owf review) the reader's install also
+        prints a ``mise ERROR`` that names no lockfile gap and has no
+        ``failed:`` line: the lagging tool must not mask it, so setup stops
+        with Mise's output and never enters the lifecycle.
+        """
+        self._installed_pin(
+            tmp_path,
+            m.Infra.MiseToolEntry(
+                name="jq",
+                version="1.7.1",
+                os=(
+                    "linux"
+                    if sys.platform == "linux"
+                    else "macos"
+                    if sys.platform == "darwin"
+                    else "windows",
+                ),
+                version_probe=config.Infra.codegen.toolchain.tools[0].version_probe,
+            ),
+        )
+        lagging = (tmp_path / "mise.lock").read_bytes()
+        environment = {**self.environment(tmp_path), "MISE_OFFLINE": "1"}
+        if masked_failure:
+            reader = (
+                Path(environment["MISE_DATA_DIR"])
+                / config.Infra.codegen.toolchain.mise_bootstrap_binary
+            )
+            host_mise = reader.resolve()
+            reader.unlink()
+            reader.write_text(
+                '#!/bin/sh\ncase " $* " in *" install --yes "*" jq "*)\n'
+                f'  "{host_mise}" "$@"\n'
+                "  printf 'mise ERROR postinstall hook exited with status 3\\n' >&2\n"
+                "  exit 1 ;;\nesac\n"
+                f'exec "{host_mise}" "$@"\n',
+                encoding=c.DEFAULT_ENCODING,
+            )
+            reader.chmod(0o755)
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
+        )
+
+        output = setup.stdout + setup.stderr
+        if masked_failure:
+            tm.fail(u.Cli.process_succeeded(setup.outcome), msg=output)
+            tm.that(output, has="postinstall hook exited with status 3")
+            tm.that(output, lacks="mise.lock lags")
+            tm.fail((tmp_path / "recovered.txt").exists(), msg=output)
+            return
+        tm.ok(u.Cli.process_succeeded(setup.outcome), msg=output)
+        tm.that((tmp_path / "mise.lock").read_bytes(), eq=lagging, msg=output)
+        tm.fail((Path(environment["MISE_INSTALLS_DIR"]) / "jq").exists(), msg=output)
+        tm.that((tmp_path / "recovered.txt").read_text(), eq="recovered")
+        actionable = [line for line in output.splitlines() if "jq@1.7.1" in line]
+        tm.that(actionable, length=1, msg=output)
+        tm.that(actionable[0], has=["mise.lock", "run make upg"])
+        tm.that(output, lacks=["mise WARN", "mise ERROR", "not in the lockfile"])
+
+    OLDER_MISE = "2026.10.3"
+    OLDER_MISE_LOCKFILE_VERSION = 3
+
+    @staticmethod
+    def _older_reader(tmp_path: Path) -> m.Infra.ToolchainSpec:
+        """Place the host's installed older Mise as this tree's pinned reader.
+
+        Returns:
+            The declared toolchain pinned to the older release.
+
+        """
+        older = TestsFlextInfraMisePinBootstrap.OLDER_MISE
+        toolchain = config.Infra.codegen.toolchain.model_copy(
+            update={"mise_version": older},
+        )
+        host_data = Path(
+            os.environ.get("MISE_DATA_DIR") or Path.home() / ".local/share/mise"
+        )
+        source = host_data / "installs" / "mise" / older / "bin" / "mise"
+        tm.ok(source.is_file(), msg=f"installed Mise {older} absent: {source}")
+        pinned = (
+            Path(TestsFlextInfraMisePinBootstrap.environment(tmp_path)["MISE_DATA_DIR"])
+            / toolchain.mise_bootstrap_binary
+        )
+        pinned.parent.mkdir(parents=True)
+        shutil.copy2(source, pinned)
+        return toolchain
+
+    @staticmethod
+    def _seed_lock_provenance(tmp_path: Path) -> None:
+        """Warm the confined cache with the host's sigstore TUF trust data.
+
+        Lock-time provenance stays verified; only the trust-root refresh that
+        Mise already cached on the host is not fetched again. This is an
+        optimisation only: without a host cache it seeds nothing and Mise
+        fetches the trust data itself.
+        """
+        host_cache = Path(
+            os.environ.get("MISE_CACHE_DIR") or Path.home() / ".cache/mise"
+        )
+        source = host_cache / "lock-provenance"
+        cache = TestsFlextInfraMisePinBootstrap.environment(tmp_path)["MISE_CACHE_DIR"]
+        if source.is_dir():
+            shutil.copytree(source, Path(cache) / "lock-provenance")
+
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.remote
+    def test_setup_stops_on_a_lock_the_pinned_reader_cannot_read(
+        self, tmp_path: Path
+    ) -> None:
+        """A lockfile_version newer than the pinned reader is never a lag.
+
+        Premise (flext-l4owf): a newer Mise wrote a version-5 lock; the pinned
+        older reader reports every tool "not in the lockfile". Setup must stop
+        with one actionable line, install nothing and keep the lock bytes.
+        """
+        older = self.OLDER_MISE
+        self._project(tmp_path, mise_version=older)
+        self._older_reader(tmp_path)
+        bootstrap = tmp_path / "home" / ".local" / "bin"
+        bootstrap.mkdir(parents=True)
+        shutil.copy2(tm.not_none(shutil.which("mise")), bootstrap / "mise")
+        selector = config.Infra.codegen.toolchain.mise_selector
+        # The acquisition Mise reads version 5 and finds the reader installed.
+        (tmp_path / "mise.lock").write_text(
+            f'lockfile_version = 5\n\n[[tools."{selector}"]]\n'
+            f'version = "{older}"\nbackend = "{selector}"\n'
+            f'specifiers = ["{older}"]\n\n'
+            f'[tools."{selector}"."platforms.linux-x64"]\n'
+            f'checksum = "sha256:{"0" * 64}"\n'
+            f'url = "https://github.com/jdx/mise/releases/download/v{older}/'
+            f'mise-v{older}-linux-x64.tar.zst"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        unreadable = (tmp_path / "mise.lock").read_bytes()
+        environment = {**self.environment(tmp_path), "MISE_OFFLINE": "1"}
+        installs = Path(environment["MISE_INSTALLS_DIR"])
+        # Mise refreshes its alias symlinks; a real install adds a directory.
+        before = sorted(p for p in installs.rglob("*") if not p.is_symlink())
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
+        )
+
+        output = setup.stdout + setup.stderr
+        tm.fail(u.Cli.process_succeeded(setup.outcome), msg=output)
+        actionable = [
+            line for line in output.splitlines() if "cannot read mise.lock" in line
+        ]
+        tm.that(actionable, length=1, msg=output)
+        tm.that(actionable[0], has=["unsupported lockfile version 5", "run make upg"])
+        tm.that(output, lacks=["mise.lock lags", "not in the lockfile"])
+        tm.that((tmp_path / "mise.lock").read_bytes(), eq=unreadable)
+        tm.that(sorted(p for p in installs.rglob("*") if not p.is_symlink()), eq=before)
+        tm.fail((tmp_path / "recovered.txt").exists(), msg=output)
+
+    @c.Tests.MARK.remote
+    @c.Tests.MARK.parametrize("unreadable_lock", [False, True])
+    def test_upgrade_relocks_with_the_pinned_reader(
+        self, tmp_path: Path, *, unreadable_lock: bool
+    ) -> None:
+        """Upgrade writes a lock the pinned reader reads, never the host's format.
+
+        Premise (flext-l4owf): the host Mise on PATH is newer than the pin and
+        writes ``lockfile_version = 5``; the pinned older reader supports 3.
+        A version-5 lock already committed is regenerated from scratch by the
+        pinned reader, so ``make upg`` is never the dead end setup points to.
+        Both Mise releases and the provenance trust data are seeded from the
+        host; only the running host's lock platform is queried from the registry.
+        """
+        u.Tests.initialize_git_repo(tmp_path)
+        (tmp_path / "home").mkdir()
+        toolchain = self._older_reader(tmp_path)
+        self._seed_lock_provenance(tmp_path)
+        bootstrap = tmp_path / "home" / ".local" / "bin"
+        bootstrap.mkdir(parents=True)
+        shutil.copy2(tm.not_none(shutil.which("mise")), bootstrap / "mise")
+        lock_platform = tm.ok(FlextInfraCodegenMiseToolchainProof.current_platform())
+        (tmp_path / c.Infra.MISE_TOML_FILENAME).write_text(
+            f'[settings]\nlockfile_platforms = ["{lock_platform}"]\n'
+            f'[tools]\n"{toolchain.mise_selector}" = "{self.OLDER_MISE}"\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if unreadable_lock:
+            (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
+                f'lockfile_version = 5\n\n[[tools."{toolchain.mise_selector}"]]\n'
+                f'version = "{self.OLDER_MISE}"\n'
+                f'backend = "{toolchain.mise_selector}"\n',
+                encoding=c.DEFAULT_ENCODING,
+            )
+        template_root = u.Infra.codegen_templates_root(config.Infra.codegen)
+        shutil.copyfile(
+            template_root / "base" / "tool_bootstrap_recipe.j2",
+            tmp_path / "tool_bootstrap_recipe.j2",
+        )
+        template = tmp_path / "writer.j2"
+        template.write_text(
+            '{% from "tool_bootstrap_recipe.j2" import mise_acquisition, '
+            "mise_declared_reader, mise_lock_changed, mise_staging_cleanup %}"
+            "PROJECT_ROOT := $(CURDIR)\n"
+            "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
+            f"export MISE_TRUSTED_CONFIG_PATHS := $(PROJECT_ROOT)/"
+            f"{c.Infra.MISE_TOML_FILENAME}\n"
+            "upg:\n"
+            "\t+@set -eu; \\\n"
+            "\tbootstrap_status=0; mise_stage=; \\\n"
+            "\ttrap 'bootstrap_status=$$?; trap - EXIT; \\\n"
+            "\t\t{{ mise_staging_cleanup() }} \\\n"
+            '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
+            '\t{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }} \\\n'
+            '\t{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}\n'
+            "\t{{ mise_lock_changed('$$mise_reader', "
+            "'\"$(PROJECT_ROOT)\"', install_tools, "
+            f"'{c.Infra.MISE_TOML_FILENAME}') }}}}\n",
+            encoding="utf-8",
+        )
+        (tmp_path / "Makefile").write_text(
+            tm.ok(
+                u.Cli.template_render(
+                    template,
+                    TestsFlextInfraMisePinBootstrap.WriterRenderContext(
+                        toolchain=toolchain,
+                        install_tools=(toolchain.mise_selector,),
+                    ),
+                ),
+            ),
+            encoding="utf-8",
+        )
+
+        upg = tm.ok(
+            u.Tests.run_isolated_make(
+                ["upg"], cwd=tmp_path, env=self.environment(tmp_path)
+            )
+        )
+
+        output = upg.stdout + upg.stderr
+        tm.ok(u.Cli.process_succeeded(upg.outcome), msg=output)
+        lock = (tmp_path / c.Infra.MISE_LOCK_FILENAME).read_text(
+            encoding=c.DEFAULT_ENCODING
+        )
+        versions = [
+            int(line.split("=", 1)[1])
+            for line in lock.splitlines()
+            if line.startswith("lockfile_version")
+        ]
+        tm.that(versions, length=1, msg=lock)
+        tm.that(versions[0] <= self.OLDER_MISE_LOCKFILE_VERSION, eq=True, msg=lock)
 
     @c.Tests.MARK.slow
     def test_setup_provisions_the_pinned_release_and_runs_it(
@@ -450,10 +757,12 @@ class TestsFlextInfraMisePinBootstrap:
         """A fresh runner's setup rerun reaches provisioning, not the reader.
 
         Premise (aihub-0p2ee, ai-hub CI run 44970827653): the acquired Mise is
-        present but the declared github:jdx/mise tool is not installed yet, and
-        the _setup_provision rerun ran the native workspace reader first ("mise
-        is not a mise bin", "Cannot resolve the physical workspace"). Offline
-        Mise stops the locked install at its first download.
+        present but the declared tools are not installed yet, and the
+        _setup_provision rerun ran the native workspace reader first ("mise
+        is not a mise bin", "Cannot resolve the physical workspace"). The
+        acquired executable is the self pin's own install
+        (toolchain.mise_bootstrap_binary), so Mise reports that pin installed;
+        offline Mise stops the locked tool install at its first download.
         """
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
@@ -475,10 +784,15 @@ class TestsFlextInfraMisePinBootstrap:
 
         output = setup.stdout + setup.stderr
         tm.that(output, lacks="Cannot resolve the physical workspace")
+        failure = [
+            line for line in output.splitlines() if "Failed to install tools: " in line
+        ]
+        tm.that(failure, length=1, msg=output)
+        # The self pin is already installed; only the declared tools fail.
         tm.that(
-            output,
-            has=f"Failed to install {config.Infra.codegen.toolchain.mise_selector}@",
+            failure[0], lacks=config.Infra.codegen.toolchain.mise_selector, msg=output
         )
+        tm.that(output, has="offline mode is enabled")
 
     @c.Tests.MARK.parametrize(
         ("pin", "acquires"),
@@ -493,8 +807,7 @@ class TestsFlextInfraMisePinBootstrap:
     ) -> None:
         """An installed acquisition Mise older than the pin is re-acquired.
 
-        The committed min_version makes an older Mise refuse every later
-        command, so only absence or an older release runs the installer; a
+        Only absence or an older release runs the installer; a
         release at or above the pin is kept. The installer download is routed
         to a closed local port, so re-acquisition fails loudly at curl instead
         of reaching the network.
@@ -697,8 +1010,8 @@ class TestsFlextInfraMisePinBootstrap:
         the stage without being declared by the checkout.
         """
         u.Tests.initialize_git_repo(tmp_path)
-        (tmp_path / "home").mkdir()
         toolchain = config.Infra.codegen.toolchain
+        TestsFlextInfraMisePinBootstrap._warm_mise(tmp_path)
         selector = toolchain.tool_keys[tool]
         # Only the self entry and the tool under test are declared, so the
         # stage locks one tool instead of the whole toolchain over the network.
@@ -823,18 +1136,41 @@ class TestsFlextInfraMisePinBootstrap:
         self,
         tmp_path: Path,
     ) -> None:
-        """A real pinned release bootstraps both cache states without host Mise."""
+        """A real pinned release bootstraps both cache states without host Mise.
+
+        Cold means an empty Mise data directory and no Mise on PATH. The host's
+        genuine pinned release is offered read-only through native
+        ``MISE_SHARED_INSTALL_DIRS`` and the acquisition binary is the host's,
+        so neither the installer nor the release is downloaded.
+        """
         self._project(tmp_path)
+        selector = config.Infra.codegen.toolchain.mise_selector
         lock = u.Tests.repo_mise_lock()
         lock_path = tmp_path / "mise.lock"
         lock_path.write_text(lock, encoding=c.DEFAULT_ENCODING)
-        pin = u.Tests.pinned_mise_version(
-            lock, config.Infra.codegen.toolchain.mise_selector
+        pin = u.Tests.pinned_mise_version(lock, selector)
+        host_mise = Path(tm.not_none(shutil.which("mise"))).resolve()
+        acquisition = tmp_path / "home" / ".local" / "bin"
+        acquisition.mkdir(parents=True)
+        shutil.copy2(host_mise, acquisition / "mise")
+        host_release = Path(
+            tm.ok(
+                u.Cli.run(
+                    ["mise", "where", f"{selector}@{pin}"], m.Cli.RunRequest()
+                ).map(
+                    lambda output: output.stdout.strip(),
+                ),
+            ),
         )
+        shared = tmp_path / "shared-installs"
+        backend = shared / selector.replace(":", "-").replace("/", "-")
+        shutil.copytree(host_release, backend / pin, symlinks=True)
         environment = {
             **self.environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
+            "MISE_SHARED_INSTALL_DIRS": str(shared),
         }
+        tm.fail((tmp_path / "data/mise/installs").exists())
         cold = tm.ok(
             u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
         )
@@ -866,6 +1202,12 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(lock_path.read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
         tm.that((tmp_path / "recovered.txt").read_text(), eq="recovered")
+        for run in (cold, warm):
+            tm.that(
+                run.stdout + run.stderr,
+                lacks=["mise WARN", "mise ERROR"],
+                msg=run.stdout + run.stderr,
+            )
 
     @c.Tests.MARK.slow
     def test_hosted_setup_publishes_the_installed_tool_directories(
@@ -880,6 +1222,7 @@ class TestsFlextInfraMisePinBootstrap:
         "No version is set for shim: taplo".
         """
         self._project(tmp_path)
+        self._warm_mise(tmp_path)
         lock = u.Tests.repo_mise_lock()
         (tmp_path / "mise.lock").write_text(lock, encoding=c.DEFAULT_ENCODING)
         github_path = tmp_path / "github-path.txt"
@@ -888,6 +1231,7 @@ class TestsFlextInfraMisePinBootstrap:
             **self.environment(tmp_path),
             "PATH": str(u.Tests.system_path_without_mise(tmp_path)),
             "GITHUB_PATH": str(github_path),
+            "MISE_OFFLINE": "1",
         }
 
         setup = tm.ok(
@@ -992,6 +1336,7 @@ class TestsFlextInfraMisePinBootstrap:
         return current, current_executable, current_bytes, pin
 
     @c.Tests.MARK.slow
+    @c.Tests.MARK.remote
     def test_wrong_real_cached_release_is_replaced_before_lifecycle(
         self,
         replaced_mise_release: tuple[Path, Path, bytes, str],
@@ -1021,6 +1366,10 @@ class TestsFlextInfraMisePinBootstrap:
             eq=pin,
         )
         tm.that((current / "mise.lock").read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
+
+
+class TestsFlextInfraLockedGitMirrors:
+    """Locked Git sources resolve from the locally provisioned mirrors."""
 
     @u.Tests.fixture()
     @staticmethod
