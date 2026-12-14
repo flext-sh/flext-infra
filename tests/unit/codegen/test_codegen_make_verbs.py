@@ -309,8 +309,10 @@ class TestsFlextInfraCodegenMakeVerbs:
         )
         tm.that(makefile, has="ifneq ($(MAKECMDGOALS),setup)")
         tm.that(makefile, has="upg: TOOL_BOOTSTRAP_LIFECYCLE := _upg_lifecycle")
-        tm.that(makefile, has="_builtin-fmt: _builtin_fmt_all")
-        tm.that(makefile, has="_builtin-fix: _builtin_fix_all")
+        # gen, fix and fmt are steps of the converging check, never verbs.
+        tm.that(makefile, lacks="_builtin-fmt:")
+        tm.that(makefile, lacks="_builtin-fix:")
+        tm.that(makefile, lacks="_builtin-gen:")
         tm.that(makefile, lacks="fix-enforcement")
         tm.that(makefile, has="_builtin-fix-namespace: _builtin_fix_namespace")
         tm.that(makefile, has="_builtin-fix-accessors: _builtin_fix_accessors")
@@ -328,7 +330,6 @@ class TestsFlextInfraCodegenMakeVerbs:
                 '--repository-root "$(PROJECT_ROOT)"'
             ),
         )
-        tm.that(makefile, has="_builtin-gen: _builtin_gen_all")
         tm.that(makefile, has="_builtin-mod: _builtin_mod_apply")
         tm.that(makefile, has="mode=--apply ;;")
         profile = c.Infra.MakeProfile.STANDALONE
