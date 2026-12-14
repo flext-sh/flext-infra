@@ -17,15 +17,11 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("TestsFlextInfraPytestRunnerReportDestination",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraPytestRunnerReportDestination": (
+        ".pytest_runner_report_destination_tests"
+    ),
+}
+__all__ = ("TestsFlextInfraPytestRunnerReportDestination",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraPytestRunnerReportDestination": (
-            ".pytest_runner_report_destination_tests"
-        ),
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

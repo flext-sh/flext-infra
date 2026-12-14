@@ -25,7 +25,14 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraMaintenanceClean": ".clean",
+    "FlextInfraMaintenancePythonVersion": ".python_version",
+    "FlextInfraMaintenanceSonarcloud": ".sonarcloud",
+    "FlextInfraMaintenanceSonarcloudClient": ".sonarcloud_client",
+    "FlextInfraMaintenanceSonarcloudIssues": ".sonarcloud_issues",
+}
+__all__ = (
     "FlextInfraMaintenanceClean",
     "FlextInfraMaintenancePythonVersion",
     "FlextInfraMaintenanceSonarcloud",
@@ -33,15 +40,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraMaintenanceSonarcloudIssues",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraMaintenanceClean": ".clean",
-        "FlextInfraMaintenancePythonVersion": ".python_version",
-        "FlextInfraMaintenanceSonarcloud": ".sonarcloud",
-        "FlextInfraMaintenanceSonarcloudClient": ".sonarcloud_client",
-        "FlextInfraMaintenanceSonarcloudIssues": ".sonarcloud_issues",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

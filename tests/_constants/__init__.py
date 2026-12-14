@@ -18,21 +18,10 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
-    "TestsFlextInfraConstantsScan",
-    "TestsFlextInfraConstantsSemanticCutover",
-)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "TestsFlextInfraConstantsScan": ".scan",
+    "TestsFlextInfraConstantsSemanticCutover": ".semantic_cutover",
+}
+__all__ = ("TestsFlextInfraConstantsScan", "TestsFlextInfraConstantsSemanticCutover")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "TestsFlextInfraConstantsScan": ".scan",
-        "TestsFlextInfraConstantsSemanticCutover": ".semantic_cutover",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "TestsFlextInfraConstantsScan",
-        "TestsFlextInfraConstantsSemanticCutover",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

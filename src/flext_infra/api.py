@@ -670,7 +670,8 @@ class FlextInfra(
         predecessors did not spend.
         FULL executes the complete applicable suite once in each project context
         and records it in Testmon without selecting, warming the incremental run.
-        A declared file selects only this repository through that same runner.
+        A declared selection runs exactly its entries, slow-marked items
+        included, in this repository through that same runner.
         A declared marker narrows only the harness scope to that harness gate.
         A qualified fixture binds a single project to its private working checkout.
 
@@ -691,7 +692,7 @@ class FlextInfra(
             return r[int].from_failure(resolved_context)
         context = resolved_context.value
         if (
-            request.file is not None
+            bool(request.tests)
             or request.scope == c.Infra.CodegenConformScope.SELF
             or fixture is not None
         ):
@@ -751,10 +752,10 @@ class FlextInfra(
                 started_at_monotonic=started_at_monotonic,
                 execution_mode=(
                     c.Infra.PytestExecutionMode.FULL
-                    if request.file is not None
+                    if request.tests
                     else execution_mode
                 ),
-                target_file=request.file,
+                target_selection=request.tests,
                 harness_marker=request.marker,
             )
         )

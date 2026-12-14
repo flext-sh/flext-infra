@@ -12,6 +12,8 @@ from pathlib import Path
 from flext_infra import FlextInfraWorktreeService
 from tests import c, tm, u
 
+pytestmark = c.Tests.MARK.slow
+
 
 class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
     """Lane provisioning owns its physical environment, never a borrowed one."""

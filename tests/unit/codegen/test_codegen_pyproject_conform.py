@@ -212,6 +212,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first, msg=f"first={first!r}\nsecond={second!r}")
 
+    @c.Tests.MARK.slow
     def test_leaf_conformance_preserves_parent_workspace_execution(
         self,
         tmp_path: Path,

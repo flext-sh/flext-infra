@@ -138,6 +138,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that([result for result in results if _reports_import_cycle(result)], eq=[])
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_package_root_import_binds_own_package_symbol_to_own_package(
         tmp_path: Path,
     ) -> None:

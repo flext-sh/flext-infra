@@ -143,22 +143,23 @@ class FlextInfraWorktreeService(s[str]):
     @staticmethod
     def _registered_worktrees(
         primary_root: Path,
-    ) -> p.Result[tuple[tuple[Path, str], ...]]:
-        """Pair every registered worktree root with the branch it checks out.
+    ) -> p.Result[tuple[tuple[Path, str, str | None], ...]]:
+        """Pair every registered worktree root with its branch and stale reason.
 
         Returns:
-            The resulting ``p.Result[tuple[tuple[Path, str], ...]]``.
+            Each registered root, its branch, and Git's prunable reason or None.
 
         """
         listed = u.Infra.git_list_worktrees(
             m.Infra.GitRepoRequest(repo_root=primary_root),
         )
         if listed.failure:
-            return r[tuple[tuple[Path, str], ...]].from_failure(listed)
+            return r[tuple[tuple[Path, str, str | None], ...]].from_failure(listed)
         entries = tuple(
-            (entry.path, entry.branch or "") for entry in listed.value.entries
+            (entry.path, entry.branch or "", entry.prunable)
+            for entry in listed.value.entries
         )
-        return r[tuple[tuple[Path, str], ...]].ok(entries)
+        return r[tuple[tuple[Path, str, str | None], ...]].ok(entries)
 
     @classmethod
     def registered_lanes(
@@ -176,7 +177,9 @@ class FlextInfraWorktreeService(s[str]):
         if entries.failure:
             return r[tuple[Path, ...]].from_failure(entries)
         return r[tuple[Path, ...]].ok(
-            tuple(root for root, registered in entries.value if registered == branch),
+            tuple(
+                root for root, registered, _ in entries.value if registered == branch
+            ),
         )
 
     @classmethod
@@ -214,7 +217,7 @@ class FlextInfraWorktreeService(s[str]):
             tuple(
                 sorted(
                     root
-                    for root, _ in entries.value
+                    for root, _, _ in entries.value
                     if root != container and root.is_relative_to(container)
                 ),
             ),
@@ -321,11 +324,32 @@ class FlextInfraWorktreeService(s[str]):
         registered = self._registered_worktrees(primary_root)
         if registered.failure:
             return r[bool].from_failure(registered)
-        if epic_lane.resolve() not in {root for root, _ in registered.value}:
+        if epic_lane.resolve() not in {root for root, _, _ in registered.value}:
             return r[bool].fail(f"registered epic lane is required: {epic_lane}")
         container = epic_lane / c.Infra.WORKTREES_DIRNAME
         if container.is_symlink():
             return r[bool].fail(f"epic worktree container is a symlink: {container}")
+        return r[bool].ok(value=True)
+
+    def _stale_registration(self, primary_root: Path, branch: str) -> p.Result[bool]:
+        """Fail when Git holds a stale registration for the branch or its lane path.
+
+        Returns:
+            Success when no stale registration blocks the branch.
+
+        """
+        registry = self._registered_worktrees(primary_root)
+        if registry.failure:
+            return r[bool].from_failure(registry)
+        canonical = self._lane_path(primary_root, branch, self.epic_lane)
+        for root, registered, reason in registry.value:
+            if reason is not None and (
+                registered == branch or (canonical.success and root == canonical.value)
+            ):
+                return r[bool].fail(
+                    f"stale worktree registration {root} blocks branch {branch}: "
+                    f"{reason}; prune it explicitly with `git worktree prune`",
+                )
         return r[bool].ok(value=True)
 
     def _new_lane_path(self, primary_root: Path, branch: str) -> p.Result[Path]:
@@ -338,6 +362,9 @@ class FlextInfraWorktreeService(s[str]):
         epic = self._checked_epic_lane(primary_root)
         if epic.failure:
             return r[Path].from_failure(epic)
+        stale = self._stale_registration(primary_root, branch)
+        if stale.failure:
+            return r[Path].from_failure(stale)
         existing = self.registered_lanes(primary_root, branch)
         if existing.failure:
             return r[Path].from_failure(existing)

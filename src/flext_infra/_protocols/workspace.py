@@ -421,8 +421,8 @@ class FlextInfraProtocolsWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def file(self) -> Path | None:
-            """Repository-relative test file in this repository."""
+        def tests(self) -> tuple[t.NonEmptyStr, ...]:
+            """Exact tests to run: test-root paths, optional ::node id."""
             ...
 
         @property

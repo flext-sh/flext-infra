@@ -1110,23 +1110,23 @@ class TestsModelProtocolNativeMro:
 
 
 class TestsModelProtocolBuiltLazyMap:
-    """Regression for the build_lazy_import_map holder gap (A1.1)."""
+    """Regression for the lazy-map holder gap (A1.1)."""
 
     @staticmethod
     def test_built_lazy_map_holder_resolves_nested_model_base(
         tmp_path: Path,
     ) -> None:
-        """A build_lazy_import_map root names the holder of a nested model base."""
+        """A literal lazy-map root names the holder of a nested model base."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         sources = {
             package / "_models" / "__init__.py": (
-                "from flext_core import build_lazy_import_map\n"
                 "from flext_core.lazy import install_lazy_exports\n"
-                "__all__ = ('ModelsHolder',)\n"
+                '_LAZY_IMPORTS = {"ModelsHolder": ".holder"}\n'
+                '__all__ = ("ModelsHolder",)\n'
                 "install_lazy_exports(\n"
                 "    __name__,\n"
                 "    globals(),\n"
-                '    build_lazy_import_map({".holder": ("ModelsHolder",)}),\n'
+                "    _LAZY_IMPORTS,\n"
                 ")\n"
             ),
             package / "_models" / "holder.py": (

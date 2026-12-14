@@ -17,11 +17,9 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = ("FlextInfraCheckWorkspaceCheckReports",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCheckWorkspaceCheckReports": ".check_reports",
+}
+__all__ = ("FlextInfraCheckWorkspaceCheckReports",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraCheckWorkspaceCheckReports": ".check_reports"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

@@ -44,6 +44,7 @@ class TestsFlextInfraRenameCampaignMod:
 
     @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
     @c.Tests.MARK.parametrize("dry_run", [False, True])
+    @c.Tests.MARK.slow
     def test_selected_csv_inspection_preserves_source(
         self, tmp_path: Path, *, dry_run: bool
     ) -> None:
@@ -245,6 +246,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_repository_campaigns_preserve_prose_and_converge(
         repository_campaign_workspace: Path,
         infra_project_root: Path,

@@ -20,10 +20,7 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import ClassVar
 
-from flext_cli import u
-from flext_core import build_lazy_import_map
 from rope.base import exceptions as rope_exceptions
-from typing_extensions import TypeForm
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
@@ -117,31 +114,6 @@ class FlextInfraUtilitiesRopeRuntimeAliasIndices(
         return dict(aliases)
 
     @staticmethod
-    def lazy_deferred_exports(path: Path, source: str) -> frozenset[str]:
-        """Return the exports an initializer publishes as stand-ins.
-
-        The generator defers an export only when no import-time code of its
-        package reads it (ADR-018 stand-in composition, rule 5), so requesting
-        it never loads its provider while a module imports.
-
-        Returns:
-            The names of the installer's ``deferred_members`` argument.
-
-        """
-        if path.name != c.Infra.INIT_PY or "deferred_members" not in source:
-            return frozenset()
-        return frozenset(
-            element.value
-            for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.Call)
-            for keyword in node.keywords
-            if keyword.arg == "deferred_members"
-            and isinstance(keyword.value, ast.Tuple)
-            for element in keyword.value.elts
-            if isinstance(element, ast.Constant) and isinstance(element.value, str)
-        )
-
-    @staticmethod
     def _lazy_initializer(
         project: p.Infra.RopeProject,
         source: str,
@@ -233,15 +205,6 @@ class FlextInfraUtilitiesRopeRuntimeAliasIndices(
             if isinstance(node, ast.Dict):
                 return cls._lazy_literal_source(expression, node)
             if isinstance(node, ast.Call):
-                if cls._lazy_callable(
-                    node.func,
-                    scope,
-                    ("flext_core", "flext_core.lazy"),
-                    "build_lazy_import_map",
-                ):
-                    return cls._lazy_built_mapping(
-                        node, expression, module, frozenset(visited)
-                    )
                 if (
                     not cls._lazy_callable(
                         node.func, scope, ("types",), "MappingProxyType"
@@ -334,70 +297,6 @@ class FlextInfraUtilitiesRopeRuntimeAliasIndices(
             module.module_name in expected_modules
             and module.level == 0
             and attribute == expected_attribute
-        )
-
-    @classmethod
-    def _lazy_built_mapping(
-        cls,
-        call: ast.Call,
-        source: str,
-        module: p.Infra.RopeParsedModule,
-        ancestors: frozenset[tuple[str, int]],
-    ) -> str:
-        """Compile literal SDK builder arguments through the native map owner.
-
-        Returns:
-            The canonical flat mapping literal produced by the SDK.
-
-        Raises:
-            ValueError: If arguments are ambiguous, dynamic or unsupported.
-
-        """
-        arguments = {keyword.arg: keyword.value for keyword in call.keywords}
-        if (
-            len(call.args) > 1
-            or len(arguments) != len(call.keywords)
-            or set(arguments) - {"module_groups", "alias_groups", "sort_keys"}
-            or (call.args and "module_groups" in arguments)
-        ):
-            message = "Lazy builder requires its declared literal arguments"
-            raise ValueError(message)
-        if call.args:
-            arguments["module_groups"] = call.args[0]
-        modules: Mapping[str, Sequence[str]] = {}
-        aliases: Mapping[str, Sequence[tuple[str, str]]] = {}
-        for name in ("module_groups", "alias_groups"):
-            argument = arguments.get(name)
-            if argument is None or (
-                isinstance(argument, ast.Constant) and argument.value is None
-            ):
-                continue
-            expression = ast.get_source_segment(source, argument)
-            if expression is None:
-                message = "Lazy builder mapping has no native source span"
-                raise ValueError(message)
-            literal = ast.literal_eval(
-                cls._lazy_mapping_source(expression, module, ancestors)
-            )
-            if name == "module_groups":
-                modules = u.type_adapter(
-                    TypeForm(Mapping[str, Sequence[str]])
-                ).validate_python(literal, strict=True)
-            else:
-                aliases = u.type_adapter(
-                    TypeForm(Mapping[str, Sequence[tuple[str, str]]])
-                ).validate_python(literal, strict=True)
-        sort = arguments.get("sort_keys", ast.Constant(value=True))
-        match sort:
-            case ast.Constant(value=True):
-                sort_keys = True
-            case ast.Constant(value=False):
-                sort_keys = False
-            case _:
-                message = "Lazy builder ordering requires a literal boolean"
-                raise ValueError(message)
-        return repr(
-            build_lazy_import_map(modules, alias_groups=aliases, sort_keys=sort_keys)
         )
 
     @staticmethod

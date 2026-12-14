@@ -159,6 +159,12 @@ class FlextInfraModelsGit(
             bool,
             m.Field(description="Whether the worktree is locked"),
         ] = False
+        prunable: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                description="Git reason for a stale registration; absent when healthy",
+            ),
+        ] = None
 
     class GitWorktreeListReport(m.ContractModel):
         """Git's worktree registry, parsed once, plus its raw porcelain contract."""
