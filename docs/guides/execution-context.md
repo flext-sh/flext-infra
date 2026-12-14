@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.13 supersedes 2026-12-13.12.
+Revision 2026-12-13.14 supersedes 2026-12-13.13.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -952,6 +952,10 @@ Member input loading uses the public Result `fold` to choose its failure or
 workspace branch. Preserve the complete failure with `from_failure(captured)`;
 execute the workspace owner only on success. `fold` dispatches directly, so owner
 exceptions still propagate. An exception-capturing combinator is not equivalent.
+The scaffold retains its validated project render context while planning sources.
+Only its final tooling runtime changes after candidate analysis; copy that field
+instead of deriving project, dependency, packaging and integration facts again.
+The final template, overlay, TOML formatting and file observations still run.
 The first plan must contain control artifacts and managed sources together;
 metadata-only publication followed by reclassification is not convergence.
 The pre-Python control cohort retains its existing seed outcome instead of
