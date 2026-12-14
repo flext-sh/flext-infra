@@ -910,7 +910,10 @@ Infra:
       # and no Docker; the runner deselects the docker, remote and slow markers.
       # A project that opts into the pre-push stage runs them there too.
       # The commit hook runs them on the index tree and records their receipt
-      # (ADR-038 decision 7, attestation amendment 2026-12-04).
+      # (ADR-038 decision 7, attestation amendment 2026-12-04). In the ci and
+      # pre_commit contexts, check and tests first verify the signed proof of
+      # the tree under test and skip when proven; local and pre_commit runs
+      # that pass publish that proof (operator 2026-12-11, flext-qx22j).
       - identity: tests-primary
         verb: tests
         contexts: [ local, ci, pre_commit, pre_push ]
@@ -957,8 +960,8 @@ Infra:
         - "*.pstats"
       docs:
         # `make build` renders the MkDocs site into the reports directory.
-        # The docs workflow renders the site and then runs the primary
-        # `make check`; the complete checker phase is the on-demand local verb
+        # The docs workflow only renders the site; ci.yml owns the one check
+        # per tree. The complete checker phase is the on-demand local verb
         # `make check-full` and never runs in CI (operator 2026-12-01).
         # Main-branch publication uploads `.reports/docs/site`.
         # `validate` checks structure and blocks when the Markdown set is incomplete.

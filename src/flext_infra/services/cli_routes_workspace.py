@@ -87,8 +87,40 @@ class FlextInfraWorkspaceRoutes:
             return r[int].from_failure(result)
         return u.Infra.process_exit_result(result.value.outcome)
 
-    @staticmethod
+    @classmethod
+    def _tests_proof(
+        cls,
+        params: p.Infra.WorkspaceTestsRequest,
+        execution_mode: c.Infra.PytestExecutionMode,
+    ) -> p.Result[tuple[p.Infra.CodegenInputs | None, bool]]:
+        """Consult the tree proof for the public whole-tree ``tests`` verb only.
+
+        Returns:
+            The inputs when this run proves a tree (else ``None``) and whether
+            the tree is already proven, or the first failure.
+
+        """
+        result_type = r[tuple[p.Infra.CodegenInputs | None, bool]]
+        if (
+            execution_mode is not c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+            or params.file is not None
+        ):
+            return result_type.ok((None, False))
+        loaded = u.Infra.load_codegen_inputs(params.repository_root)
+        if loaded.failure:
+            return result_type.from_failure(loaded)
+        proven = cls.gate_proven(
+            params.repository_root.expanduser().resolve(),
+            loaded.value,
+            c.Infra.VERB_TEST,
+        )
+        if proven.failure:
+            return result_type.from_failure(proven)
+        return result_type.ok((loaded.value, proven.value))
+
+    @classmethod
     def _tests(
+        cls,
         params: p.Infra.WorkspaceTestsRequest,
         *,
         execution_mode: c.Infra.PytestExecutionMode = (
@@ -97,10 +129,19 @@ class FlextInfraWorkspaceRoutes:
     ) -> p.Cli.ErasedCommandResult:
         """Preserve the first native test status at the CLI boundary.
 
+        The public ``tests`` verb alone consults and publishes the signed tree
+        proof; a file-selected run proves no tree.
+
         Returns:
             The successful native test result or its unchanged failure.
 
         """
+        stage = cls._tests_proof(params, execution_mode)
+        if stage.failure:
+            return r[int].from_failure(stage)
+        proof, proven = stage.value
+        if proven:
+            return r[int].ok(0)
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
         gate = {
             c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
@@ -120,6 +161,14 @@ class FlextInfraWorkspaceRoutes:
         u.Infra.gate_health_record(params.repository_root, "tests", success=True)
         if completed.value:
             u.Cli.framework_exit(completed.value)
+        if proof is not None:
+            published = cls.publish_gate_proof(
+                params.repository_root.expanduser().resolve(),
+                proof,
+                c.Infra.VERB_TEST,
+            )
+            if published.failure:
+                return r[int].from_failure(published)
         if full:
             u.Infra.gate_repeat_record(ticket)
         return completed
@@ -218,6 +267,18 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
+        proven = cls.gate_proven(
+            root,
+            inputs,
+            c.Infra.VERB_CHECK,
+            u.Infra.selected_check_gates(
+                make, c.Infra.CheckGateSet.CHECK, phase=params.phase
+            ),
+        )
+        if proven.failure:
+            return r[bool].from_failure(proven)
+        if proven.value:
+            return r[bool].ok(value=True)
         spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
             root, inputs=inputs
         )
@@ -279,7 +340,12 @@ class FlextInfraWorkspaceRoutes:
         # heavy verbs (``make mod`` in a member) read this run's health.
         for covered in (root, *(root / member.path for member in members)):
             u.Infra.gate_health_record(covered, "check", success=result.success)
-        return result
+        if result.failure:
+            return result
+        published = cls.publish_gate_proof(
+            root, inputs, c.Infra.VERB_CHECK, params.phase
+        )
+        return r[bool].from_failure(published) if published.failure else result
 
     @staticmethod
     def _converge(root: Path) -> p.Result[int]:
@@ -451,6 +517,211 @@ class FlextInfraWorkspaceRoutes:
         if context.failure:
             return r[p.Infra.GateTreeAttestationReport].from_failure(context)
         return u.Infra.git_verify_tree_attestation(params, context.value)
+
+    @staticmethod
+    def _signing_candidate(root: Path) -> p.Result[tuple[str, ...]]:
+        """Read the declared signing trust with the tree under test and signer.
+
+        Returns:
+            The allowed-signers file, tree and signer principal; empty when no
+            trust file is declared; or the first Git failure.
+
+        """
+        identity = u.Infra.git_signing_identity(m.Infra.GitRepoRequest(repo_root=root))
+        if identity.failure:
+            return r[tuple[str, ...]].from_failure(identity)
+        allowed = identity.value.allowed_signers_path
+        if allowed is None:
+            return r[tuple[str, ...]].ok(())
+        candidate = u.Infra.git_candidate_identity(root)
+        if candidate.failure:
+            return r[tuple[str, ...]].from_failure(candidate)
+        return r[tuple[str, ...]].ok((str(allowed), *candidate.value))
+
+    @classmethod
+    def _tree_verdict(
+        cls,
+        root: Path,
+        inputs: p.Infra.CodegenInputs,
+        gate: str,
+        inventory: Sequence[str],
+    ) -> p.Result[tuple[p.Infra.GateTreeProofVerdict, ...]]:
+        """Classify the tree's proofs under the CI or commit-hook token.
+
+        Returns:
+            One verdict; empty when the token or signing trust declares none
+            to consult; or the first failure.
+
+        """
+        result_type = r[tuple[p.Infra.GateTreeProofVerdict, ...]]
+        make = inputs.spec.make
+        if u.Infra.env_value(make.ci.variable) not in {
+            make.ci.value,
+            make.ci.pre_commit_value,
+        }:
+            return result_type.ok(())
+        trust = cls._signing_candidate(root)
+        if trust.failure:
+            return result_type.from_failure(trust)
+        if not trust.value:
+            return result_type.ok(())
+        allowed, tree, _ = trust.value
+        context = cls._attestation_context(str(root))
+        if context.failure:
+            return result_type.from_failure(context)
+        return u.Infra.git_tree_proof_verdict(
+            m.Infra.GateTreeAttestationVerifyRequest(
+                workspace=str(root),
+                allowed_signers=allowed,
+                expected_gates=(gate,),
+                revision=tree,
+                required_inventory=tuple(inventory),
+            ),
+            context.value,
+        ).map(lambda found: (found,))
+
+    @classmethod
+    def gate_proven(
+        cls,
+        root: Path,
+        inputs: p.Infra.CodegenInputs,
+        gate: str,
+        inventory: Sequence[str] = (),
+    ) -> p.Result[bool]:
+        """Skip a CI or commit-hook gate whose exact tree already carries a proof.
+
+        Only the CI and commit-hook tokens consult the signed tags. An absent
+        proof, a proof that never requested the ``inventory`` gates the current
+        token runs, or undeclared signing trust, means the gate must really
+        run; a proof that exists but is refused fails the gate.
+
+        Returns:
+            True when signed tags prove the tree, False when the gate must run,
+            or the verification failure.
+
+        """
+        verdict = cls._tree_verdict(root, inputs, gate, inventory)
+        if verdict.failure:
+            return r[bool].from_failure(verdict)
+        if not verdict.value:
+            return r[bool].ok(value=False)
+        found = verdict.value[0]
+        if found.state == c.Infra.GateTreeProofState.ABSENT:
+            return r[bool].ok(value=False)
+        if found.state == c.Infra.GateTreeProofState.REFUSED:
+            return r[bool].fail(
+                f"{gate}: tree {found.tree_sha} carries refused proofs: "
+                + "; ".join(found.reasons)
+            )
+        u.Cli.info(
+            f"{gate}: tree {found.tree_sha} already proven by "
+            + ", ".join(item.tag for item in found.attestations)
+        )
+        return r[bool].ok(value=True)
+
+    @staticmethod
+    def _latest_bound_receipt(
+        receipts: Sequence[Path],
+        gate: str,
+        tree: str,
+        phase: c.Infra.CheckPhase | None,
+    ) -> p.Result[tuple[Path, p.Infra.GateCommandEvidence]]:
+        """Pick the newest receipt that binds this gate, tree and phase.
+
+        Receipts of other trees or gates may predate the current schema, so
+        identity is read first and only the ones that can bind are validated.
+
+        Returns:
+            The receipt with its evidence, or the reason none binds.
+
+        """
+        bound: list[tuple[Path, p.Infra.GateCommandEvidence]] = []
+        unreadable: list[str] = []
+        # Run directories are <timestamp>-<pid>: the name orders them.
+        for path in sorted(receipts, key=lambda item: item.parent.name):
+            raw = r.safe(path.read_bytes, exceptions=(OSError,))()
+            parsed: p.Result[t.JsonValue] = (
+                r[t.JsonValue].from_failure(raw)
+                if raw.failure
+                else u.Cli.json_loads(raw.value)
+            )
+            if parsed.failure:
+                # An unreadable identity cannot bind this tree; keep it reported.
+                unreadable.append(f"{path}: {parsed.error}")
+                continue
+            fields = u.Cli.json_as_mapping(parsed.value)
+            if fields.get("gate") != gate or fields.get("tree_sha") != tree:
+                continue
+            checked = r.safe(
+                m.Infra.GateCommandEvidence.model_validate_json,
+                exceptions=(c.ValidationError,),
+            )(raw.value)
+            if checked.failure:
+                return r[tuple[Path, p.Infra.GateCommandEvidence]].fail(
+                    f"{path}: {checked.error}"
+                )
+            if phase is None or checked.value.intent.phase == phase:
+                bound.append((path, checked.value))
+        if not bound:
+            skipped = (
+                f"; unreadable receipts: {'; '.join(unreadable)}" if unreadable else ""
+            )
+            return r[tuple[Path, p.Infra.GateCommandEvidence]].fail(
+                f"{gate}: no original receipt binds tree {tree} for this run{skipped}"
+            )
+        return r[tuple[Path, p.Infra.GateCommandEvidence]].ok(value=bound[-1])
+
+    @classmethod
+    def publish_gate_proof(
+        cls,
+        root: Path,
+        inputs: p.Infra.CodegenInputs,
+        gate: str,
+        phase: c.Infra.CheckPhase | None = None,
+    ) -> p.Result[bool]:
+        """Sign the receipt of a passed local or commit-hook run for its tree.
+
+        Declared signing trust is required to publish; without it the run keeps
+        only its original receipt, as an offline producer always did. The
+        receipt must bind the tree now under test and the phase that ran.
+
+        Returns:
+            True once the proof is published, False when signing is undeclared,
+            or the first publication failure.
+
+        """
+        make = inputs.spec.make
+        if u.Infra.env_value(make.ci.variable) == make.ci.value:
+            return r[bool].ok(value=False)
+        trust = cls._signing_candidate(root)
+        if trust.failure:
+            return r[bool].from_failure(trust)
+        if not trust.value:
+            return r[bool].ok(value=False)
+        allowed, tree, signer = trust.value
+        receipts = (root / make.gate_receipts_directory).rglob(
+            c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
+        )
+        latest = cls._latest_bound_receipt(tuple(receipts), gate, tree, phase)
+        if latest.failure:
+            return r[bool].from_failure(latest)
+        receipt, original = latest.value
+        created = cls._create_gate_attestation(
+            m.Infra.GateAttestationCreateRequest(
+                workspace=str(root),
+                signer=signer,
+                gates=(gate,),
+                receipt=receipt,
+                allowed_signers=allowed,
+                context_digest=original.context_digest,
+                policy=original.policy,
+                policy_digest=original.policy_digest,
+            )
+        )
+        if created.failure:
+            return r[bool].from_failure(created)
+        u.Cli.info(f"{gate}: tree attested by {created.value.tag}")
+        return r[bool].ok(value=True)
 
     @classmethod
     def _admit_gate_candidate(

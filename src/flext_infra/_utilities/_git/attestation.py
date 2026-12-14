@@ -398,6 +398,27 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         return False
 
     @classmethod
+    def git_candidate_identity(cls, root: Path) -> p.Result[tuple[str, str]]:
+        """Name the tree under test and the configured signer principal.
+
+        Returns:
+            The worktree tree the gates read and ``user.email``, or the Git failure.
+
+        """
+        try:
+            repo = cls._repo(root)
+            email = str(
+                repo.git.config(
+                    "--get",
+                    "user.email",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+            ).strip()
+            return r[tuple[str, str]].ok((cls._candidate_tree(root), email))
+        except (GitError, OSError, ValueError) as exc:
+            return r[tuple[str, str]].fail(f"candidate identity failed: {exc}")
+
+    @classmethod
     def _worktree_observation(cls, root: Path) -> p.Result[tuple[str, bool]]:
         """Observe the worktree tree and the submodule dirt, bounded by the timeout.
 
@@ -1286,6 +1307,40 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         result_type = r[p.Infra.GateTreeAttestationReport]
+        verdict = cls.git_tree_proof_verdict(request, context)
+        if verdict.failure:
+            return result_type.from_failure(verdict)
+        found = verdict.value
+        if found.state == c.Infra.GateTreeProofState.PROVEN:
+            return result_type.ok(
+                m.Infra.GateTreeAttestationReport.model_validate({
+                    "tree_sha": found.tree_sha,
+                    "attestations": tuple(found.attestations),
+                })
+            )
+        return result_type.fail(
+            f"tree {found.tree_sha} has no valid signed proof for gates "
+            f"{','.join(found.missing)}; run them locally on a clean commit and "
+            "publish the attestation tags"
+            + (f"; refused: {'; '.join(found.reasons)}" if found.reasons else ""),
+        )
+
+    @classmethod
+    def git_tree_proof_verdict(
+        cls,
+        request: p.Infra.GateTreeAttestationVerifyRequest,
+        context: p.Infra.GateAttestationRuntimeContext,
+    ) -> p.Result[p.Infra.GateTreeProofVerdict]:
+        """Classify the signed proofs of one tree as proven, absent or refused.
+
+        A proof whose requested checker gates do not cover the request's
+        ``required_inventory`` counts as absent: it never ran those gates.
+
+        Returns:
+            The typed verdict, or the repository or trust-file failure.
+
+        """
+        result_type = r[p.Infra.GateTreeProofVerdict]
         repo_root = Path(request.workspace).expanduser().resolve()
         allowed = Path(request.allowed_signers).expanduser().resolve()
         if not allowed.is_file():
@@ -1303,14 +1358,18 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         toolchain = cls._toolchain_digest(repo_root, context)
         accepted: dict[str, p.Infra.GateAttestationReport] = {}
         reasons: list[str] = []
+        required = set(request.required_inventory)
         for tag in tags:
             predicate = cls._predicate_from_tag(repo_root, tag)
             if predicate.failure:
                 continue
             facts = predicate.value.commands[0]
-            if facts.tree_sha != tree or facts.gate not in request.expected_gates:
-                continue
-            if facts.gate in accepted:
+            if (
+                facts.tree_sha != tree
+                or facts.gate not in request.expected_gates
+                or facts.gate in accepted
+                or not required <= set(facts.intent.requested_gates)
+            ):
                 continue
             refusal = cls._signature_refusal(
                 repo_root, allowed, tag, predicate.value.signer
@@ -1319,20 +1378,25 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 reasons.append(f"{tag}: {refusal}")
                 continue
             accepted[facts.gate] = cls._attestation_report(tag, predicate.value)
-        missing = [gate for gate in request.expected_gates if gate not in accepted]
-        if missing:
-            return result_type.fail(
-                f"tree {tree} has no valid signed proof for gates "
-                f"{','.join(missing)}; run them locally on a clean commit and "
-                "publish the attestation tags"
-                + (f"; refused: {'; '.join(reasons)}" if reasons else ""),
-            )
+        missing = tuple(gate for gate in request.expected_gates if gate not in accepted)
+        state = (
+            c.Infra.GateTreeProofState.PROVEN
+            if not missing
+            else c.Infra.GateTreeProofState.REFUSED
+            if reasons
+            else c.Infra.GateTreeProofState.ABSENT
+        )
         return result_type.ok(
-            m.Infra.GateTreeAttestationReport.model_validate({
+            m.Infra.GateTreeProofVerdict.model_validate({
+                "state": state,
                 "tree_sha": tree,
                 "attestations": tuple(
-                    accepted[gate] for gate in request.expected_gates
+                    accepted[gate]
+                    for gate in request.expected_gates
+                    if gate in accepted
                 ),
+                "missing": missing,
+                "reasons": tuple(reasons),
             })
         )
 
