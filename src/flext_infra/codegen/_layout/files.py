@@ -186,8 +186,8 @@ class FlextInfraCodegenLayoutFiles:
             return self._prune_empty_dirs(source)
         return r[bool].ok(value=True)
 
+    @staticmethod
     def _move_path(
-        self,
         project_dir: Path,
         source: Path,
         target: Path,
