@@ -132,7 +132,7 @@ class TestsFlextInfraTemplateFormatterFixedPoint:
 
         tm.that(
             rendered,
-            has="    {},\n    public_exports=__all__,\n)[0]",
+            has="    {},\n    public_exports=__all__,\n)\n",
         )
         tm.that(rendered, lacks="MappingProxyType")
 
