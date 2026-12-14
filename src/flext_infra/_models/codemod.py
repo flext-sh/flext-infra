@@ -383,6 +383,10 @@ class FlextInfraModelsCodemod:
         )
         pattern: Annotated[t.NonEmptyStr, m.Field(description="Native Rope pattern")]
         goal: Annotated[str, m.Field(description="Native Rope replacement")]
+        variants: Mapping[t.NonEmptyStr, str] = m.Field(
+            default_factory=dict,
+            description="Additional Rope pattern and goal pairs for the same rule",
+        )
         arguments: Annotated[
             Mapping[str, str | Sequence[str]],
             m.Field(
@@ -553,6 +557,14 @@ class FlextInfraModelsCodemod:
 
         @m.model_validator(mode="after")
         def _validate_call_target(self) -> Self:
+            if self.variants and (
+                self.operation != c.Infra.RopeContractOperation.RESTRUCTURE
+                or self.defaulted_field
+                or self.annotation_member_source is not None
+                or self.pattern in self.variants
+            ):
+                msg = "variant patterns require a distinct, explicit restructure template"
+                raise ValueError(msg)
             self._validate_annotation_member_template()
             if (
                 self.annotation_only
