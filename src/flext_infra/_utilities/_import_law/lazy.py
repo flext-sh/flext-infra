@@ -127,7 +127,7 @@ class _Bindings:
     def _deferred(ref: p.Infra.RopeSourceFragment) -> bool:
         context = ref.context
         return context.role in {"function-body", "lambda-body"} or (
-            context.role == "comprehension-first-iter"
+            context.role in {"comprehension-first-iter", "comprehension-inner"}
             and context.structural_scope.get_kind() == "Function"
         )
 
@@ -179,7 +179,11 @@ class _Bindings:
                 and (alias or name) != receiver
                 and uses
                 and all(
-                    (self._deferred(ref) or ref.context.role == "type-alias-value")
+                    (
+                        self._deferred(ref)
+                        or ref.context.role == "type-alias-value"
+                        or (self.guard is not None and self._static(ref))
+                    )
                     and ref.context.environment.lookup(receiver)
                     is self.scope.lookup(receiver)
                     for ref in uses
