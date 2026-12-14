@@ -436,25 +436,39 @@ class FlextInfraModHandlers:
             return outcome.fail(
                 f"mod: selected {name} proposes {len(planned.value)} file change(s)"
             )
-        plans = tuple(
-            file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
-            for file in planned.value
+        verified = (
+            isinstance(owner, FlextInfraCodemodLoopPhaseImportNormalization)
+            and owner.lazy_only
         )
-        return FlextInfraModHandlers._publish_selected(
-            plans,
-            rope,
-            plan,
-            name,
-            verified=isinstance(owner, FlextInfraCodemodLoopPhaseImportNormalization)
-            and owner.lazy_only,
+        # Deleting a caller or its last import can expose another declaration.
+        passes = (
+            c.Infra.NATIVE_CASCADE_MAX_PASSES
+            if isinstance(owner, FlextInfraCodemodLoopPhaseProductionUsage)
+            else 1
+        )
+        for _ in range(passes):
+            plans = tuple(
+                file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
+                for file in planned.value
+            )
+            published = FlextInfraModHandlers._publish_selected(
+                plans, rope, verified=verified
+            )
+            if published.failure or verified:
+                return published
+            planned = plan()
+            if planned.failure:
+                return outcome.from_failure(planned)
+            if not planned.value:
+                return outcome.ok(value=True)
+        return outcome.fail(
+            f"mod: selected {name} retains {len(planned.value)} file change(s)"
         )
 
     @staticmethod
     def _publish_selected(
         plans: tuple[p.Infra.CodegenFilePlan, ...],
         rope: p.Infra.RopeWorkspaceDsl,
-        plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
-        name: str,
         *,
         verified: bool,
     ) -> p.Result[t.Cli.ResultValue]:
@@ -476,15 +490,7 @@ class FlextInfraModHandlers:
                     return outcome.fail(f"mod: retirement differs for {file.path}")
                 rope.snapshot.sources.pop(file.path, None)
         u.Infra.workspace_snapshot_rebase(rope.snapshot, published.value)
-        return plan().flat_map(
-            lambda residual: (
-                outcome.fail(
-                    f"mod: selected {name} retains {len(residual)} file change(s)"
-                )
-                if residual
-                else outcome.ok(value=True)
-            )
-        )
+        return outcome.ok(value=True)
 
     @staticmethod
     def _verify_selected(

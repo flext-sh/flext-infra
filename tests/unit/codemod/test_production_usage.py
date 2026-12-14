@@ -41,6 +41,9 @@ unused_alias = FLAG
 class Dead:
     pass
 
+def dead_dynamic():
+    return getattr(Service(), "orphan_dynamic")()
+
 def retired():
     return sqrt(sibling())
 
@@ -66,6 +69,9 @@ class Derived(Ancestor):
 assert Derived().consume() == 7
 
 class Service:
+    def orphan_dynamic(self):
+        return 1
+
     def local(self):
         return ceil(1)
 
@@ -127,6 +133,8 @@ def test_live():
                 "unused_alias",
                 "Dead",
                 "old",
+                "orphan_dynamic",
+                "dead_dynamic",
             ):
                 tm.that(result, lacks=name)
                 tm.that(tests, lacks=name)
