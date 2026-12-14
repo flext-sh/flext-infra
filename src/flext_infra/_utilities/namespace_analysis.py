@@ -6,16 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesRefactorNamespaceCommon,
-)
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import FlextInfraUtilitiesRefactorNamespaceCommon
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesRefactorNamespaceFlext(
@@ -33,7 +34,9 @@ class FlextInfraUtilitiesRefactorNamespaceFlext(
 
         """
         for file_path in py_files:
-            project_root = FlextInfraUtilitiesDiscovery.project_root(file_path)
+            project_root = (_utilities.FlextInfraUtilitiesDiscovery).project_root(
+                file_path
+            )
             resolved_file = file_path.resolve()
             if project_root is None or not resolved_file.is_relative_to(
                 project_root.resolve(),
@@ -42,9 +45,9 @@ class FlextInfraUtilitiesRefactorNamespaceFlext(
                     f"refusing future-annotations rewrite outside project: {file_path}"
                 )
                 raise ValueError(msg)
-            if resolved_file.name == c.Infra.PY_TYPED:
+            if resolved_file.name == flext_infra.c.Infra.PY_TYPED:
                 continue
-            source = resolved_file.read_text(encoding=c.DEFAULT_ENCODING)
+            source = resolved_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
             updated = FlextInfraUtilitiesRefactorNamespaceFlext.plan_future_annotations(
                 source
             )
@@ -62,11 +65,11 @@ class FlextInfraUtilitiesRefactorNamespaceFlext(
     def plan_future_annotations(cls, source: str) -> str:
         """Return the existing future-import rewrite without publishing it."""
         lines = source.splitlines()
-        if c.Infra.FUTURE_ANNOTATIONS in source or not lines:
+        if flext_infra.c.Infra.FUTURE_ANNOTATIONS in source or not lines:
             return source
         rewritten = cls.insert_import_lines(
             lines=lines,
-            imports=["", c.Infra.FUTURE_ANNOTATIONS, ""],
+            imports=["", flext_infra.c.Infra.FUTURE_ANNOTATIONS, ""],
         )
         return "\n".join(rewritten).rstrip() + "\n"
 

@@ -13,7 +13,8 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import c, config, m, p, u
+import flext_infra
+from flext_infra import c, m, p, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -1141,7 +1142,7 @@ class FlextInfraGates:
 
         """
         receipt = ctx.reports_dir / (
-            f"{self.gate_id}{config.Infra.tooling.raw_check_receipt_suffix}"
+            f"{self.gate_id}{flext_infra.config.Infra.tooling.raw_check_receipt_suffix}"
         )
         u.Cli.atomic_write_text_file(
             receipt, raw_output, durability=c.Cli.WriteDurability.SCRATCH

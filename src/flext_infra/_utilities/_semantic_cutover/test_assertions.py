@@ -20,21 +20,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import closing
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import c, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeStructure,
-)
+import flext_infra
+from flext_infra import _utilities, p
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -123,9 +123,9 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         )
         items = tuple((path, sources[path]) for path in paths if path in sources)
         if not items:
-            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
+            return flext_infra.r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
         with closing(
-            FlextInfraUtilitiesRopeRuntime.snapshot_project(project, sources)
+            _rope.FlextInfraUtilitiesRopeRuntime.snapshot_project(project, sources)
         ) as snapshot:
             return cls._semantic_checked_edits(
                 items,
@@ -135,14 +135,16 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             )
 
     @classmethod
-    def rewrite_test_assertions(cls, source: str) -> t.Infra.TransformResult:
+    def rewrite_test_assertions(
+        cls, source: str
+    ) -> flext_infra.t.Infra.TransformResult:
         """Rewrite every assert statement in one module to its ``tm`` matcher.
 
         Returns:
             The rewritten source and the applied changes.
 
         """
-        module = FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
+        module = _rope.FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
         return cls._assert_rewrites_applied(source, cls._assert_replacements(module))
 
     @classmethod
@@ -153,7 +155,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         source: str,
         *,
         project: p.Infra.RopeProject,
-    ) -> p.Result[t.Infra.TransformResult]:
+    ) -> p.Result[flext_infra.t.Infra.TransformResult]:
         """Rewrite every assert in a form the destination's formatter can fit.
 
         Publication rejects an edit that introduces a line the formatter cannot
@@ -169,15 +171,15 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The admitted rewrite, or the failure naming the unfittable assert.
 
         """
-        module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             project.get_pymodule(
-                FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
+                _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
                 force_errors=True,
             )
         )
         replacements = cls._assert_replacements(module)
         if not replacements:
-            return r[t.Infra.TransformResult].ok((source, ()))
+            return flext_infra.r[flext_infra.t.Infra.TransformResult].ok((source, ()))
         whole = cls._assert_rewrite_admitted(root, path, source, replacements)
         if whole.failure or whole.value:
             return whole.map(
@@ -193,16 +195,18 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
                     root, path, source, (*accepted, (first, last, candidate))
                 )
                 if trial.failure:
-                    return r[t.Infra.TransformResult].from_failure(trial)
+                    return flext_infra.r[
+                        flext_infra.t.Infra.TransformResult
+                    ].from_failure(trial)
                 if trial.value:
                     accepted.append((first, last, candidate))
                     break
             else:
-                return r[t.Infra.TransformResult].fail(
+                return flext_infra.r[flext_infra.t.Infra.TransformResult].fail(
                     f"{path}:{first}: the tm matcher of this assert cannot fit the"
                     f" formatting width; shorten or split its operand at the owner",
                 )
-        return r[t.Infra.TransformResult].ok(
+        return flext_infra.r[flext_infra.t.Infra.TransformResult].ok(
             cls._assert_rewrites_applied(source, accepted)
         )
 
@@ -313,18 +317,20 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
 
         """
         candidate, _changes = cls._assert_rewrites_applied(source, replacements)
-        normalized = FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+        normalized = (
+            _utilities.FlextInfraUtilitiesProtectedEditLinting
+        ).normalize_source(
             root,
             path,
             candidate,
             before_source=source,
         )
         width_only = (normalized.error or "").endswith(
-            f": {c.Infra.FORMATTER_UNSATISFIED_CODE}",
+            f": {flext_infra.c.Infra.FORMATTER_UNSATISFIED_CODE}",
         )
         if normalized.failure and not width_only:
-            return r[bool].from_failure(normalized)
-        return r[bool].ok(not normalized.failure)
+            return flext_infra.r[bool].from_failure(normalized)
+        return flext_infra.r[bool].ok(not normalized.failure)
 
     @classmethod
     def _assert_replacements(
@@ -336,7 +342,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             One replacement per rewritable logical assert statement.
 
         """
-        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+        statements = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(
             module.source_code
         )
         return [
@@ -423,7 +429,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             if fragment.context.role != "named-expression-target":
                 continue
             environment = fragment.context.environment
-            if environment.get_kind() == c.Infra.RopeScopeKind.FUNCTION:
+            if environment.get_kind() == flext_infra.c.Infra.RopeScopeKind.FUNCTION:
                 names.setdefault(environment, set()).add(
                     source[fragment.start : fragment.end]
                 )
@@ -504,7 +510,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         cls,
         source: str,
         replacements: Sequence[tuple[int, int, str]],
-    ) -> t.Infra.TransformResult:
+    ) -> flext_infra.t.Infra.TransformResult:
         """Apply line-range replacements and import ``tm`` when any applied.
 
         Returns:
@@ -776,7 +782,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The lines with ``tm`` imported.
 
         """
-        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+        statements = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(
             "".join(lines),
         )
         position = 0

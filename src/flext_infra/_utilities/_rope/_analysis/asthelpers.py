@@ -13,12 +13,10 @@ from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, m, p, settings, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAst,
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-)
+import flext_infra
+from flext_infra import c, m, p, t
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
 
 class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
@@ -40,10 +38,10 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
             TypeError: If the resource has no native source module.
 
         """
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             rope_project, resource
         ).get_module()
-        if not FlextInfraUtilitiesRopeRuntime.source_module(module):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(module):
             message = "Rope export facts require an authenticated source module"
             raise TypeError(message)
         rope_project.source_bytes(Path(resource.real_path))
@@ -106,8 +104,8 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         """
         rope_project = FlextInfraUtilitiesRopeAnalysisAstHelpers._shared_parse_project()
         result: t.Infra.RopeSourceModule = (
-            FlextInfraUtilitiesRopeRuntime.build_string_module(rope_project, source)
-        )
+            _rope.FlextInfraUtilitiesRopeRuntime
+        ).build_string_module(rope_project, source)
         return result
 
     @staticmethod
@@ -126,9 +124,9 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
             # settings SSOT, with cwd as last resort — both exist where CLI runs.
             # Path() coercion keeps this correct while settings migrates the
             # field from str to Path (both accepted).
-            repository_root = settings.Infra.repository_root
+            repository_root = flext_infra.settings.Infra.repository_root
             anchor = Path(repository_root) if repository_root else Path.cwd()
-            cached = FlextInfraUtilitiesRopeCore.init_rope_project(anchor)
+            cached = _rope.FlextInfraUtilitiesRopeCore.init_rope_project(anchor)
             FlextInfraUtilitiesRopeAnalysisAstHelpers._parse_project = cached
         return cached
 

@@ -14,13 +14,16 @@ from collections import Counter, defaultdict
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
 import flext_infra
-from flext_infra import _typings, c, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting, _git
+from flext_infra import _typings, _utilities, m, p, t
+from flext_infra._utilities import _git
+
+if TYPE_CHECKING:
+    from typing import ClassVar
 
 
 class FlextInfraUtilitiesRefactor:
@@ -62,7 +65,7 @@ class FlextInfraUtilitiesRefactor:
         if staged.sha256 is None:
             msg = "native artifact lacks its authenticated digest"
             raise ValueError(msg)
-        directory = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+        directory = root / flext_infra.c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         u.Cli.ensure_dir(directory).unwrap()
         before = u.Cli.atomic_read_binary_file_receipt(
             directory / staged.sha256
@@ -169,7 +172,7 @@ class FlextInfraUtilitiesRefactor:
             findings=report.findings,
             **{
                 field: getattr(report, field)
-                for field in c.Infra.MOD_SCAN_CLASS_COUNT_FIELDS.values()
+                for field in flext_infra.c.Infra.MOD_SCAN_CLASS_COUNT_FIELDS.values()
             },
         )
 
@@ -599,9 +602,9 @@ class FlextInfraUtilitiesRefactor:
             f"{path}: {error}"
             for snapshot in (before, after)
             for path, receipt in (snapshot.lint or {}).items()
-            for error in FlextInfraUtilitiesProtectedEditLinting.lint_execution_errors(
-                receipt
-            )
+            for error in (
+                _utilities.FlextInfraUtilitiesProtectedEditLinting
+            ).lint_execution_errors(receipt)
         )
         coverage = FlextInfraUtilitiesRefactor._engine_coverage(
             project,
@@ -618,7 +621,7 @@ class FlextInfraUtilitiesRefactor:
             ),
         )
         lint = {
-            path: FlextInfraUtilitiesProtectedEditLinting.lint_new_errors(
+            path: _utilities.FlextInfraUtilitiesProtectedEditLinting.lint_new_errors(
                 (before.lint or {}).get(path, {}),
                 findings,
             )
@@ -668,7 +671,7 @@ class FlextInfraUtilitiesRefactor:
                                 digest != after.sha256.get(path)
                                 for path, digest in before.sha256.items()
                                 if Path(path).suffix in {".yaml", ".yml", ".toml"}
-                                or Path(path).name == c.Infra.GITMODULES
+                                or Path(path).name == flext_infra.c.Infra.GITMODULES
                             ),
                         ),
                         (
@@ -762,8 +765,8 @@ class FlextInfraUtilitiesRefactor:
         """
         path = Path(str(path_value).replace("\\", "/"))
         parts = path.parts
-        if c.Infra.DEFAULT_SRC_DIR in parts:
-            src_index = parts.index(c.Infra.DEFAULT_SRC_DIR)
+        if flext_infra.c.Infra.DEFAULT_SRC_DIR in parts:
+            src_index = parts.index(flext_infra.c.Infra.DEFAULT_SRC_DIR)
             suffix = parts[src_index + 1 :]
             if suffix:
                 return Path(*suffix).as_posix()
@@ -797,8 +800,8 @@ class FlextInfraUtilitiesRefactor:
         )
         write_result = u.Cli.json_write(output_path, normalized_payload)
         if write_result.failure:
-            return r[bool].from_failure(write_result)
-        return r[bool].ok(value=True)
+            return flext_infra.r[bool].from_failure(write_result)
+        return flext_infra.r[bool].ok(value=True)
 
     @staticmethod
     def mod_scan_inputs[FindingT: p.Infra.ModOccurrence](
@@ -864,7 +867,9 @@ class FlextInfraUtilitiesRefactor:
         """
         repository_totals = Counter(dict.fromkeys(publication.repositories, 0))
         rule_totals = Counter(dict.fromkeys(publication.rule_ids, 0))
-        class_totals = Counter(dict.fromkeys(c.Infra.ModScanFindingClass, 0))
+        class_totals = Counter(
+            dict.fromkeys(flext_infra.c.Infra.ModScanFindingClass, 0)
+        )
         for entry in report.entries:
             if entry.native_receipt is None:
                 msg = "mod evidence finding lacks its native artifact"
@@ -911,10 +916,10 @@ class FlextInfraUtilitiesRefactor:
                 })
             )
         return m.Infra.ModScanEvidence.model_validate({
-            "schema_version": c.Infra.MOD_SCAN_REPORT_SCHEMA_VERSION,
+            "schema_version": flext_infra.c.Infra.MOD_SCAN_REPORT_SCHEMA_VERSION,
             "native_artifacts": report.native_artifacts,
             "inputs": FlextInfraUtilitiesRefactor.mod_scan_inputs(report),
-            c.HandlerMode.COMMAND: publication.command,
+            flext_infra.c.HandlerMode.COMMAND: publication.command,
             "root": root.resolve(),
             "scope": tuple(publication.scope),
             "totals_by_class": class_totals,
@@ -946,7 +951,7 @@ class FlextInfraUtilitiesRefactor:
             or set(evidence.totals_by_rule)
             != set(publication.rule_ids) | {entry.rule_id for entry in evidence.entries}
         ):
-            return r[p.Infra.ModScanEvidenceReceipt].fail(
+            return flext_infra.r[p.Infra.ModScanEvidenceReceipt].fail(
                 "normalized scan evidence differs from its publication declaration"
             )
         content = (
@@ -955,16 +960,16 @@ class FlextInfraUtilitiesRefactor:
                 exclude=set(getattr(type(evidence), "model_computed_fields", ())),
             )
             + "\n"
-        ).encode(c.DEFAULT_ENCODING)
+        ).encode(flext_infra.c.DEFAULT_ENCODING)
         report_path = root.resolve() / publication.relative_path
         published = FlextInfraUtilitiesRefactor._published_mod_scan_bytes(
             report_path,
             content,
         )
         if published.failure:
-            return r[p.Infra.ModScanEvidenceReceipt].from_failure(published)
+            return flext_infra.r[p.Infra.ModScanEvidenceReceipt].from_failure(published)
         FlextInfraUtilitiesRefactor._prune_mod_native_artifacts(root.resolve())
-        return r[p.Infra.ModScanEvidenceReceipt].ok(
+        return flext_infra.r[p.Infra.ModScanEvidenceReceipt].ok(
             m.Infra.ModScanEvidenceReceipt.model_validate({
                 "path": (report_path),
                 "sha256": (u.Cli.sha256_bytes(content)),
@@ -981,11 +986,11 @@ class FlextInfraUtilitiesRefactor:
         no route that can still publish evidence for them outlives it.
         Staging directories belong to their scan contexts and are never pruned.
         """
-        store = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+        store = root / flext_infra.c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         if not store.is_dir():
             return
         referenced: set[Path] = set()
-        for relative in c.Infra.MOD_SCAN_EVIDENCE_RELATIVE_PATHS:
+        for relative in flext_infra.c.Infra.MOD_SCAN_EVIDENCE_RELATIVE_PATHS:
             evidence = root / relative
             if not evidence.is_file():
                 continue
@@ -1024,28 +1029,28 @@ class FlextInfraUtilitiesRefactor:
         """
         prepared = u.Cli.ensure_dir(report_path.parent)
         if prepared.failure:
-            return r[bool].from_failure(prepared)
+            return flext_infra.r[bool].from_failure(prepared)
         before = u.Cli.atomic_read_binary_file_state(report_path, required=False)
         if before.failure:
-            return r[bool].from_failure(before)
+            return flext_infra.r[bool].from_failure(before)
         written = u.Cli.atomic_write_binary_file_guarded(
             before.value,
             content,
-            permission_mode=c.Infra.MOD_SCAN_REPORT_MODE,
+            permission_mode=flext_infra.c.Infra.MOD_SCAN_REPORT_MODE,
         )
         if written.failure:
-            return r[bool].from_failure(written)
+            return flext_infra.r[bool].from_failure(written)
         published = u.Cli.atomic_read_binary_file_state(report_path, required=True)
         if published.failure:
-            return r[bool].from_failure(published)
+            return flext_infra.r[bool].from_failure(published)
         if (
             published.value.content != content
-            or published.value.mode != c.Infra.MOD_SCAN_REPORT_MODE
+            or published.value.mode != flext_infra.c.Infra.MOD_SCAN_REPORT_MODE
         ):
-            return r[bool].fail(
+            return flext_infra.r[bool].fail(
                 f"published mod evidence differs from planned bytes: {report_path}",
             )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @staticmethod
     def refactor_report_evidence_root(root: Path) -> p.Result[Path]:
@@ -1076,11 +1081,11 @@ class FlextInfraUtilitiesRefactor:
 
         """
         content = (report.model_dump_json(indent=2, round_trip=True) + "\n").encode(
-            c.DEFAULT_ENCODING,
+            flext_infra.c.DEFAULT_ENCODING,
         )
         storage = FlextInfraUtilitiesRefactor.refactor_report_evidence_root(root)
         if storage.failure:
-            return r[Path].from_failure(storage)
+            return flext_infra.r[Path].from_failure(storage)
         report_path = storage.value / relative_path
         return FlextInfraUtilitiesRefactor._published_mod_scan_bytes(
             report_path, content

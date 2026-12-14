@@ -13,26 +13,16 @@ from pathlib import Path
 from textwrap import dedent, indent
 from typing import cast
 
-from flext_infra import c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesProjectDiscovery,
-)
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra import _utilities, c, m, p, r, t
+from flext_infra._utilities import _codemod, _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverEdits,
-    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -66,7 +56,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             # The catalogue already names a project inside this workspace; the
             # upward search would resolve the enclosing superproject instead.
             return rule.owner_root
-        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+        owner = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             repository_root,
             rule.owner_root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH,
             source_project=source_project,
@@ -216,7 +206,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             Whether the exact authored class identity occurs in public ancestry.
 
         """
-        directory = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+        directory = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
             family
         ].directory
         parents = [parent for parent in path.parents if parent.name == directory]
@@ -227,7 +217,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         if public is None:
             return False
         declared = (
-            FlextInfraUtilitiesRopeCore
+            _rope.FlextInfraUtilitiesRopeCore
             .resolve_pymodule(
                 project,
                 project.get_resource(path.relative_to(root).as_posix()),
@@ -245,7 +235,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             The owning family letter, including split-source descendants.
 
         """
-        return FlextInfraUtilitiesCodegenNamespace.facade_family_of_source(path)
+        return (_utilities.FlextInfraUtilitiesCodegenNamespace).facade_family_of_source(
+            path
+        )
 
     @classmethod
     def _declaration_import_rewrites(
@@ -272,7 +264,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             Proposed sources and every dependency lacking a permitted owner.
 
         """
-        layers = FlextInfraUtilitiesImportLaw
+        layers = _utilities.FlextInfraUtilitiesImportLaw
         root = Path(project.root.real_path)
         proposed = dict(sources)
         findings: list[p.Infra.DeclarationRelocationFinding] = []
@@ -348,7 +340,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             default=None,
         )
         owner = (
-            FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+            _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 boundary, resolved, source_project=source_project
             )
             if boundary is not None
@@ -357,7 +349,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         if owner is None or owner not in project_roots:
             msg = f"declaration source project owner is unresolved: {path}"
             raise ValueError(msg)
-        located = FlextInfraUtilitiesImportLaw.import_namespace(
+        located = _utilities.FlextInfraUtilitiesImportLaw.import_namespace(
             owner, path, source_project=source_project
         )
         if located is None:
@@ -366,7 +358,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         return (
             namespace,
             module,
-            FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
                 namespace, project_root=owner, source_project=source_project
             ),
         )
@@ -387,7 +379,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
     ) -> MutableMapping[str, tuple[str, str]]:
         project, path, _source, namespace, runtime, root, sources = context
         exports: MutableMapping[str, tuple[str, str]] = {}
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(path.relative_to(root).as_posix()),
         )
@@ -456,7 +448,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         target = Path(resource.real_path).resolve()
         if target.is_relative_to(namespace):
             return None
-        destination = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        destination = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
+            project, resource
+        )
         destination_name = destination.get_name().split(".")[0]
         declared = FlextInfraUtilitiesSemanticDeclarationRelocation._resolve_binding(
             project,
@@ -496,7 +490,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         )
         imports = runtime.module_imports_for_pymodule(
             project,
-            FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
+            _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
         )
         rewrites: list[p.Infra.SourceRewrite] = []
         lines = cls._source_lines(source)
@@ -535,7 +529,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     + "\n",
                 ),
             )
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
             tuple(rewrites),
@@ -543,7 +537,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
 
     @staticmethod
     def _source_lines(source: str) -> p.Infra.RopeSourceLines:
-        lines = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
+        lines = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.codeanalyze",
             "SourceLinesAdapter",
         )(source)
@@ -588,7 +582,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         root: Path,
         sources: Mapping[Path, str],
     ) -> p.Infra.RopePyName | None:
-        return FlextInfraUtilitiesImportLaw.resolve_declared_binding(
+        return _utilities.FlextInfraUtilitiesImportLaw.resolve_declared_binding(
             project, (module_name, alias_name), root, sources
         )
 
@@ -608,7 +602,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         """
         del _source
         root = Path(project.root.real_path)
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(path.relative_to(root).as_posix()),
         )
@@ -670,13 +664,15 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 c.Infra.AUTOGEN_MARKER,
             ):
                 continue
-            family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+            family = (
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).facade_family_of_directory(
                 path.parent.name,
             )
             if family is None or family != "m":
                 continue
             owner = workspace.convention(path).module_policy.expected_family
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
                 project.get_resource(path.relative_to(root).as_posix()),
             )
@@ -718,7 +714,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         root = Path(project.root.real_path)
         outer, name = declaration[1].split(".", 1)
         declared = (
-            FlextInfraUtilitiesRopeCore
+            _rope.FlextInfraUtilitiesRopeCore
             .resolve_pymodule(
                 project,
                 project.get_resource(
@@ -734,7 +730,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         related: list[tuple[Path, str, str]] = []
         for path, owner, route in targets:
             value = (
-                FlextInfraUtilitiesRopeCore
+                _rope.FlextInfraUtilitiesRopeCore
                 .resolve_pymodule(
                     project,
                     project.get_resource(
@@ -761,7 +757,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         package: Path,
     ) -> Sequence[tuple[p.Infra.RopePyObject, str]]:
         root = Path(project.root.real_path)
-        facade = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        facade = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(
                 (package / c.Infra.MODELS_PY).relative_to(root).as_posix(),
@@ -769,10 +765,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         )
         initializer = package / c.Infra.INIT_PY
         resource = project.get_resource(initializer.relative_to(root).as_posix())
-        initializer_module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        initializer_module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project, resource
         )
-        exports = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
+        exports = _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
             initializer_module.get_name(),
             initializer,
             FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
@@ -820,7 +816,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         """
         root = Path(project.root.real_path)
         facade = (
-            FlextInfraUtilitiesRopeCore
+            _rope.FlextInfraUtilitiesRopeCore
             .resolve_pymodule(
                 project,
                 project.get_resource(
@@ -864,7 +860,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 declaration,
                 f"{exposure}.{name}",
             )
-            executable = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            executable = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                 resource,
                 source,
                 rewrites,
@@ -952,7 +948,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                     text=replacement.get_import_statement() + "\n" if retained else "",
                 ),
             )
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             proposed,
             tuple(rewrites),
@@ -975,7 +971,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 project, module
             ).get_used_names(module)
         )
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         for _begin, _end, literal, scope in types.quoted_type_regions(
             module.source_code,
             project,
@@ -994,14 +990,14 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         expression: str,
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, resource.path
             ),
         )
         changes: list[p.Infra.SourceRewrite] = []
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+        finder = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project,
             declaration[1].pyobject.get_name(),
             declaration[2],
@@ -1021,7 +1017,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ):
                 msg = "declaration-relocation: self-dependent payload"
                 raise ValueError(msg)
-            start, end = FlextInfraUtilitiesRopeRuntimeRefactors.word_primary_range(
+            start, end = (
+                _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+            ).word_primary_range(
                 source,
                 occurrence.offset,
             )
@@ -1078,8 +1076,8 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         protected: tuple[int, int] | None,
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         binding, expression = identity
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, resource.path
@@ -1139,11 +1137,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             msg = f"declaration-relocation: generated consumer {resource.path}"
             raise ValueError(msg)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        scope = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        scope = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project, resource
         ).get_scope()
         existing = scope.get_names().get("m")
-        expected = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        expected = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(
                 (target.parent.parent / c.Infra.MODELS_PY)
@@ -1314,11 +1312,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             project.get_resource(origin.relative_to(root).as_posix()),
             origin,
         ).read()
-        destination = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        destination = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(target.relative_to(root).as_posix()),
         ).get_scope()
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 project.get_resource(origin.relative_to(root).as_posix()), origin
@@ -1387,13 +1385,13 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        records = FlextInfraUtilitiesRopeImports.source_import_statements(
+        records = _rope.FlextInfraUtilitiesRopeImports.source_import_statements(
             project,
             module.source_code,
         )
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
-            project, "import"
-        )
+        finder = (
+            _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        ).lexical_occurrence_finder(project, "import")
         tokens = tuple(
             occurrence.offset for occurrence in finder.find_occurrences(pymodule=module)
         )
@@ -1496,7 +1494,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         lines = cls._source_lines(source)
         begin = lines.get_line_start(node.get_start())
         end = min(lines.get_line_end(node.get_end()) + 1, len(source))
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         changed = cls._dependency_source(source[begin:end], dependencies)
         remaining = {
             changed[start:stop].split(".")[0]
@@ -1555,14 +1553,14 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         lines = cls._source_lines(source)
         first = lines.get_line_start(node.get_start())
         last = min(lines.get_line_end(node.get_end()) + 1, len(source))
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         annotations = types.annotation_regions(source, module)
         for (
             begin,
             end,
-        ) in FlextInfraUtilitiesSemanticFamilyTypeReferences.reference_regions(
-            source[first:last]
-        ):
+        ) in (
+            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        ).reference_regions(source[first:last]):
             item = source[first + begin : first + end]
             if "." not in item:
                 continue
@@ -1778,7 +1776,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         resource = module.get_resource()
         loaded: set[str] = set()
         for name, binding in module.get_scope().get_names().items():
-            finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+            finder = (
+                _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+            ).create_occurrence_finder(
                 project,
                 name,
                 binding,
@@ -1790,7 +1790,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 for occurrence in finder.find_occurrences(resource=resource)
             ):
                 loaded.add(name)
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         for begin, end, literal, lexical in types.quoted_type_regions(
             source, project, module
         ):
@@ -1824,7 +1824,9 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             del _scope
             names.add(expression.partition(".")[0])
 
-        FlextInfraUtilitiesSemanticFamilyTypeReferences.rewrite_type_source(
+        (
+            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        ).rewrite_type_source(
             source,
             project,
             scope,
@@ -1863,10 +1865,18 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             proposed,
         )
         try:
-            old, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(before)
-            new, _ = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(after)
-            cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(new)
-            baseline = FlextInfraUtilitiesCodemodProject.project_import_cycles(old)
+            old, _ = (_codemod.FlextInfraUtilitiesCodemodProject).snapshot_import_graph(
+                before
+            )
+            new, _ = (_codemod.FlextInfraUtilitiesCodemodProject).snapshot_import_graph(
+                after
+            )
+            cycles = (_codemod.FlextInfraUtilitiesCodemodProject).project_import_cycles(
+                new
+            )
+            baseline = (
+                _codemod.FlextInfraUtilitiesCodemodProject
+            ).project_import_cycles(old)
             introduced = {
                 name: members
                 for name, members in cycles.items()

@@ -15,7 +15,8 @@ from properdocs.config.defaults import ProperDocsConfig
 from properdocs.structure.files import get_files
 from properdocs.structure.nav import get_navigation
 
-from tests import c, m, t, tm, u
+from flext_infra import _typings
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -197,7 +198,7 @@ class TestsFlextInfraDocsRender:
 
         rendered = u.Infra.docs_project_mkdocs(scope, {})
 
-        parsed = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(
+        parsed = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
             tm.ok(u.Cli.yaml_roundtrip_load_map_text(rendered))
         )
         plugins = parsed["plugins"]
@@ -255,7 +256,7 @@ class TestsFlextInfraDocsRender:
                 },
             )
         )
-        parsed = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(
+        parsed = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
             tm.ok(
                 u.Cli.yaml_roundtrip_load_map_text(
                     u.Infra.docs_project_mkdocs(scope, {})

@@ -9,7 +9,7 @@ from __future__ import annotations
 import ast
 import time
 import traceback
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from contextlib import ExitStack
 from difflib import SequenceMatcher
 from fnmatch import fnmatch
@@ -18,14 +18,12 @@ from typing import override
 
 import libcst as cst
 from flext_cli import u
-from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
-from rope.base.fscommands import file_data_to_unicode
+from libcst.metadata import MetadataWrapper, PositionProvider
 
-from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPrivateImportFacades,
-)
+import flext_infra
+from flext_infra import p, t
+from flext_infra import _utilities
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -33,11 +31,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisExports,
-)
+from flext_infra._utilities._rope import _analysis
+from flext_infra._utilities import _semantic_cutover
 from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverNestingCst,
@@ -45,6 +41,11 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyFlatten,
     FlextInfraUtilitiesSemanticTestHelpers,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from libcst.metadata import CodeRange
 
 
 class FlextInfraUtilitiesSemanticCutoverNesting(
@@ -210,18 +211,22 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         attributes = module.get_attributes()
-        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
+        exports = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(
             FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module),
         )
         aliases: set[str] = set()
         for node in tree.body:
             target, value = (
-                FlextInfraUtilitiesPrivateImportFacades.assigned_target_value(node)
-            )
+                _utilities.FlextInfraUtilitiesPrivateImportFacades
+            ).assigned_target_value(node)
             if not isinstance(target, ast.Name) or value is None:
                 continue
             if target.id == "__all__":
-                if not isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES) or any(
+                if not isinstance(
+                    value, flext_infra.c.Infra.AST_SEQUENCE_DISPLAY_TYPES
+                ) or any(
                     not isinstance(item, ast.Constant)
                     or not isinstance(item.value, str)
                     or item.value not in attributes
@@ -236,7 +241,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 continue
             if target.id not in {policy.expected_alias, singleton}:
                 continue
-            declared = FlextInfraUtilitiesPrivateImportFacades.facade_class_name(value)
+            declared = (
+                _utilities.FlextInfraUtilitiesPrivateImportFacades
+            ).facade_class_name(value)
             name = attributes.get(declared) if declared is not None else None
             binding = attributes.get(target.id)
             if (
@@ -304,7 +311,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ),
         )
         for node in ast.walk(tree):
-            if not isinstance(node, c.Infra.AST_FUNCTION_TYPES):
+            if not isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
                 continue
             for decorator in node.decorator_list:
                 expression = (
@@ -429,7 +436,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             The module's declared payload and protocol entity names.
 
         """
-        payloads = FlextInfraUtilitiesDeclarationPayload
+        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(
@@ -445,7 +452,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 and base_module.get_name().partition(".")[0] == "pydantic"
                 for base in ancestry
             ):
-                model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
+                model = payloads.identity_name(
+                    project, flext_infra.c.Infra.PYDANTIC_MODEL_IDENTITY
+                )
                 if model.get_object() in ancestry:
                     entities.add(name)
             if (
@@ -473,9 +482,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             Whether the statement is a canonical provenance rebind.
 
         """
-        target, value = FlextInfraUtilitiesPrivateImportFacades.assigned_target_value(
-            node
-        )
+        target, value = (
+            _utilities.FlextInfraUtilitiesPrivateImportFacades
+        ).assigned_target_value(node)
         if not isinstance(target, ast.Attribute) or target.attr != "__module__":
             return False
         if not (
@@ -532,9 +541,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
               view.
 
         """
-        planned = r[Mapping[str, str]]
+        planned = flext_infra.r[Mapping[str, str]]
         file_path = convention.file_path
-        if file_path.name == c.Infra.INIT_PY:
+        if file_path.name == flext_infra.c.Infra.INIT_PY:
             return planned.ok({})
         tree = ast.parse(source, filename=str(file_path))
         classes = {
@@ -552,7 +561,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         composition = (test_module or file_path.name == "conftest.py") and (
             len(classes) != 1
             or any(
-                isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+                isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
                 and cls._pytest_name_matches(node.name, pytest_patterns[2])
                 for node in tree.body
             )
@@ -560,12 +569,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if len(classes) <= 1 and not loose and not composition:
             if (
                 len(classes) == 1
-                and FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    file_path.parent.name
-                )
-                == c.Infra.FacadeFamily.M
-                and file_data_to_unicode(project.source_text(file_path))[0]
-                != file_data_to_unicode(source)[0]
+                and (
+                    _utilities.FlextInfraUtilitiesCodegenNamespace
+                ).facade_family_of_directory(file_path.parent.name)
+                == flext_infra.c.Infra.FacadeFamily.M
+                and _rope.FlextInfraRopeNativeProject.file_data_to_unicode(
+                    project.source_text(file_path)
+                )[0]
+                != _rope.FlextInfraRopeNativeProject.file_data_to_unicode(source)[0]
             ):
                 message = (
                     "class nesting candidate differs from the native source view: "
@@ -615,7 +626,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if collection[0] and cls._suite_lifecycle_risk(
             tree, classes.get(owner), collection[1]
         ):
-            planned = r[Mapping[str, str]]
+            planned = flext_infra.r[Mapping[str, str]]
             return planned.fail(
                 f"class-nesting cannot add free tests to "
                 f"{convention.module_name}.{owner}: existing suite "
@@ -632,13 +643,15 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         convention: p.Infra.RopeModuleConvention,
         codegen: p.Infra.CodegenConfigSpec,
     ) -> p.Result[t.StrTuple]:
-        planned = r[t.StrTuple]
+        planned = flext_infra.r[t.StrTuple]
         canonical = cls._canonical_module_bindings(
             project,
             file_path,
             tree,
             convention.module_policy,
-            singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+            singleton=(
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).runtime_singleton_export(
                 file_path.name,
                 project_name=(
                     convention.project_layout.project_name
@@ -685,7 +698,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         unowned = tuple(
             f"{type(node).__name__}@{node.lineno}"
             for node in tree.body
-            if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
+            if isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
             and cls._loose_value_name(node, strict=True) is None
             and not cls._canonical_metadata_rebind(project, file_path, tree, node)
         )
@@ -714,14 +727,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 f"{', '.join(sorted(entities))}; data/protocol entities "
                 "cannot own utility behavior"
             )
-        family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+        family = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             file_path.name,
-        ) or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+        ) or _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
             file_path.parent.name,
         )
-        utility_family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
-            c.Infra.UTILITIES_PY
-        )
+        utility_family = (
+            _utilities.FlextInfraUtilitiesCodegenNamespace
+        ).facade_family_of_file(flext_infra.c.Infra.UTILITIES_PY)
         # Constants, typings and models functions are relocated to `u` by
         # ban-behavior-in-declaration-layer (rule ``family-declaration``); the
         # protocols family has no such relocation, so its functions still stop
@@ -729,12 +742,13 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if (
             family is not None
             and family
-            == FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
-                c.Infra.PROTOCOLS_PY
+            == _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+                flext_infra.c.Infra.PROTOCOLS_PY
             )
             and family != utility_family
             and any(
-                isinstance(node, c.Infra.AST_FUNCTION_TYPES) and node.name in loose
+                isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+                and node.name in loose
                 for node in tree.body
             )
         ):
@@ -752,7 +766,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         function_patterns: Sequence[str],
     ) -> bool:
         if suite is None or not any(
-            isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+            isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
             and cls._pytest_name_matches(node.name, function_patterns)
             for node in tree.body
         ):
@@ -774,7 +788,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     for name in cls._scope_bindings(node)
                 )
                 or (
-                    isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+                    isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
                     and (
                         node.name
                         in {
@@ -809,7 +823,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         owner: str,
         convention: p.Infra.RopeModuleConvention,
     ) -> p.Result[Mapping[str, str]]:
-        planned = r[Mapping[str, str]]
+        planned = flext_infra.r[Mapping[str, str]]
         if owner not in classes and any(
             owner in cls._scope_bindings(node) for node in tree.body
         ):
@@ -876,7 +890,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if not isinstance(node, ast.If) or node.orelse or not node.body:
             return False
-        if not all(isinstance(item, c.Infra.AST_IMPORT_TYPES) for item in node.body):
+        if not all(
+            isinstance(item, flext_infra.c.Infra.AST_IMPORT_TYPES) for item in node.body
+        ):
             return False
         guarded_name = (
             node.test.id
@@ -890,7 +906,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             guarded_name in cls._scope_bindings(statement)
             for statement in tree.body
             if statement is not node
-            and not isinstance(statement, c.Infra.AST_IMPORT_TYPES)
+            and not isinstance(statement, flext_infra.c.Infra.AST_IMPORT_TYPES)
         ):
             return False
         for statement in tree.body:
@@ -938,7 +954,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         for path, _source in cls._editable_sources(sources):
             if not path.is_relative_to(Path(workspace.repository_root).resolve()):
                 continue
-            if path.name == c.Infra.INIT_PY or not (
+            if path.name == flext_infra.c.Infra.INIT_PY or not (
                 path.name == "conftest.py"
                 or any(fnmatch(path.name, pattern) for pattern in patterns[0])
             ):
@@ -993,7 +1009,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     msg = f"native test class rename made no progress: {path}"
                     raise ValueError(msg)
         return tuple(
-            m.Infra.SemanticMigrationEdit(
+            flext_infra.m.Infra.SemanticMigrationEdit(
                 file_path=path,
                 original_source=source,
                 updated_source=working[path],
@@ -1056,7 +1072,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 msg = f"test class rename escaped source inventory: {consumer}"
                 raise ValueError(msg)
             rewrites[consumer] = [
-                m.Infra.SourceRewrite(
+                flext_infra.m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
                 for kind, begin, end, first, last in SequenceMatcher(
@@ -1105,7 +1121,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 resource,
                 offset,
                 replacement,
-                options=m.Infra.RopeRenameOptions(
+                options=flext_infra.m.Infra.RopeRenameOptions(
                     resources=tuple(
                         project.get_resource(item.relative_to(root).as_posix())
                         for item in scope
@@ -1196,7 +1212,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if (
                 original_node.name.value != self.name
                 or self.positions[original_node].start.line != self.line
-                or not isinstance(body, FlextInfraSyntaxTree.nodes.IndentedBlock)
+                or not isinstance(
+                    body, flext_infra.FlextInfraSyntaxTree.nodes.IndentedBlock
+                )
             ):
                 return updated_node
             # The contract follows the class docstring, which stays first.
@@ -1240,13 +1258,13 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         if any(
-            isinstance(node, c.Infra.AST_CALLABLE_TYPES)
+            isinstance(node, flext_infra.c.Infra.AST_CALLABLE_TYPES)
             and declaration in ast.walk(node)
             for node in ast.walk(tree)
         ):
             return False
         if any(
-            isinstance(member, c.Infra.AST_ASSIGNMENT_TYPES)
+            isinstance(member, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
             and isinstance(member.value, ast.Constant)
             and member.value.value is False
             and any(
@@ -1261,7 +1279,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         ):
             return False
         return bool(declaration.bases or declaration.decorator_list) or any(
-            isinstance(member, c.Infra.AST_FUNCTION_TYPES)
+            isinstance(member, flext_infra.c.Infra.AST_FUNCTION_TYPES)
             and (
                 member.name in {"__init__", "__new__"}
                 or cls._pytest_name_matches(member.name, function_patterns)
@@ -1294,7 +1312,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             resource,
             offset,
             replacement,
-            options=m.Infra.RopeRenameOptions(
+            options=flext_infra.m.Infra.RopeRenameOptions(
                 resources=tuple(
                     project.get_resource(path.relative_to(root).as_posix())
                     for path in sources
@@ -1334,7 +1352,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 is not None
             )
             edits = tuple(
-                m.Infra.SourceRewrite(
+                flext_infra.m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
                 for kind, begin, end, first, last in SequenceMatcher(
@@ -1377,7 +1395,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
-        planned = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        planned = flext_infra.r[tuple[p.Infra.SemanticMigrationEdit, ...]]
         # The planner contract keeps every failure in the Result (see
         # plan_semantic_cutover); helper promotion raises per rejected move.
         # A promotion ValueError IS the rejected move's loud contract (one
@@ -1416,7 +1434,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         clock = cls._report_nesting_step("orphan", len(nested.value), clock)
         for edit in (*consolidated, *flattened, *prefixed, *nested.value):
             previous = merged.get(edit.file_path)
-            merged[edit.file_path] = m.Infra.SemanticMigrationEdit(
+            merged[edit.file_path] = flext_infra.m.Infra.SemanticMigrationEdit(
                 file_path=edit.file_path,
                 original_source=(
                     previous.original_source if previous else edit.original_source
@@ -1429,7 +1447,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             proposed[edit.file_path] = edit.updated_source
         for edit in cls._test_registration_edits(rope_workspace, proposed, codegen):
             previous = merged.get(edit.file_path)
-            merged[edit.file_path] = m.Infra.SemanticMigrationEdit(
+            merged[edit.file_path] = flext_infra.m.Infra.SemanticMigrationEdit(
                 file_path=edit.file_path,
                 original_source=previous.original_source
                 if previous
@@ -1468,11 +1486,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 if not path.is_relative_to(Path(workspace.repository_root).resolve()):
                     continue
                 tree = ast.parse(source)
-                if path.name == c.Infra.INIT_PY or not cls._is_pytest_module(
-                    project,
-                    path,
-                    tree,
-                    pytest_patterns,
+                if (
+                    path.name == flext_infra.c.Infra.INIT_PY
+                    or not cls._is_pytest_module(
+                        project,
+                        path,
+                        tree,
+                        pytest_patterns,
+                    )
                 ):
                     continue
                 owners = [node for node in tree.body if isinstance(node, ast.ClassDef)]
@@ -1499,7 +1520,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     path,
                     final_tree,
                     convention.module_policy,
-                    singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+                    singleton=(
+                        _utilities.FlextInfraUtilitiesCodegenNamespace
+                    ).runtime_singleton_export(
                         path.name,
                         project_name=(
                             convention.project_layout.project_name
@@ -1512,7 +1535,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 outside = tuple(
                     type(node).__name__
                     for node in final_tree.body
-                    if not isinstance(node, c.Infra.AST_IMPORT_OR_CLASS_TYPES)
+                    if not isinstance(
+                        node, flext_infra.c.Infra.AST_IMPORT_OR_CLASS_TYPES
+                    )
                     and not cls._type_checking_import_block(node, final_tree)
                     and not cls._canonical_main_guard(project, path, final_tree, node)
                     and not cls._canonical_metadata_rebind(
@@ -1524,7 +1549,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                         and isinstance(node.value.value, str)
                     )
                     and not (
-                        isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
+                        isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
                         and cls._loose_value_name(node, strict=True) in canonical
                     )
                 )
@@ -1551,7 +1576,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     raise ValueError(msg)
                 if updated != source:
                     edits.append(
-                        m.Infra.SemanticMigrationEdit(
+                        flext_infra.m.Infra.SemanticMigrationEdit(
                             file_path=path,
                             original_source=source,
                             updated_source=updated,
@@ -1581,7 +1606,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             workspace.rope_project,
             sources,
         )
-        cutover = m.Infra.FacadeNamespaceCutover(
+        cutover = flext_infra.m.Infra.FacadeNamespaceCutover(
             project=project,
             root=Path(project.root.real_path),
             sources=sources,
@@ -1632,7 +1657,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if len(composed) != 1:
             return None
         namespace = composed[0]
-        return m.Infra.FacadeNamespaceSite(
+        return flext_infra.m.Infra.FacadeNamespaceSite(
             path=path,
             source=source,
             facade=facade,
@@ -1810,7 +1835,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         imports = [
             node
             for node in tree.body
-            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
+            if isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES)
             and any(
                 (alias.asname or alias.name.partition(".")[0]) in used
                 for alias in node.names
@@ -1844,7 +1869,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         lines = source.splitlines(keepends=True)
         start = sum(map(len, lines[: child.lineno - 1]))
         end = sum(map(len, lines[: child.end_lineno]))
-        return m.Infra.SourceRewrite(start=start, end=end, text="")
+        return flext_infra.m.Infra.SourceRewrite(start=start, end=end, text="")
 
     @classmethod
     def _collect_namespace_occurrence_rewrites(
@@ -1881,7 +1906,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 start, end = occurrence.get_word_range()
                 collected.append((
                     consumer,
-                    m.Infra.SourceRewrite(
+                    flext_infra.m.Infra.SourceRewrite(
                         start=start,
                         end=end,
                         text=namespace_name,
@@ -1901,7 +1926,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         """
         return tuple(
-            m.Infra.SemanticMigrationEdit(
+            flext_infra.m.Infra.SemanticMigrationEdit(
                 file_path=path,
                 original_source=source,
                 updated_source=cutover.working[path],
@@ -1953,10 +1978,10 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if (
             not path.is_relative_to(model_root)
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                path.parent.name
-            )
-            != c.Infra.FacadeFamily.M
+            or (
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).facade_family_of_directory(path.parent.name)
+            != flext_infra.c.Infra.FacadeFamily.M
         ):
             return {}
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2022,10 +2047,10 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         for path, _source in cls._editable_sources(sources):
             if not path.is_relative_to(model_root) or (
-                FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    path.parent.name
-                )
-                != c.Infra.FacadeFamily.M
+                (
+                    _utilities.FlextInfraUtilitiesCodegenNamespace
+                ).facade_family_of_directory(path.parent.name)
+                != flext_infra.c.Infra.FacadeFamily.M
             ):
                 continue
             module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -2040,7 +2065,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             if rewrites is None:
                 continue
             return tuple(
-                m.Infra.SemanticMigrationEdit(
+                flext_infra.m.Infra.SemanticMigrationEdit(
                     file_path=consumer,
                     original_source=sources[consumer],
                     updated_source=(
@@ -2086,7 +2111,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             message = "model namespace has no native parent scope/resource"
             raise ValueError(message)
         wrapped = parent.get_kind() == "Class"
-        flatten = m.Infra.FamilyWrapperFlatten(
+        flatten = flext_infra.m.Infra.FamilyWrapperFlatten(
             project=project,
             owner_name=parent.pyobject.get_name() if wrapped else owner.get_name(),
             wrapper_name=owner.get_name(),
@@ -2135,14 +2160,16 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner) or (
                     owner is target
                     or target
-                    not in FlextInfraUtilitiesDeclarationPayload.class_ancestry(owner)
+                    not in (
+                        _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
+                    ).class_ancestry(owner)
                 ):
                     continue
                 parent = scope.parent
                 if parent is None:
                     message = "model namespace subclass has no native parent scope"
                     raise ValueError(message)
-                inherited = m.Infra.FamilyWrapperFlatten(
+                inherited = flext_infra.m.Infra.FamilyWrapperFlatten(
                     project=project,
                     owner_name=owner.get_name(),
                     wrapper_name=owner.get_name(),
@@ -2203,7 +2230,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         try:
             return (
-                r[Mapping[str, str]].ok(
+                flext_infra.r[Mapping[str, str]].ok(
                     cls._singleton_model_definitions(native[0], item[0], native[1])
                 )
                 if native[1] is not None
@@ -2271,7 +2298,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             Owner bindings per module, or a failure naming the ambiguity.
 
         """
-        result = r[Mapping[str, Mapping[str, str]]]
+        result = flext_infra.r[Mapping[str, Mapping[str, str]]]
         bindings_by_module: MutableMapping[str, MutableMapping[str, str]] = {}
         for path, definitions in definitions_by_file.items():
             module_name = module_names[path]
@@ -2299,7 +2326,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
 
         """
-        planned_edits = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        planned_edits = flext_infra.r[tuple[p.Infra.SemanticMigrationEdit, ...]]
         modules = {
             entry.file_path.resolve(): entry for entry in rope_workspace.modules()
         }
@@ -2336,7 +2363,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 (pytest_patterns, codegen),
             )
 
-        planned = r[Mapping[str, str]].traverse(
+        planned = flext_infra.r[Mapping[str, str]].traverse(
             owned,
             orphan_definitions,
             fail_fast=False,

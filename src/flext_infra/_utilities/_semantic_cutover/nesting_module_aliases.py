@@ -6,23 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping
+from collections.abc import MutableMapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesPrivateImportAncestry,
-    FlextInfraUtilitiesPrivateImportFacades,
-    FlextInfraUtilitiesQualifiedNames,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
-)
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import _rope, _semantic_cutover
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
@@ -49,9 +44,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
 
         """
         provider, origin = modules
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         module = provider.get_name()
-        private = FlextInfraUtilitiesPrivateImportFacades.private_owner(module)
+        private = (_utilities.FlextInfraUtilitiesPrivateImportFacades).private_owner(
+            module
+        )
         cross_private = private is not None and consumer.partition(".")[0] != private
         if provider is origin and not cross_private:
             return module, owner
@@ -79,7 +76,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
         package: str,
         sources: Mapping[Path, str],
     ) -> tuple[Mapping[str, tuple[str, bool]], p.Infra.RopeResource]:
-        native_package = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+        native_package = (
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        ).require_semantic_module(
             project.get_module(package),
         )
         resource = native_package.get_resource()
@@ -96,14 +95,17 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
             module_resource = project.get_resource(
                 path.relative_to(Path(project.root.real_path)).as_posix(),
             )
-            parsed = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            parsed = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project, module_resource
             )
             name = parsed.get_name()
             if name in inventory:
                 msg = f"ambiguous native public owner module: {name}"
                 raise ValueError(msg)
-            inventory[name] = source, module_resource.name == c.Infra.INIT_PY
+            inventory[name] = (
+                source,
+                module_resource.name == flext_infra.c.Infra.INIT_PY,
+            )
         return inventory, resource
 
     @staticmethod
@@ -117,43 +119,45 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
         module, package = names
         origin, original_owner = original
         inventory, public_resource = public_inventory
-        bindings, exports = FlextInfraUtilitiesPrivateImportFacades.declared_exports(
-            inventory, project=project
-        )
+        bindings, exports = (
+            _utilities.FlextInfraUtilitiesPrivateImportFacades
+        ).declared_exports(inventory, project=project)
         qualified = f"{origin.get_name()}.{owner}"
-        declared = FlextInfraUtilitiesPrivateImportFacades.declared_public_reference(
-            qualified, bindings, exports
-        )
+        declared = (
+            _utilities.FlextInfraUtilitiesPrivateImportFacades
+        ).declared_public_reference(qualified, bindings, exports)
         if declared is not None:
-            native = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+            native = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
                 project.get_module(declared[0]),
             )
             if (
                 original_owner is not None
-                and FlextInfraUtilitiesRopeRuntimeModules.same_name(
+                and _rope.FlextInfraUtilitiesRopeRuntimeModules.same_name(
                     original_owner,
                     native.get_attribute(declared[1]),
                 )
             ):
                 return declared
-        reference = FlextInfraUtilitiesPrivateImportFacades.public_reference(
-            owners=FlextInfraUtilitiesPrivateImportFacades.discover(inventory).get(
-                package, ()
-            ),
+        reference = _utilities.FlextInfraUtilitiesPrivateImportFacades.public_reference(
+            owners=(_utilities.FlextInfraUtilitiesPrivateImportFacades)
+            .discover(inventory)
+            .get(package, ()),
             package=package,
             qualified=qualified,
             bindings=bindings,
-            class_bases=FlextInfraUtilitiesPrivateImportAncestry.class_bases(inventory),
+            class_bases=(
+                _utilities.FlextInfraUtilitiesPrivateImportAncestry
+            ).class_bases(inventory),
         )
         if reference is not None and original_owner is not None:
-            public = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            public = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project, public_resource
             )
-            exposed_owner = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+            exposed_owner = _rope.FlextInfraUtilitiesRopeRuntimeModules.expression_name(
                 public.get_scope(), reference
             )
             if exposed_owner is not None and original_owner.get_object() in (
-                FlextInfraUtilitiesDeclarationPayload.class_ancestry(
+                _semantic_cutover.FlextInfraUtilitiesDeclarationPayload.class_ancestry(
                     exposed_owner.get_object(),
                 )
             ):
@@ -198,7 +202,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
             The absolute dotted module name.
 
         """
-        suffix = FlextInfraUtilitiesQualifiedNames.dotted_name(node.module) or ""
+        suffix = (_utilities.FlextInfraUtilitiesQualifiedNames).dotted_name(
+            node.module
+        ) or ""
         if not node.relative:
             return suffix
         return cls._resolved_relative(

@@ -15,14 +15,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+import flext_infra
+from flext_infra import _utilities, t
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from flext_infra import p
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -71,7 +76,7 @@ class FlextInfraUtilitiesSemanticCutoverTestNamespaceImports(
             The semantic edits that converge the import law.
 
         """
-        meta_root = root / c.Infra.DIR_TESTS / cls.META_DIRECTORY
+        meta_root = root / flext_infra.c.Infra.DIR_TESTS / cls.META_DIRECTORY
         paths = tuple(
             sorted(
                 {
@@ -107,7 +112,7 @@ class FlextInfraUtilitiesSemanticCutoverTestNamespaceImports(
 
         """
         declaration = (
-            FlextInfraUtilitiesProjectManagedArtifacts
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
             .load_repository_declaration_inputs(root, source_project=project)
             .unwrap()
             .spec.project

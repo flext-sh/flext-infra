@@ -14,8 +14,8 @@ import traceback
 from pathlib import Path
 from types import FrameType
 
-from flext_infra import c, config, m, p, r, u
-from flext_infra._pytest import FlextInfraPytestClock
+import flext_infra
+from flext_infra import _pytest, c, m, p, r, u
 from flext_infra.validate import FlextInfraPytestRunner
 
 
@@ -213,11 +213,11 @@ class FlextInfraPytestProfile:
             The first receipt publication failure or successful publication.
 
         """
-        policy = config.Infra.tooling.tools.pytest
+        policy = flext_infra.config.Infra.tooling.tools.pytest
         process_dir = self.output.parent / policy.profile_process_directory
         process_dir.mkdir(parents=True, exist_ok=True)
         process_profile = process_dir / f"{os.getpid()}{self.output.suffix}"
-        FlextInfraPytestClock.publish_profile(
+        _pytest.FlextInfraPytestClock.publish_profile(
             profile,
             self.output,
             immutable_output=process_profile,
@@ -254,7 +254,7 @@ class FlextInfraPytestProfile:
             The first receipt publication failure or successful publication.
 
         """
-        policy = config.Infra.tooling.tools.pytest
+        policy = flext_infra.config.Infra.tooling.tools.pytest
         profiles = sorted(
             (directory / policy.profile_process_directory).glob("*.pstats")
         )

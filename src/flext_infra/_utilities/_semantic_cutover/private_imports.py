@@ -7,23 +7,20 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra import m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesPrivateImportAncestry,
-    FlextInfraUtilitiesPrivateImportFacades,
-    FlextInfraUtilitiesPrivateImportValidation,
-    FlextInfraUtilitiesProjectDiscovery,
-)
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+import flext_infra
+from flext_infra import _utilities, t
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverPrivateImportCst,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +61,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     @staticmethod
     def _imported_public_aliases(
         node: ast.ImportFrom,
-        plan: p.Infra.PrivateImportRewritePlan,
+        plan: flext_infra.p.Infra.PrivateImportRewritePlan,
     ) -> set[str]:
         """Return the facade aliases one import-from statement contributes.
 
@@ -98,7 +95,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     def _runtime_public_aliases(
         cls,
         tree: ast.Module,
-        plan: p.Infra.PrivateImportRewritePlan,
+        plan: flext_infra.p.Infra.PrivateImportRewritePlan,
     ) -> frozenset[str]:
         """Return facades required outside a ``TYPE_CHECKING`` boundary.
 
@@ -106,7 +103,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             Facades required outside a ``TYPE_CHECKING`` boundary.
 
         """
-        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         runtime_aliases: set[str] = set()
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom) or node.module is None:
@@ -118,7 +115,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     @classmethod
     def _cross_owner_statements(
         cls,
-        live_findings: Sequence[p.Infra.ModOccurrence],
+        live_findings: Sequence[flext_infra.p.Infra.ModOccurrence],
     ) -> tuple[str, ...]:
         """Return the cross-owner private import texts among live findings.
 
@@ -132,7 +129,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             if not isinstance(statement, ast.ImportFrom) or statement.level:
                 continue
             if (
-                FlextInfraUtilitiesPrivateImportFacades.private_owner(
+                _utilities.FlextInfraUtilitiesPrivateImportFacades.private_owner(
                     statement.module or "",
                 )
                 is not None
@@ -146,7 +143,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         cross_owner_statements: tuple[str, ...],
         sources: Mapping[Path, str],
         *,
-        project: p.Infra.RopeProject,
+        project: flext_infra.p.Infra.RopeProject,
     ) -> tuple[
         Mapping[str, tuple[tuple[ast.Module, str, str, str], ...]],
         tuple[
@@ -173,22 +170,28 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         ] = ({}, {}, {})
         if not cross_owner_statements:
             return facades, bindings
-        discovery_sources = FlextInfraUtilitiesPrivateImportFacades.reachable_sources(
-            FlextInfraUtilitiesPrivateImportFacades.source_modules(sources),
+        discovery_sources = (
+            _utilities.FlextInfraUtilitiesPrivateImportFacades
+        ).reachable_sources(
+            _utilities.FlextInfraUtilitiesPrivateImportFacades.source_modules(sources),
             cross_owner_statements,
         )
         export_bindings, declared_exports = (
-            FlextInfraUtilitiesPrivateImportFacades.declared_exports(
+            _utilities.FlextInfraUtilitiesPrivateImportFacades.declared_exports(
                 discovery_sources,
                 project=project,
             )
         )
         return (
-            FlextInfraUtilitiesPrivateImportFacades.discover(discovery_sources),
+            (_utilities.FlextInfraUtilitiesPrivateImportFacades).discover(
+                discovery_sources
+            ),
             (
                 export_bindings,
                 declared_exports,
-                FlextInfraUtilitiesPrivateImportAncestry.class_bases(discovery_sources),
+                (_utilities.FlextInfraUtilitiesPrivateImportAncestry).class_bases(
+                    discovery_sources
+                ),
             ),
         )
 
@@ -214,10 +217,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
 
         """
         export_bindings, _declared_exports, class_bases = bindings
-        return FlextInfraUtilitiesPrivateImportFacades.facade_alias_binding(
+        return _utilities.FlextInfraUtilitiesPrivateImportFacades.facade_alias_binding(
             owners=facades.get(package, ()),
             alias=imported.asname,
-        ) or FlextInfraUtilitiesPrivateImportFacades.public_reference(
+        ) or _utilities.FlextInfraUtilitiesPrivateImportFacades.public_reference(
             owners=facades.get(package, ()),
             package=package,
             qualified=qualified,
@@ -244,7 +247,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             inside the same namespace.
 
         """
-        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+        namespace = _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
             file_path.parent,
             project_root=root,
         )
@@ -259,13 +262,13 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             "",
         )
         family = (
-            FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+            _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
                 private_directory,
             )
             if private_directory
             else None
         )
-        consumer = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+        consumer = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             file_path.name,
         )
         return family is not None and family == consumer
@@ -289,16 +292,16 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             modules of the same namespace.
 
         """
-        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+        namespace = _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
             file_path.parent,
             project_root=root,
         )
         if not namespace or not private_module.startswith(f"{namespace}."):
             return False
-        consumer = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+        consumer = _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
             file_path, project_root=root
         )
-        role = FlextInfraUtilitiesImportLaw.import_module_role
+        role = _utilities.FlextInfraUtilitiesImportLaw.import_module_role
         return (
             role(consumer, namespace=namespace) == "layer0"
             and role(private_module, namespace=namespace) == "layer0"
@@ -308,7 +311,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     def _finding_imports_layer_zero_helper(
         cls,
         root: Path,
-        finding: p.Infra.ModOccurrence,
+        finding: flext_infra.p.Infra.ModOccurrence,
     ) -> bool:
         """Report whether one finding is a layer-zero helper direct import.
 
@@ -330,7 +333,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     def _finding_import_specs(
         cls,
         root: Path,
-        live_findings: Sequence[p.Infra.ModOccurrence],
+        live_findings: Sequence[flext_infra.p.Infra.ModOccurrence],
         facades: Mapping[
             str,
             tuple[tuple[ast.Module, str, str, str], ...],
@@ -362,7 +365,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             if not isinstance(statement, ast.ImportFrom) or statement.level:
                 continue
             private_module = statement.module or ""
-            package = FlextInfraUtilitiesPrivateImportFacades.private_owner(
+            package = _utilities.FlextInfraUtilitiesPrivateImportFacades.private_owner(
                 private_module,
             )
             if package is None:
@@ -377,11 +380,11 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                     raise ValueError(msg)
                 qualified = f"{private_module}.{imported.name}"
                 declared = (
-                    FlextInfraUtilitiesPrivateImportFacades.declared_public_reference(
-                        qualified,
-                        export_bindings,
-                        declared_exports,
-                    )
+                    _utilities.FlextInfraUtilitiesPrivateImportFacades
+                ).declared_public_reference(
+                    qualified,
+                    export_bindings,
+                    declared_exports,
                 )
                 if declared is not None:
                     direct_specs.setdefault(file_path, {})[qualified] = declared
@@ -413,9 +416,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         cls,
         root: Path,
         sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
+        findings: Sequence[flext_infra.p.Infra.ModOccurrence],
         *,
-        project: p.Infra.RopeProject,
+        project: flext_infra.p.Infra.RopeProject,
     ) -> t.Infra.PrivateImportReferences:
         """Resolve every reported cross-owner private import to its public owner.
 
@@ -448,7 +451,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         cls,
         root: Path,
         sources: Mapping[Path, str],
-        finding: p.Infra.ModOccurrence,
+        finding: flext_infra.p.Infra.ModOccurrence,
     ) -> bool:
         """Reject a preflight import already moved by an earlier semantic phase.
 
@@ -481,17 +484,19 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         cls,
         root: Path,
         sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
+        findings: Sequence[flext_infra.p.Infra.ModOccurrence],
         *,
-        project: p.Infra.RopeProject,
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        project: flext_infra.p.Infra.RopeProject,
+    ) -> flext_infra.p.Result[tuple[flext_infra.p.Infra.SemanticMigrationEdit, ...]]:
         """Plan binding-aware public import rewrites.
 
         Returns:
             The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit], ...],``.
 
         """
-        planned_edits = r[tuple[p.Infra.SemanticMigrationEdit, ...]]
+        planned_edits = flext_infra.r[
+            tuple[flext_infra.p.Infra.SemanticMigrationEdit, ...]
+        ]
         specs, direct_specs, facades = cls._private_import_references(
             root,
             sources,
@@ -555,7 +560,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                 raise ValueError(msg)
             removals.setdefault(private_module, set()).add(symbol)
         for facade_alias, package in public_imports.items():
-            public_root_name = FlextInfraUtilitiesPrivateImportFacades.public_root_name(
+            public_root_name = (
+                _utilities.FlextInfraUtilitiesPrivateImportFacades
+            ).public_root_name(
                 owners=facades.get(package, ()),
                 facade_alias=facade_alias,
             )
@@ -573,7 +580,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                 ):
                     obsolete_imports.setdefault(package, set()).add(public_root_name)
                     replacements[f"{package}.{public_root_name}"] = facade_alias
-        plan = m.Infra.PrivateImportRewritePlan(
+        plan = flext_infra.m.Infra.PrivateImportRewritePlan(
             removals={key: frozenset(value) for key, value in removals.items()},
             obsolete_imports={
                 key: frozenset(value) for key, value in obsolete_imports.items()
@@ -586,7 +593,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             for module in removals.keys() | obsolete_imports.keys()
         }
         for facade_alias, package in public_imports.items():
-            FlextInfraUtilitiesPrivateImportFacades.require_unshadowed_alias(
+            _utilities.FlextInfraUtilitiesPrivateImportFacades.require_unshadowed_alias(
                 tree,
                 package,
                 facade_alias,
@@ -601,7 +608,9 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         for qualified in direct_specs:
             module, _, name = qualified.rpartition(".")
             all_removals.setdefault(module, set()).add(name)
-        FlextInfraUtilitiesPrivateImportValidation.require_zero_private_import_residue(
+        (
+            _utilities.FlextInfraUtilitiesPrivateImportValidation
+        ).require_zero_private_import_residue(
             rewritten,
             file_path=file_path,
             plan=plan,

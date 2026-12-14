@@ -9,7 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.release import FlextInfraReleaseRelease
 
 
@@ -197,7 +198,9 @@ class FlextInfraReleaseOrchestrator(
             m.Cli.RunRequest(
                 cwd=root,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
+                remove_env_keys=(
+                    flext_infra.config
+                ).Infra.codegen.make.native_environment_unset,
                 timeout=c.Infra.TIMEOUT_LONG,
             ),
         )

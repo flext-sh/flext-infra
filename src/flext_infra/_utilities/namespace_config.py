@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config
-from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import _pyproject
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +32,9 @@ class FlextInfraUtilitiesNamespaceConfig:
             TypeError: If [tool.flext.namespace] must be a table in.
 
         """
-        flext_meta = FlextInfraUtilitiesPyprojectConform.tool_flext_meta(project_root)
+        flext_meta = (_pyproject.FlextInfraUtilitiesPyprojectConform).tool_flext_meta(
+            project_root
+        )
         if "namespace" not in flext_meta:
             return {}
         namespace = flext_meta["namespace"]
@@ -94,7 +96,7 @@ class FlextInfraUtilitiesNamespaceConfig:
         meta = FlextInfraUtilitiesNamespaceConfig.namespace_meta(project_root)
         scan_dirs: list[str] = [
             name
-            for name in config.Infra.source_scan.roots
+            for name in flext_infra.config.Infra.source_scan.roots
             if (project_root / name).is_dir()
         ]
         if "scan_dirs" in meta:
@@ -118,7 +120,7 @@ class FlextInfraUtilitiesNamespaceConfig:
                 msg = f"[tool.flext.namespace] scan_dirs is empty in {project_root}"
                 raise ValueError(msg)
         return frozenset(
-            FlextInfraUtilitiesProjectDiscovery.analyzer_python_roots(
+            _utilities.FlextInfraUtilitiesProjectDiscovery.analyzer_python_roots(
                 project_root,
                 scan_dirs,
                 workspace_excluded_top_dirs=frozenset(),

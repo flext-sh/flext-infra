@@ -11,7 +11,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING
 
 from flext_infra import m, p, u
-from flext_infra.refactor._accessor import FlextInfraRefactorAccessorOrigin
+from flext_infra.refactor import _accessor
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +40,7 @@ class FlextInfraRefactorAccessorExpression:
 
         """
         tree = ast.parse(source, filename=str(py_file))
-        resolver = FlextInfraRefactorAccessorOrigin(rope_project)
+        resolver = _accessor.FlextInfraRefactorAccessorOrigin(rope_project)
         replacements: MutableSequence[tuple[int, int, str]] = []
         changes: MutableSequence[p.Infra.AccessorMigrationChange] = []
         imports: MutableMapping[str, str] = {}
@@ -102,7 +102,7 @@ class FlextInfraRefactorAccessorExpression:
         if rule.field is None or rule.declaring_class is None:
             msg = f"Incomplete accessor expression rule: {rule.source_name}"
             raise ValueError(msg)
-        resolver = FlextInfraRefactorAccessorOrigin(rope_project)
+        resolver = _accessor.FlextInfraRefactorAccessorOrigin(rope_project)
         members = resolver.receiver_attributes(py_file, source, node.value)
         previous = members.get(rule.source_name)
         if previous is not None:

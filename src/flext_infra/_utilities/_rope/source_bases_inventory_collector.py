@@ -4,7 +4,7 @@ The collector is stateless: every pass is a pure function of its
 ``SourceBindingCollectorSpec`` and the per-call binding maps. The spec
 carries the injected shared inventories by reference, so no run ever owns
 mutable state. Every tree it reads is the tree rope's index already parsed;
-the node vocabulary comes from rope's own ``ast`` surface.
+the nodes use Python's standard ``ast`` vocabulary.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT.
@@ -12,15 +12,13 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
+import ast
 import builtins
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from rope.base import ast
-from rope.base.pynames import ImportedModule
-from rope.base.pyobjectsdef import PyModule, PyPackage
-
 from flext_infra import c, m, p
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeBase,
     FlextInfraUtilitiesRopeRuntimeModuleQueries,
@@ -1042,7 +1040,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
         resolved = (
             spec.provider
             if reference.target == spec.module
-            else cls._imported_module_object(spec, reference.target)
+            else _rope.FlextInfraRopeNativeProject.imported_module_object(spec, reference.target)
         )
         for attribute in reference.attributes:
             binding = resolved.get_attributes().get(attribute)
@@ -1050,32 +1048,6 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
                 return None
             resolved = binding.get_object()
         return resolved
-
-    @staticmethod
-    def _imported_module_object(
-        spec: p.Infra.SourceBindingCollectorSpec,
-        target: str,
-    ) -> p.Infra.RopePyObject:
-        """Resolve one imported module the way Rope's own import name does.
-
-        Returns:
-            The imported module, or Rope's unknown object when the module is
-            absent from the analysed environment.
-
-        Raises:
-            TypeError: If the provider is not a native Rope module or the
-                import name does not resolve to a native object.
-
-        """
-        importing = spec.provider
-        if not isinstance(importing, PyModule | PyPackage):
-            message = f"import resolution requires a native Rope module: {spec.module}"
-            raise TypeError(message)
-        imported = ImportedModule(importing, target).get_object()
-        if not isinstance(imported, p.Infra.RopePyObject):
-            message = f"Rope import name resolved to a non-object: {target}"
-            raise TypeError(message)
-        return imported
 
     @staticmethod
     def _exception_binding_expression(

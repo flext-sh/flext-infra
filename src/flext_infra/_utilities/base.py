@@ -7,16 +7,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import re
-from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
 
-from flext_infra import FlextInfraSettings, c, config, m, r
+import flext_infra
+from flext_infra import c
 from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from flext_infra import p, t
@@ -59,7 +62,7 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             One raw environment value through the governed boundary.
 
         """
-        return FlextInfraSettings.env_lookup(name)
+        return flext_infra.FlextInfraSettings.env_lookup(name)
 
     @staticmethod
     def env_value(name: str, default: str = "") -> str:
@@ -72,7 +75,7 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             One stripped dynamic environment value, or the stripped default.
 
         """
-        value = FlextInfraSettings.env_lookup(name)
+        value = flext_infra.FlextInfraSettings.env_lookup(name)
         return default.strip() if value is None else value.strip()
 
     @staticmethod
@@ -135,7 +138,7 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             The resulting ``Path``.
 
         """
-        return m.Infra.CommandContext.model_validate(
+        return flext_infra.m.Infra.CommandContext.model_validate(
             {"repository_root": repository_root} if repository_root is not None else {},
         ).repository_root
 
@@ -164,7 +167,9 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             The resulting ``Path | None``.
 
         """
-        return m.Infra.CommandContext.model_validate({"report_path": value}).report_path
+        return flext_infra.m.Infra.CommandContext.model_validate({
+            "report_path": value
+        }).report_path
 
     @staticmethod
     def normalize_cli_values(*values: str | None) -> Sequence[str]:
@@ -174,7 +179,7 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             The resulting ``Sequence[str]``.
 
         """
-        normalized = m.Infra.CommandContext.model_validate(
+        normalized = flext_infra.m.Infra.CommandContext.model_validate(
             {"project_filter": tuple(value for value in values if value is not None)},
         ).project_filter
         return tuple(normalized.split(",")) if normalized else ()
@@ -288,90 +293,6 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
                 return kind
         return None
 
-    @classmethod
-    def ast_grep_scan_threads(cls, *, remaining: int | None = None) -> int:
-        """Declared ast-grep scan threads, bounded by the width left to this run.
-
-        Returns:
-            The declared ``scan_threads`` as a pool width.
-
-        """
-        declared = getattr(
-            getattr(getattr(config.Infra, "tooling", None), "mod", None),
-            "scan_threads",
-            config.Infra.codegen.make.scan_threads,
-        )
-        return cls.pool_width(declared, remaining=remaining)
-
-    @staticmethod
-    def ast_grep_scan_command(
-        rule_path: Path,
-        *,
-        rule_ids: Sequence[str] = (),
-        targets: Sequence[str] = (".",),
-        flags: Sequence[str] = (),
-        remaining: int | None = None,
-    ) -> Sequence[str]:
-        """Build one ast-grep scan command with explicit cwd-relative targets.
-
-        ``flags`` are extra native scan flags (JSON stream, update-all);
-        ``remaining`` is the width the calling pool left to this scan (its
-        ``share``); omitted, the scan may use the whole execution budget.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        Raises:
-            ValueError: If ast-grep scan targets must be nonempty and cwd-relative; or
-                if ast-grep rule has no owning config; or if ast-grep rule IDs must be
-                nonempty literal IDs.
-
-        """
-        if not targets or any(Path(target).is_absolute() for target in targets):
-            msg = "ast-grep scan targets must be nonempty and cwd-relative"
-            raise ValueError(msg)
-        config_path = next(
-            (
-                ancestor / c.Infra.CODEMOD_CONFIG_FILENAME
-                for ancestor in rule_path.resolve().parents
-                if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file()
-            ),
-            None,
-        )
-        if config_path is None:
-            msg = f"ast-grep rule has no owning config: {rule_path}"
-            raise ValueError(msg)
-        command = [
-            c.Infra.SG,
-            c.Infra.SCAN,
-            c.Infra.SG_CONFIG_FLAG,
-            str(config_path),
-        ]
-        command.extend([
-            c.Infra.SG_THREADS_FLAG,
-            str(FlextInfraUtilitiesBase.ast_grep_scan_threads(remaining=remaining)),
-        ])
-        selected_rule_ids = (
-            tuple(rule_ids)
-            if rule_ids
-            else tuple(
-                sorted(FlextInfraUtilitiesBase.ast_grep_rule_contract(rule_path)[0])
-            )
-        )
-        if any(not rule_id or "|" in rule_id for rule_id in selected_rule_ids):
-            msg = "ast-grep rule IDs must be nonempty literal IDs"
-            raise ValueError(msg)
-        rule_pattern = "|".join(
-            re.escape(rule_id) for rule_id in sorted(selected_rule_ids)
-        )
-        command.extend([
-            c.Infra.SG_FILTER_FLAG,
-            f"^(?:{rule_pattern})$",
-        ])
-        command.extend(flags)
-        command.extend(targets)
-        return tuple(command)
-
     @staticmethod
     def ast_grep_rule_contract(
         rule_path: Path,
@@ -437,14 +358,14 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
                 "signal",
             )
         if status:
-            return r[int].fail(
+            return flext_infra.r[int].fail(
                 f"Process exited with code {status}",
                 error_code=c.Infra.PROCESS_EXIT_ERROR_CODE,
-                error_data=m.Infra.ProcessExit(
+                error_data=flext_infra.m.Infra.ProcessExit(
                     exit_code=status, classification=classification
                 ).model_dump(),
             )
-        return r[int].ok(0)
+        return flext_infra.r[int].ok(0)
 
     @staticmethod
     def classify_process_exit(exit_code: int) -> str:
@@ -484,7 +405,7 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
 
         """
         return tuple(
-            m.Cli.ResultCommandRoute(
+            flext_infra.m.Cli.ResultCommandRoute(
                 name=name,
                 help_text=help_text,
                 model_cls=model_cls,

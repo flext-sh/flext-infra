@@ -9,12 +9,17 @@ from __future__ import annotations
 import sysconfig
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 from typing_extensions import TypeForm
 
-from flext_infra import p, r, t
+import flext_infra
+from flext_infra import t
 from flext_infra._utilities import FlextInfraUtilitiesBase
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
@@ -79,10 +84,10 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
                         or "-stubs-" in part
                         for part in path.parts
                     ):
-                        return r[bool].fail(
+                        return flext_infra.r[bool].fail(
                             f"Local stub search roots are forbidden: {key}={value}"
                         )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @staticmethod
     def diagnostic_exception_levels(

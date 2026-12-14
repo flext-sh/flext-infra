@@ -8,14 +8,18 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra._utilities import FlextInfraUtilitiesLintRecipes
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
+from flext_infra import _utilities
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,7 +61,7 @@ class FlextInfraUtilitiesSemanticCutoverModuleLayout(
             ]
             if not moving or moving == body[-len(moving) :]:
                 return source, ()
-            updated = FlextInfraUtilitiesRopeSource.statements_at_module_end(
+            updated = _rope.FlextInfraUtilitiesRopeSource.statements_at_module_end(
                 source,
                 tuple((node.lineno, node.end_lineno or node.lineno) for node in moving),
                 filename=str(path),
@@ -87,7 +91,9 @@ class FlextInfraUtilitiesSemanticCutoverModuleLayout(
         selected = {(root / finding.file).resolve() for finding in findings}
 
         def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
-            updated = FlextInfraUtilitiesLintRecipes.notice_last(source, path=path)
+            updated = (_utilities.FlextInfraUtilitiesLintRecipes).notice_last(
+                source, path=path
+            )
             return updated, ("moved the copyright notice to the docstring end",)
 
         return cls._semantic_edits(

@@ -13,17 +13,19 @@ from collections.abc import Mapping, Sequence
 from glob import translate
 from pathlib import Path, PurePosixPath
 from posixpath import normpath
-from typing import ClassVar, cast
+from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesRepository,
-)
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import _docs
+
+if TYPE_CHECKING:
+    from typing import ClassVar
+
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesDocsRender:
@@ -40,7 +42,7 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return u.Cli.template_render_authenticated(
-            FlextInfraConfig.ssot_config_dir().parent
+            flext_infra.FlextInfraConfig.ssot_config_dir().parent
             / "templates/docs/make_contract.md.j2",
             make,
         )
@@ -56,7 +58,7 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_LLMS, context
+            flext_infra.c.Infra.TEMPLATE_DOCS_LLMS, context
         )
 
     @staticmethod
@@ -103,7 +105,7 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         codegen = (
-            FlextInfraUtilitiesProjectManagedArtifacts
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_inputs(repository_root)
             .unwrap()
             .spec
@@ -112,7 +114,7 @@ class FlextInfraUtilitiesDocsRender:
             FlextInfraUtilitiesDocsRender.docs_rebase_patterns(
                 patterns,
                 repository_root=repository_root,
-                docs_root=repository_root / c.Infra.DIR_DOCS,
+                docs_root=repository_root / flext_infra.c.Infra.DIR_DOCS,
             )
             for patterns in (codegen.docs_publish_patterns, codegen.docs_copy_patterns)
         )
@@ -140,9 +142,9 @@ class FlextInfraUtilitiesDocsRender:
             ValueError: If MD013 line_length must be a positive integer.
 
         """
-        rule = FlextInfraUtilitiesProjectManagedArtifacts.configuration_pairs(
-            tool_config.tools.markdown.rules
-        )["MD013"]
+        rule = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).configuration_pairs(tool_config.tools.markdown.rules)["MD013"]
         if not isinstance(rule, dict):
             msg = "MD013 must declare the generated prose line length"
             raise TypeError(msg)
@@ -163,9 +165,11 @@ class FlextInfraUtilitiesDocsRender:
             ValueError: If repository URL does not identify owner/repository.
 
         """
-        normalized = repo_url.strip().rstrip("/").removesuffix(c.GIT_DIR_NAME)
+        normalized = (
+            repo_url.strip().rstrip("/").removesuffix(flext_infra.c.GIT_DIR_NAME)
+        )
         if not normalized:
-            return c.Infra.GITHUB_REPO_NAME
+            return flext_infra.c.Infra.GITHUB_REPO_NAME
         if "://" in normalized:
             path = urlsplit(normalized).path
         elif ":" in normalized and "@" in normalized.partition(":")[0]:
@@ -189,7 +193,9 @@ class FlextInfraUtilitiesDocsRender:
         return (
             u.Cli
             .template_render_authenticated(
-                FlextInfraConfig.ssot_config_dir().parent / "templates" / template,
+                flext_infra.FlextInfraConfig.ssot_config_dir().parent
+                / "templates"
+                / template,
                 context,
             )
             .unwrap()
@@ -242,17 +248,17 @@ class FlextInfraUtilitiesDocsRender:
             ValueError: If documentation repository owner must resolve exactly once.
 
         """
-        if FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(prefix):
+        if _docs.FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(prefix):
             kind = "tree" if is_dir else "blob"
             if governance_source is None:
                 msg = "governance link has no captured source and ref"
                 raise ValueError(msg)
             normalized = (
-                FlextInfraUtilitiesRepository
+                _utilities.FlextInfraUtilitiesRepository
                 .validate_git_remote_url(governance_source.url)
                 .unwrap()
                 .rstrip("/")
-                .removesuffix(c.GIT_DIR_NAME)
+                .removesuffix(flext_infra.c.GIT_DIR_NAME)
             )
             if normalized != prefix.rstrip("/"):
                 msg = "governance link differs from its captured owner"
@@ -269,9 +275,9 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         resolve = FlextInfraUtilitiesDocsRender.docs_governance_link
-        prefix = c.Infra.GITHUB_REPO_URL
+        prefix = flext_infra.c.Infra.GITHUB_REPO_URL
         source = scope.governance_source
-        return m.Infra.DocsGovernanceLinks(
+        return flext_infra.m.Infra.DocsGovernanceLinks(
             agents=resolve(prefix, "AGENTS.md", governance_source=source),
             governance=resolve(prefix, "docs/GOVERNANCE.md", governance_source=source),
             skills=resolve(
@@ -310,8 +316,8 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_DIRECTIVE_PAGE,
-            m.Infra.DocsDirectivePageContext(
+            flext_infra.c.Infra.TEMPLATE_DOCS_DIRECTIVE_PAGE,
+            flext_infra.m.Infra.DocsDirectivePageContext(
                 documentation_language=documentation_language,
                 line_width=width,
                 title=title,
@@ -331,8 +337,8 @@ class FlextInfraUtilitiesDocsRender:
         """
         text = scope.documentation_text
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_PROJECT_INDEX,
-            m.Infra.DocsProjectIndexContext.model_validate({
+            flext_infra.c.Infra.TEMPLATE_DOCS_PROJECT_INDEX,
+            flext_infra.m.Infra.DocsProjectIndexContext.model_validate({
                 "documentation_language": (scope.documentation_language),
                 "line_width": (width),
                 "name": (scope.name),
@@ -340,14 +346,16 @@ class FlextInfraUtilitiesDocsRender:
                 "package_name": (scope.package_name),
                 "version": (
                     FlextInfraUtilitiesDocsRender._declared_or(
-                        contract, "version", text(c.Infra.DocumentationText.UNKNOWN)
+                        contract,
+                        "version",
+                        text(flext_infra.c.Infra.DocumentationText.UNKNOWN),
                     )
                 ),
                 "description": (
                     FlextInfraUtilitiesDocsRender._declared_or(
                         contract,
                         "description",
-                        text(c.Infra.DocumentationText.NOT_DECLARED),
+                        text(flext_infra.c.Infra.DocumentationText.NOT_DECLARED),
                     )
                 ),
                 "links": (FlextInfraUtilitiesDocsRender._governance_links(scope)),
@@ -372,8 +380,8 @@ class FlextInfraUtilitiesDocsRender:
         """
         text = scope.documentation_text
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_PROJECT_README,
-            m.Infra.DocsProjectReadmeContext.model_validate({
+            flext_infra.c.Infra.TEMPLATE_DOCS_PROJECT_README,
+            flext_infra.m.Infra.DocsProjectReadmeContext.model_validate({
                 "documentation_language": (scope.documentation_language),
                 "line_width": (width),
                 "name": (scope.name),
@@ -381,14 +389,16 @@ class FlextInfraUtilitiesDocsRender:
                 "package_name": (scope.package_name),
                 "version": (
                     FlextInfraUtilitiesDocsRender._declared_or(
-                        contract, "version", text(c.Infra.DocumentationText.UNKNOWN)
+                        contract,
+                        "version",
+                        text(flext_infra.c.Infra.DocumentationText.UNKNOWN),
                     )
                 ),
                 "description": (
                     FlextInfraUtilitiesDocsRender._declared_or(
                         contract,
                         "description",
-                        text(c.Infra.DocumentationText.NOT_DECLARED),
+                        text(flext_infra.c.Infra.DocumentationText.NOT_DECLARED),
                     )
                 ),
                 "links": (FlextInfraUtilitiesDocsRender._governance_links(scope)),
@@ -418,13 +428,13 @@ class FlextInfraUtilitiesDocsRender:
             guide_titles or {} if scope.documentation_language == "pt-BR" else {}
         )
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_GUIDES_INDEX,
-            m.Infra.DocsGuidesIndexContext(
+            flext_infra.c.Infra.TEMPLATE_DOCS_GUIDES_INDEX,
+            flext_infra.m.Infra.DocsGuidesIndexContext(
                 documentation_language=scope.documentation_language,
                 line_width=width,
                 name=scope.name,
                 guides=tuple(
-                    m.Infra.DocsGuideEntry(
+                    flext_infra.m.Infra.DocsGuideEntry(
                         file_name=path.name,
                         title=titles.get(
                             path, path.stem.replace("-", " ").capitalize()
@@ -453,8 +463,8 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_API_README,
-            m.Infra.DocsApiReadmeContext(
+            flext_infra.c.Infra.TEMPLATE_DOCS_API_README,
+            flext_infra.m.Infra.DocsApiReadmeContext(
                 documentation_language=scope.documentation_language,
                 line_width=width,
                 name=scope.name,
@@ -484,12 +494,12 @@ class FlextInfraUtilitiesDocsRender:
         repo_url = FlextInfraUtilitiesDocsRender._declared_or(
             contract,
             "repo_url",
-            c.Infra.GITHUB_REPO_URL,
+            flext_infra.c.Infra.GITHUB_REPO_URL,
         )
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(scope.path)
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_MKDOCS_PROJECT,
-            m.Infra.MkdocsProjectRenderContext(
+            flext_infra.c.Infra.TEMPLATE_MKDOCS_PROJECT,
+            flext_infra.m.Infra.MkdocsProjectRenderContext(
                 documentation_language=scope.documentation_language,
                 site_title=FlextInfraUtilitiesDocsRender._declared_or(
                     contract,
@@ -499,14 +509,14 @@ class FlextInfraUtilitiesDocsRender:
                 site_url=FlextInfraUtilitiesDocsRender._declared_or(
                     contract,
                     "site_url",
-                    c.Infra.GITHUB_REPO_URL,
+                    flext_infra.c.Infra.GITHUB_REPO_URL,
                 ),
                 repo_url=repo_url,
                 repo_name=FlextInfraUtilitiesDocsRender._repository_name(repo_url),
                 scope_name=scope.name,
                 exclude_docs=publish,
                 exclude_plugin_patterns=copy,
-                mkdocstrings_paths=(c.Infra.DEFAULT_SRC_DIR,),
+                mkdocstrings_paths=(flext_infra.c.Infra.DEFAULT_SRC_DIR,),
             ),
         )
 
@@ -531,8 +541,8 @@ class FlextInfraUtilitiesDocsRender:
         declared = FlextInfraUtilitiesDocsRender._declared_or
         sequence = FlextInfraUtilitiesDocsRender.as_string_sequence
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_OVERVIEW_PAGE,
-            m.Infra.DocsOverviewContext(
+            flext_infra.c.Infra.TEMPLATE_DOCS_OVERVIEW_PAGE,
+            flext_infra.m.Infra.DocsOverviewContext(
                 documentation_language=scope.documentation_language,
                 line_width=width,
                 site_title=declared(contract, "site_title", scope.name),
@@ -541,12 +551,12 @@ class FlextInfraUtilitiesDocsRender:
                 description=declared(
                     contract,
                     "description",
-                    text(c.Infra.DocumentationText.NOT_DECLARED),
+                    text(flext_infra.c.Infra.DocumentationText.NOT_DECLARED),
                 ),
                 doc_summary=declared(
                     contract,
                     "doc_summary",
-                    text(c.Infra.DocumentationText.NOT_DECLARED),
+                    text(flext_infra.c.Infra.DocumentationText.NOT_DECLARED),
                 ),
                 classifiers=sequence(contract, "classifiers"),
                 project_class=scope.project_class,
@@ -558,7 +568,7 @@ class FlextInfraUtilitiesDocsRender:
                 preview_limits=(
                     cast(
                         Mapping[str, int],
-                        config.Infra.codegen.make.docs.overview_preview_limits.model_dump(),
+                        flext_infra.config.Infra.codegen.make.docs.overview_preview_limits.model_dump(),
                     )
                 ),
                 module_count=len(modules),
@@ -576,13 +586,13 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_MODULES_INDEX,
-            m.Infra.DocsModulesIndexContext(
+            flext_infra.c.Infra.TEMPLATE_DOCS_MODULES_INDEX,
+            flext_infra.m.Infra.DocsModulesIndexContext(
                 documentation_language=scope.documentation_language,
                 line_width=width,
                 name=scope.name,
                 modules=tuple(
-                    m.Infra.DocsModuleEntry(
+                    flext_infra.m.Infra.DocsModuleEntry(
                         name=module_name,
                         path=FlextInfraUtilitiesDocsRender._module_relative_doc_path(
                             scope.package_name, module_name
@@ -633,20 +643,20 @@ class FlextInfraUtilitiesDocsRender:
         repo_url = FlextInfraUtilitiesDocsRender._declared_or(
             contract,
             "repo_url",
-            c.Infra.GITHUB_REPO_URL,
+            flext_infra.c.Infra.GITHUB_REPO_URL,
         )
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(
             repository_root
         )
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_MKDOCS_ROOT,
-            m.Infra.MkdocsRenderContext(
+            flext_infra.c.Infra.TEMPLATE_MKDOCS_ROOT,
+            flext_infra.m.Infra.MkdocsRenderContext(
                 documentation_language=documentation_language,
                 site_title=FlextInfraUtilitiesDocsRender._site_title(contract),
                 site_url=FlextInfraUtilitiesDocsRender._declared_or(
                     contract,
                     "site_url",
-                    c.Infra.GITHUB_REPO_URL,
+                    flext_infra.c.Infra.GITHUB_REPO_URL,
                 ),
                 repo_url=repo_url,
                 repo_name=FlextInfraUtilitiesDocsRender._repository_name(repo_url),
@@ -670,10 +680,10 @@ class FlextInfraUtilitiesDocsRender:
             The generated root API overview page.
 
         """
-        english = c.Infra.DocumentationText
+        english = flext_infra.c.Infra.DocumentationText
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_ROOT_OVERVIEW_PAGE,
-            m.Infra.DocsRootOverviewContext.model_validate({
+            flext_infra.c.Infra.TEMPLATE_DOCS_ROOT_OVERVIEW_PAGE,
+            flext_infra.m.Infra.DocsRootOverviewContext.model_validate({
                 "line_width": (width),
                 "site_title": (FlextInfraUtilitiesDocsRender._site_title(contract)),
                 "version": (
@@ -702,8 +712,8 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_ROOT_PROJECTS_INDEX,
-            m.Infra.DocsRootProjectsIndexContext.model_validate({
+            flext_infra.c.Infra.TEMPLATE_DOCS_ROOT_PROJECTS_INDEX,
+            flext_infra.m.Infra.DocsRootProjectsIndexContext.model_validate({
                 "line_width": (width),
                 "entries": (entries),
             }),
@@ -724,8 +734,8 @@ class FlextInfraUtilitiesDocsRender:
         """
         exclude_patterns: Sequence[str] = tuple(exclude_docs or ())
         return FlextInfraUtilitiesDocsRender._render_template(
-            c.Infra.TEMPLATE_DOCS_PROJECT_CATALOG_PAGE,
-            m.Infra.DocsProjectCatalogContext.model_validate({
+            flext_infra.c.Infra.TEMPLATE_DOCS_PROJECT_CATALOG_PAGE,
+            flext_infra.m.Infra.DocsProjectCatalogContext.model_validate({
                 "line_width": width,
                 "entries": tuple(
                     entry

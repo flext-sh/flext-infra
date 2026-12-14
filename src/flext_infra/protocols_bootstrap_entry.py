@@ -14,8 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraCli
-from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
+from flext_infra import FlextInfraCli, _utilities
 from flext_infra.protocols_bootstrap import (
     declared_protocol_package,
     normalize_model_alias_tree,
@@ -37,7 +36,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         msg = "protocol bootstrap requires a repository root"
         raise ValueError(msg)
     root = Path(arguments[0]).resolve()
-    publication = FlextInfraUtilitiesProtocolPublication
+    publication = _utilities.FlextInfraUtilitiesProtocolPublication
     initialized = publication.publish_protocol_family_inits(root)
     model_changed = normalize_model_alias_tree(root)
     changed = publication.normalize_protocol_tree(root)

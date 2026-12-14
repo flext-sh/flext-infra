@@ -7,10 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping, Sequence
 from operator import itemgetter
+from typing import TYPE_CHECKING
 
-from flext_infra import c
+import flext_infra
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class FlextInfraUtilitiesDeferredSelfReferenceRewrite:
@@ -243,9 +247,9 @@ class FlextInfraUtilitiesDeferredSelfReferenceRewrite:
         if isinstance(statement, ast.AnnAssign):
             expressions.append(statement.annotation)
             return
-        if isinstance(statement, c.Infra.AST_FUNCTION_TYPES):
+        if isinstance(statement, flext_infra.c.Infra.AST_FUNCTION_TYPES):
             expressions.extend(cls._evaluated_function_annotations(statement))
-        if isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
+        if isinstance(statement, flext_infra.c.Infra.AST_DEFINITION_TYPES):
             children: Sequence[ast.stmt] = statement.body
         elif isinstance(statement, ast.TypeAlias):
             expressions.append(statement.value)

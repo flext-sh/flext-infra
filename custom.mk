@@ -3,4 +3,4 @@ _custom-mod-snapshots:
 	@$(PROJECT_FLEXT_INFRA) refactor mod-snapshots --repository-root "$(PROJECT_ROOT)" --apply
 
 pre-check:
-	@COLUMNS=120 TERM=dumb NO_COLOR=1 $(UV_RUN) python scripts/generate_cli_help.py $(if $(filter Y C,$(CI)),,--apply)
+	@COLUMNS=120 LINES=25 TERM=dumb NO_COLOR=1 $(UV_RUN) python scripts/generate_cli_help.py $(if $(filter Y C,$(CI)),,--apply)

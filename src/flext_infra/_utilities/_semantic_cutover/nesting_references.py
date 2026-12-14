@@ -6,9 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping, Sequence
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import libcst as cst
 from libcst.codemod import CodemodContext
@@ -24,18 +24,15 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import FlextInfraSyntaxTree, c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodBindingChain
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+import flext_infra
+from flext_infra import _utilities, p, t
+from flext_infra._utilities import _codemod, _rope, _semantic_cutover
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverNestingModuleAliases,
-    FlextInfraUtilitiesTypesSemanticNesting,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
 
 
 class FlextInfraUtilitiesSemanticCutoverNestingReferences(
@@ -75,12 +72,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self.definitions = definitions
             self.sources = sources
             self.project, self.resource = native
-            self.original = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            self.original = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 self.project,
                 self.resource,
             )
             self.module_name = self.original.get_name()
-            self.is_package_init = Path(self.resource.real_path).name == c.Infra.INIT_PY
+            self.is_package_init = (
+                Path(self.resource.real_path).name == flext_infra.c.Infra.INIT_PY
+            )
             if source != self.original.source_code:
                 msg = "nesting reference proof requires the immutable original source"
                 raise ValueError(msg)
@@ -93,8 +92,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 tuple[p.Infra.RopePyName, p.Infra.RopeSemanticModule, str]
             ] = []
             for module, bindings in bindings_by_module.items():
-                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
-                    FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                provider = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                ).require_semantic_module(
+                    _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                         self.project,
                         providers_by_module[module],
                     ),
@@ -110,7 +111,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         def _destination(
             self, module: str, prefix: str, scope: p.Infra.RopeScope
         ) -> str:
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             root, separator, suffix = prefix.partition(".")
             if module == self.original.get_name():
                 selected = prefix
@@ -145,7 +146,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             ):
                 msg = f"occupied native nesting destination: {selected}"
                 raise ValueError(msg)
-            return FlextInfraUtilitiesTypesSemanticNesting.checked_type_reference(
+            return (
+                _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
+            ).checked_type_reference(
                 scope,
                 selected,
             )
@@ -156,7 +159,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             expression: str,
             offset: int,
         ) -> str | None:
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             root = expression.partition(".")[0]
             actual = runtime.expression_name(scope, expression)
             matches = [
@@ -167,7 +170,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             root_binding = runtime.expression_name(scope, root)
             if not matches and not isinstance(root_binding, p.Infra.RopeAssignedName):
                 return None
-            proof = FlextInfraUtilitiesCodemodBindingChain
+            proof = _codemod.FlextInfraUtilitiesCodemodBindingChain
             declarations = proof.single_reaching_declarations(
                 self.original,
                 scope,
@@ -176,7 +179,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self._reject_ambiguous_alias(expression, declarations)
             if not matches:
                 return None
-            FlextInfraUtilitiesTypesSemanticNesting.require_nesting_binding(
+            (
+                _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
+            ).require_nesting_binding(
                 (self.project, self.original, scope),
                 expression,
                 offset,
@@ -199,12 +204,12 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             expression: str,
             declarations: Sequence[tuple[p.Infra.LogicalStatement, int]],
         ) -> None:
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             if len(declarations) > 1:
                 for row, _offset in declarations:
                     if row.category not in {
-                        c.Infra.StatementCategory.IMPORT,
-                        c.Infra.StatementCategory.FROM_IMPORT,
+                        flext_infra.c.Infra.StatementCategory.IMPORT,
+                        flext_infra.c.Infra.StatementCategory.FROM_IMPORT,
                     }:
                         continue
                     imported = runtime.build_string_module(
@@ -232,7 +237,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             actual: p.Infra.RopePyName | None,
             match: tuple[p.Infra.RopeSemanticModule, str],
         ) -> str:
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             origin, bound = match
             owner, member = bound.split(".", maxsplit=1)
             receiver, separator, _name = expression.rpartition(".")
@@ -242,11 +247,15 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if receiver_name is None:
                     msg = f"unresolved native nesting receiver: {expression}"
                     raise ValueError(msg)
-                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                provider = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                ).require_semantic_module(
                     receiver_name.get_object(),
                 )
             elif isinstance(actual, p.Infra.RopeImportedName):
-                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                provider = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                ).require_semantic_module(
                     actual.imported_module.get_object(),
                 )
             module, prefix = self.import_route(
@@ -338,7 +347,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 TypeError: If unsupported import alias target.
 
             """
-            if not isinstance(asname.name, FlextInfraSyntaxTree.nodes.Name):
+            if not isinstance(asname.name, flext_infra.FlextInfraSyntaxTree.nodes.Name):
                 msg = f"unsupported import alias target: {type(asname.name).__name__}"
                 raise TypeError(msg)
             return asname.name.value
@@ -364,7 +373,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     imported-name provenance, or is ambiguous.
 
             """
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             imported = runtime.build_string_module(
                 self.project,
                 cst.Module([]).code_for_node(node),
@@ -379,7 +388,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             local = next(
                 self._alias_name(alias.asname) if alias.asname else name
                 for alias in node.names
-                if FlextInfraUtilitiesQualifiedNames.dotted_name(alias.name) == name
+                if _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(alias.name)
+                == name
             )
             actual = imported.get_scope().get_names().get(local)
             matches = [
@@ -392,9 +402,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             match actual:
                 case p.Infra.RopeImportedName():
                     provider = (
-                        FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
-                            actual.imported_module.get_object(),
-                        )
+                        _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                    ).require_semantic_module(
+                        actual.imported_module.get_object(),
                     )
                 case _:
                     msg = (
@@ -420,11 +430,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         def visit_ImportFrom(self, node: t.Infra.SyntaxTree.ImportFrom) -> None:
 
             if (
-                isinstance(node.module, FlextInfraSyntaxTree.nodes.Name)
+                isinstance(node.module, flext_infra.FlextInfraSyntaxTree.nodes.Name)
                 and node.module.value == "__future__"
-                and not isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar)
+                and not isinstance(
+                    node.names, flext_infra.FlextInfraSyntaxTree.nodes.ImportStar
+                )
                 and any(
-                    isinstance(alias.name, FlextInfraSyntaxTree.nodes.Name)
+                    isinstance(alias.name, flext_infra.FlextInfraSyntaxTree.nodes.Name)
                     and alias.name.value == "annotations"
                     for alias in node.names
                 )
@@ -433,7 +445,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             bindings = self.bindings_by_module.get(self._import_module(node), {})
             if not bindings:
                 return
-            if isinstance(node.names, FlextInfraSyntaxTree.nodes.ImportStar):
+            if isinstance(
+                node.names, flext_infra.FlextInfraSyntaxTree.nodes.ImportStar
+            ):
                 self.wildcard_names.update(bindings)
 
         def _resolves_bare_after_nesting(
@@ -471,7 +485,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 node,
                 None,
             )
-            nodes = FlextInfraSyntaxTree.nodes
+            nodes = flext_infra.FlextInfraSyntaxTree.nodes
             while current is not None:
                 if isinstance(current, nodes.Annotation | nodes.TypeAlias):
                     in_annotation = True
@@ -500,7 +514,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 keep walking outward.
 
             """
-            nodes = FlextInfraSyntaxTree.nodes
+            nodes = flext_infra.FlextInfraSyntaxTree.nodes
             if isinstance(current, nodes.FunctionDef | nodes.Lambda):
                 # Decorators and defaults run in the enclosing scope; only the
                 # body is a function scope. Annotations are tracked separately
@@ -552,28 +566,32 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 resolves to a type parameter or a non-binding shape.
 
             """
-            if not isinstance(original_node, FlextInfraSyntaxTree.nodes.BaseExpression):
+            if not isinstance(
+                original_node, flext_infra.FlextInfraSyntaxTree.nodes.BaseExpression
+            ):
                 return None
             root = original_node
-            while isinstance(root, FlextInfraSyntaxTree.nodes.Attribute):
+            while isinstance(root, flext_infra.FlextInfraSyntaxTree.nodes.Attribute):
                 root = root.value
             if self._type_parameter_root(root):
                 return None
             current = self.get_metadata(ParentNodeProvider, original_node, None)
             while isinstance(
                 current,
-                FlextInfraSyntaxTree.nodes.Attribute
-                | FlextInfraSyntaxTree.nodes.ImportAlias
-                | FlextInfraSyntaxTree.nodes.AsName,
+                flext_infra.FlextInfraSyntaxTree.nodes.Attribute
+                | flext_infra.FlextInfraSyntaxTree.nodes.ImportAlias
+                | flext_infra.FlextInfraSyntaxTree.nodes.AsName,
             ):
                 current = self.get_metadata(ParentNodeProvider, current, None)
-            if isinstance(current, FlextInfraSyntaxTree.IMPORT_TYPES):
+            if isinstance(current, flext_infra.FlextInfraSyntaxTree.IMPORT_TYPES):
                 return None
-            expression = FlextInfraUtilitiesQualifiedNames.dotted_name(original_node)
+            expression = _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                original_node
+            )
             if expression is None:
                 return None
             position = self._span(original_node).start
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             offset = self.line_offsets[position.line - 1] + position.column
             scope = runtime.scope_at(
                 self.original,
@@ -595,7 +613,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if lexical is None or not lexical[expression]:
                     msg = f"unresolved native wildcard nesting reference: {expression}"
                     raise ValueError(msg)
-            if actual is None and isinstance(root, FlextInfraSyntaxTree.nodes.Name):
+            if actual is None and isinstance(
+                root, flext_infra.FlextInfraSyntaxTree.nodes.Name
+            ):
                 lexical = self.get_metadata(ScopeProvider, root, None)
                 if (
                     lexical is not None
@@ -609,7 +629,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     raise ValueError(msg)
 
         def _type_parameter_root(self, root: t.Infra.SyntaxTree.CSTNode) -> bool:
-            if not isinstance(root, FlextInfraSyntaxTree.nodes.Name):
+            if not isinstance(root, flext_infra.FlextInfraSyntaxTree.nodes.Name):
                 return False
             scope = self.get_metadata(ScopeProvider, root, None)
             # Native assignments distinguish type parameters from module aliases.
@@ -617,9 +637,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 isinstance(binding, Assignment)
                 and isinstance(
                     binding.node,
-                    FlextInfraSyntaxTree.nodes.TypeVar
-                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
-                    | FlextInfraSyntaxTree.nodes.ParamSpec,
+                    flext_infra.FlextInfraSyntaxTree.nodes.TypeVar
+                    | flext_infra.FlextInfraSyntaxTree.nodes.TypeVarTuple
+                    | flext_infra.FlextInfraSyntaxTree.nodes.ParamSpec,
                 )
                 for binding in scope[root.value]
             )
@@ -632,7 +652,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> t.Infra.SyntaxTree.BaseExpression:
 
             parent = self.get_metadata(ParentNodeProvider, original_node)
-            if FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
+            if _utilities.FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
                 parent,
                 original_node,
             ):
@@ -640,19 +660,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if (
                 isinstance(
                     parent,
-                    FlextInfraSyntaxTree.nodes.ClassDef
-                    | FlextInfraSyntaxTree.nodes.FunctionDef
-                    | FlextInfraSyntaxTree.nodes.TypeAlias
-                    | FlextInfraSyntaxTree.nodes.TypeVar
-                    | FlextInfraSyntaxTree.nodes.TypeVarTuple
-                    | FlextInfraSyntaxTree.nodes.ParamSpec,
+                    flext_infra.FlextInfraSyntaxTree.nodes.ClassDef
+                    | flext_infra.FlextInfraSyntaxTree.nodes.FunctionDef
+                    | flext_infra.FlextInfraSyntaxTree.nodes.TypeAlias
+                    | flext_infra.FlextInfraSyntaxTree.nodes.TypeVar
+                    | flext_infra.FlextInfraSyntaxTree.nodes.TypeVarTuple
+                    | flext_infra.FlextInfraSyntaxTree.nodes.ParamSpec,
                 )
                 and parent.name is original_node
             ) or (
                 isinstance(
                     parent,
-                    FlextInfraSyntaxTree.nodes.AssignTarget
-                    | FlextInfraSyntaxTree.nodes.AnnAssign,
+                    flext_infra.FlextInfraSyntaxTree.nodes.AssignTarget
+                    | flext_infra.FlextInfraSyntaxTree.nodes.AnnAssign,
                 )
                 and parent.target is original_node
             ):
@@ -682,13 +702,18 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             updated_node: t.Infra.SyntaxTree.ImportFrom,
         ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
 
-            if isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar):
+            if isinstance(
+                updated_node.names, flext_infra.FlextInfraSyntaxTree.nodes.ImportStar
+            ):
                 return updated_node
             aliases: list[t.Infra.SyntaxTree.ImportAlias] = []
             seen: set[tuple[str, str]] = set()
             for imported in updated_node.names:
                 name = (
-                    FlextInfraUtilitiesQualifiedNames.dotted_name(imported.name) or ""
+                    _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                        imported.name
+                    )
+                    or ""
                 )
                 owner = self._import_owner(original_node, name)
                 if owner is not None:
@@ -698,7 +723,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     continue
                 rewritten = imported
                 identity = (
-                    FlextInfraUtilitiesQualifiedNames.dotted_name(rewritten.name) or "",
+                    _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                        rewritten.name
+                    )
+                    or "",
                     self._alias_name(rewritten.asname) if rewritten.asname else "",
                 )
                 if identity not in seen:
@@ -707,7 +735,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if not aliases:
                 return cst.RemoveFromParent()
             return updated_node.with_changes(
-                names=FlextInfraUtilitiesQualifiedNames.normalized_import_aliases(
+                names=_utilities.FlextInfraUtilitiesQualifiedNames.normalized_import_aliases(
                     aliases,
                     parenthesized=bool(updated_node.lpar),
                 ),
@@ -721,7 +749,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> t.Infra.SyntaxTree.BaseSmallStatement:
 
             del original_node
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
+            return _utilities.FlextInfraUtilitiesQualifiedNames.filter_exports(
                 updated_node,
                 self.definitions.keys() | self.retired_imports,
             )
@@ -734,7 +762,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         ) -> t.Infra.SyntaxTree.BaseSmallStatement:
 
             del original_node
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
+            return _utilities.FlextInfraUtilitiesQualifiedNames.filter_exports(
                 updated_node,
                 self.definitions.keys() | self.retired_imports,
             )
@@ -750,9 +778,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
 
         """
         targets: Sequence[t.Infra.SyntaxTree.BaseAssignTargetExpression] = ()
-        if isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign):
+        if isinstance(statement, flext_infra.FlextInfraSyntaxTree.nodes.AnnAssign):
             targets = [statement.target]
-        elif isinstance(statement, FlextInfraSyntaxTree.nodes.Assign):
+        elif isinstance(statement, flext_infra.FlextInfraSyntaxTree.nodes.Assign):
             targets = [item.target for item in statement.targets]
         return tuple(targets)
 
@@ -764,22 +792,24 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             The class, function or single-target binding name, else ``None``.
 
         """
-        if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES):
+        if isinstance(node, flext_infra.FlextInfraSyntaxTree.DEFINITION_TYPES):
             return node.name.value
         if (
-            not isinstance(node, FlextInfraSyntaxTree.nodes.SimpleStatementLine)
+            not isinstance(
+                node, flext_infra.FlextInfraSyntaxTree.nodes.SimpleStatementLine
+            )
             or len(node.body) != 1
         ):
             return None
         statement = node.body[0]
-        if isinstance(statement, FlextInfraSyntaxTree.nodes.TypeAlias):
+        if isinstance(statement, flext_infra.FlextInfraSyntaxTree.nodes.TypeAlias):
             return statement.name.value
         targets = cls._assignment_targets(statement)
         if (
             len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
+            or not isinstance(targets[0], flext_infra.FlextInfraSyntaxTree.nodes.Name)
             or (
-                isinstance(statement, FlextInfraSyntaxTree.nodes.AnnAssign)
+                isinstance(statement, flext_infra.FlextInfraSyntaxTree.nodes.AnnAssign)
                 and statement.value is None
             )
         ):
@@ -819,7 +849,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 cls._nesting_import_route,
             ),
         )
-        edits = FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
+        edits = (
+            _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
+        ).quoted_type_edits(
             native,
             source,
             transformer.type_reference,
@@ -832,7 +864,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         if transformer.quoted:
             msg = f"unmatched native nesting quote ranges: {sorted(transformer.quoted)}"
             raise ValueError(msg)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         original = runtime.module_imports_for_pymodule(native[0], transformer.original)
         elected = runtime.module_imports_for_pymodule(
             native[0],

@@ -81,7 +81,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
             # directory; a present but invalid header stays a defect.
             headers = u.Infra.promoted_command_headers(verb_dir)
             if all(
-                isinstance(header, c.Infra.PromotedMissingHeaderError)
+                isinstance(header, u.Infra.PromotedMissingHeaderError)
                 for header in headers.values()
             ):
                 continue
@@ -98,7 +98,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
         message: type[c.Infra.PromotedMessage],
         path: Path,
         verb_dir: Path,
-        headers: Mapping[Path, t.JsonMapping | c.Infra.PromotedRegistryError],
+        headers: Mapping[Path, t.JsonMapping | u.Infra.PromotedRegistryError],
     ) -> p.Infra.PromotedCommand | None:
         """Validate one command file and load its promoted command.
 
@@ -114,7 +114,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
         if path.suffix not in c.Infra.PROMOTED_COMMAND_SUFFIXES:
             u.Infra.promoted_fail(message.INVALID_SUFFIX, path=path)
         header = headers[path]
-        if isinstance(header, c.Infra.PromotedRegistryError):
+        if isinstance(header, u.Infra.PromotedRegistryError):
             raise header
         return u.Infra.promoted_load_command(path, verb_dir.name, header)
 

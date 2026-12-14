@@ -10,17 +10,8 @@ import ast
 from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
 
-from flext_infra import c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeCorePyModule,
-    FlextInfraUtilitiesRopeRuntimeModuleQueries,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-)
+from flext_infra import _utilities, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
 )
@@ -54,7 +45,7 @@ class FlextInfraUtilitiesSemanticComposition(
         """
         authored = dict(cls._editable_sources(sources))
         working = dict(sources)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
@@ -66,7 +57,7 @@ class FlextInfraUtilitiesSemanticComposition(
                     source_project=project,
                     file_path=path,
                 )[0]
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=working,
             source_project=workspace.rope_project,
@@ -136,7 +127,7 @@ class FlextInfraUtilitiesSemanticComposition(
             The facade paths whose source changed.
 
         """
-        with FlextInfraUtilitiesRopeCore.open_project(root) as project:
+        with _rope.FlextInfraUtilitiesRopeCore.open_project(root) as project:
             sources = {
                 path: path.read_text(encoding=c.DEFAULT_ENCODING)
                 for path in (root / c.Infra.DIR_TESTS).glob("*.py")
@@ -174,7 +165,7 @@ class FlextInfraUtilitiesSemanticComposition(
                 continue
             letter, suffix = family
             resource = project.get_file(f"{c.Infra.DIR_TESTS}/{path.name}")
-            module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project,
                 resource,
             )
@@ -243,11 +234,11 @@ class FlextInfraUtilitiesSemanticComposition(
         )
         if nested is None:
             return source
-        outer_offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
+        outer_offset = _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
             source,
             outer.pyobject.get_ast(),
         )
-        nested_offset = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
+        nested_offset = _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries.source_offset(
             source,
             nested.pyobject.get_ast(),
         )
@@ -441,7 +432,9 @@ class FlextInfraUtilitiesSemanticComposition(
             module = cls._composition_module(project, path)
             if cls._pure_facade_owner(project, module, path, family, name) is None:
                 continue
-            declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+            declared = (
+                _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+            ).workspace_declared_sources(
                 Path(project.root.real_path),
                 (),
                 {**sources, **adopted},
@@ -839,7 +832,7 @@ class FlextInfraUtilitiesSemanticComposition(
         """
         if not edits:
             return source
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             cls.file_resource_at(project, path),
             source,
             edits,

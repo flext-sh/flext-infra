@@ -380,10 +380,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     ) -> p.Result[p.Infra.StageSourcePlan]:
         """Compose syntax fixes without publishing the original producer epoch.
 
-        Every fixable rule without engine context applies first through the
-        native ast-grep cascade (header, catalog, Ruff import fix) to its
-        fixed point; the engine then composes only the admitted fixes of the
-        rules that carry project context.
+        Compose admitted replacements with the selected Rope plan.
 
         Returns:
             The complete all-root candidate with target-only syntax effects,
@@ -400,17 +397,13 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if rule_plan is None:
             msg = "native syntax planning requires its original scan rule plan"
             raise ValueError(msg)
-        native_ids = frozenset(
-            rule.id for rule in rule_plan.rules if u.Infra.codemod_native_eligible(rule)
-        )
-        # Native rules and the Ruff stage rewrite file by file: a source with
-        # no native finding and no seeded update has nothing to converge.
-        scope = frozenset(seed.updates) | {
-            root / entry.file
-            for entry in current.entries
-            if entry.rule_id in native_ids and entry.replacement_offsets is not None
-        }
-        plans = self._native_plans(root, rule_plan, inputs, seed, scope)
+        unsupported = u.Infra.unmigrated_syntax_rules(rule_plan)
+        if unsupported:
+            return r[p.Infra.StageSourcePlan].fail(
+                "Rope callback required for " + ", ".join(unsupported)
+            )
+        plans: dict[Path, p.Infra.SemanticFilePlan] = {}
+        native_ids: frozenset[str] = frozenset()
         start = (
             self._preview_ast_candidate(root, plans, inputs, seed)
             if seed.updates or plans
@@ -442,34 +435,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if converged.failure:
             return r[p.Infra.StageSourcePlan].from_failure(converged)
         return self._admitted_syntax(root, plans, inputs, seed)
-
-    def _native_plans(
-        self,
-        root: Path,
-        rule_plan: p.Infra.CodemodRulePlan,
-        inputs: Mapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-        scope: frozenset[Path],
-    ) -> dict[Path, p.Infra.SemanticFilePlan]:
-        """Bind every native-cascade rewrite to its captured input state.
-
-        Returns:
-            One syntax plan per source the native cascade changed.
-
-        """
-        return {
-            path: m.Infra.SemanticFilePlan.model_validate({
-                "project": (u.Infra.project_root(path) or root),
-                "path": (path),
-                "before": (inputs[path]),
-                "desired_content": (content),
-                "desired_mode": (inputs[path].mode),
-                "changes": ((c.Infra.MOD_NATIVE_CASCADE_CHANGE,)),
-            })
-            for path, content in self._native_cascade(
-                rule_plan, inputs, seed, scope
-            ).items()
-        }
 
     def _syntax_waves(
         self,
@@ -631,55 +596,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 "inputs": (tuple(inputs.values())),
             }),
         )
-
-    @staticmethod
-    def _native_cascade(
-        rule_plan: p.Infra.CodemodRulePlan,
-        inputs: Mapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-        scope: frozenset[Path],
-    ) -> Mapping[Path, bytes]:
-        """Run each governed project's native cascade over the scoped sources.
-
-        Each source belongs to its deepest governed project; the plan carries
-        that project's generated provider beside its catalogs. Only the
-        sources in ``scope`` (a native finding or a seeded update) enter it.
-
-        Returns:
-            Absolute path to new bytes for every source a cascade changed.
-
-        """
-        current: dict[Path, bytes] = {
-            path: state.content
-            for path, state in inputs.items()
-            if path in scope
-            and state.content is not None
-            and path.suffix == c.Infra.EXT_PYTHON
-        }
-        for path, source in seed.updates.items():
-            if source is None:
-                current.pop(path, None)
-            elif path.suffix == c.Infra.EXT_PYTHON:
-                current[path] = source.encode(c.DEFAULT_ENCODING)
-        projects = sorted(
-            rule_plan.project_rule_ids,
-            key=lambda project: len(project.parts),
-            reverse=True,
-        )
-        owned: dict[Path, dict[Path, bytes]] = {project: {} for project in projects}
-        for path, content in current.items():
-            owner = next(
-                (project for project in projects if path.is_relative_to(project)),
-                None,
-            )
-            if owner is not None:
-                owned[owner][path] = content
-        changed: dict[Path, bytes] = {}
-        for project, sources in owned.items():
-            if not sources:
-                continue
-            changed.update(u.Infra.native_cascade(project, rule_plan, sources))
-        return changed
 
     @staticmethod
     def _capture_ast_inputs(

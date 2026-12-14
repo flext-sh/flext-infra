@@ -13,22 +13,18 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import m, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisAstHelpers,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticDeclarationRelocation,
-)
+import flext_infra
+from flext_infra import p
+from flext_infra._utilities import _rope, _semantic_cutover
+from flext_infra._utilities._rope import _analysis
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesModelsProtocolRetirement:
@@ -49,7 +45,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         target = node.target if isinstance(node, ast.AnnAssign) else node
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
+        span = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
             source, target
         )
         if span is None:
@@ -73,9 +69,11 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
 
         """
         sites: list[tuple[Path, int, int]] = []
-        for location in FlextInfraUtilitiesRopeRuntimeModules.runtime_find_occurrences(
+        for location in (
+            _rope.FlextInfraUtilitiesRopeRuntimeModules
+        ).runtime_find_occurrences(
             project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
             offset,
             resources=None,
             in_hierarchy=False,
@@ -143,7 +141,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
         spans: list[tuple[Path, int, int]] = []
         declarations: list[tuple[Path, int, p.Infra.RopeSourceClass, str]] = []
         for protocol, route in zip(protocols, routes, strict=True):
-            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
                 protocol.get_module()
             )
             resource = module.get_resource()
@@ -155,9 +153,9 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 raise ValueError(message)
             path = Path(resource.real_path).resolve()
             source = project.source_text(path)
-            span = FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(
-                source, node
-            )
+            span = (
+                _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
+            ).node_span_offsets(source, node)
             if span is None:
                 message = f"retired Protocol has no source extent: {node.name}"
                 raise ValueError(message)
@@ -192,7 +190,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             planned rewrites of every module whose uses move to the facade.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         spans, declarations = cls._retired_declarations(project, protocols, routes)
         blocked: list[str] = []
         rewrites: dict[Path, dict[tuple[int, int], p.Infra.SourceRewrite]] = {}
@@ -204,14 +202,14 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 ):
                     continue
                 source = project.source_text(site)
-                start, end = FlextInfraUtilitiesRopeRuntimeRefactors.word_primary_range(
-                    source, position
-                )
+                start, end = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+                ).word_primary_range(source, position)
                 expression = source[start:end]
                 owner = expression.rpartition(".")[0]
-                module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                     project,
-                    FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                    _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                         project, site
                     ),
                 )
@@ -223,8 +221,10 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                     continue
                 named = runtime.expression_name(scope, expression)
                 if named is not None and named.get_object() is protocol:
-                    rewrites.setdefault(site, {})[start, end] = m.Infra.SourceRewrite(
-                        start=start, end=end, text=route
+                    rewrites.setdefault(site, {})[start, end] = (
+                        flext_infra.m.Infra.SourceRewrite(
+                            start=start, end=end, text=route
+                        )
                     )
                     continue
                 blocked.append(f"{site}:{line}")
@@ -258,10 +258,10 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
         for path, entries in retirements.items():
             relative = path.resolve().relative_to(root)
             original = rendered.get(relative, project.source_text(path))
-            resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            resource = _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 project, path
             )
-            tree = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            tree = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 project, original, resource=resource
             ).get_ast()
             lines = original.splitlines(keepends=True)
@@ -290,7 +290,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                         (node, *node.decorator_list), key=lambda item: item.lineno
                     )
                     rewrites.append(
-                        m.Infra.SourceRewrite(
+                        flext_infra.m.Infra.SourceRewrite(
                             start=offsets[first.lineno - 1],
                             end=offsets[node.end_lineno],
                             text=f"{' ' * node.col_offset}pass\n"
@@ -298,14 +298,12 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                             else "",
                         )
                     )
-            changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            changed = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                 resource=resource, source=original, rewrites=rewrites
             ).new_contents
             updated[relative] = (
-                FlextInfraUtilitiesSemanticDeclarationRelocation.remove_orphaned_imports(
-                    project, resource, original, changed
-                )
-            )
+                _semantic_cutover.FlextInfraUtilitiesSemanticDeclarationRelocation
+            ).remove_orphaned_imports(project, resource, original, changed)
         return updated
 
 

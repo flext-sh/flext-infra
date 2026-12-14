@@ -6,12 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, p
+import flext_infra
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from flext_infra import p
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,19 +45,25 @@ class FlextInfraUtilitiesPyrefly:
         """
         if selected_files:
             return discovered_dirs
-        parsed = u.Cli.toml_read_document(project_dir / c.PYPROJECT_FILENAME)
+        parsed = u.Cli.toml_read_document(
+            project_dir / flext_infra.c.PYPROJECT_FILENAME
+        )
         document = parsed.value if parsed.success else None
         tool = (
-            None if document is None else u.Cli.toml_table_child(document, c.Infra.TOOL)
+            None
+            if document is None
+            else u.Cli.toml_table_child(document, flext_infra.c.Infra.TOOL)
         )
         pyrefly = (
-            None if tool is None else u.Cli.toml_table_child(tool, c.Infra.PYREFLY)
+            None
+            if tool is None
+            else u.Cli.toml_table_child(tool, flext_infra.c.Infra.PYREFLY)
         )
         excludes = (
             ()
             if pyrefly is None
             else u.Cli.toml_as_string_list(
-                u.Cli.toml_item_child(pyrefly, c.Infra.PROJECT_EXCLUDES),
+                u.Cli.toml_item_child(pyrefly, flext_infra.c.Infra.PROJECT_EXCLUDES),
             )
         )
         return (
@@ -60,7 +71,10 @@ class FlextInfraUtilitiesPyrefly:
             *(
                 argument
                 for glob in excludes
-                for argument in (c.Infra.PYREFLY_PROJECT_EXCLUDES_FLAG, glob)
+                for argument in (
+                    flext_infra.c.Infra.PYREFLY_PROJECT_EXCLUDES_FLAG,
+                    glob,
+                )
             ),
         )
 

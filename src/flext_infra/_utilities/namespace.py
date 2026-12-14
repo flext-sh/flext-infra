@@ -13,11 +13,11 @@ from functools import cache
 from importlib.util import find_spec
 from pathlib import Path
 from types import MappingProxyType
-from typing import ClassVar
+
 
 import flext_infra
 from flext_cli import u
-from flext_infra import _typings, _utilities, c, m, p, r, t
+from flext_infra import _typings, _utilities, p
 from flext_infra._utilities import _docs, _pyproject, _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -26,6 +26,11 @@ from flext_infra._utilities._rope import (
     _analysis,
 )
 from packaging.utils import canonicalize_name
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import ClassVar
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesCodegenNamespace:
@@ -62,8 +67,8 @@ class FlextInfraUtilitiesCodegenNamespace:
         owners = tuple(
             path
             for path in project.source_children(pkg_dir)
-            if path.name != c.Infra.INIT_PY
-            and path.suffix == c.Infra.EXT_PYTHON
+            if path.name != flext_infra.c.Infra.INIT_PY
+            and path.suffix == flext_infra.c.Infra.EXT_PYTHON
             and project.source_query(path, "isfile")
             and (
                 owner := FlextInfraUtilitiesRopeAnalysis.published_facade_owner(
@@ -78,8 +83,8 @@ class FlextInfraUtilitiesCodegenNamespace:
         )
         if len(owners) > 1:
             message = f"Competing facade publications: {pkg_dir}:{family}: {owners}"
-            return r[Path].fail(message)
-        return r[Path].ok(owners[0]) if owners else None
+            return flext_infra.r[Path].fail(message)
+        return flext_infra.r[Path].ok(owners[0]) if owners else None
 
     @staticmethod
     def isort_member_key(name: str) -> tuple[int, str]:
@@ -117,17 +122,24 @@ class FlextInfraUtilitiesCodegenNamespace:
                 map indirectly.
 
         """
-        spec = find_spec(c.Infra.PKG_CORE_UNDERSCORE)
+        spec = find_spec(flext_infra.c.Infra.PKG_CORE_UNDERSCORE)
         locations = None if spec is None else spec.submodule_search_locations
         if not locations:
-            msg = f"{c.Infra.PKG_CORE_UNDERSCORE} is not an importable package"
+            msg = (
+                f"{flext_infra.c.Infra.PKG_CORE_UNDERSCORE} is not an importable "
+                f"package"
+            )
             raise ValueError(msg)
         core_dir = Path(next(iter(locations)))
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            None, (core_dir / c.Infra.INIT_PY).read_text(encoding=c.DEFAULT_ENCODING)
+            None,
+            (core_dir / flext_infra.c.Infra.INIT_PY).read_text(
+                encoding=flext_infra.c.DEFAULT_ENCODING
+            ),
         )
         mappings = module.get_source_binding_index().string_mapping_arguments(
-            "install_lazy_exports", c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
+            "install_lazy_exports",
+            flext_infra.c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX,
         )
         if len(mappings) != 1 or mappings[0].entries is None:
             msg = f"{core_dir}: expected one literal lazy export map"
@@ -160,10 +172,10 @@ class FlextInfraUtilitiesCodegenNamespace:
             if target is None or not target.startswith("."):
                 continue
             module = target.removeprefix(".")
-            source = core_dir / f"{module}{c.Infra.EXT_PYTHON}"
+            source = core_dir / f"{module}{flext_infra.c.Infra.EXT_PYTHON}"
             if not source.is_file() or not (core_dir / f"_{module}").is_dir():
                 continue
-            text = source.read_text(encoding=c.DEFAULT_ENCODING)
+            text = source.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
             parsed = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 None, text
             )
@@ -181,7 +193,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             if facade is not None:
                 bound[layer] = (module, facade)
         if not bound:
-            msg = f"{c.Infra.PKG_CORE_UNDERSCORE} binds no facade family"
+            msg = f"{flext_infra.c.Infra.PKG_CORE_UNDERSCORE} binds no facade family"
             raise ValueError(msg)
         # The stem is the shared leading text of the class names, compared
         # character by character: ``os.path.commonpath`` compares path
@@ -198,7 +210,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             shortest,
         )
         return MappingProxyType({
-            letter: m.Infra.FacadeFamily(
+            letter: flext_infra.m.Infra.FacadeFamily(
                 letter=letter,
                 module=module,
                 suffix=name.removeprefix(stem),
@@ -286,7 +298,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         """
         defaults = {
             Path(module_file).stem.removeprefix("_"): Path(module_file).stem
-            for module_file, *_ in c.Infra.RUNTIME_MODULES
+            for module_file, *_ in flext_infra.c.Infra.RUNTIME_MODULES
         }
         defaults.update(
             codegen.runtime_module_overrides.get(
@@ -329,8 +341,8 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         root = package_name.split(".", maxsplit=1)[0]
-        if root.startswith(c.Infra.PKG_PREFIX_UNDERSCORE):
-            return root.removeprefix(c.Infra.PKG_PREFIX_UNDERSCORE)
+        if root.startswith(flext_infra.c.Infra.PKG_PREFIX_UNDERSCORE):
+            return root.removeprefix(flext_infra.c.Infra.PKG_PREFIX_UNDERSCORE)
         return root
 
     @staticmethod
@@ -366,13 +378,13 @@ class FlextInfraUtilitiesCodegenNamespace:
                 if rope_project is None
                 else rope_project.source_children(package_dir)
             )
-            if module_file.suffix == c.Infra.EXT_PYTHON
-            and module_file.name != c.Infra.INIT_PY
+            if module_file.suffix == flext_infra.c.Infra.EXT_PYTHON
+            and module_file.name != flext_infra.c.Infra.INIT_PY
             for alias in cls._declared_exports(module_file, rope_project=rope_project)
             if (
                 alias.isidentifier()
                 and alias.islower()
-                and len(alias) <= c.Infra.MAX_ALIAS_LENGTH
+                and len(alias) <= flext_infra.c.Infra.MAX_ALIAS_LENGTH
             )
         )
 
@@ -431,7 +443,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         # every non-string item, so the literal is typed once at this boundary.
         try:
             names = _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(literal)
-        except m.ValidationError as exc:
+        except flext_infra.m.ValidationError as exc:
             msg = f"{file_path}: __all__ must contain only strings"
             raise ValueError(msg) from exc
         return tuple(names)
@@ -452,7 +464,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             return ()
         resolved = file_path.resolve()
         source = (
-            file_path.read_text(encoding=c.Infra.ENCODING_DEFAULT)
+            file_path.read_text(encoding=flext_infra.c.Infra.ENCODING_DEFAULT)
             if rope_project is None
             else rope_project.source_text(file_path)
         )
@@ -468,7 +480,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             # candidato inválido nunca é entrada válida para a varredura
             # de exportações: re-leitura pelo disco físico.
             tree = ast.parse(
-                resolved.read_text(encoding=c.Infra.ENCODING_DEFAULT),
+                resolved.read_text(encoding=flext_infra.c.Infra.ENCODING_DEFAULT),
                 filename=str(file_path),
             )
         result: Sequence[str] = ()
@@ -477,13 +489,14 @@ class FlextInfraUtilitiesCodegenNamespace:
         ).export_declaration_body(tree):
             match node:
                 case ast.Assign(targets=targets, value=value) if any(
-                    isinstance(target, ast.Name) and target.id == c.Infra.DUNDER_ALL
+                    isinstance(target, ast.Name)
+                    and target.id == flext_infra.c.Infra.DUNDER_ALL
                     for target in targets
                 ):
                     result = cls._literal_namespace_exports(tree, value, file_path)
                     break
                 case ast.AnnAssign(target=ast.Name(id=name), value=value) if (
-                    name == c.Infra.DUNDER_ALL and value is not None
+                    name == flext_infra.c.Infra.DUNDER_ALL and value is not None
                 ):
                     result = cls._literal_namespace_exports(tree, value, file_path)
                     break
@@ -524,10 +537,10 @@ class FlextInfraUtilitiesCodegenNamespace:
         if project is not None and project.name:
             project_name = project.name
         elif (
-            (resolved_root / c.PYPROJECT_FILENAME).is_file()
+            (resolved_root / flext_infra.c.PYPROJECT_FILENAME).is_file()
             if rope_project is None
             else rope_project.source_query(
-                resolved_root / c.PYPROJECT_FILENAME, "isfile"
+                resolved_root / flext_infra.c.PYPROJECT_FILENAME, "isfile"
             )
         ):
             project_name = (
@@ -535,7 +548,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             ).project_name_from_payload(
                 resolved_root,
                 _utilities.FlextInfraUtilitiesDiscovery.pyproject_payload(
-                    resolved_root / c.PYPROJECT_FILENAME,
+                    resolved_root / flext_infra.c.PYPROJECT_FILENAME,
                     source_project=rope_project,
                 ),
             )
@@ -547,7 +560,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         # the directory name made the namespace enforcement demand a
         # different prefix per checkout shape.
         class_name_source = package_name.split(".", maxsplit=1)[0].replace("_", "-")
-        src_dir = resolved_root / c.Infra.DEFAULT_SRC_DIR
+        src_dir = resolved_root / flext_infra.c.Infra.DEFAULT_SRC_DIR
         package_dir = src_dir / Path(*package_name.split("."))
         # Flat members publish the package at the checkout root (hatch
         # ``packages``); the layout owner reads the physical truth instead of
@@ -558,7 +571,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         ):
             src_dir = resolved_root
             package_dir = resolved_root / Path(*package_name.split("."))
-        return m.Infra.RopeProjectLayout(
+        return flext_infra.m.Infra.RopeProjectLayout(
             project_root=resolved_root,
             project_name=project_name,
             package_name=package_name,
@@ -566,7 +579,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             class_stem=u.derive_class_stem(class_name_source),
             src_dir=src_dir,
             package_dir=package_dir,
-            init_path=package_dir / c.Infra.INIT_PY,
+            init_path=package_dir / flext_infra.c.Infra.INIT_PY,
             runtime_aliases=cls._runtime_aliases(
                 package_dir, rope_project=rope_project
             ),
@@ -627,7 +640,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             # and stub law is judged by its own rule.
             # A source outside the analyzed Rope project (an installed
             # provider) keeps its declared exports as its only ownership fact.
-            facade_source = file_path.suffix == c.Infra.EXT_PYTHON and (
+            facade_source = file_path.suffix == flext_infra.c.Infra.EXT_PYTHON and (
                 file_path.resolve().is_relative_to(
                     Path(rope_project.root.real_path).resolve()
                 )
@@ -735,7 +748,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             return u.derive_class_stem(rel_parts[0].replace("_", "-"))
         surface_prefix = (
             rel_parts[0].title()
-            if rel_parts and rel_parts[0] in c.Infra.NON_PUBLIC_LAZY_ROOTS
+            if rel_parts and rel_parts[0] in flext_infra.c.Infra.NON_PUBLIC_LAZY_ROOTS
             else ""
         )
         return f"{surface_prefix}{class_stem}" if surface_prefix else class_stem
@@ -768,7 +781,11 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         surface_name = package_parts[0] if package_parts else ""
-        return surface_name if surface_name in c.Infra.NON_PUBLIC_LAZY_ROOTS else "src"
+        return (
+            surface_name
+            if surface_name in flext_infra.c.Infra.NON_PUBLIC_LAZY_ROOTS
+            else "src"
+        )
 
     @staticmethod
     def _policy_enforces_contract(
@@ -881,7 +898,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             if (
                 name.isidentifier()
                 and name.islower()
-                and len(name) <= c.Infra.MAX_ALIAS_LENGTH
+                and len(name) <= flext_infra.c.Infra.MAX_ALIAS_LENGTH
             )
         )
 
@@ -934,7 +951,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             rope_project=rope_project,
         )
         declared_exports = cls._declared_exports(file_path, rope_project=rope_project)
-        return m.Infra.NamespaceModulePolicy(
+        return flext_infra.m.Infra.NamespaceModulePolicy(
             enforce_contract=cls._policy_enforces_contract(
                 flags,
                 governed_namespace=(
@@ -963,9 +980,9 @@ class FlextInfraUtilitiesCodegenNamespace:
             accepted_suffixes=((expected_family,) if expected_family else ()),
             allow_main_export="main" in declared_exports,
             allow_type_alias=(
-                file_path.name == c.Infra.TYPINGS_PY
+                file_path.name == flext_infra.c.Infra.TYPINGS_PY
                 or cls.facade_family_of_directory(file_path.parent.name)
-                == cls.facade_family_of_file(c.Infra.TYPINGS_PY)
+                == cls.facade_family_of_file(flext_infra.c.Infra.TYPINGS_PY)
             ),
             is_fixture_module=flags[0],
             type_checking_imports=cls._type_checking_import_names(declared_exports),
@@ -1003,7 +1020,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             else _utilities.FlextInfraUtilitiesDiscovery.project_root(file_path)
         )
         # A stub is never a facade source (Rope loads only Python sources).
-        if project_root is None or file_path.suffix != c.Infra.EXT_PYTHON:
+        if project_root is None or file_path.suffix != flext_infra.c.Infra.EXT_PYTHON:
             return policy
         layout = (
             project_layout if project_layout is not None else cls.layout(project_root)
@@ -1070,7 +1087,7 @@ class FlextInfraUtilitiesCodegenNamespace:
                 source_project=source_project,
             )
             if not projects_result.success:
-                return r[Sequence[p.Infra.ProjectInfo]].fail(
+                return flext_infra.r[Sequence[p.Infra.ProjectInfo]].fail(
                     projects_result.error or "project discovery failed",
                 )
             discovered = projects_result.unwrap()
@@ -1080,14 +1097,14 @@ class FlextInfraUtilitiesCodegenNamespace:
             project
             for project in discovered
             if (
-                (project.path / c.PYPROJECT_FILENAME).exists()
+                (project.path / flext_infra.c.PYPROJECT_FILENAME).exists()
                 if source_project is None
                 else source_project.source_query(
-                    project.path / c.PYPROJECT_FILENAME, "isfile"
+                    project.path / flext_infra.c.PYPROJECT_FILENAME, "isfile"
                 )
             )
         )
-        return r[Sequence[p.Infra.ProjectInfo]].ok(selected)
+        return flext_infra.r[Sequence[p.Infra.ProjectInfo]].ok(selected)
 
     @classmethod
     def normalize_canonical_facades(
@@ -1099,11 +1116,15 @@ class FlextInfraUtilitiesCodegenNamespace:
         """Normalize canonical facade base classes for codegen auto-fix."""
         for file_name, base_import, base_name in (
             (
-                c.Infra.CONSTANTS_PY,
+                flext_infra.c.Infra.CONSTANTS_PY,
                 "from flext_core import FlextConstants as Constants",
                 "Constants",
             ),
-            (c.Infra.TYPINGS_PY, "from flext_core import FlextTypes as Types", "Types"),
+            (
+                flext_infra.c.Infra.TYPINGS_PY,
+                "from flext_core import FlextTypes as Types",
+                "Types",
+            ),
         ):
             cls._normalize_facade_base(
                 file_path=pkg_dir / file_name,
@@ -1304,7 +1325,9 @@ class FlextInfraUtilitiesCodegenNamespace:
         module_path = project_path / module
         if not module_path.is_file():
             return ()
-        return module_path.read_text(encoding=c.DEFAULT_ENCODING).splitlines()
+        return module_path.read_text(
+            encoding=flext_infra.c.DEFAULT_ENCODING
+        ).splitlines()
 
     @classmethod
     def _build_violation_key(
@@ -1331,7 +1354,7 @@ class FlextInfraUtilitiesCodegenNamespace:
                 max(0, violation.line - 2) : min(len(source_lines), violation.line + 3)
             ],
         )
-        return m.Infra.ViolationKey(
+        return flext_infra.m.Infra.ViolationKey(
             module=violation.module,
             rule=violation.rule,
             content_hash=u.Cli.sha256_content(context),

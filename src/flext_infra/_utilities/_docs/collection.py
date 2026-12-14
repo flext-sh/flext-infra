@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping, Sequence
+from collections.abc import MutableMapping
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -14,13 +14,17 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import _docs
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsCollectionSources,
     FlextInfraUtilitiesDocsContract,
-    FlextInfraUtilitiesDocsRender,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -147,7 +151,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         ) -> None:
             """Record a private-inventory source's coverage."""
             self.coverage.append(
-                m.Infra.PlanCollectionCoverage(
+                flext_infra.m.Infra.PlanCollectionCoverage(
                     source_id=source.id,
                     provider=source.provider,
                     adapter=source.adapter,
@@ -195,7 +199,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                     raise ValueError(msg)
                 references.append((locator, recorded.digest))
             self.coverage.append(
-                m.Infra.PlanCollectionCoverage(
+                flext_infra.m.Infra.PlanCollectionCoverage(
                     source_id=source.id,
                     provider=source.provider,
                     adapter=source.adapter,
@@ -237,14 +241,16 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             manifest_path = self.canonical / "collection-manifest.json"
             owned = {item.relative_path: item for item in self.manifest.artifacts}
             owned.update({
-                path.relative_to(self.canonical): m.Infra.PlanCollectionOwnedArtifact(
+                path.relative_to(
+                    self.canonical
+                ): flext_infra.m.Infra.PlanCollectionOwnedArtifact(
                     relative_path=path.relative_to(self.canonical),
                     digest=sha256(content).hexdigest(),
                 )
                 for path, content in self.desired.items()
             })
             self.desired[manifest_path] = (
-                m.Infra.PlanCollectionManifest.model_validate({
+                flext_infra.m.Infra.PlanCollectionManifest.model_validate({
                     "configuration_sha256": (
                         FlextInfraUtilitiesDocsCollectionSources.collection_configuration_digest(
                             self.configuration
@@ -356,7 +362,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             for parent in path.parents
             if parent != canonical and parent.is_relative_to(canonical)
         }
-        return m.Infra.PlanCollectionBundle(
+        return flext_infra.m.Infra.PlanCollectionBundle(
             files=tuple(plans_list),
             prunable_directories=tuple(
                 sorted(
@@ -491,16 +497,20 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             ValueError: If an influential tooling input changed after capture.
 
         """
-        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
-            root,
-        ).unwrap()
+        tooling = (
+            (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+            .load_tooling_inputs(
+                root,
+            )
+            .unwrap()
+        )
         for state in tooling.sources:
             previous = states.get(state.path)
             if previous is not None and previous != state:
                 msg = f"collection tooling changed after capture: {state.path}"
                 raise ValueError(msg)
             states[state.path] = state
-        return FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
+        return _docs.FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
             tooling.document,
         )
 
@@ -536,14 +546,14 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                 owner,
                 path,
                 content,
-                desired_mode=c.Infra.DOCS_ARTIFACT_MODE,
+                desired_mode=flext_infra.c.Infra.DOCS_ARTIFACT_MODE,
                 inputs=inputs,
             ).unwrap()
             if path in state.states and planned.before != state.states[path]:
                 msg = f"collection publication target changed after capture: {path}"
                 raise ValueError(msg)
             plans.append(planned)
-        return m.Infra.PlanCollectionBundle.model_validate({
+        return flext_infra.m.Infra.PlanCollectionBundle.model_validate({
             "files": tuple(plans),
             "revisions": tuple(revisions),
             "coverage": tuple(state.coverage),
@@ -636,7 +646,9 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         before = cls.collection_capture(canonical / "collection-manifest.json", states)
         if before.content is None:
             raise FileNotFoundError(before.path)
-        manifest = m.Infra.PlanCollectionManifest.model_validate_json(before.content)
+        manifest = flext_infra.m.Infra.PlanCollectionManifest.model_validate_json(
+            before.content
+        )
         cls._verify_collection_associations(repository_root, configuration, manifest)
         cls._validate_revision_locators(manifest)
         cls._verify_collection_artifacts(canonical, manifest, states)
@@ -799,7 +811,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             )
             if (
                 not cls._artifact_matches(observed, artifact)
-                or observed.mode != c.Infra.DOCS_ARTIFACT_MODE
+                or observed.mode != flext_infra.c.Infra.DOCS_ARTIFACT_MODE
             ):
                 msg = (
                     "published collection artifact is missing or changed: "
@@ -856,7 +868,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             if provenance_content is None:
                 msg = f"collection revision provenance is absent: {incoming}"
                 raise ValueError(msg)
-            provenance = m.Infra.PlanCollectionRevision.model_validate_json(
+            provenance = flext_infra.m.Infra.PlanCollectionRevision.model_validate_json(
                 provenance_content,
             )
             if (
@@ -925,7 +937,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             if previous is not None
             else Path(f"{source.id}-{path.stem}-{identity[:16]}.md")
         )
-        return m.Infra.PlanCollectionRevision(
+        return flext_infra.m.Infra.PlanCollectionRevision(
             identity=identity,
             provider=source.provider,
             source_id=source.id,
@@ -986,7 +998,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         receipt_path = incoming / "provenance.json"
         receipt = cls.collection_capture(receipt_path, states)
         if receipt.content is not None:
-            recorded = m.Infra.PlanCollectionRevision.model_validate_json(
+            recorded = flext_infra.m.Infra.PlanCollectionRevision.model_validate_json(
                 receipt.content,
             )
             if (recorded.identity, recorded.digest) != (

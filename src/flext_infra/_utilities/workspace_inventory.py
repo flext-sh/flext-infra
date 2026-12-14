@@ -10,7 +10,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, e, m, p, r
+import flext_infra
+from flext_infra import p
 
 
 class FlextInfraUtilitiesWorkspaceInventory:
@@ -30,7 +31,7 @@ class FlextInfraUtilitiesWorkspaceInventory:
             Governing guests, or the first transport or inventory failure.
 
         """
-        result = r[tuple[p.Infra.ExternalConsumerSpec, ...]]
+        result = flext_infra.r[tuple[p.Infra.ExternalConsumerSpec, ...]]
         command = inputs.spec.repository.workspace_inventory_command
         if usage_only:
             command = inputs.spec.repository.usage_inventory_command
@@ -38,9 +39,9 @@ class FlextInfraUtilitiesWorkspaceInventory:
             return result.ok(())
         executed = u.Cli.run(
             command,
-            m.Cli.RunRequest(
+            flext_infra.m.Cli.RunRequest(
                 cwd=root,
-                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
+                remove_env_keys=flext_infra.c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         )
         if executed.failure:
@@ -49,7 +50,7 @@ class FlextInfraUtilitiesWorkspaceInventory:
             return cls._collect_consumers(
                 root, executed.value.stdout, usage_only=usage_only
             )
-        except (e.PydanticValidationError, OSError) as exc:
+        except (flext_infra.e.PydanticValidationError, OSError) as exc:
             return result.fail(
                 f"public host workspace inventory is invalid: {exc}",
                 exception=exc,
@@ -68,8 +69,10 @@ class FlextInfraUtilitiesWorkspaceInventory:
             Ordered guest contracts, or the first rejected entry.
 
         """
-        result = r[tuple[p.Infra.ExternalConsumerSpec, ...]]
-        inventory = m.Infra.HostWorkspaceInventory.model_validate_json(payload)
+        result = flext_infra.r[tuple[p.Infra.ExternalConsumerSpec, ...]]
+        inventory = flext_infra.m.Infra.HostWorkspaceInventory.model_validate_json(
+            payload
+        )
         workspace_root = root.resolve(strict=True)
         consumers: list[p.Infra.ExternalConsumerSpec] = []
         identities: set[str | Path] = set()
@@ -100,11 +103,12 @@ class FlextInfraUtilitiesWorkspaceInventory:
                 )
             own_flext = (
                 not usage_only
-                and entry.project_profile is c.Infra.ProjectKind.INTERNAL_FLEXT
+                and entry.project_profile
+                is flext_infra.c.Infra.ProjectKind.INTERNAL_FLEXT
                 and entry.upstream_project_id is None
             )
             consumers.append(
-                m.Infra.ExternalConsumerSpec(
+                flext_infra.m.Infra.ExternalConsumerSpec(
                     name=entry.project_id,
                     root=external_root,
                     integration_branch=entry.effective_ref,

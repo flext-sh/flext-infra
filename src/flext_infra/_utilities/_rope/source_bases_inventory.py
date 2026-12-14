@@ -9,13 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 
 from flext_infra import m, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCoreResources,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesAliases,
-    FlextInfraUtilitiesRopeSourceBindingCollector,
-)
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesRopeSourceBasesInventory:
@@ -44,7 +38,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
 
         """
         provider = cls.source_provider(request, provider=provider)
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
             message = f"Captured file has no native source module: {request.path}"
             raise TypeError(message)
         parsed = provider.get_ast()
@@ -64,14 +58,14 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
             "definitions": (definitions),
             "lexical": (globals_),
         })
-        FlextInfraUtilitiesRopeSourceBindingCollector.collect(
+        _rope.FlextInfraUtilitiesRopeSourceBindingCollector.collect(
             spec,
             parsed.body,
             globals_,
             "",
         )
         globals_.update(
-            FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
+            _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
                 request.module,
                 request.path,
                 request.source,
@@ -124,18 +118,20 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
                 )
                 raise failure
             return provider
-        resource = FlextInfraUtilitiesRopeCoreResources.resolve_resource_from_path(
+        resource = (
+            _rope.FlextInfraUtilitiesRopeCoreResources
+        ).resolve_resource_from_path(
             request.project,
             request.path,
         )
         if resource is not None and resource.read() == request.source:
             native = request.project.get_pymodule(resource, force_errors=True)
-            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(native):
+            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(native):
                 message = f"Captured file has no native source module: {request.path}"
                 raise TypeError(message)
             if native.source_code == request.source:
                 return native
-        return FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+        return _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             request.project,
             request.source,
             resource=resource,

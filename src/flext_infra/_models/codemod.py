@@ -10,7 +10,8 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Self
 
-from flext_cli import m, u
+from flext_cli import m
+from flext_core import u
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 

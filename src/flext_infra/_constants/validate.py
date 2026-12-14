@@ -221,6 +221,16 @@ class FlextInfraConstantsSharedInfra:
     FRESH_IMPORT_PROFILE_CODE: ClassVar[str] = FlextInfraPytestProfileChild.source_stub(
         FlextInfraConstantsCheck.PYTEST_PROFILE_CLOCK_MODULE
     )
+    FRESH_IMPORT_FACADE_CODE: ClassVar[str] = (
+        "module = importlib.import_module({package!r})\n"
+        "if {letter!r} in vars(module).get('__all__', ()):\n"
+        "    before = set(sys.modules)\n"
+        "    getattr(module, {letter!r})\n"
+        "    loaded = set(sys.modules) - before\n"
+        "    if len(loaded) > {budget!r}:\n"
+        "        raise ImportError(f'{package}.{letter} added {{len(loaded)}} '"
+        "                          'modules, over the {budget!r} budget')\n"
+    )
     FRESH_IMPORT_EXPORT_IMPORT_CODE: ClassVar[str] = (
         "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"

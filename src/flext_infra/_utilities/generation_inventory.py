@@ -12,14 +12,18 @@ from __future__ import annotations
 
 import ast
 import hashlib
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesIterationDirectory
+import flext_infra
+from flext_infra import _utilities, p
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclass(frozen=True)
@@ -56,7 +60,7 @@ class FlextInfraUtilitiesGenerationInventory:
             The immutable inventory, or the first source/parse failure.
 
         """
-        result_type = r[FlextInfraGenerationInventory]
+        result_type = flext_infra.r[FlextInfraGenerationInventory]
         root = root.resolve()
         elected = tuple(dict.fromkeys(item.resolve() for item in (root, *members)))
         if any(not member.is_relative_to(root) for member in elected):
@@ -72,12 +76,12 @@ class FlextInfraUtilitiesGenerationInventory:
                 for other in elected
                 if other != member and other.is_relative_to(member)
             )
-            for candidate in sorted(member.rglob(c.Infra.EXT_PYTHON_GLOB)):
+            for candidate in sorted(member.rglob(flext_infra.c.Infra.EXT_PYTHON_GLOB)):
                 path = candidate.resolve()
                 if any(path.is_relative_to(other) for other in nested) or (
-                    FlextInfraUtilitiesIterationDirectory.source_scan_ignored_path(
-                        member, path
-                    )
+                    (
+                        _utilities.FlextInfraUtilitiesIterationDirectory
+                    ).source_scan_ignored_path(member, path)
                 ):
                     continue
                 observed = u.Cli.atomic_read_binary_file_state(path, required=True)
@@ -87,7 +91,7 @@ class FlextInfraUtilitiesGenerationInventory:
                 if state.content is None:
                     return result_type.fail(f"generation source is absent: {path}")
                 try:
-                    text = state.content.decode(c.DEFAULT_ENCODING)
+                    text = state.content.decode(flext_infra.c.DEFAULT_ENCODING)
                     tree = ast.parse(text, filename=str(path))
                 except (UnicodeDecodeError, SyntaxError) as exception:
                     return result_type.fail(

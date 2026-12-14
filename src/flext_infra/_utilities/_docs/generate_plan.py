@@ -6,16 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import p, r, t
-from flext_infra._utilities._docs import (
-    FlextInfraUtilitiesDocsContract,
-    FlextInfraUtilitiesDocsGenerateSources,
-)
+import flext_infra
+from flext_infra import p, t
+from flext_infra._utilities import _docs
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsGenerateSources
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraUtilitiesDocsGeneratePlan(
@@ -43,20 +45,26 @@ class FlextInfraUtilitiesDocsGeneratePlan(
                 or ".." in project.parts
                 or ".." in target.parts
             ):
-                return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
+                return flext_infra.r[
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...]
+                ].fail(
                     f"docs publication paths must be absolute and lexical: {target}",
                 )
             if not target.is_relative_to(project):
-                return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
+                return flext_infra.r[
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...]
+                ].fail(
                     f"docs publication target escapes project {project}: {target}",
                 )
             if target in targets:
-                return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
+                return flext_infra.r[
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...]
+                ].fail(
                     f"duplicate docs publication target: {target}",
                 )
             targets.add(target)
             normalized.append((project, target, content))
-        return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(
+        return flext_infra.r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(
             tuple(normalized),
         )
 
@@ -78,7 +86,7 @@ class FlextInfraUtilitiesDocsGeneratePlan(
                 for state in (declaration.before, *declaration.inputs)
             )
             for artifact in scoped.artifacts:
-                planned = FlextInfraUtilitiesDocsContract.docs_file_plan(
+                planned = _docs.FlextInfraUtilitiesDocsContract.docs_file_plan(
                     scoped.scope.path,
                     scoped.scope.path / artifact.relative_path,
                     artifact.desired_content,
@@ -86,9 +94,11 @@ class FlextInfraUtilitiesDocsGeneratePlan(
                     inputs=presentation_inputs,
                 )
                 if planned.failure:
-                    return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(planned)
+                    return flext_infra.r[
+                        tuple[p.Infra.CodegenFilePlan, ...]
+                    ].from_failure(planned)
                 plans.append(planned.value)
-        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok((
+        return flext_infra.r[tuple[p.Infra.CodegenFilePlan, ...]].ok((
             *plans,
             *bundle.metadata_files,
         ))
@@ -108,20 +118,24 @@ class FlextInfraUtilitiesDocsGeneratePlan(
         """
         planned = u.Cli.atomic_plan_directory_chain(root)
         if planned.failure:
-            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
+            return flext_infra.r[
+                tuple[t.Infra.DocsRenderedArtifactTuple, ...]
+            ].from_failure(
                 planned,
             )
         if planned.value.directories:
-            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(())
+            return flext_infra.r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(())
         inventory = u.Cli.atomic_inventory_physical_tree(root)
         if inventory.failure:
-            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
+            return flext_infra.r[
+                tuple[t.Infra.DocsRenderedArtifactTuple, ...]
+            ].from_failure(
                 inventory,
             )
         expected_paths = {
             path for path, _content in rendered if path.is_relative_to(root)
         }
-        return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(
+        return flext_infra.r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(
             tuple(
                 (project, entry.path, None)
                 for entry in inventory.value.entries

@@ -10,10 +10,9 @@ import ast
 import sys
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 
-from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra import _utilities, c, p, r
+from flext_infra._utilities import _rope
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -80,7 +79,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             return ()
         first_party = frozenset({
             state.scope.namespace.partition(".")[0],
-            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
+            *_rope.FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
                 state.scope.project_root, source_project=state.source_project
             ),
         })
@@ -435,7 +434,8 @@ class FlextInfraUtilitiesImportLawPlacement(
                 return True
             target = (
                 f"{scope.namespace}.{alias.name}"
-                if alias.name in FlextInfraUtilitiesCodegenNamespace.facade_families()
+                if alias.name
+                in (_utilities.FlextInfraUtilitiesCodegenNamespace).facade_families()
                 else state.root_exports.get(alias.name, scope.namespace)
             )
         else:

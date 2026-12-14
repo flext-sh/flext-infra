@@ -10,7 +10,8 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
@@ -275,7 +276,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         else:
             artifacts = render_inputs.managed_artifacts.resolution.artifacts
         suffix = u.Infra.gitignore_runtime_suffix(
-            config.Infra.codegen if render_inputs is None else render_inputs.codegen
+            (flext_infra.config).Infra.codegen
+            if render_inputs is None
+            else render_inputs.codegen
         )
         if suffix.failure:
             return r[str].from_failure(suffix)
@@ -355,7 +358,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 if render_inputs is None
                 else render_inputs.target.toolchain_root
             ),
-            taplo_version=config.Infra.codegen.toolchain.tool_versions["taplo"],
+            taplo_version=(flext_infra.config).Infra.codegen.toolchain.tool_versions[
+                "taplo"
+            ],
         )
         # The render-provenance line names the running generator's version:
         # drift reports can then state both sides (rendered-by vs consumed)
@@ -490,7 +495,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         return document.flat_map(cls._release_declaration).flat_map(
             lambda section: result_type.create_from_callable(
                 lambda: m.Infra.ReleasePolicySpec.model_validate({
-                    "build_constraints": config.Infra.release.build_constraints,
+                    "build_constraints": (
+                        flext_infra.config
+                    ).Infra.release.build_constraints,
                     "maintenance_line": section.get("maintenance_line"),
                     "finalize_maintenance": section.get("finalize_maintenance", False),
                 }),
@@ -817,7 +824,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             spec = m.Infra.ToolchainSpec.model_validate(toolchain_data)
         elif destination == c.Infra.GIT_HOOK_VALIDATOR_RELPATH:
             spec = m.Infra.GitHookRenderSpec(
-                make=config.Infra.codegen.make,
+                make=flext_infra.config.Infra.codegen.make,
                 preservation_ref_namespaces=(
                     codegen.branch_policy.preservation_ref_namespaces
                 ),
@@ -827,7 +834,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             # policy from the repository; it is fleet policy owned by
             # config/infra.yaml, never scaffold-only project metadata.
             spec = m.Infra.ReleasePolicySpec(
-                build_constraints=config.Infra.release.build_constraints,
+                build_constraints=flext_infra.config.Infra.release.build_constraints,
             )
         else:
             destination_path = Path(destination)
@@ -950,7 +957,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         codegen,
                     )
                 ),
-                "publish_index": (config.Infra.release.publish_index),
+                "publish_index": (flext_infra.config.Infra.release.publish_index),
                 "dist": (dist),
                 "gate_original_receipt_filename": (
                     c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
@@ -1104,7 +1111,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 ),
                 "release_verbs": (self._release_product_verbs(target.repository)),
                 "dist": (target.repository.distribution),
-                "infra_cli": (config.Infra.name),
+                "infra_cli": (flext_infra.config.Infra.name),
                 "examples_module": (target.repository.examples_module),
                 "make_profile": (target.make_profile),
                 "package": (target.repository.package),

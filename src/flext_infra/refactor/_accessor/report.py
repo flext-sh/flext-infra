@@ -11,11 +11,9 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.refactor._accessor import (
-    FlextInfraRefactorAccessorOrigin,
-    FlextInfraRefactorAccessorRewrite,
-)
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.refactor import _accessor
+from flext_infra.refactor._accessor import FlextInfraRefactorAccessorRewrite
+from flext_infra.transformers import _semantic
 
 
 class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
@@ -94,7 +92,7 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
         states = captured.value
         reports: list[p.Infra.AccessorMigrationFile] = []
         plans: list[p.Infra.SemanticFilePlan] = []
-        resolver = FlextInfraRefactorAccessorOrigin(rope_project)
+        resolver = _accessor.FlextInfraRefactorAccessorOrigin(rope_project)
         selected = resolver.select_origin(params)
         if selected.failure:
             return result_type.from_failure(selected)
@@ -185,10 +183,8 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
             return result_type.from_failure(checked)
         if params.apply:
             published = (
-                FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                    plans, repository_root=params.repository_root
-                )
-            )
+                _semantic.FlextInfraTransformersSemanticPublication
+            ).publish_semantic_file_plans(plans, repository_root=params.repository_root)
             if published.failure:
                 return result_type.from_failure(published)
         return result_type.ok(self._candidate_reports(reports, checked.value, gates))

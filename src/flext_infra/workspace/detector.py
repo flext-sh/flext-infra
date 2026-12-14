@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, config, m, p, r, s, settings, u
+import flext_infra
+from flext_infra import c, m, p, r, s, u
 from flext_infra.workspace import FlextInfraWorkspaceGovernance
 
 
@@ -85,7 +86,8 @@ class FlextInfraWorkspaceDetector(
                 pyproject_path=runtime_root / c.PYPROJECT_FILENAME,
                 lock_path=runtime_root / c.Infra.UV_LOCK_FILENAME,
                 environment_path=runtime_root / c.Infra.ENVIRONMENT_DIRECTORY,
-                standalone=settings.Infra.github_actions == c.ParserBooleanToken.TRUE,
+                standalone=(flext_infra.settings).Infra.github_actions
+                == c.ParserBooleanToken.TRUE,
             ),
         )
 
@@ -1176,7 +1178,9 @@ class FlextInfraWorkspaceDetector(
         # line resolves against published Git, never against a name list.
         baseline = u.Infra.resolve_integration_branch(
             superproject_root,
-            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
+            policy_branch=(
+                flext_infra.config
+            ).Infra.codegen.branch_policy.integration_branch,
         )
         context = baseline.map(
             lambda branch: m.Infra.SubprojectLoadContext.model_validate({
@@ -1388,7 +1392,11 @@ class FlextInfraWorkspaceDetector(
             return result_type.from_failure(metadata)
         package = u.Infra.project_package_participation(
             metadata.value.packaging.model_copy(
-                update={"build_backend": config.Infra.codegen.scaffold.build.backend},
+                update={
+                    "build_backend": (
+                        flext_infra.config
+                    ).Infra.codegen.scaffold.build.backend
+                },
             ),
         )
         return result_type.ok(reference.model_copy(update={"package": package}))

@@ -9,7 +9,8 @@ from __future__ import annotations
 import os
 from typing import override
 
-from flext_infra import c, m, p, r, settings, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.codegen import (
     FlextInfraCodegenExecution,
     FlextInfraCodegenMiseToolchainProof,
@@ -65,10 +66,10 @@ class FlextInfraCodegenMiseToolchainRepair(FlextInfraCodegenExecution[bool]):
             The complete reality-proof result or the first installation failure.
 
         """
-        requested = settings.Infra.toolchain_repair_tool
+        requested = flext_infra.settings.Infra.toolchain_repair_tool
         if requested is None:
             alias = u.type_adapter(str).validate_python(
-                type(settings.Infra)
+                type(flext_infra.settings.Infra)
                 .model_fields["toolchain_repair_tool"]
                 .validation_alias,
             )

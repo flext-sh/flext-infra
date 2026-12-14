@@ -15,7 +15,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import override
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.maintenance import FlextInfraMaintenanceSonarcloudClient
 
 
@@ -314,7 +315,7 @@ class FlextInfraMaintenanceSonarcloud(FlextInfraMaintenanceSonarcloudClient[bool
         token, key = resolved.value
         if not token.get_secret_value():
             return r[bool].ok(value=False)
-        planned = self.settings_plan(config.Infra.codegen.sonarcloud, key)
+        planned = self.settings_plan(flext_infra.config.Infra.codegen.sonarcloud, key)
         if planned.failure:
             return r[bool].from_failure(planned)
         return self._converge(planned.value, token)

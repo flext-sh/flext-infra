@@ -11,7 +11,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import _semantic
 
 
 class FlextInfraModReplacements:
@@ -97,10 +97,8 @@ class FlextInfraModReplacements:
                 return r[bool].from_failure(plan)
             plans.append(plan.value)
         published = (
-            FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                plans, repository_root=root
-            )
-        )
+            _semantic.FlextInfraTransformersSemanticPublication
+        ).publish_semantic_file_plans(plans, repository_root=root)
         if published.failure:
             return r[bool].from_failure(published)
         return r[bool].ok(value=True)

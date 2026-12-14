@@ -7,21 +7,20 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import (
-    Iterable,
-    Mapping,
-    MutableMapping,
-    Sequence,
-    Set as AbstractSet,
-)
+from collections.abc import MutableMapping
 from importlib.util import resolve_name
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntime,
-)
+import flext_infra
+from flext_infra import t
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, Sequence, Set as AbstractSet
+
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesPrivateImportFacades:
@@ -50,14 +49,14 @@ class FlextInfraUtilitiesPrivateImportFacades:
             indices = [
                 index
                 for index, part in enumerate(path.parts)
-                if part == c.Infra.DEFAULT_SRC_DIR
+                if part == flext_infra.c.Infra.DEFAULT_SRC_DIR
             ]
             if not indices:
                 continue
             parts = path.parts[indices[-1] + 1 :]
             module = ".".join(
                 parts[:-1]
-                if path.name == c.Infra.INIT_PY
+                if path.name == flext_infra.c.Infra.INIT_PY
                 else (*parts[:-1], path.stem),
             )
             if not module:
@@ -65,7 +64,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             if module in modules:
                 msg = f"ambiguous source module identity: {module}"
                 raise ValueError(msg)
-            modules[module] = (source, path.name == c.Infra.INIT_PY)
+            modules[module] = (source, path.name == flext_infra.c.Infra.INIT_PY)
         return modules
 
     @staticmethod
@@ -214,7 +213,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
                 source, filename=module
             )
-            source_module = FlextInfraUtilitiesRopeRuntime.build_string_module(
+            source_module = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
                 project, source
             )
             public_names = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
@@ -261,9 +260,9 @@ class FlextInfraUtilitiesPrivateImportFacades:
             for node in statements:
                 if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ImportFrom):
                     self._bind_import(node)
-                elif isinstance(node, c.Infra.AST_DEFINITION_TYPES):
+                elif isinstance(node, flext_infra.c.Infra.AST_DEFINITION_TYPES):
                     self._bind_definition(node)
-                elif isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES):
+                elif isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES):
                     self._bind_assignment(node)
                 elif isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.If):
                     self._collect_branches(node)
@@ -737,7 +736,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                     f"{identity}.{child.name}",
                 )
                 continue
-            if isinstance(child, c.Infra.AST_ASSIGNMENT_TYPES):
+            if isinstance(child, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES):
                 cls._collect_reexport_references(
                     references, resolvers, child, public_path, identity
                 )
@@ -877,7 +876,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                 and alias in node.names
             ):
                 break
-            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
+            if isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES):
                 if id(node) in allowed_imports:
                     continue
                 if any(
@@ -946,7 +945,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                     rewritten_bindings,
                     deferred_annotations=deferred_annotations,
                 )
-            elif isinstance(node, c.Infra.AST_CALLABLE_TYPES):
+            elif isinstance(node, flext_infra.c.Infra.AST_CALLABLE_TYPES):
                 child_scope = False
             pending.extend(
                 (child, child_scope)
@@ -1006,10 +1005,10 @@ class FlextInfraUtilitiesPrivateImportFacades:
             yield from node.bases
             yield from (keyword.value for keyword in node.keywords)
             yield from node.type_params
-        elif isinstance(node, c.Infra.AST_CALLABLE_TYPES):
+        elif isinstance(node, flext_infra.c.Infra.AST_CALLABLE_TYPES):
             yield from node.args.defaults
             yield from (item for item in node.args.kw_defaults if item is not None)
-            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
+            if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
                 yield from node.decorator_list
                 # PEP 695/696 bounds and defaults keep their annotation scope.
                 yield from node.type_params

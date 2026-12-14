@@ -13,12 +13,7 @@ from pathlib import Path
 from typing import ClassVar, override
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeModulePatch,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
@@ -149,13 +144,13 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
             The updated source with missing imports added.
 
         """
-        resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+        resource = _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
             workspace.rope_project, path
         )
-        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             workspace.rope_project.get_pymodule(resource)
         )
-        pkg = FlextInfraUtilitiesRopeAnalysis.package_name_for_module(
+        pkg = _rope.FlextInfraUtilitiesRopeAnalysis.package_name_for_module(
             module.get_name(), resource
         )
         return cls._apply_patch_imports(module, source, pkg, rewriter)
@@ -185,17 +180,17 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
             msg = f"projected protocol contract has no owning package: {rewriter.path}"
             raise ValueError(msg)
         updated = source
-        with FlextInfraUtilitiesRopeModulePatch.candidate_module(
+        with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
             module, updated
         ) as candidate:
             if rewriter.needs_annotated:
-                updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
+                updated = _rope.FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
                     candidate, module="typing", name="Annotated"
                 )
             for owner, name in (
                 tuple((pkg, name) for name in facades) if pkg is not None else ()
             ):
-                updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
+                updated = _rope.FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
                     candidate, module=owner, name=name
                 )
         return updated

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, cast, override
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import _utilities, c, m, p, r, t, u
 from flext_infra._models import FlextInfraModelsMixins
 from flext_infra._models._codegen import (
     FlextInfraModelsCodegenLazyInit,
@@ -25,11 +25,8 @@ from flext_infra._models._codegen import (
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
-    FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesLazyInitPlan,
     FlextInfraUtilitiesLazyInitRender,
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
@@ -88,7 +85,7 @@ class FlextInfraCodegenLazyInit(
 
         """
         overlay = cls.declared_overlay_digest(declared_files)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root,
             declared_files=declared_files,
             source_project=snapshot.engine,
@@ -113,7 +110,9 @@ class FlextInfraCodegenLazyInit(
                     Path, FlextInfraModelsCodegenTransaction.CodegenFilePlan
                 ] = {}
                 for target in sorted({destination, *consumers}):
-                    module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                    module = (
+                        _utilities.FlextInfraUtilitiesProjectDiscovery
+                    ).module_name_for_file(
                         target, project_root=root, source_project=project
                     )
                     if not module:
@@ -153,7 +152,7 @@ class FlextInfraCodegenLazyInit(
                 destination.parent
                 if family is None
                 else destination.parent
-                / FlextInfraUtilitiesCodegenNamespace.facade_families()[
+                / _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
                     family
                 ].directory
             )
@@ -489,7 +488,7 @@ class FlextInfraCodegenLazyInit(
         if snapshot is not None:
             yield snapshot
             return
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
             workspace,
             tuple(dict.fromkeys((workspace, *roots))),
             source_project=source_project,
@@ -517,7 +516,7 @@ class FlextInfraCodegenLazyInit(
                 raise ValueError(c.Infra.LazyInitMessage.VIEW_OUTSIDE)
             yield source_project
             return
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             workspace,
             project_roots=tuple(
                 root for root in roots if root.is_relative_to(workspace)

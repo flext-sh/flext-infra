@@ -6,11 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra import _utilities
+from flext_infra._utilities import _rope
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesCompatibilityAliasValidation:
@@ -30,7 +33,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
         """
         if not aliases:
             return
-        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
+        module = (_rope.FlextInfraUtilitiesRopeRuntimeModules).build_string_module(
+            None, source
+        )
         sequence = module.get_source_binding_index().assignment_string_sequence(
             "__all__"
         )
@@ -54,7 +59,9 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             ValueError: If qualified alias residue; or if alias export residue in.
 
         """
-        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
+        module = (_rope.FlextInfraUtilitiesRopeRuntimeModules).build_string_module(
+            None, source
+        )
         sequence = module.get_source_binding_index().assignment_string_sequence(
             "__all__"
         )
@@ -64,7 +71,7 @@ class FlextInfraUtilitiesCompatibilityAliasValidation:
             msg = f"alias export residue in {file_path}"
             raise ValueError(msg)
         residue = sorted(
-            FlextInfraUtilitiesQualifiedNames.qualified_name_residue(
+            _utilities.FlextInfraUtilitiesQualifiedNames.qualified_name_residue(
                 source,
                 qualified_aliases,
             ),

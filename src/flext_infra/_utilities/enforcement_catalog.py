@@ -8,12 +8,17 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
+import flext_infra
+from flext_infra import _utilities
+from flext_infra._utilities import _codemod
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from pathlib import Path
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesEnforcementCatalog:
@@ -33,16 +38,18 @@ class FlextInfraUtilitiesEnforcementCatalog:
             The ``accessor-forbidden-prefix`` util keyed by its id.
 
         """
-        prefixes = config.Infra.tooling.accessor_policy.forbidden_prefixes
+        prefixes = flext_infra.config.Infra.tooling.accessor_policy.forbidden_prefixes
         alternation = "|".join(re.escape(prefix) for prefix in prefixes)
         return {
-            c.Infra.ACCESSOR_PREFIX_UTIL_ID: {"regex": f"^(?:{alternation})"},
+            flext_infra.c.Infra.ACCESSOR_PREFIX_UTIL_ID: {
+                "regex": f"^(?:{alternation})"
+            },
         }
 
     @staticmethod
     def enforcement_catalog(
         codemod_config: Path | None = None,
-    ) -> p.Result[p.Infra.EnforcementCatalog]:
+    ) -> flext_infra.p.Result[flext_infra.p.Infra.EnforcementCatalog]:
         """Derive the catalog from every owner's claims, failing on the first defect.
 
         Claims come from ast-grep rule ``metadata.enforce``, each generated-rule
@@ -69,11 +76,11 @@ class FlextInfraUtilitiesEnforcementCatalog:
             unclaimed-fix defect.
 
         """
-        result = r[p.Infra.EnforcementCatalog]
-        package_root = config.ssot_config_dir().parent
-        rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
-            c.Infra.PACKAGE_IMPORT_NAME,
-            package_root / c.Infra.CODEMOD_CONFIG_RELPATH
+        result = flext_infra.r[flext_infra.p.Infra.EnforcementCatalog]
+        package_root = flext_infra.config.ssot_config_dir().parent
+        rules = _codemod.FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
+            flext_infra.c.Infra.PACKAGE_IMPORT_NAME,
+            package_root / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH
             if codemod_config is None
             else codemod_config,
         )
@@ -86,7 +93,9 @@ class FlextInfraUtilitiesEnforcementCatalog:
         if not claims:
             return result.fail("no owner claims any enforcement law")
         declared = (
-            c.Infra.ENFORCEMENT_UNCLAIMED_FIX_RULES if codemod_config is None else 0
+            flext_infra.c.Infra.ENFORCEMENT_UNCLAIMED_FIX_RULES
+            if codemod_config is None
+            else 0
         )
         unclaimed = sorted(
             rule.id
@@ -103,25 +112,25 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 f"{', '.join(unclaimed)}",
             )
         return result.ok(
-            m.Infra.EnforcementCatalog.model_validate({"claims": (claims)})
+            flext_infra.m.Infra.EnforcementCatalog.model_validate({"claims": (claims)})
         )
 
     @staticmethod
     def _claims(
-        rules: Sequence[p.Infra.CodemodRule],
-    ) -> tuple[p.Infra.EnforcementClaim, ...]:
+        rules: Sequence[flext_infra.p.Infra.CodemodRule],
+    ) -> tuple[flext_infra.p.Infra.EnforcementClaim, ...]:
         """Collect every owner's claims in declaration order.
 
         Returns:
             One claim per law id an owner declares.
 
         """
-        tooling = config.Infra.tooling
+        tooling = flext_infra.config.Infra.tooling
         enabled_ruff = FlextInfraUtilitiesEnforcementCatalog._enabled_ruff_rules()
-        smells_active = c.Infra.SMELLS in c.Infra.ALLOWED_GATES
-        engine = c.Infra.EnforcementEngine
+        smells_active = flext_infra.c.Infra.SMELLS in flext_infra.c.Infra.ALLOWED_GATES
+        engine = flext_infra.c.Infra.EnforcementEngine
         return tuple(
-            m.Infra.EnforcementClaim(
+            flext_infra.m.Infra.EnforcementClaim(
                 id=law, engine=kind, owner=owner, code=code, active=active
             )
             for kind, owner, code, active, laws in (
@@ -131,7 +140,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 ),
                 *(
                     (engine.AST_GREP, entry.name, None, True, entry.enforce)
-                    for entry in config.Infra.codegen.ast_grep.renderers
+                    for entry in flext_infra.config.Infra.codegen.ast_grep.renderers
                 ),
                 *(
                     (engine.RUFF, rule, None, rule in enabled_ruff, laws)
@@ -140,27 +149,33 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 *(
                     (
                         engine.GATE,
-                        c.Infra.SMELLS,
-                        f"{c.Infra.SMELLS_RULE_PREFIX}{check}",
+                        flext_infra.c.Infra.SMELLS,
+                        f"{flext_infra.c.Infra.SMELLS_RULE_PREFIX}{check}",
                         smells_active and check in tooling.smells.fix_text,
                         laws,
                     )
                     for check, laws in tooling.smells.enforce.items()
                 ),
                 *(
-                    (engine.GATE, gate, None, gate in c.Infra.ALLOWED_GATES, laws)
-                    for gate, laws in c.Infra.GATE_ENFORCES.items()
+                    (
+                        engine.GATE,
+                        gate,
+                        None,
+                        gate in flext_infra.c.Infra.ALLOWED_GATES,
+                        laws,
+                    )
+                    for gate, laws in flext_infra.c.Infra.GATE_ENFORCES.items()
                 ),
                 *(
                     (engine.CODEGEN, entry.destination, None, True, entry.enforce)
-                    for entry in config.Infra.codegen.templates.entries
+                    for entry in flext_infra.config.Infra.codegen.templates.entries
                 ),
             )
             for law in laws
         )
 
     @staticmethod
-    def _defect(claims: Sequence[p.Infra.EnforcementClaim]) -> str | None:
+    def _defect(claims: Sequence[flext_infra.p.Infra.EnforcementClaim]) -> str | None:
         """Describe the first duplicate or orphan claim.
 
         Returns:
@@ -198,18 +213,18 @@ class FlextInfraUtilitiesEnforcementCatalog:
             The enabled Ruff rule names among the claiming rules.
 
         """
-        tooling = config.Infra.tooling
+        tooling = flext_infra.config.Infra.tooling
         lint = tooling.tools.ruff.lint
         selected = frozenset((
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "select"
             ),
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "extend-select"
             ),
         ))
         excluded = frozenset((
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "ignore"
             ),
             *lint.ruling_disabled_rules,
@@ -219,7 +234,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
             rule
             for rule in lint.enforce
             if rule not in excluded
-            and (c.Infra.RUFF_SELECT_ALL in selected or rule in selected)
+            and (flext_infra.c.Infra.RUFF_SELECT_ALL in selected or rule in selected)
         )
 
 

@@ -13,9 +13,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import c, m, p, r, t
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestation,
     FlextInfraUtilitiesGitMutationScope,
@@ -32,6 +32,9 @@ from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateCapture,
     FlextInfraUtilitiesGitWorktree,
 )
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesGit(
@@ -98,7 +101,7 @@ class FlextInfraUtilitiesGit(
 
             """
             return FlextInfraUtilitiesGit.git_range_changed_paths(
-                m.Infra.GitRepoRequest(repo_root=repo_root),
+                flext_infra.m.Infra.GitRepoRequest(repo_root=repo_root),
                 base,
                 commitish,
             )
@@ -132,7 +135,7 @@ class FlextInfraUtilitiesGit(
 
             """
             return FlextInfraUtilitiesGit.git_range_changed_paths(
-                m.Infra.GitRepoRequest(repo_root=repo_root),
+                flext_infra.m.Infra.GitRepoRequest(repo_root=repo_root),
                 base,
                 commitish,
                 delivery_from_merge_base=from_merge_base,
@@ -152,15 +155,15 @@ class FlextInfraUtilitiesGit(
 
             """
             deleted = FlextInfraUtilitiesGit.git_delete_ref(
-                m.Infra.GitDeleteRefRequest(
+                flext_infra.m.Infra.GitDeleteRefRequest(
                     repo_root=repo_root,
                     reference=reference,
                     expected_oid=expected_oid,
                 ),
             )
             if deleted.failure:
-                return r[bool].from_failure(deleted)
-            return r[bool].ok(deleted.value.value)
+                return flext_infra.r[bool].from_failure(deleted)
+            return flext_infra.r[bool].ok(deleted.value.value)
 
         @staticmethod
         def add_lane_worktree(
@@ -178,7 +181,7 @@ class FlextInfraUtilitiesGit(
 
             """
             added = FlextInfraUtilitiesGit.git_add_lane_worktree(
-                m.Infra.GitWorktreeAddRequest(
+                flext_infra.m.Infra.GitWorktreeAddRequest(
                     repo_root=repo_root,
                     lane=lane,
                     branch=branch,
@@ -187,8 +190,8 @@ class FlextInfraUtilitiesGit(
                 ),
             )
             if added.failure:
-                return r[bool].from_failure(added)
-            return r[bool].ok(value=True)
+                return flext_infra.r[bool].from_failure(added)
+            return flext_infra.r[bool].ok(value=True)
 
         @staticmethod
         def check_branch_format(repo_root: Path, branch: str) -> p.Result[bool]:
@@ -199,11 +202,13 @@ class FlextInfraUtilitiesGit(
 
             """
             checked = FlextInfraUtilitiesGit.git_check_branch_format(
-                m.Infra.GitBranchRequest(repo_root=repo_root, branch=branch),
+                flext_infra.m.Infra.GitBranchRequest(
+                    repo_root=repo_root, branch=branch
+                ),
             )
             if checked.failure:
-                return r[bool].from_failure(checked)
-            return r[bool].ok(checked.value.value)
+                return flext_infra.r[bool].from_failure(checked)
+            return flext_infra.r[bool].ok(checked.value.value)
 
         @staticmethod
         def snapshot_worktree_state(
@@ -297,7 +302,7 @@ class FlextInfraUtilitiesGit(
             """
             return FlextInfraUtilitiesGit.git_apply_worktree_patch(
                 repo_root,
-                diff.encode(c.DEFAULT_ENCODING),
+                diff.encode(flext_infra.c.DEFAULT_ENCODING),
                 reverse=reverse,
                 check=True,
                 timeout=cls.git_port_timeout(),
@@ -319,7 +324,7 @@ class FlextInfraUtilitiesGit(
             """
             return FlextInfraUtilitiesGit.git_apply_worktree_patch(
                 repo_root,
-                diff.encode(c.DEFAULT_ENCODING),
+                diff.encode(flext_infra.c.DEFAULT_ENCODING),
                 reverse=reverse,
                 check=False,
                 timeout=cls.git_port_timeout(),
@@ -336,14 +341,16 @@ class FlextInfraUtilitiesGit(
 
             """
             if any(path.is_absolute() or ".." in path.parts for path in paths):
-                return r[bool].fail("Discard paths must be checkout-relative")
+                return flext_infra.r[bool].fail(
+                    "Discard paths must be checkout-relative"
+                )
             listed = FlextInfraUtilitiesGit.git_tracked_paths(
                 repo_root,
                 tuple(repo_root / path for path in paths),
                 timeout=cls.git_port_timeout(),
             )
             if listed.failure:
-                return r[bool].from_failure(listed)
+                return flext_infra.r[bool].from_failure(listed)
             tracked: list[str] = []
             for path in paths:
                 if repo_root / path in listed.value:
@@ -351,9 +358,9 @@ class FlextInfraUtilitiesGit(
                 else:
                     (repo_root / path).unlink(missing_ok=True)
             if not tracked:
-                return r[bool].ok(value=True)
+                return flext_infra.r[bool].ok(value=True)
             return FlextInfraUtilitiesGit.git_restore_paths(
-                m.Infra.GitCheckoutPathsRequest(
+                flext_infra.m.Infra.GitCheckoutPathsRequest(
                     repo_root=repo_root,
                     paths=tuple(tracked),
                 ),
@@ -413,7 +420,7 @@ class FlextInfraUtilitiesGit(
         @staticmethod
         def declared_submodule_paths(
             repository_root: Path,
-        ) -> p.Result[t.SequenceOf[Path]]:
+        ) -> p.Result[flext_infra.t.SequenceOf[Path]]:
             """Read one repository's declared submodule paths.
 
             Returns:
@@ -425,8 +432,10 @@ class FlextInfraUtilitiesGit(
                 repository_root
             )
             if declared.failure:
-                return r[t.SequenceOf[Path]].from_failure(declared)
-            return r[t.SequenceOf[Path]].ok(
+                return flext_infra.r[flext_infra.t.SequenceOf[Path]].from_failure(
+                    declared
+                )
+            return flext_infra.r[flext_infra.t.SequenceOf[Path]].ok(
                 tuple(item.path for item in declared.value),
             )
 
@@ -442,7 +451,7 @@ class FlextInfraUtilitiesGit(
 
             """
             return FlextInfraUtilitiesGit.git_identity(
-                m.Infra.GitRepoRequest(repo_root=repo_root)
+                flext_infra.m.Infra.GitRepoRequest(repo_root=repo_root)
             )
 
         @staticmethod
@@ -454,7 +463,7 @@ class FlextInfraUtilitiesGit(
 
             """
             return FlextInfraUtilitiesGit.git_status(
-                m.Infra.GitStatusRequest(repo_root=repo_root)
+                flext_infra.m.Infra.GitStatusRequest(repo_root=repo_root)
             )
 
         @staticmethod
@@ -466,11 +475,13 @@ class FlextInfraUtilitiesGit(
 
             """
             exists = FlextInfraUtilitiesGit.git_ref_exists(
-                m.Infra.GitRefRequest(repo_root=repo_root, reference=reference),
+                flext_infra.m.Infra.GitRefRequest(
+                    repo_root=repo_root, reference=reference
+                ),
             )
             if exists.failure:
-                return r[bool].from_failure(exists)
-            return r[bool].ok(exists.value.value)
+                return flext_infra.r[bool].from_failure(exists)
+            return flext_infra.r[bool].ok(exists.value.value)
 
         @staticmethod
         def resolve_commit(
@@ -484,7 +495,7 @@ class FlextInfraUtilitiesGit(
 
             """
             return FlextInfraUtilitiesGit.git_rev_parse(
-                m.Infra.GitCommitishRequest(
+                flext_infra.m.Infra.GitCommitishRequest(
                     repo_root=repo_root, commitish=f"{commitish}^{{commit}}"
                 ),
             )
@@ -502,15 +513,15 @@ class FlextInfraUtilitiesGit(
 
             """
             ancestry = FlextInfraUtilitiesGit.git_is_ancestor(
-                m.Infra.GitAncestryRequest(
+                flext_infra.m.Infra.GitAncestryRequest(
                     repo_root=repo_root,
                     ancestor=ancestor,
                     descendant=descendant,
                 ),
             )
             if ancestry.failure:
-                return r[bool].from_failure(ancestry)
-            return r[bool].ok(ancestry.value.value)
+                return flext_infra.r[bool].from_failure(ancestry)
+            return flext_infra.r[bool].ok(ancestry.value.value)
 
         @staticmethod
         def remote_identity(remote: str) -> str:
@@ -561,7 +572,7 @@ class FlextInfraUtilitiesGit(
         @staticmethod
         def submodule_paths(
             repository_root: Path,
-        ) -> p.Result[t.SequenceOf[Path]]:
+        ) -> p.Result[flext_infra.t.SequenceOf[Path]]:
             """Read one repository's initialized submodule paths, recursively.
 
             Returns:

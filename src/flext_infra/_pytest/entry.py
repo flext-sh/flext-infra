@@ -11,9 +11,8 @@ import traceback
 from itertools import islice
 from pathlib import Path
 
-from flext_infra import FlextInfraPytestProfile, c, settings
-from flext_infra._pytest import FlextInfraPytestClock
-from flext_infra.validate import FlextInfraPytestRunner
+import flext_infra
+from flext_infra import _pytest, validate
 
 
 class FlextInfraPytestEntry:
@@ -49,20 +48,22 @@ class FlextInfraPytestEntry:
 
         match mode:
             case "full" | "full-slow":
-                execution_mode = c.Infra.PytestExecutionMode.FULL
+                execution_mode = flext_infra.c.Infra.PytestExecutionMode.FULL
             case "coverage":
-                execution_mode = c.Infra.PytestExecutionMode.COVERAGE
+                execution_mode = flext_infra.c.Infra.PytestExecutionMode.COVERAGE
             case "global":
-                execution_mode = c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+                execution_mode = (
+                    flext_infra.c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL
+                )
             case "" | "slow":
-                execution_mode = c.Infra.PytestExecutionMode.INCREMENTAL
+                execution_mode = flext_infra.c.Infra.PytestExecutionMode.INCREMENTAL
             case _:
                 msg = f"unsupported pytest operation: {mode}"
                 raise ValueError(msg)
         slow_phase = mode in {"slow", "full-slow"}
-        runner = FlextInfraPytestRunner.from_environment(
-            started_at_monotonic=FlextInfraPytestClock.started_at_monotonic,
-            profile_enabled=settings.Infra.profile,
+        runner = validate.FlextInfraPytestRunner.from_environment(
+            started_at_monotonic=_pytest.FlextInfraPytestClock.started_at_monotonic,
+            profile_enabled=flext_infra.settings.Infra.profile,
             slow_phase=slow_phase,
             execution_mode=execution_mode,
         )
@@ -85,14 +86,14 @@ class FlextInfraPytestEntry:
             RuntimeError: If profiling was not activated before runtime imports.
 
         """
-        profiler = FlextInfraPytestClock.profiler
+        profiler = _pytest.FlextInfraPytestClock.profiler
         if profiler is None:
             msg = "pytest profile requires its pre-import profiler"
             raise RuntimeError(msg)
         try:
-            profile = FlextInfraPytestProfile(Path(sys.argv[2]))
+            profile = flext_infra.FlextInfraPytestProfile(Path(sys.argv[2]))
             status = profile.run_parent(
-                started_at_monotonic=FlextInfraPytestClock.started_at_monotonic,
+                started_at_monotonic=_pytest.FlextInfraPytestClock.started_at_monotonic,
                 profile=profiler,
             )
         finally:

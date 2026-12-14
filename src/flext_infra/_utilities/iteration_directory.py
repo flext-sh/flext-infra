@@ -6,12 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, config
-from flext_infra._utilities import FlextInfraUtilitiesGit
-from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
+import flext_infra
+from flext_infra._utilities import FlextInfraUtilitiesGit, _git
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,7 +43,7 @@ class FlextInfraUtilitiesIterationDirectory(
 
         """
         relative = file_path.relative_to(root)
-        return not frozenset(config.Infra.codegen.source_scan_ignored).isdisjoint(
+        return not frozenset(flext_infra.config.Infra.codegen.source_scan_ignored).isdisjoint(
             relative.parts,
         )
 
@@ -69,23 +71,23 @@ class FlextInfraUtilitiesIterationDirectory(
         resolved_root = repository_root.resolve()
         if not resolved_directory.is_dir():
             return []
-        source_files = FlextInfraUtilitiesGitScope.git_source_scope_paths(
+        source_files = _git.FlextInfraUtilitiesGitScope.git_source_scope_paths(
             resolved_directory,
         )
         files = (
-            sorted(resolved_directory.rglob(c.Infra.EXT_PYTHON_GLOB))
+            sorted(resolved_directory.rglob(flext_infra.c.Infra.EXT_PYTHON_GLOB))
             if source_files is None
             else [
                 file_path
                 for file_path in source_files
-                if file_path.suffixes == [c.Infra.EXT_PYTHON]
+                if file_path.suffixes == [flext_infra.c.Infra.EXT_PYTHON]
             ]
         )
         return [
             file_path
             for file_path in files
             if file_path.is_file()
-            and file_path.suffixes == [c.Infra.EXT_PYTHON]
+            and file_path.suffixes == [flext_infra.c.Infra.EXT_PYTHON]
             and not cls.source_scan_ignored_path(resolved_root, file_path)
         ]
 

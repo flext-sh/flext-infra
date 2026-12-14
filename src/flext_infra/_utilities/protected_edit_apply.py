@@ -8,16 +8,19 @@ from __future__ import annotations
 
 import ast
 import secrets
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, settings, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesProtectedEditPreview,
-)
+import flext_infra
+from flext_infra import _utilities, p
+from flext_infra._utilities import FlextInfraUtilitiesProtectedEditPreview
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPreview):
@@ -115,11 +118,11 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             Whether *py_file* defines pytest-collectable tests.
 
         """
-        tree = ast.parse(py_file.read_text(encoding=c.DEFAULT_ENCODING))
+        tree = ast.parse(py_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING))
         for node in ast.walk(tree):
-            if isinstance(node, c.Infra.AST_FUNCTION_TYPES) and node.name.startswith(
-                "test_"
-            ):
+            if isinstance(
+                node, flext_infra.c.Infra.AST_FUNCTION_TYPES
+            ) and node.name.startswith("test_"):
                 return True
             if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
                 return True
@@ -138,35 +141,37 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
 
         """
         if "tests" not in py_file.parts and not py_file.name.startswith("test_"):
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         if not cls._file_contains_tests(py_file):
             compile_result = u.Cli.run(
                 [
-                    *cls._workspace_tool_command(c.Infra.PYTHON),
+                    *cls._workspace_tool_command(flext_infra.c.Infra.PYTHON),
                     "-m",
                     "py_compile",
                     str(py_file),
                 ],
-                m.Cli.RunRequest(
+                flext_infra.m.Cli.RunRequest(
                     check=False,
                     cwd=cls._command_cwd(py_file, workspace),
                     env=cls._command_env(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                    timeout=c.Infra.TIMEOUT_SHORT,
+                    timeout=flext_infra.c.Infra.TIMEOUT_SHORT,
                 ),
             )
             if compile_result.failure:
-                return r[bool].from_failure(compile_result)
+                return flext_infra.r[bool].from_failure(compile_result)
             if not u.Cli.process_succeeded(compile_result.value.outcome):
-                return r[bool].fail(
+                return flext_infra.r[bool].fail(
                     compile_result.value.stdout + compile_result.value.stderr,
                 )
-            return r[bool].ok(value=True)
+            return flext_infra.r[bool].ok(value=True)
         arguments = (str(py_file), "-x", "--tb=short", "-q")
-        profile_root = settings.env_lookup(c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV)
+        profile_root = flext_infra.settings.env_lookup(
+            flext_infra.c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV
+        )
         if profile_root is not None:
-            if not profile_root or not settings.env_lookup(
-                c.Infra.PYTEST_PROFILE_PROCESS_DIRECTORY_ENV,
+            if not profile_root or not flext_infra.settings.env_lookup(
+                flext_infra.c.Infra.PYTEST_PROFILE_PROCESS_DIRECTORY_ENV,
             ):
                 msg = "protected pytest profile has no canonical process directory"
                 raise ValueError(msg)
@@ -174,9 +179,9 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             if not directory.is_dir():
                 raise NotADirectoryError(directory)
             command = (
-                *cls._workspace_tool_command(c.Infra.PYTHON),
+                *cls._workspace_tool_command(flext_infra.c.Infra.PYTHON),
                 "-c",
-                c.Infra.PYTEST_PROFILE_LAUNCHER,
+                flext_infra.c.Infra.PYTEST_PROFILE_LAUNCHER,
                 str(directory / f"{secrets.token_hex(16)}.pstats"),
                 *arguments,
             )
@@ -184,21 +189,21 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             command = (*cls._workspace_tool_command("pytest"), *arguments)
         run_result = u.Cli.run(
             command,
-            m.Cli.RunRequest(
+            flext_infra.m.Cli.RunRequest(
                 check=False,
                 cwd=cls._command_cwd(py_file, workspace),
                 env=cls._command_env(),
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
-                timeout=c.Infra.TIMEOUT_MEDIUM,
+                timeout=flext_infra.c.Infra.TIMEOUT_MEDIUM,
             ),
         )
         if run_result.failure:
-            return r[bool].from_failure(run_result)
+            return flext_infra.r[bool].from_failure(run_result)
         output = run_result.value.stdout + run_result.value.stderr
         return (
-            r[bool].ok(value=True)
+            flext_infra.r[bool].ok(value=True)
             if u.Cli.process_succeeded(run_result.value.outcome)
-            else r[bool].fail(output)
+            else flext_infra.r[bool].fail(output)
         )
 
     @staticmethod
@@ -279,7 +284,7 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
         if before_state.content is None or before_state.mode is None:
             msg = f"protected source has no authenticated bytes or mode: {py_file}"
             raise ValueError(msg)
-        original_source = before_state.content.decode(c.DEFAULT_ENCODING)
+        original_source = before_state.content.decode(flext_infra.c.DEFAULT_ENCODING)
         permission_mode = before_state.mode
         if request.updated_source == original_source:
             return (True, [])
@@ -288,13 +293,13 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             """Write updated."""
             u.Cli.atomic_write_binary_file_guarded(
                 before_state,
-                request.updated_source.encode(c.DEFAULT_ENCODING),
+                request.updated_source.encode(flext_infra.c.DEFAULT_ENCODING),
                 permission_mode=permission_mode,
             ).unwrap()
 
         return FlextInfraUtilitiesProtectedEditApply.protected_file_edit(
             py_file,
-            request=m.Infra.ProtectedFileEditRequest(
+            request=flext_infra.m.Infra.ProtectedFileEditRequest(
                 workspace=request.workspace,
                 before_source=original_source,
                 edit_fn=_write_updated,
@@ -320,7 +325,7 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
         normalized_updates = (
             FlextInfraUtilitiesProtectedEditApply._normalized_source_updates(updates)
         )
-        FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+        _utilities.FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
             request.workspace, tuple(updates)
         )
         expected_sources = {
@@ -329,7 +334,9 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
         }
         for path, expected_source in expected_sources.items():
             current_source = (
-                path.read_text(encoding=c.DEFAULT_ENCODING) if path.is_file() else None
+                path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+                if path.is_file()
+                else None
             )
             if current_source != expected_source:
                 return (
@@ -355,7 +362,7 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
                 path, required=False
             ).unwrap()
             observed_source = (
-                observed.content.decode(c.DEFAULT_ENCODING)
+                observed.content.decode(flext_infra.c.DEFAULT_ENCODING)
                 if observed.content is not None
                 else None
             )
@@ -371,11 +378,11 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
             before_state = before_states[path]
             published = u.Cli.atomic_write_binary_file_guarded(
                 before_state,
-                updated_source.encode(c.DEFAULT_ENCODING),
+                updated_source.encode(flext_infra.c.DEFAULT_ENCODING),
                 permission_mode=(
                     before_state.mode
                     if before_state.mode is not None
-                    else c.Infra.CONFIG_SPEC[1]
+                    else flext_infra.c.Infra.CONFIG_SPEC[1]
                 ),
             )
             if published.failure:

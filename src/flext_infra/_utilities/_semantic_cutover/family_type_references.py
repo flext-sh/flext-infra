@@ -10,13 +10,8 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator, Sequence
 
 from flext_infra import c, m, p
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeStructure,
-)
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeStructure
 
 
 class FlextInfraUtilitiesSemanticFamilyTypeReferences:
@@ -51,7 +46,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             begin,
             end,
             _metadata,
-        ) in FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source):
+        ) in _rope.FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source):
             if source[begin] == "#" or any(
                 first <= begin and end <= last for first, last in protected
             ):
@@ -137,7 +132,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             TypeError: If the runtime Worder product is not the native contract.
 
         """
-        words = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
+        words = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.worder",
             "Worder",
         )(source)
@@ -155,7 +150,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             The semantic annotation capture regions keyed by native offsets.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         finder = refactors.semantic_finder(module)
         result_arguments = {"result": "object=flext_core.result.FlextResult"}
         result_finder = refactors.semantic_finder(
@@ -320,7 +315,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
     ) -> tuple[tuple[int, int, str, p.Infra.RopeScope], ...]:
         """Return only string constants occupying native annotation type positions."""
         protected: frozenset[tuple[int, int]] | None = None
-        literals = FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
+        literals = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
         bindings = module.get_source_binding_index()
         starts = [start for start, _stop, _metadata in literals]
         selected: list[tuple[int, int, str, p.Infra.RopeScope]] = []
@@ -355,7 +350,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             The decoded string constant, or ``None`` for non-string literals.
 
         """
-        return FlextInfraUtilitiesRopeRuntimeRefactors.literal_string(literal)
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.literal_string(literal)
 
     @classmethod
     def reference_regions(
@@ -373,7 +368,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             ValueError: If a native reference region does not advance the scan.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         opaque = sorted(
             (start, end) for start, end, _metadata in refactors.ignored_regions(source)
         )
@@ -487,7 +482,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             ValueError: If a Rope delimiter differs from the native region.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         cls._require_worder(source, "type references require native Rope word regions")
         opaque = {
             start: stop for start, stop, _metadata in refactors.ignored_regions(source)
@@ -559,7 +554,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             ValueError: The module does not contain the supplied source.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         if module is not None and module.source_code != source:
             message = "typing payload source differs from its native module"
             raise ValueError(message)
@@ -567,7 +562,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             source,
             "quoted types require native Rope delimiters",
         )
-        typing = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+        typing = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
             project.get_module("typing")
         )
         bindings = module.get_source_binding_index() if module is not None else None
@@ -605,9 +600,9 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         *,
         flatten: p.Infra.FamilyWrapperFlatten,
     ) -> tuple[bool, tuple[p.Infra.SourceRewrite, ...]]:
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             flatten.project,
-            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, resource.path
             ),
         )
@@ -636,7 +631,7 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
         flatten: p.Infra.FamilyWrapperFlatten,
     ) -> tuple[bool, str]:
         del _resource
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         unresolved = False
 
         def replace(lexical: p.Infra.RopeScope, expression: str) -> str | None:

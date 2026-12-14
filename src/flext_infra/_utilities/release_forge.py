@@ -6,13 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from glob import escape
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+import flext_infra
+from flext_infra import p
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesReleaseForge:
@@ -30,13 +34,13 @@ class FlextInfraUtilitiesReleaseForge:
             u.Cli
             .run(
                 [
-                    c.Infra.GH,
+                    flext_infra.c.Infra.GH,
                     "api",
                     f"repos/{{owner}}/{{repo}}/commits/{tag}",
                     "--jq",
                     ".sha",
                 ],
-                m.Cli.RunRequest(cwd=root),
+                flext_infra.m.Cli.RunRequest(cwd=root),
             )
             .map(lambda output: output.stdout.strip())
             .map(str.strip)
@@ -61,18 +65,25 @@ class FlextInfraUtilitiesReleaseForge:
 
         """
         captured = u.Cli.run(
-            [c.Infra.GH, "api", endpoint, "--paginate", "--jq", page_filter],
-            m.Cli.RunRequest(cwd=root),
+            [
+                flext_infra.c.Infra.GH,
+                "api",
+                endpoint,
+                "--paginate",
+                "--jq",
+                page_filter,
+            ],
+            flext_infra.m.Cli.RunRequest(cwd=root),
         ).map(lambda output: output.stdout.strip())
         if captured.failure:
-            return r[tuple[TPage, ...]].from_failure(captured)
+            return flext_infra.r[tuple[TPage, ...]].from_failure(captured)
         pages: list[TPage] = []
         for line in captured.value.splitlines():
             page = u.validate_value(page_model, line, from_json=True)
             if page.failure:
-                return r[tuple[TPage, ...]].from_failure(page)
+                return flext_infra.r[tuple[TPage, ...]].from_failure(page)
             pages.append(page.value)
-        return r[tuple[TPage, ...]].ok(tuple(pages))
+        return flext_infra.r[tuple[TPage, ...]].ok(tuple(pages))
 
     @staticmethod
     def release_forge_releases(
@@ -88,10 +99,10 @@ class FlextInfraUtilitiesReleaseForge:
             root,
             "repos/{owner}/{repo}/releases",
             "{releases: [.[] | {id, tag_name, draft}]}",
-            m.Infra.GithubReleaseInventory,
+            flext_infra.m.Infra.GithubReleaseInventory,
         )
         return pages.map(
-            lambda inventories: m.Infra.GithubReleaseInventory(
+            lambda inventories: flext_infra.m.Infra.GithubReleaseInventory(
                 releases=tuple(
                     release for page in inventories for release in page.releases
                 ),
@@ -113,10 +124,10 @@ class FlextInfraUtilitiesReleaseForge:
             root,
             f"repos/{{owner}}/{{repo}}/releases/{release_id}/assets",
             "{assets: [.[] | {name, digest, state}]}",
-            m.Infra.GithubReleaseAssets,
+            flext_infra.m.Infra.GithubReleaseAssets,
         )
         return pages.map(
-            lambda inventories: m.Infra.GithubReleaseAssets(
+            lambda inventories: flext_infra.m.Infra.GithubReleaseAssets(
                 assets=tuple(asset for page in inventories for asset in page.assets),
             ),
         )
@@ -136,7 +147,7 @@ class FlextInfraUtilitiesReleaseForge:
         """
         return u.Cli.run(
             [
-                c.Infra.GH,
+                flext_infra.c.Infra.GH,
                 "release",
                 "download",
                 tag,
@@ -145,7 +156,7 @@ class FlextInfraUtilitiesReleaseForge:
                 "--output",
                 str(destination),
             ],
-            m.Cli.RunRequest(cwd=root),
+            flext_infra.m.Cli.RunRequest(cwd=root),
         ).map(lambda _: True)
 
     @staticmethod
@@ -163,7 +174,7 @@ class FlextInfraUtilitiesReleaseForge:
         """
         return u.Cli.run(
             [
-                c.Infra.GH,
+                flext_infra.c.Infra.GH,
                 "release",
                 "create",
                 tag,
@@ -174,7 +185,7 @@ class FlextInfraUtilitiesReleaseForge:
                 "--notes-file",
                 str(notes),
             ],
-            m.Cli.RunRequest(cwd=root),
+            flext_infra.m.Cli.RunRequest(cwd=root),
         ).map(lambda _: True)
 
     @staticmethod
@@ -190,7 +201,8 @@ class FlextInfraUtilitiesReleaseForge:
 
         """
         return u.Cli.run(
-            [c.Infra.GH, "release", "upload", tag, *paths], m.Cli.RunRequest(cwd=root)
+            [flext_infra.c.Infra.GH, "release", "upload", tag, *paths],
+            flext_infra.m.Cli.RunRequest(cwd=root),
         ).map(lambda _: True)
 
     @staticmethod
@@ -202,8 +214,8 @@ class FlextInfraUtilitiesReleaseForge:
 
         """
         return u.Cli.run(
-            [c.Infra.GH, "release", "edit", tag, "--draft=false"],
-            m.Cli.RunRequest(cwd=root),
+            [flext_infra.c.Infra.GH, "release", "edit", tag, "--draft=false"],
+            flext_infra.m.Cli.RunRequest(cwd=root),
         ).map(lambda _: True)
 
 

@@ -10,17 +10,9 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, m, p, r
-from flext_infra._models import FlextInfraModelsTransformers
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisExports,
-)
+from flext_infra import _models, _utilities, c, m, p, r
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import _analysis
 
 
 class FlextInfraUtilitiesRopeModulePatch:
@@ -49,16 +41,16 @@ class FlextInfraUtilitiesRopeModulePatch:
             The resulting ``frozenset[str]``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = runtime.require_source_module(
             project.get_pymodule(
                 runtime.file_resource_at(project, path), force_errors=True
             )
         )
         letters: set[str] = set()
-        for name in FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
-            module
-        ):
+        for name in (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(module):
             if not name.islower() or name.startswith("_"):
                 continue
             if len(cls.runtime_alias_bindings(module, alias=name)) != 1:
@@ -86,9 +78,9 @@ class FlextInfraUtilitiesRopeModulePatch:
             The resulting ``str``.
 
         """
-        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
-            module
-        )
+        exports = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(module)
         return (
             cls.rewrite_all_declaration(
                 module, names=[name for name in exports if name != alias]
@@ -135,11 +127,11 @@ class FlextInfraUtilitiesRopeModulePatch:
             msg = "export declaration has no source resource"
             raise ValueError(msg)
         start, end = declaration.region
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
             (
-                FlextInfraModelsTransformers.SourceRewrite(
+                _models.FlextInfraModelsTransformers.SourceRewrite(
                     start=start, end=end, text=rendered
                 ),
             ),
@@ -155,7 +147,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             The resulting ``str``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         imports = runtime.module_imports_for_pymodule(
             source_module.pycore.project, source_module
         )
@@ -182,13 +174,15 @@ class FlextInfraUtilitiesRopeModulePatch:
             msg = "candidate module has no source resource"
             raise ValueError(msg)
         path = Path(resource.real_path)
-        declarations = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+        declarations = (
+            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+        ).workspace_declared_sources(
             Path(project.root.real_path), (), {path: source}, source_project=project
         )
         with project.source_view(
             declared_files=declarations, additional_source_folders=None
         ) as candidate:
-            yield FlextInfraUtilitiesRopeRuntime.require_source_module(
+            yield _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
                 candidate.get_pymodule(candidate.get_resource(resource.path))
             )
 
@@ -242,7 +236,9 @@ class FlextInfraUtilitiesRopeModulePatch:
         source = module.source_code
         for statement in ("pass", "..."):
             with cls.candidate_module(module, source) as candidate:
-                changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
+                changes = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+                ).restructure_changes(
                     project,
                     m.Infra.RopeRestructureRequest(
                         pattern=f"if ${{guard}}:\n    {statement}",
@@ -262,10 +258,10 @@ class FlextInfraUtilitiesRopeModulePatch:
         ):
             return r[str].ok(source)
         with cls.candidate_module(module, source) as candidate:
-            runtime = FlextInfraUtilitiesRopeRuntime
-            imports = FlextInfraUtilitiesRopeRuntimeModules.module_imports_for_pymodule(
-                project, candidate
-            )
+            runtime = _rope.FlextInfraUtilitiesRopeRuntime
+            imports = (
+                _rope.FlextInfraUtilitiesRopeRuntimeModules
+            ).module_imports_for_pymodule(project, candidate)
             # Only the typing guard's own bindings are retired, so only their
             # reads are needed: a whole-module unused-import analysis concludes
             # every class scope, including MROs that span a whole facade.
@@ -324,8 +320,8 @@ class FlextInfraUtilitiesRopeModulePatch:
             refusal.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         fragment, alias, original = selection
         if resource.exists() and resource.read() != source:
             # The rename offsets belong to the held text epoch; rope computes
@@ -372,8 +368,8 @@ class FlextInfraUtilitiesRopeModulePatch:
             ValueError: If the supplied native module has no source resource.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         resource = module.get_resource()
         if resource is None:
             msg = "import alias has no source resource"
@@ -407,7 +403,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                         resource,
                         source,
                         (
-                            FlextInfraModelsTransformers.SourceRewrite(
+                            _models.FlextInfraModelsTransformers.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
                             ),
                         ),

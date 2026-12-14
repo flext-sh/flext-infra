@@ -10,7 +10,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, m, p, r, settings, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraCodegenScaffolder
 from flext_infra.codegen._conform import FlextInfraCodegenConformExistingPlan
 from flext_infra.deps import FlextInfraPyprojectModernizer
@@ -259,7 +260,8 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             # The declared runtime root (Make's RUNTIME_ROOT) runs the
             # scaffold's code; undeclared, the scaffold owns its runtime.
             environment_dir=u.Infra.runtime_environment_dir(
-                root, runtime_root=settings.fetch_global().Infra.runtime_root
+                root,
+                runtime_root=(flext_infra.settings).fetch_global().Infra.runtime_root,
             ),
             planned_sources={
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)

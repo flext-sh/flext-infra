@@ -7,11 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p
+import flext_infra
+from flext_infra import FlextInfraConfigMakeContract, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesCodegenFacades,
@@ -36,7 +37,9 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
+
+if TYPE_CHECKING:
+    from typing import NoReturn
 
 
 class FlextInfraUtilitiesCodegen(
@@ -91,8 +94,10 @@ class FlextInfraUtilitiesCodegen(
             *(
                 (workspace_root / path).resolve()
                 for path in workspace.external_dependency_paths
-                if (workspace_root / path / c.PYPROJECT_FILENAME).is_file()
-                and (workspace_root / path / c.Infra.MISE_LOCK_FILENAME).is_file()
+                if (workspace_root / path / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                and (
+                    workspace_root / path / flext_infra.c.Infra.MISE_LOCK_FILENAME
+                ).is_file()
             ),
         )
 
@@ -110,8 +115,8 @@ class FlextInfraUtilitiesCodegen(
         if failure.exception is not None:
             raise failure.exception
         message = f"{failure.error}: {scope}"
-        raise e.OperationError(
-            message, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(scope)}
+        raise flext_infra.e.OperationError(
+            message, context={flext_infra.c.Infra.MOD_FAILURE_MODULE_KEY: str(scope)}
         )
 
     @staticmethod
@@ -122,13 +127,13 @@ class FlextInfraUtilitiesCodegen(
             The sole typed context every generated ``.envrc`` renders from.
 
         """
-        return m.Infra.EnvrcRenderSpec(
-            native_environment_unset=config.Infra.codegen.make.native_environment_unset,
-            toolchain=config.Infra.codegen.toolchain,
+        return flext_infra.m.Infra.EnvrcRenderSpec(
+            native_environment_unset=flext_infra.config.Infra.codegen.make.native_environment_unset,
+            toolchain=flext_infra.config.Infra.codegen.toolchain,
             environment_path_prepends=(
-                config.Infra.codegen.toolchain.environment_path_prepends
+                flext_infra.config.Infra.codegen.toolchain.environment_path_prepends
             ),
-            bootstrap_bin_dir=config.Infra.codegen.make.bootstrap_bin_dir,
+            bootstrap_bin_dir=flext_infra.config.Infra.codegen.make.bootstrap_bin_dir,
         )
 
     @staticmethod
@@ -145,7 +150,7 @@ class FlextInfraUtilitiesCodegen(
         template_path = (
             Path(__file__).resolve().parent.parent
             / "templates"
-            / c.Infra.TEMPLATE_TEST_MODULE_SKELETON
+            / flext_infra.c.Infra.TEMPLATE_TEST_MODULE_SKELETON
         )
         rendered: p.Result[str] = u.Cli.template_render(template_path, context)
         return rendered.unwrap()

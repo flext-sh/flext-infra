@@ -17,13 +17,11 @@ from typing import cast
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, t
-from flext_infra._models import FlextInfraModelsTransformers
+from flext_infra import _models, c, m, p, r, t
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeMatching,
-    FlextInfraUtilitiesRopeRuntimeModuleQueries,
     FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
 
@@ -212,7 +210,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         base_name = cls._native_expression_binding(project, scope, node.value, resolver)
         member_name = cls._native_expression_binding(project, scope, node, resolver)
         if base_name is None or member_name is None:
@@ -293,7 +291,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 arbitrary execution behavior.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         if types.pymodule(base):
             expression = "types.ModuleType.__getattribute__"
             expected = python_types.ModuleType.__getattribute__
@@ -337,7 +335,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         evaluate = cls.runtime_callable("rope.base.evaluate", "eval_node")
         observed = evaluate(scope, expression)
         binding = observed if isinstance(observed, p.Infra.RopePyName) else None
@@ -395,7 +393,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         if types.instance_object(value):
             value = value.get_type()
         if types.pymodule(value):
@@ -461,13 +459,13 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             ValueError: If attribute binding has no native source definition.
 
         """
-        supplier = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_import_binding(
-            binding
-        )
+        supplier = (
+            _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries
+        ).source_import_binding(binding)
         if supplier is not None:
             binding = supplier
         value = binding.get_object()
-        if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
+        if _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
             return cls._attribute_reference(project, value)
         builtin = getattr(value, "builtin", None)
         if builtin is not None:
@@ -479,11 +477,11 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 attributes=attributes,
                 qualified_base=".".join((module, *attributes)),
             )
-        module, line = FlextInfraUtilitiesRopeRuntimeModuleQueries.definition_location(
-            binding
-        )
+        module, line = (
+            _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries
+        ).definition_location(binding)
         if (
-            not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
+            not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
             or line is None
         ):
             msg = "attribute binding has no native source definition"
@@ -520,7 +518,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             ValueError: If attribute value may invoke a custom descriptor.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         value = binding.get_object()
         if types.pymodule(value) or types.abstract_class(value):
             return None
@@ -530,9 +528,9 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 attributes=("staticmethod",),
                 qualified_base="builtins.staticmethod",
             )
-        supplier = FlextInfraUtilitiesRopeRuntimeModuleQueries.source_import_binding(
-            binding
-        )
+        supplier = (
+            _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries
+        ).source_import_binding(binding)
         if types.assigned_name(supplier) and len(supplier.assignments) == 1:
             assignment = supplier.assignments[0]
             if isinstance(assignment.ast_node, ast.Constant):
@@ -640,7 +638,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         prefix = lines.get_line(layout.header_start)
         prefix = prefix[: len(prefix) - len(prefix.lstrip())]
         edits = [
-            FlextInfraModelsTransformers.SourceRewrite(
+            _models.FlextInfraModelsTransformers.SourceRewrite(
                 start=start,
                 end=end,
                 text="".join(
@@ -665,7 +663,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 msg = "Rope wrapper body has inconsistent indentation"
                 raise ValueError(msg)
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                _models.FlextInfraModelsTransformers.SourceRewrite(
                     start=offset,
                     end=offset + layout.indentation,
                     text="",
@@ -673,7 +671,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             )
         if layout.docstring_span is not None:
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                _models.FlextInfraModelsTransformers.SourceRewrite(
                     start=lines.get_line_start(layout.docstring_span[0]),
                     end=min(
                         lines.get_line_end(layout.docstring_span[1]) + 1,
@@ -788,7 +786,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         module, _line = binding.get_definition_location()
         resource = None if module is None else module.get_resource()
         if (
-            not FlextInfraUtilitiesRopeRuntimeTypes.py_function(target)
+            not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(target)
             or resource is None
         ):
             message = f"{addition.id}: signature target has no function source"
@@ -867,7 +865,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         target = runtime.qualified_name(project, removal.target).get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(target):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(target):
             message = f"{removal.id}: signature target has no function source"
             raise ValueError(message)
         parameter = target.get_parameters().get(removal.parameter)
@@ -928,7 +926,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         binding = runtime.qualified_name(project, removal.target)
         target = binding.get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(target):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(target):
             message = f"{removal.id}: signature target has no function source"
             raise ValueError(message)
         parameters = tuple(target.get_param_names())
@@ -987,7 +985,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             TypeError: The producer did not return a native Rope occurrence.
 
         """
-        if not FlextInfraUtilitiesRopeRuntimeTypes.native_occurrence(occurrence):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.native_occurrence(occurrence):
             message = "expected a native Rope occurrence"
             raise TypeError(message)
         return occurrence.is_function_keyword_parameter()
@@ -1051,7 +1049,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         destination = runtime.qualified_name(
             project, transfer.destination[1], module_name=transfer.destination[0]
         )
@@ -1148,7 +1146,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         moves: list[tuple[p.Infra.RopeResource, int, str]] = []
         for module, qualified in transfer.methods:
             class_name, separator, name = qualified.rpartition(".")
@@ -1331,7 +1329,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             message = "native move source has no declaration binding"
             raise TypeError(message)
         source = source_binding.get_object()
-        if FlextInfraUtilitiesRopeRuntimeTypes.py_class(source) and (
+        if _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(source) and (
             options.destination_offset is not None
             or (
                 (owner := source.get_scope().parent) is not None

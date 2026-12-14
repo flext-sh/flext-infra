@@ -13,29 +13,24 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
+import flext_infra
+from flext_infra import _utilities, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
+    _codemod,
+    _pyproject,
+    _rope,
 )
-from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNative,
-    FlextInfraUtilitiesCodemodNativePackage,
-    FlextInfraUtilitiesCodemodProject,
-    FlextInfraUtilitiesCodemodRules,
-)
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSourceBasesRuntime
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisSourceScan,
-)
+from flext_infra._utilities._rope import _analysis
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesCodemodImportLawRules:
@@ -58,18 +53,22 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         for project_root in FlextInfraUtilitiesProjectDiscovery.governed_project_roots(
             resolved
         ):
-            if not FlextInfraUtilitiesNamespaceConfig.namespace_enabled(project_root):
-                continue
-            graph, modules = FlextInfraUtilitiesCodemodProject.project_import_graph(
+            if not (_utilities.FlextInfraUtilitiesNamespaceConfig).namespace_enabled(
                 project_root
+            ):
+                continue
+            graph, modules = (
+                _codemod.FlextInfraUtilitiesCodemodProject
+            ).project_import_graph(project_root)
+            cycles = (_codemod.FlextInfraUtilitiesCodemodProject).project_import_cycles(
+                graph
             )
-            cycles = FlextInfraUtilitiesCodemodProject.project_import_cycles(graph)
             issues.extend(
-                m.Infra.Issue(
+                flext_infra.m.Infra.Issue(
                     file=path.relative_to(resolved).as_posix(),
                     line=1,
                     column=1,
-                    code=c.Infra.CODEMOD_IMPORT_CYCLE_CODE,
+                    code=flext_infra.c.Infra.CODEMOD_IMPORT_CYCLE_CODE,
                     message=(
                         f"Runtime import of `{module}` closes an import cycle "
                         f"({' -> '.join(sorted(cycles[module]))}): break it at "
@@ -104,10 +103,12 @@ class FlextInfraUtilitiesCodemodImportLawRules:
 
         """
         root = project.absolute()
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
+        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
         layer_zero = frozenset(
-            FlextInfraUtilitiesCodemodNativePackage.codemod_layer_zero_files(
+            _codemod.FlextInfraUtilitiesCodemodNativePackage.codemod_layer_zero_files(
                 snapshot, root
             )
         )
@@ -117,11 +118,12 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         facts = (
             cls._runtime_letter_ranks(order),
             cls._reverse_import_targets(ranks),
-            FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root),
+            _codemod.FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root),
         )
-        guard = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
-            c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY,
+        guard = _codemod.FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
+            flext_infra.FlextInfraConfig.ssot_config_dir().parent
+            / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH,
+            flext_infra.c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY,
             snapshot=snapshot,
         )
         documents: dict[str, t.JsonMapping] = {}
@@ -131,7 +133,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
                 for relative, owner in ranks.values()
                 if owner == rank
                 and relative not in layer_zero
-                and Path(relative).name != c.Infra.INIT_PY
+                and Path(relative).name != flext_infra.c.Infra.INIT_PY
             )
             documents.update(
                 cls._layer_reverse_document(
@@ -159,9 +161,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         package, name, files = layer
         if not files or document is None:
             return {}
-        separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
+        separator = flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
         rule_id = (
-            f"{c.Infra.CODEMOD_REVERSE_IMPORT_SHAPE}{separator}"
+            f"{flext_infra.c.Infra.CODEMOD_REVERSE_IMPORT_SHAPE}{separator}"
             f"{package}{separator}{name}"
         )
         return {
@@ -211,30 +213,30 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             The bounded reverse-import documents keyed by rule id.
 
         """
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
+        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
+        separator = flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
         documents: dict[str, t.JsonMapping] = {}
         bounded = (
             (
-                c.Infra.CODEMOD_REVERSE_IMPORT_SETTINGS_SHAPE,
+                flext_infra.c.Infra.CODEMOD_REVERSE_IMPORT_SETTINGS_SHAPE,
                 zero,
-                (order.index(c.Infra.FacadeFamily.U), len(order)),
+                (order.index(flext_infra.c.Infra.FacadeFamily.U), len(order)),
                 (
                     "Reverse runtime import in a settings layer: only the "
                     "declaration facades up to `u` are runtime imports here."
                 ),
             ),
             (
-                c.Infra.CODEMOD_SETTINGS_PROTOCOLS_SHAPE,
+                flext_infra.c.Infra.CODEMOD_SETTINGS_PROTOCOLS_SHAPE,
                 [
                     relative
                     for relative in zero
                     if Path(relative).stem.lstrip("_")
-                    in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+                    in flext_infra.c.Infra.IMPORT_LAW_ROOT_SINGLETONS
                 ],
                 (
-                    order.index(c.Infra.FacadeFamily.T),
-                    order.index(c.Infra.FacadeFamily.P) + 1,
+                    order.index(flext_infra.c.Infra.FacadeFamily.T),
+                    order.index(flext_infra.c.Infra.FacadeFamily.P) + 1,
                 ),
                 "The protocols facade is TYPE_CHECKING-only in a settings layer.",
             ),
@@ -273,7 +275,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         later_modules = sorted(
             module for module, rank in targets.items() if owner < rank < ceiling
         )
-        exact = FlextInfraUtilitiesCodemodNativePackage.codemod_exact_names_rule
+        exact = (
+            _codemod.FlextInfraUtilitiesCodemodNativePackage
+        ).codemod_exact_names_rule
         branches: list[t.JsonValue] = []
         if later_letters:
             branches.append({
@@ -306,9 +310,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             ))
         if not branches:
             return None
-        guard_id = c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY
+        guard_id = flext_infra.c.Infra.CODEMOD_TYPE_CHECKING_GUARD_UTILITY
         return {
-            "language": c.Infra.CODEMOD_PYTHON_LANGUAGE,
+            "language": flext_infra.c.Infra.CODEMOD_PYTHON_LANGUAGE,
             "severity": "error",
             "utils": {guard_id: dict(guard)},
             "rule": {"not": {"matches": guard_id}, "any": branches},
@@ -330,7 +334,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             Each dotted module mapped to its relative path and layer rank.
 
         """
-        snapshots = FlextInfraUtilitiesWorkspaceSnapshot
+        snapshots = _utilities.FlextInfraUtilitiesWorkspaceSnapshot
         sources = {
             path: snapshots.workspace_source(snapshot, path).text
             for path in snapshots.workspace_python_files(snapshot, root)
@@ -338,7 +342,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         trees = {
             path: snapshots.workspace_module_tree(snapshot, path) for path in sources
         }
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
         located = {
             path: found
             for path in sources
@@ -357,7 +361,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             )
             for path in located
         }
-        other = order.index(c.Infra.IMPORT_LAW_OTHER_LAYER)
+        other = order.index(flext_infra.c.Infra.IMPORT_LAW_OTHER_LAYER)
         candidates = cls._service_candidates(
             {path: trees[path] for path, rank in ranks.items() if rank == other},
             trees,
@@ -400,7 +404,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             declared[path] = [
                 (name, frozenset(bases))
                 for name, bases, _line in (
-                    FlextInfraUtilitiesRopeAnalysisSourceScan.module_class_base_names(
+                    _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan.module_class_base_names(
                         tree
                     )
                 )
@@ -443,17 +447,17 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         """
         if not candidates:
             return frozenset()
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
-        base_layer = order.index(c.Infra.IMPORT_LAW_BASE_LAYER)
+        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
+        base_layer = order.index(flext_infra.c.Infra.IMPORT_LAW_BASE_LAYER)
         modules = {
             FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                 path, project_root=root
             ): (path, text)
             for path, text in sources.items()
-            if path.suffix == c.Infra.EXT_PYTHON
+            if path.suffix == flext_infra.c.Infra.EXT_PYTHON
         }
         roots = tuple(
-            m.Infra.SourceClassReference(
+            flext_infra.m.Infra.SourceClassReference(
                 target=name, attributes=("s",), qualified_base=f"{name}.s"
             )
             for name, (path, _text) in modules.items()
@@ -463,7 +467,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         declared = tuple(
             (
                 path,
-                m.Infra.SourceClassReference(
+                flext_infra.m.Infra.SourceClassReference(
                     target=name,
                     attributes=(node.name,),
                     qualified_base=f"{name}.{node.name}",
@@ -477,7 +481,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         if not roots or not declared:
             return frozenset()
         with snapshot.engine.frozen_layout() as project:
-            reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
+            reached = (
+                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
+            ).source_class_reaches(
                 project,
                 modules,
                 tuple(reference for _path, reference in declared),
@@ -515,7 +521,9 @@ class FlextInfraUtilitiesCodemodImportLawRules:
                 *(
                     alias.asname or alias.name.split(".")[0]
                     for alias in (
-                        node.names if isinstance(node, c.Infra.AST_IMPORT_TYPES) else ()
+                        node.names
+                        if isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES)
+                        else ()
                     )
                 ),
                 *((node.name,) if isinstance(node, ast.ClassDef) else ()),
@@ -533,14 +541,14 @@ class FlextInfraUtilitiesCodemodImportLawRules:
             Each runtime letter mapped to its layer rank.
 
         """
-        aliases = config.Infra.tooling.lazy_init.layer_aliases
+        aliases = flext_infra.config.Infra.tooling.lazy_init.layer_aliases
         return {
             letter: order.index(
                 letter
                 if letter in order
-                else aliases.get(letter, c.Infra.IMPORT_LAW_BASE_LAYER)
+                else aliases.get(letter, flext_infra.c.Infra.IMPORT_LAW_BASE_LAYER)
             )
-            for letter in u.runtime_alias_names(c.Infra.PKG_CORE_UNDERSCORE)
+            for letter in u.runtime_alias_names(flext_infra.c.Infra.PKG_CORE_UNDERSCORE)
         }
 
 

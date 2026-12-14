@@ -11,7 +11,8 @@ from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.release._release import FlextInfraReleaseReleaseBuild
 
 
@@ -38,7 +39,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
         """
         if forge is None:
             return r[bool].fail("release forge port is not bound")
-        if ctx.index and not config.Infra.release.publish_index:
+        if ctx.index and not flext_infra.config.Infra.release.publish_index:
             return r[bool].fail(
                 "package index publication is disabled by release policy"
             )
@@ -436,7 +437,7 @@ class FlextInfraReleaseReleasePublish(FlextInfraReleaseReleaseBuild):
                     "publish",
                     "--no-config",
                     "--publish-url",
-                    config.Infra.release.publish_url,
+                    flext_infra.config.Infra.release.publish_url,
                     "--check-url",
                     c.Infra.PYPI_SIMPLE_INDEX_URL,
                     "--trusted-publishing",

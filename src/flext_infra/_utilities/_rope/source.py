@@ -12,15 +12,9 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from operator import itemgetter
 from pathlib import Path
 
-from flext_infra import c, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeBase,
-)
+from flext_infra import _utilities, c, p, t
+from flext_infra._utilities import FlextInfraUtilitiesDiscovery, _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
 class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
@@ -43,7 +37,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: A direct field has competing annotated declarations.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Class field declarations require a native source module"
@@ -84,7 +78,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: Rope reports competing return-annotation roots.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Return annotations require a native source module"
@@ -122,7 +116,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: A parameter has competing native annotation roots.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Parameter annotations require a native source module"
@@ -186,7 +180,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             TypeError: The declaring module is not a native source module.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Type parameters require a native source module"
@@ -389,14 +383,16 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             TypeError: If the resource is not a Rope file resource.
 
         """
-        if not FlextInfraUtilitiesRopeRuntime.file_resource(resource):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.file_resource(resource):
             msg = f"expected a Rope file resource: {resource.path}"
             raise TypeError(msg)
         source: str = resource.read()
         for start, end, replacement in sorted(changes, key=itemgetter(0), reverse=True):
             source = source[:start] + replacement + source[end:]
         if apply and source != resource.read():
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+            (
+                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            ).contained_write_targets(
                 Path(rope_project.root.real_path), (Path(resource.real_path),)
             )
             resource.write(source)

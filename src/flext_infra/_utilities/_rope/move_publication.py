@@ -12,14 +12,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, t
-from flext_infra._models import FlextInfraModelsTransformers
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
+from flext_infra import _models, c, m, p, r, t
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesRopeMovePublication:
@@ -67,7 +61,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         resource = module.get_resource()
         if resource is None:
             return r[str].fail("Lazy publication move requires a source resource")
-        changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        changed = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, module.source_code, tuple(edits.values())
         )
         return r[str].ok(changed.new_contents)
@@ -93,7 +87,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 "Class publication requires a native source identity"
             )
         index = module.get_source_binding_index()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_binding_index(index):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_binding_index(index):
             return result_type.fail(
                 "Class publication requires the native binding index"
             )
@@ -144,7 +138,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             masked = attributes.get(original)
             if (
                 masked is not None
-                and FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
+                and _rope.FlextInfraUtilitiesRopeRuntimeModules.native_object_identity(
                     masked.get_object()
                 )
                 != identity
@@ -259,7 +253,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             TypeError: The SDK did not supply its word query contract.
 
         """
-        word = FlextInfraUtilitiesRopeRuntimeModules.runtime_callable(
+        word = _rope.FlextInfraUtilitiesRopeRuntimeModules.runtime_callable(
             "rope.base.worder", "Worder"
         )(module.source_code)
         if not isinstance(word, p.Infra.RopeWorder):
@@ -277,7 +271,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             The import binding for the declared absolute installer, if proven.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         binding = mapping.callee_binding
         modules = (
             c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
@@ -327,12 +321,12 @@ class FlextInfraUtilitiesRopeMovePublication:
             return False
         if mapping.callee_member is None:
             return True
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         installed_module = supplier.get_object()
         unknown = runtime.runtime_callable("rope.base.pyobjects", "get_unknown")()
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
-            module.pycore.project, mapping.callee_member
-        )
+        finder = (
+            _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        ).lexical_occurrence_finder(module.pycore.project, mapping.callee_member)
         for item in finder.find_occurrences(pymodule=module):
             context = index.context_at(item.offset)
             if (
@@ -381,7 +375,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         name = word.get_splitted_primary_before(occurrence.get_word_range()[1])[0]
         if not name.isidentifier():
             return False
-        types = FlextInfraUtilitiesRopeRuntimeTypes
+        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
         if types.imported_module(binding) or types.imported_name(binding):
             return cls._preceding_publication_import(
                 module, index, name, occurrence.offset
@@ -480,9 +474,9 @@ class FlextInfraUtilitiesRopeMovePublication:
         """
         scope = module.get_scope()
         binding = scope.get_defined_names().get(name)
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.lexical_occurrence_finder(
-            module.pycore.project, name
-        )
+        finder = (
+            _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        ).lexical_occurrence_finder(module.pycore.project, name)
         offsets: list[int] = []
         for occurrence in finder.find_occurrences(pymodule=module):
             if occurrence.get_primary_range() != occurrence.get_word_range():
@@ -532,7 +526,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             for argument in mapping.arguments
             if argument.selector in {1, "module_globals"}
         )
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         region = mapping.call_region
         scope = module.get_scope()
         return (
@@ -601,13 +595,15 @@ class FlextInfraUtilitiesRopeMovePublication:
             message = "Class publication requires a native source resource"
             raise ValueError(message)
         project = module.pycore.project
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         declaration = runtime.qualified_name(
             project,
             identity.rpartition("::")[2],
             module_name=identity.partition("::")[0],
         )
-        resolve = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
+        resolve = (
+            _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
+        ).source_member_resolver(
             project, sources={package: (Path(resource.real_path), module.source_code)}
         )
         return frozenset(
@@ -853,7 +849,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         if resource is None:
             message = "Class publication literal has no native source resource"
             raise ValueError(message)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         package = module.get_name().removesuffix(".__init__")
         uses: set[tuple[str, int]] = set()
         for project in dict.fromkeys((module.pycore.project, *projects)):
@@ -899,10 +895,10 @@ class FlextInfraUtilitiesRopeMovePublication:
             path /= c.Infra.INIT_PY
         if path != Path(resource.real_path):
             return None
-        candidate = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+        candidate = _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
             project, path
         )
-        snapshot = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        snapshot = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             project.get_pymodule(candidate)
         )
         if snapshot.source_code != module.source_code:
@@ -935,7 +931,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 and prefix.lower() in {"", "r", "u"}
                 and suffix == original + quote
             ):
-                return FlextInfraModelsTransformers.SourceRewrite(
+                return _models.FlextInfraModelsTransformers.SourceRewrite(
                     start=start + len(prefix) + len(quote),
                     end=end - len(quote),
                     text=replacement,
@@ -971,7 +967,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             relocated = moves.get(absolute)
             if relocated is not None:
                 start, end = declaration.module_region
-                edits[start, end] = FlextInfraModelsTransformers.SourceRewrite(
+                edits[start, end] = _models.FlextInfraModelsTransformers.SourceRewrite(
                     start=start, end=end, text=relocated
                 )
         return r[bool].ok(value=True)
@@ -986,7 +982,7 @@ class FlextInfraUtilitiesRopeMovePublication:
         """
         installer = mapping.callee_binding
         return (
-            FlextInfraUtilitiesRopeRuntimeTypes.imported_name(installer)
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.imported_name(installer)
             and installer.imported_name == "install_lazy_exports"
             and installer.imported_module.module_name == c.Infra.LAZY_BOOTSTRAP_MODULE
             and installer.imported_module.level == 0
@@ -1015,7 +1011,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             return result_type.fail("Lazy publication move requires one native wrapper")
         wrapper = wrappers[0]
         if not (
-            FlextInfraUtilitiesRopeRuntimeTypes.imported_name(wrapper)
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.imported_name(wrapper)
             and wrapper.imported_name == "MappingProxyType"
             and wrapper.imported_module.module_name == "types"
             and wrapper.imported_module.level == 0
@@ -1071,7 +1067,7 @@ class FlextInfraUtilitiesRopeMovePublication:
             if literal.failure:
                 return r[bool].from_failure(literal)
             start, end = regions[0]
-            edits[start, end] = FlextInfraModelsTransformers.SourceRewrite(
+            edits[start, end] = _models.FlextInfraModelsTransformers.SourceRewrite(
                 start=start, end=end, text=literal.value
             )
         return r[bool].ok(value=True)

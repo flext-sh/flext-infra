@@ -6,11 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, p, r
+import flext_infra
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraUtilitiesProcess:
@@ -18,11 +21,11 @@ class FlextInfraUtilitiesProcess:
 
     @staticmethod
     def tool_outcome(
-        outcome: p.Cli.ProcessOutcome,
+        outcome: flext_infra.p.Cli.ProcessOutcome,
         *,
         findings: int,
         findings_exit_codes: tuple[int, ...],
-    ) -> c.Infra.ToolOutcome:
+    ) -> flext_infra.c.Infra.ToolOutcome:
         """Classify one completed tool run as clean, findings or error.
 
         A tool completes cleanly with a success status and nothing reported,
@@ -36,21 +39,23 @@ class FlextInfraUtilitiesProcess:
 
         """
         if outcome.timed_out or outcome.forwarded_signal is not None:
-            return c.Infra.ToolOutcome.ERROR
+            return flext_infra.c.Infra.ToolOutcome.ERROR
         status = outcome.raw_return_code
-        if status == c.Cli.EXIT_CODE_SUCCESS:
+        if status == flext_infra.c.Cli.EXIT_CODE_SUCCESS:
             return (
-                c.Infra.ToolOutcome.FINDINGS if findings else c.Infra.ToolOutcome.CLEAN
+                flext_infra.c.Infra.ToolOutcome.FINDINGS
+                if findings
+                else flext_infra.c.Infra.ToolOutcome.CLEAN
             )
         if status in findings_exit_codes and findings:
-            return c.Infra.ToolOutcome.FINDINGS
-        return c.Infra.ToolOutcome.ERROR
+            return flext_infra.c.Infra.ToolOutcome.FINDINGS
+        return flext_infra.c.Infra.ToolOutcome.ERROR
 
     @staticmethod
     def native_probe(
         cmd: Sequence[str],
-        request: p.Cli.RunRequest,
-    ) -> p.Result[p.Cli.CommandOutput]:
+        request: flext_infra.p.Cli.RunRequest,
+    ) -> flext_infra.p.Result[flext_infra.p.Cli.CommandOutput]:
         """Run one native probe whose child status alone decides success.
 
         A child that exits zero without a timeout or forwarded signal
@@ -68,7 +73,9 @@ class FlextInfraUtilitiesProcess:
             return run
         output = run.value
         if not u.Cli.process_succeeded(output.outcome):
-            return r[p.Cli.CommandOutput].fail(output.stderr or output.stdout)
+            return flext_infra.r[flext_infra.p.Cli.CommandOutput].fail(
+                output.stderr or output.stdout
+            )
         if output.stderr.strip():
             u.warning(
                 "native probe reported diagnostics",

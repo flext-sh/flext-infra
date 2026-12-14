@@ -8,17 +8,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesGit,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesRepository,
-)
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRemote
+import flext_infra
+from flext_infra import _utilities, p
+from flext_infra._utilities import _git
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from flext_infra import FlextInfraConfig, t
+
 
 _GITHUB_REPO_PATH_SEGMENTS = 2
 """A GitHub repository path is exactly ``<organization>/<repository>``."""
@@ -30,7 +32,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
     @staticmethod
     def _config() -> FlextInfraConfig:
 
-        return config
+        return flext_infra.config
 
     @staticmethod
     def docs_github_repos(
@@ -47,29 +49,35 @@ class FlextInfraUtilitiesDocsGithubLinks:
 
         """
         root = (
-            FlextInfraUtilitiesGit
+            _utilities.FlextInfraUtilitiesGit
             .git_repository_root(
-                m.Infra.GitRepoRequest(repo_root=repository_root),
+                flext_infra.m.Infra.GitRepoRequest(repo_root=repository_root),
             )
             .unwrap()
             .repository_root
         )
-        identity = FlextInfraUtilitiesGit.git_identity(
-            m.Infra.GitRepoRequest(repo_root=root),
+        identity = _utilities.FlextInfraUtilitiesGit.git_identity(
+            flext_infra.m.Infra.GitRepoRequest(repo_root=root),
         ).unwrap()
         if identity.superproject_root is not None:
             root = identity.superproject_root
-            identity = FlextInfraUtilitiesGit.git_identity(
-                m.Infra.GitRepoRequest(repo_root=root),
+            identity = _utilities.FlextInfraUtilitiesGit.git_identity(
+                flext_infra.m.Infra.GitRepoRequest(repo_root=root),
             ).unwrap()
-        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            root
-        ).unwrap()
-        integration = FlextInfraUtilitiesRepository.resolve_integration_branch(
-            root,
-            policy_branch=inputs.spec.branch_policy.integration_branch,
-            inputs=inputs,
-        ).unwrap()
+        inputs = (
+            (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+            .load_codegen_inputs(root)
+            .unwrap()
+        )
+        integration = (
+            (_utilities.FlextInfraUtilitiesRepository)
+            .resolve_integration_branch(
+                root,
+                policy_branch=inputs.spec.branch_policy.integration_branch,
+                inputs=inputs,
+            )
+            .unwrap()
+        )
         declarations: list[tuple[str, str, Path]] = []
         if identity.origin_remote is not None:
             declarations.append(
@@ -79,7 +87,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
                     root,
                 ),
             )
-        members = FlextInfraUtilitiesGit.git_submodule_declarations(
+        members = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
             root,
         ).unwrap()
         for member in members:
@@ -90,7 +98,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
             declarations.append((member.url, branch, root / member.path))
         repositories: list[p.Infra.DocsGithubRepoSpec] = []
         for url, branch, checkout in declarations:
-            canonical = FlextInfraUtilitiesGitRemote.canonical_origin_remote(url)
+            canonical = _git.FlextInfraUtilitiesGitRemote.canonical_origin_remote(url)
             if canonical.startswith("git@github.com:"):
                 path = canonical.removeprefix("git@github.com:")
             else:
@@ -98,7 +106,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
                 if parsed.hostname != "github.com":
                     continue
                 path = parsed.path.strip("/")
-            pieces = path.removesuffix(c.GIT_DIR_NAME).split("/")
+            pieces = path.removesuffix(flext_infra.c.GIT_DIR_NAME).split("/")
             if len(pieces) != _GITHUB_REPO_PATH_SEGMENTS or not all(pieces):
                 message = (
                     f"GitHub declaration must name one owner and repository: {url}"
@@ -106,7 +114,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
                 raise ValueError(message)
             organization, repository = pieces
             repositories.append(
-                m.Infra.DocsGithubRepoSpec(
+                flext_infra.m.Infra.DocsGithubRepoSpec(
                     organization=organization,
                     repository=repository,
                     branch=branch,
@@ -184,7 +192,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
             The resulting ``t.RegexMatch | None``.
 
         """
-        return c.Infra.DOCS_GITHUB_BLOB_TREE_RE.match(target.strip())
+        return flext_infra.c.Infra.DOCS_GITHUB_BLOB_TREE_RE.match(target.strip())
 
     @staticmethod
     def docs_github_governed_path(refpath: str, branch: str) -> str | None:
@@ -411,7 +419,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
         org = match.group("org")
         if org in FlextInfraUtilitiesDocsGithubLinks.docs_stale_github_organizations():
             issues.append(
-                m.Infra.AuditIssue(
+                flext_infra.m.Infra.AuditIssue(
                     file=file,
                     issue_type="stale_github_organization",
                     severity="high",
@@ -438,7 +446,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
             is None
         ):
             issues.append(
-                m.Infra.AuditIssue(
+                flext_infra.m.Infra.AuditIssue(
                     file=file,
                     issue_type="wrong_github_branch",
                     severity="high",
@@ -454,7 +462,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
         )
         if local is not None and not local.exists():
             issues.append(
-                m.Infra.AuditIssue(
+                flext_infra.m.Infra.AuditIssue(
                     file=file,
                     issue_type="broken_github_link",
                     severity="high",

@@ -6,8 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import c, m, p
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
+from typing import TYPE_CHECKING
+
+import flext_infra
+from flext_infra._utilities import _docs
+
+if TYPE_CHECKING:
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesDocsGenerateSources:
@@ -34,22 +39,22 @@ class FlextInfraUtilitiesDocsGenerateSources:
         package_name = scope.package_name
         language = scope.documentation_language
         project_class = scope.project_class
-        if scope.name != c.Infra.RK_ROOT:
-            state = FlextInfraUtilitiesDocsScope.project_state(
+        if scope.name != flext_infra.c.Infra.RK_ROOT:
+            state = _docs.FlextInfraUtilitiesDocsScope.project_state(
                 scope.path, metadata_projection=metadata_projection
             )
-            if not FlextInfraUtilitiesDocsScope.scope_enabled(state.docs_meta):
+            if not _docs.FlextInfraUtilitiesDocsScope.scope_enabled(state.docs_meta):
                 msg = f"docs scope is disabled in its metadata: {scope.path}"
                 raise ValueError(msg)
             name = state.project_name
             package_name = state.package_name
-            language = FlextInfraUtilitiesDocsScope.docs_documentation_language(
+            language = _docs.FlextInfraUtilitiesDocsScope.docs_documentation_language(
                 state.docs_meta
             )
-            project_class = FlextInfraUtilitiesDocsScope.classify_project_from_meta(
-                state.project_name, state.docs_meta
-            )
-        return m.Infra.DocScope.model_validate({
+            project_class = (
+                _docs.FlextInfraUtilitiesDocsScope
+            ).classify_project_from_meta(state.project_name, state.docs_meta)
+        return flext_infra.m.Infra.DocScope.model_validate({
             "name": (name),
             "path": (scope.path),
             "report_dir": (scope.report_dir),

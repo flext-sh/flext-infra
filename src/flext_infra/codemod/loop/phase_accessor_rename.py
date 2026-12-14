@@ -10,9 +10,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
-from flext_infra.refactor import FlextInfraRefactorAccessor
-from flext_infra.refactor._accessor import FlextInfraRefactorAccessorOrigin
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.refactor import FlextInfraRefactorAccessor, _accessor
+from flext_infra.transformers import _semantic
 
 
 class FlextInfraCodemodLoopPhaseAccessorRename(
@@ -64,7 +63,7 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
         with u.Infra.workspace_planned_source_view(
             rope_workspace.rope_project, sources
         ) as snapshot:
-            resolver = FlextInfraRefactorAccessorOrigin(snapshot)
+            resolver = _accessor.FlextInfraRefactorAccessorOrigin(snapshot)
             edits: list[p.Infra.SemanticMigrationEdit] = []
             for py_file, source in sources.items():
                 if not py_file.is_relative_to(root) or py_file.suffix not in {
@@ -109,7 +108,7 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
 
         """
         del preflight
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return _semantic.FlextInfraTransformersSemanticPublication.edit_file_plans(
             root, self.plan_edits(root, rope_workspace, sources), owner=self.name
         )
 

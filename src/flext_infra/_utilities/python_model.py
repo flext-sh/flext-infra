@@ -13,15 +13,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Hashable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeSourceBindingCollector,
-)
+import flext_infra
+from flext_infra._utilities import _rope
+
+if TYPE_CHECKING:
+    from collections.abc import Hashable, Iterator, Mapping, MutableMapping
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesPythonModel:
@@ -29,18 +31,19 @@ class FlextInfraUtilitiesPythonModel:
 
     @staticmethod
     def python_model_run(
-        source_project: p.Infra.RopeProject,
+        source_project: flext_infra.p.Infra.RopeProject,
         module_files: Mapping[str, Path],
         *,
-        module_facts: MutableMapping[Hashable, p.Infra.PythonModuleFacts] | None = None,
-    ) -> p.Infra.PythonModelRun:
+        module_facts: MutableMapping[Hashable, flext_infra.p.Infra.PythonModuleFacts]
+        | None = None,
+    ) -> flext_infra.p.Infra.PythonModelRun:
         """Open one static model run with empty fact caches.
 
         Returns:
             The run every query of this model reads and caches through.
 
         """
-        return m.Infra.PythonModelRun(
+        return flext_infra.m.Infra.PythonModelRun(
             source_project=source_project,
             module_files=module_files,
             modules=module_facts if module_facts is not None else {},
@@ -49,8 +52,8 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_module_at(
-        cls, run: p.Infra.PythonModelRun, path: Path, name: str
-    ) -> p.Infra.PythonModuleFacts:
+        cls, run: flext_infra.p.Infra.PythonModelRun, path: Path, name: str
+    ) -> flext_infra.p.Infra.PythonModuleFacts:
         """Return the facts of ``path`` under its dotted module name.
 
         The source project owns the one parse; its invalidation replaces the
@@ -65,7 +68,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         project = run.source_project
         parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
         )
         facts = run.modules.get(parsed)
         if facts is None:
@@ -94,17 +97,17 @@ class FlextInfraUtilitiesPythonModel:
     @classmethod
     def _python_model_facts(
         cls, path: Path, name: str, tree: ast.Module
-    ) -> p.Infra.PythonModuleFacts:
+    ) -> flext_infra.p.Infra.PythonModuleFacts:
         """Derive one module's top-level facts from its syntax tree.
 
         Returns:
             The members, imports, exports, classes and assigned values.
 
         """
-        draft = m.Infra.PythonModuleFactsDraft(
+        draft = flext_infra.m.Infra.PythonModuleFactsDraft(
             path=path,
             name=name,
-            is_init=path.name == c.Infra.INIT_PY,
+            is_init=path.name == flext_infra.c.Infra.INIT_PY,
             members={},
             imports={},
             classes={},
@@ -131,7 +134,7 @@ class FlextInfraUtilitiesPythonModel:
                     cls._python_model_on_augment(draft, node)
                 case _:
                     pass
-        return m.Infra.PythonModuleFacts(
+        return flext_infra.m.Infra.PythonModuleFacts(
             path=path,
             declaration_only=all(
                 (
@@ -158,7 +161,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @staticmethod
     def _python_model_bind(
-        draft: p.Infra.PythonModuleFactsDraft,
+        draft: flext_infra.p.Infra.PythonModuleFactsDraft,
         member: str,
         kind: t.Infra.PythonMemberKind,
     ) -> None:
@@ -170,7 +173,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def _python_model_on_import(
-        cls, draft: p.Infra.PythonModuleFactsDraft, node: ast.Import
+        cls, draft: flext_infra.p.Infra.PythonModuleFactsDraft, node: ast.Import
     ) -> None:
         """Bind each ``import`` name to its top package or its full alias path."""
         for alias in node.names:
@@ -181,7 +184,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def _python_model_on_import_from(
-        cls, draft: p.Infra.PythonModuleFactsDraft, node: ast.ImportFrom
+        cls, draft: flext_infra.p.Infra.PythonModuleFactsDraft, node: ast.ImportFrom
     ) -> None:
         """Bind each ``from`` import, skipping a package's own submodule import.
 
@@ -211,7 +214,7 @@ class FlextInfraUtilitiesPythonModel:
     @classmethod
     def _python_model_on_assign(
         cls,
-        draft: p.Infra.PythonModuleFactsDraft,
+        draft: flext_infra.p.Infra.PythonModuleFactsDraft,
         node: ast.Assign | ast.AnnAssign,
         parent: ast.AST,
     ) -> None:
@@ -231,7 +234,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @staticmethod
     def _python_model_derived_all(
-        draft: p.Infra.PythonModuleFactsDraft, value: ast.expr | None
+        draft: flext_infra.p.Infra.PythonModuleFactsDraft, value: ast.expr | None
     ) -> list[str | None] | None:
         """Read ``__all__ = tuple(NAME)`` over an earlier literal dict ``NAME``.
 
@@ -261,7 +264,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def _python_model_on_augment(
-        cls, draft: p.Infra.PythonModuleFactsDraft, node: ast.AugAssign
+        cls, draft: flext_infra.p.Infra.PythonModuleFactsDraft, node: ast.AugAssign
     ) -> None:
         """Extend a declared ``__all__`` by an ``__all__ += ...`` statement."""
         if (
@@ -288,7 +291,7 @@ class FlextInfraUtilitiesPythonModel:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.stmt):
                 yield child, node
-                if not isinstance(child, c.Infra.AST_DEFINITION_TYPES):
+                if not isinstance(child, flext_infra.c.Infra.AST_DEFINITION_TYPES):
                     yield from cls._python_model_statements(child)
             elif isinstance(child, (ast.excepthandler, ast.match_case)):
                 yield from cls._python_model_statements(child)
@@ -312,7 +315,7 @@ class FlextInfraUtilitiesPythonModel:
         def bind(target: ast.expr) -> None:
             if isinstance(target, ast.Name):
                 names.append(target.id)
-            elif isinstance(target, c.Infra.AST_SEQUENCE_DISPLAY_TYPES):
+            elif isinstance(target, flext_infra.c.Infra.AST_SEQUENCE_DISPLAY_TYPES):
                 for element in target.elts:
                     bind(element)
             elif isinstance(target, ast.Starred):
@@ -333,7 +336,7 @@ class FlextInfraUtilitiesPythonModel:
         bound: set[str] = set()
         exports: list[str | None] | None = None
         for statement, parent in cls._python_model_statements(node):
-            if isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES):
+            if isinstance(statement, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES):
                 for target_name in cls._python_model_assigned(statement):
                     if target_name in bound and isinstance(
                         parent, (ast.If, ast.ExceptHandler)
@@ -342,7 +345,7 @@ class FlextInfraUtilitiesPythonModel:
                     bound.add(target_name)
                     if target_name == "__all__":
                         exports = cls._python_model_all(statement.value)
-            elif isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
+            elif isinstance(statement, flext_infra.c.Infra.AST_DEFINITION_TYPES):
                 bound.add(statement.name)
         return cls._python_model_literal(exports)
 
@@ -359,7 +362,7 @@ class FlextInfraUtilitiesPythonModel:
             Each runtime import statement.
 
         """
-        guard = FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test
+        guard = _rope.FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test
         for statement in body:
             match statement:
                 case ast.Import() | ast.ImportFrom():
@@ -449,7 +452,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         if isinstance(value, ast.Constant):
             return [value.value if isinstance(value.value, str) else None]
-        if isinstance(value, c.Infra.AST_NAME_REFERENCE_TYPES):
+        if isinstance(value, flext_infra.c.Infra.AST_NAME_REFERENCE_TYPES):
             return [None]
         if isinstance(value, ast.Starred):
             return cls._python_model_entries(value.value)
@@ -506,8 +509,8 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_module(
-        cls, run: p.Infra.PythonModelRun, name: str
-    ) -> p.Infra.PythonModuleFacts | None:
+        cls, run: flext_infra.p.Infra.PythonModelRun, name: str
+    ) -> flext_infra.p.Infra.PythonModuleFacts | None:
         """Return the facts of the module a dotted name resolves to.
 
         Returns:
@@ -519,7 +522,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_namespace_bases(
-        cls, run: p.Infra.PythonModelRun, name: str, owner: str
+        cls, run: flext_infra.p.Infra.PythonModelRun, name: str, owner: str
     ) -> Sequence[str]:
         """Return the base expressions of every class nested in a top-level class.
 
@@ -535,7 +538,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         project = run.source_project
         parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 project, run.module_files[name]
             )
         )
@@ -554,7 +557,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @staticmethod
     def python_model_exports(
-        module: p.Infra.PythonModuleFacts,
+        module: flext_infra.p.Infra.PythonModuleFacts,
     ) -> Sequence[str] | None:
         """Return the explicit ``__all__`` names, ``None`` if absent.
 
@@ -575,7 +578,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @staticmethod
     def python_model_implicit_exports(
-        module: p.Infra.PythonModuleFacts,
+        module: flext_infra.p.Infra.PythonModuleFacts,
     ) -> Sequence[str]:
         """Return the classes and assignments a module binds itself.
 
@@ -590,7 +593,9 @@ class FlextInfraUtilitiesPythonModel:
         )
 
     @staticmethod
-    def python_model_defines(module: p.Infra.PythonModuleFacts, name: str) -> bool:
+    def python_model_defines(
+        module: flext_infra.p.Infra.PythonModuleFacts, name: str
+    ) -> bool:
         """Return whether a module binds ``name`` itself (not through an import).
 
         Returns:
@@ -600,7 +605,9 @@ class FlextInfraUtilitiesPythonModel:
         return module.members.get(name) not in {None, "alias"}
 
     @staticmethod
-    def python_model_value_root(module: p.Infra.PythonModuleFacts, name: str) -> str:
+    def python_model_value_root(
+        module: flext_infra.p.Infra.PythonModuleFacts, name: str
+    ) -> str:
         """Return the root name of an attribute bound to a name or attribute chain.
 
         Returns:
@@ -611,7 +618,9 @@ class FlextInfraUtilitiesPythonModel:
         return parts[0] if all(part.isidentifier() for part in parts) else ""
 
     @staticmethod
-    def python_model_class_alias(module: p.Infra.PythonModuleFacts, name: str) -> str:
+    def python_model_class_alias(
+        module: flext_infra.p.Infra.PythonModuleFacts, name: str
+    ) -> str:
         """Return the local class a module-level name is bound to (``c = Cls``).
 
         Returns:
@@ -622,7 +631,9 @@ class FlextInfraUtilitiesPythonModel:
         return target if target in module.classes else ""
 
     @classmethod
-    def python_model_letters(cls, module: p.Infra.PythonModuleFacts) -> frozenset[str]:
+    def python_model_letters(
+        cls, module: flext_infra.p.Infra.PythonModuleFacts
+    ) -> frozenset[str]:
         """Return exported lower-case names bound to a class or imported name.
 
         Returns:
@@ -640,7 +651,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_facade_owner(
-        cls, module: p.Infra.PythonModuleFacts
+        cls, module: flext_infra.p.Infra.PythonModuleFacts
     ) -> tuple[str, str] | None:
         """Return the published ``(alias, class)`` facade pair of one module.
 
@@ -666,7 +677,9 @@ class FlextInfraUtilitiesPythonModel:
         return next(iter(owners), None)
 
     @classmethod
-    def python_model_resolve(cls, run: p.Infra.PythonModelRun, dotted: str) -> str:
+    def python_model_resolve(
+        cls, run: flext_infra.p.Infra.PythonModelRun, dotted: str
+    ) -> str:
         """Resolve the defining identity through the invocation's native model.
 
         Returns:
@@ -699,14 +712,14 @@ class FlextInfraUtilitiesPythonModel:
         path = run.module_files.get(module_name)
         if path is None:
             return dotted
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 run.source_project, path
             ),
         )
         value = module.get_attribute(name).get_object()
-        if not isinstance(value, p.Infra.RopeNamedObject):
+        if not isinstance(value, flext_infra.p.Infra.RopeNamedObject):
             msg = f"published binding has no native declaration: {dotted}"
             raise TypeError(msg)
         owner = value.get_module()
@@ -717,7 +730,7 @@ class FlextInfraUtilitiesPythonModel:
 
     @classmethod
     def python_model_ancestors(
-        cls, run: p.Infra.PythonModelRun, dotted: str
+        cls, run: flext_infra.p.Infra.PythonModelRun, dotted: str
     ) -> frozenset[str]:
         """Read transitive class ancestry from the invocation's native objects.
 
@@ -729,9 +742,9 @@ class FlextInfraUtilitiesPythonModel:
         path = run.module_files.get(module_name)
         if path is None:
             return frozenset()
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 run.source_project, path
             ),
         )
@@ -743,9 +756,9 @@ class FlextInfraUtilitiesPythonModel:
             if id(value) in visited:
                 continue
             visited.add(id(value))
-            if isinstance(value, p.Infra.RopeClassObject):
+            if isinstance(value, flext_infra.p.Infra.RopeClassObject):
                 for base in value.get_superclasses():
-                    if isinstance(base, p.Infra.RopeNamedObject):
+                    if isinstance(base, flext_infra.p.Infra.RopeNamedObject):
                         owner = base.get_module()
                         if owner is not None:
                             found.add(f"{owner.get_name()}.{base.get_name()}")

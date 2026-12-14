@@ -6,12 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
+from typing import TYPE_CHECKING
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, t
+import flext_infra
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesDependencyRequirements:
@@ -36,7 +42,7 @@ class FlextInfraUtilitiesDependencyRequirements:
                     ),
                 )
             return values
-        if isinstance(raw, c.SEQUENCE_PAIR_TYPES):
+        if isinstance(raw, flext_infra.c.SEQUENCE_PAIR_TYPES):
             return [item for item in raw if isinstance(item, str)]
         return []
 

@@ -15,7 +15,7 @@ from functools import cache, partial
 from pathlib import Path
 
 from flext_infra import u
-from tests import c, config, m, t, tm
+from tests import c, config, m, tm
 from tests._utilities import TestsFlextInfraUtilitiesProjectFixture
 
 
@@ -133,8 +133,7 @@ class TestsFlextInfraUtilitiesGit:
                 m.Infra.GitRefRequest(repo_root=repo_root, reference=ref_name),
             ),
         )
-        exists: bool = t.Infra.BOOL_ADAPTER.validate_python(report.value)
-        return exists
+        return report.value
 
     @staticmethod
     def configure_local_origin(repo_root: Path, remote_root: Path) -> Path:

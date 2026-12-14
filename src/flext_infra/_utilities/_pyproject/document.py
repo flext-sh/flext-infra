@@ -16,17 +16,15 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 
-from flext_infra import c, config, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependencies,
-    FlextInfraUtilitiesManagedConflicts,
     FlextInfraUtilitiesNativeTooling,
+    _git,
+    _pyproject,
 )
-from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeRoots
-from flext_infra._utilities._pyproject import (
-    FlextInfraUtilitiesPyprojectOverlay,
-    FlextInfraUtilitiesPyprojectUvSources,
-)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectUvSources
 
 
 class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources):
@@ -136,10 +134,12 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         recovered = FlextInfraUtilitiesPyprojectDocument._live_text_memo.get(raw)
         if recovered is not None:
             return recovered
-        spec_result = FlextInfraUtilitiesManagedConflicts.pyproject_managed_file()
+        spec_result = (
+            _utilities.FlextInfraUtilitiesManagedConflicts
+        ).pyproject_managed_file()
         if spec_result.failure:
             return r[str].from_failure(spec_result)
-        recovered = FlextInfraUtilitiesManagedConflicts.recover_managed_toml(
+        recovered = _utilities.FlextInfraUtilitiesManagedConflicts.recover_managed_toml(
             raw,
             conflict_sections=spec_result.value.conflict_sections,
         )
@@ -169,7 +169,9 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         )
         if live.failure or not regenerate_managed_tools:
             return live
-        return FlextInfraUtilitiesManagedConflicts.pyproject_regeneration_source(
+        return (
+            _utilities.FlextInfraUtilitiesManagedConflicts
+        ).pyproject_regeneration_source(
             live.value,
         )
 
@@ -555,7 +557,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         """
         if not (repository_root / c.Infra.GITMODULES).exists(follow_symlinks=False):
             return ()
-        declared = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
+        declared = _git.FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
             repository_root
         )
         if declared.failure:
@@ -588,13 +590,13 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
             ValueError: If the topology root or the declarations are invalid.
 
         """
-        topology = FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
+        topology = _git.FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
             m.Infra.GitRepoRequest(repo_root=project_root),
         )
         if topology.failure:
             msg = topology.error or f"invalid repository topology: {project_root}"
             raise ValueError(msg)
-        declared = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
+        declared = _git.FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
             topology.value.repository_root,
         )
         if declared.failure:
@@ -951,7 +953,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 if canonical.failure:
                     return r[bool].from_failure(canonical)
                 normalized_custom.append(canonical.value)
-            FlextInfraUtilitiesPyprojectOverlay.sync_member_dev_provenance(
+            _pyproject.FlextInfraUtilitiesPyprojectOverlay.sync_member_dev_provenance(
                 source,
                 custom=normalized_custom,
                 group=group,
@@ -1023,7 +1025,9 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 )
                 if custom.failure:
                     return r[str].from_failure(custom)
-                FlextInfraUtilitiesPyprojectOverlay.sync_member_dev_provenance(
+                (
+                    _pyproject.FlextInfraUtilitiesPyprojectOverlay
+                ).sync_member_dev_provenance(
                     source,
                     custom=custom.value,
                     group=group,
@@ -1123,7 +1127,7 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
                 group
                 for group in (
                     FlextInfraUtilitiesNativeTooling.native_tool_setting(
-                        config.Infra.tooling,
+                        flext_infra.config.Infra.tooling,
                         c.Infra.DEPTRY,
                         "optional_dependencies_dev_groups",
                         TypeForm(Sequence[str]),

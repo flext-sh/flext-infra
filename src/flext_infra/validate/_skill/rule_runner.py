@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraValidateSkillRuleRunner:
-    """Run one rule (ast-grep or custom script) and count its violations.
+    """Run one declared custom rule and count its violations.
 
     Composed into FlextInfraSkillValidator via inheritance; self-contained
     (all inputs passed as arguments, no validator state).
@@ -37,118 +37,15 @@ class FlextInfraValidateSkillRuleRunner:
         group = (
             u.Cli.json_get_str_key(rule_obj, c.Infra.GROUP, default=rule_id) or rule_id
         )
-        match rule_type:
-            case "ast-grep":
-                count = self._run_ast_grep_count(
-                    rule_obj,
-                    context.skill_dir,
-                    context.root,
-                    context.include_globs,
-                    context.exclude_globs,
-                )
-            case "custom":
-                count = self._run_custom_count(
-                    rule_obj,
-                    context.skill_dir,
-                    context.root,
-                    context.mode,
-                )
-            case _:
-                return
+        if rule_type != "custom":
+            msg = f"Unsupported skill rule {rule_id}: {rule_type}"
+            raise ValueError(msg)
+        count = self._run_custom_count(
+            rule_obj, context.skill_dir, context.root, context.mode
+        )
         counts[group] = counts.get(group, 0) + count
         if count > 0:
-            label = (
-                "ast-grep matches" if rule_type == "ast-grep" else "custom violations"
-            )
-            violations.append(f"[{rule_id}] {count} {label}")
-
-    @classmethod
-    def _run_ast_grep_count(
-        cls,
-        rule: Mapping[str, t.JsonValue],
-        skill_dir: Path,
-        project_path: Path,
-        include_globs: Sequence[str],
-        exclude_globs: Sequence[str],
-    ) -> int:
-        """Run an ast-grep rule and return match count.
-
-        Returns:
-            The resulting ``int``.
-
-        Raises:
-            RuntimeError: If ast-grep rule must declare a non-empty file; or if ast-grep
-                rule file does not exist; or if ``result_wrapper.failure``; or if
-                ast-grep exited with code.
-
-        """
-        rule_file = cls._rule_file_path(rule, skill_dir)
-        cmd = [c.Infra.SG, c.Infra.SCAN, "--rule", str(rule_file), "--json=stream"]
-        for pat in include_globs:
-            cmd.extend(["--globs", pat])
-        for pat in exclude_globs:
-            cmd.extend(["--globs", f"!{pat}"])
-        cmd.append(str(project_path))
-        result_wrapper = u.Cli.run(
-            cmd,
-            m.Cli.RunRequest(
-                check=False, cwd=project_path, timeout=c.Infra.TIMEOUT_DEFAULT
-            ),
-        )
-        if result_wrapper.failure:
-            msg = result_wrapper.error or "ast-grep execution failed"
-            raise RuntimeError(msg)
-        result: p.Cli.CommandOutput = result_wrapper.value
-        if result.outcome.raw_return_code not in {0, 1}:
-            detail = (result.stderr or result.stdout).strip() or "no diagnostics"
-            msg = (
-                f"ast-grep exited with code {result.outcome.raw_return_code}: {detail}"
-            )
-            raise RuntimeError(msg)
-        return cls._parsed_match_count(result.stdout or "")
-
-    @classmethod
-    def _rule_file_path(
-        cls,
-        rule: Mapping[str, t.JsonValue],
-        skill_dir: Path,
-    ) -> Path:
-        """Resolve one ast-grep rule's declared rule file path.
-
-        Returns:
-            The resolved rule file path.
-
-        Raises:
-            RuntimeError: If ast-grep rule must declare a non-empty file; or if
-                ast-grep rule file does not exist.
-
-        """
-        rule_file_raw = u.Cli.json_get_str_key(rule, c.Infra.RK_FILE)
-        if not rule_file_raw:
-            msg = "ast-grep rule must declare a non-empty file"
-            raise RuntimeError(msg)
-        rule_file = Path(rule_file_raw)
-        if not rule_file.is_absolute():
-            rule_file = (skill_dir / rule_file_raw).resolve()
-        if not rule_file.exists():
-            msg = f"ast-grep rule file does not exist: {rule_file}"
-            raise RuntimeError(msg)
-        return rule_file
-
-    @staticmethod
-    def _parsed_match_count(stdout: str) -> int:
-        """Count the parseable JSON lines of ast-grep's stream output.
-
-        Returns:
-            The resulting ``int``.
-
-        """
-        count = 0
-        for raw_line in stdout.splitlines():
-            line = raw_line.strip()
-            if line and u.Cli.json_loads(line).success:
-                count += 1
-        return count
+            violations.append(f"[{rule_id}] {count} custom violations")
 
     @staticmethod
     def _parse_violation_count(stdout: str) -> int:

@@ -31,7 +31,9 @@ class FlextInfraUtilitiesPromotedCommands(
     def promoted_command_headers(
         cls,
         verb_dir: Path,
-    ) -> Mapping[Path, t.JsonMapping | c.Infra.PromotedRegistryError]:
+    ) -> Mapping[
+        Path, t.JsonMapping | FlextInfraUtilitiesPromotedWorkspace.PromotedRegistryError
+    ]:
         """Parse the ``[tool.flext.command]`` table of every candidate file.
 
         Only the PEP 723 ``script`` block within the first
@@ -43,7 +45,7 @@ class FlextInfraUtilitiesPromotedCommands(
         """
         headers: MutableMapping[
             Path,
-            t.JsonMapping | c.Infra.PromotedRegistryError,
+            t.JsonMapping | FlextInfraUtilitiesPromotedWorkspace.PromotedRegistryError,
         ] = {}
         for path in verb_dir.iterdir():
             if (
@@ -65,7 +67,7 @@ class FlextInfraUtilitiesPromotedCommands(
         cls,
         path: Path,
         text: str,
-    ) -> t.JsonMapping | c.Infra.PromotedRegistryError:
+    ) -> t.JsonMapping | FlextInfraUtilitiesPromotedWorkspace.PromotedRegistryError:
         """Read the command table of one file's leading text.
 
         A file without a ``script`` block, or whose block declares no
@@ -83,7 +85,7 @@ class FlextInfraUtilitiesPromotedCommands(
             if block.group("type") == c.Infra.SCRIPT_METADATA_TYPE
         ]
         if len(blocks) > 1:
-            return c.Infra.PromotedRegistryError(
+            return cls.PromotedRegistryError(
                 message.MULTIPLE_SCRIPT_BLOCKS.format(path=path),
             )
         parsed: t.JsonMapping | None = (
@@ -92,18 +94,18 @@ class FlextInfraUtilitiesPromotedCommands(
             else {}
         )
         if parsed is None:
-            return c.Infra.PromotedRegistryError(
+            return cls.PromotedRegistryError(
                 message.INVALID_HEADER_TOML.format(path=path),
             )
         *owner_path, key = c.Infra.PROMOTED_HEADER_TABLE
         owner = u.Cli.toml_mapping_path(parsed, owner_path)
         command = owner.get(key) if owner is not None else None
         if command is None:
-            return c.Infra.PromotedMissingHeaderError(
+            return cls.PromotedMissingHeaderError(
                 message.MISSING_HEADER.format(path=path),
             )
         if not isinstance(command, Mapping):
-            return c.Infra.PromotedRegistryError(
+            return cls.PromotedRegistryError(
                 message.INVALID_HEADER_TABLE.format(path=path),
             )
         return command

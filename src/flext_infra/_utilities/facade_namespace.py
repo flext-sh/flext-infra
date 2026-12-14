@@ -13,20 +13,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, p
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisImportState,
-)
+import flext_infra
+from flext_infra import _utilities, p
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import _analysis
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesFacadeNamespace:
@@ -42,9 +40,9 @@ class FlextInfraUtilitiesFacadeNamespace:
 
         """
         package = path.parent.name
-        if not package.startswith(c.Infra.PKG_PREFIX_UNDERSCORE):
+        if not package.startswith(flext_infra.c.Infra.PKG_PREFIX_UNDERSCORE):
             return None
-        return FlextInfraUtilitiesCodegenNamespace.domain_namespace(
+        return _utilities.FlextInfraUtilitiesCodegenNamespace.domain_namespace(
             u.derive_class_stem(package)
         )
 
@@ -75,20 +73,22 @@ class FlextInfraUtilitiesFacadeNamespace:
 
         """
         domain = cls.facade_domain_name(path)
-        resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-        published = FlextInfraUtilitiesRopeAnalysisImportState.published_facade_owner(
-            project, resource
+        resource = (_rope.FlextInfraUtilitiesRopeRuntimeModules).file_resource_at(
+            project, path
         )
+        published = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisImportState
+        ).published_facade_owner(project, resource)
         if domain is None or published is None:
             return None
-        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             project.get_pymodule(resource)
         )
         attributes = module.get_attributes()
         if published[1] not in attributes:
             return None
         owner = attributes[published[1]].get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
             return None
         nested = domain in owner.get_scope().get_defined_names()
         if not nested and not cls._facade_own_holder(owner, domain, path.parent.name):
@@ -141,7 +141,7 @@ class FlextInfraUtilitiesFacadeNamespace:
         if domain not in owner.get_attributes():
             return True
         inherited = owner.get_attributes()[domain].get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(inherited):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(inherited):
             return False
         origin = inherited.get_module()
         return origin is not None and origin.get_name().partition(".")[0] == package
@@ -163,11 +163,13 @@ class FlextInfraUtilitiesFacadeNamespace:
             base = None if binding is None else binding.get_object()
             origin = None if base is None else base.get_module()
             root = None if origin is None else origin.get_name().partition(".")[0]
-            if root == package and FlextInfraUtilitiesRopeRuntimeTypes.py_class(base):
+            if root == package and (_rope.FlextInfraUtilitiesRopeRuntimeTypes).py_class(
+                base
+            ):
                 parts.append((span, base))
             else:
                 upstream = upstream or (root or "").startswith(
-                    c.Infra.PKG_PREFIX_UNDERSCORE
+                    flext_infra.c.Infra.PKG_PREFIX_UNDERSCORE
                 )
         return tuple(parts), upstream
 
@@ -266,7 +268,7 @@ class FlextInfraUtilitiesFacadeNamespace:
 
         """
         nested = owner.get_attributes()[domain].get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(nested):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(nested):
             msg = (
                 f"{owner.get_name()}.{domain} is bound to a non-class; the domain "
                 "namespace must be a class composing the package parts"

@@ -12,19 +12,20 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p
+import flext_infra
+from flext_infra import p
+from flext_infra._utilities import _rope
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeStructure,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
@@ -48,13 +49,13 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             and len(expected.assignments) > 1
         ):
             return False
-        if FlextInfraUtilitiesRopeRuntimeModules.same_name(expected, actual):
+        if _rope.FlextInfraUtilitiesRopeRuntimeModules.same_name(expected, actual):
             return True
         # A facade alias is an assignment of the identical class, not a
         # duplicate declaration. Scalar/unknown object inference is never proof.
         owner = expected.get_object()
         return (
-            FlextInfraUtilitiesRopeRuntime.abstract_class(owner)
+            _rope.FlextInfraUtilitiesRopeRuntime.abstract_class(owner)
             and owner is actual.get_object()
         )
 
@@ -98,7 +99,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         if chain is None:
             return False
         path, text = chain
-        routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
+        routes = _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
             module.get_name(), path, text, project=project, pymodule=module
         )
         if not cls.single_reaching_binding(module, scope, expression, offset, routes):
@@ -141,7 +142,9 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             frame, receiver, offset, sources, visited=visited
         ):
             return None
-        return FlextInfraUtilitiesRopeRuntimeModules.expression_name(scope, normalized)
+        return (_rope.FlextInfraUtilitiesRopeRuntimeModules).expression_name(
+            scope, normalized
+        )
 
     @staticmethod
     def _chain_module_text(
@@ -164,11 +167,11 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             return None
         path = Path(resource.real_path).resolve()
         if path.is_dir():
-            path /= c.Infra.INIT_PY
+            path /= flext_infra.c.Infra.INIT_PY
         text = sources.get(path)
         if text is not None:
             return path, text
-        if not FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource):
             return None
         return path, resource.read()
 
@@ -189,14 +192,16 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
 
         """
         if expression.isidentifier() and expression in routes:
-            route = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+            route = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
                 project.get_module(routes[expression])
             )
             target = route.get_attribute(expression)
-            if not FlextInfraUtilitiesRopeRuntimeModules.same_name(
+            if not _rope.FlextInfraUtilitiesRopeRuntimeModules.same_name(
                 target, binding
             ) and (
-                not FlextInfraUtilitiesRopeRuntime.abstract_class(target.get_object())
+                not (_rope.FlextInfraUtilitiesRopeRuntime).abstract_class(
+                    target.get_object()
+                )
                 or target.get_object() is not binding.get_object()
             ):
                 return False
@@ -232,7 +237,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         """
         imported = binding.imported_module.get_object()
         imported = imported.get_module()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(imported):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(imported):
             return False
         key = (
             binding.imported_module.importing_module.get_name(),
@@ -246,7 +251,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             return False
         imported_text = chain[1]
         value = binding.get_object()
-        if FlextInfraUtilitiesRopeRuntimeTypes.pymodule(value) and (
+        if _rope.FlextInfraUtilitiesRopeRuntimeTypes.pymodule(value) and (
             value.get_name() == f"{imported.get_name()}.{binding.imported_name}"
         ):
             # A from-import may publish a submodule without a declaration in
@@ -286,7 +291,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         if (
             holder_context is None
             or isinstance(binding, p.Infra.RopeImportedModule)
-            or FlextInfraUtilitiesRopeRuntimeTypes.parameter_name(binding)
+            or _rope.FlextInfraUtilitiesRopeRuntimeTypes.parameter_name(binding)
         ):
             return holder_context is not None
         holder, line, holder_text = holder_context
@@ -300,14 +305,14 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             isinstance(binding, p.Infra.RopeAssignedName)
             and declaration.category
             in {
-                c.Infra.StatementCategory.ASSIGN,
-                c.Infra.StatementCategory.ANN_ASSIGN,
+                flext_infra.c.Infra.StatementCategory.ASSIGN,
+                flext_infra.c.Infra.StatementCategory.ANN_ASSIGN,
             }
         ):
             return True
         pattern = (
             "${binding_target}: ${binding_annotation} = ${binding_value}"
-            if declaration.category == c.Infra.StatementCategory.ANN_ASSIGN
+            if declaration.category == flext_infra.c.Infra.StatementCategory.ANN_ASSIGN
             else "${binding_target} = ${binding_value}"
         )
         regions = tuple(
@@ -363,13 +368,13 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         if holder is None:
             return None
         holder = holder.get_module()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(holder):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(holder):
             return None
         chain = cls._chain_module_text(holder, sources)
         if chain is None:
             return None
         if line is None:
-            runtime = FlextInfraUtilitiesRopeRuntimeModules
+            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
             aliases = tuple(
                 node.lineno
                 for node in ast.walk(ast.parse(chain[1]))
@@ -403,13 +408,13 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         return any(
             name in cls._statement_bound_names(row.text)
             for row in FlextInfraUtilitiesRopeStructure.logical_statements(text)
-            if row.enclosing_kind == c.Infra.RopeScopeKind.MODULE
+            if row.enclosing_kind == flext_infra.c.Infra.RopeScopeKind.MODULE
             and row.category
             in {
-                c.Infra.StatementCategory.ASSIGN,
-                c.Infra.StatementCategory.ANN_ASSIGN,
-                c.Infra.StatementCategory.IMPORT,
-                c.Infra.StatementCategory.FROM_IMPORT,
+                flext_infra.c.Infra.StatementCategory.ASSIGN,
+                flext_infra.c.Infra.StatementCategory.ANN_ASSIGN,
+                flext_infra.c.Infra.StatementCategory.IMPORT,
+                flext_infra.c.Infra.StatementCategory.FROM_IMPORT,
             }
         )
 
@@ -422,7 +427,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             through Rope's native module boundary.
 
         """
-        isolated = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+        isolated = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             None,
             text.strip(),
         )
@@ -443,7 +448,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             ``None`` when the declaration is absent or ambiguous.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         declaration = next(
             (
                 row
@@ -489,8 +494,8 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             return False
         declaration, start = declarations[0]
         if start >= offset and not (
-            scope.get_kind() != c.Infra.RopeScopeKind.MODULE
-            and declaration.enclosing_kind == c.Infra.RopeScopeKind.MODULE
+            scope.get_kind() != flext_infra.c.Infra.RopeScopeKind.MODULE
+            and declaration.enclosing_kind == flext_infra.c.Infra.RopeScopeKind.MODULE
         ):
             return False
         return cls._declaration_reaches_unconditionally(
@@ -515,14 +520,14 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
 
         """
         if row.category not in {
-            c.Infra.StatementCategory.IMPORT,
-            c.Infra.StatementCategory.FROM_IMPORT,
+            flext_infra.c.Infra.StatementCategory.IMPORT,
+            flext_infra.c.Infra.StatementCategory.FROM_IMPORT,
         }:
             return False
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
             msg = "native import occurrence has no source-module graph"
             raise TypeError(msg)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         imported_module = runtime.build_string_module(
             module.pycore.project, row.text.strip()
         )
@@ -542,10 +547,10 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             The declarations of the expression's spelling at the scope frame.
 
         """
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
             return ()
         source = module.source_code
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         rows = FlextInfraUtilitiesRopeStructure.logical_statements(source)
         name = expression.rpartition(".")[-1]
         binding = runtime.expression_name(scope, expression)
@@ -613,29 +618,29 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
 
         """
         module, scope = frame
-        binding = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+        binding = _rope.FlextInfraUtilitiesRopeRuntimeModules.expression_name(
             scope, expression
         )
         parameter = (
             binding is not None
-            and FlextInfraUtilitiesRopeRuntimeTypes.parameter_name(binding)
+            and _rope.FlextInfraUtilitiesRopeRuntimeTypes.parameter_name(binding)
         )
-        found_scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
+        found_scope = _rope.FlextInfraUtilitiesRopeRuntimeModules.scope_at(
             module,
             occurrence.offset,
             declaration_line=(
                 row.line
                 if row.category
                 in {
-                    c.Infra.StatementCategory.CLASS_DEF,
-                    c.Infra.StatementCategory.FUNC_DEF,
+                    flext_infra.c.Infra.StatementCategory.CLASS_DEF,
+                    flext_infra.c.Infra.StatementCategory.FUNC_DEF,
                 }
                 and not parameter
                 else None
             ),
         )
         if found_scope is not scope and (
-            found_scope.get_kind() != c.Infra.RopeScopeKind.MODULE
+            found_scope.get_kind() != flext_infra.c.Infra.RopeScopeKind.MODULE
         ):
             return False
         imported = cls._occurrence_is_imported(module, row, expression)
@@ -644,7 +649,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             or (expression.isidentifier() and occurrence.lineno in assignment_lines)
             or cls._occurrence_writes_header_name(row, occurrence)
         )
-        if row.category == c.Infra.StatementCategory.ANN_ASSIGN:
+        if row.category == flext_infra.c.Infra.StatementCategory.ANN_ASSIGN:
             assigned |= (
                 cls._binding_expression(row.text.partition(":")[0]) == expression
             )
@@ -669,9 +674,9 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
 
         """
         if row.category not in {
-            c.Infra.StatementCategory.FUNC_DEF,
-            c.Infra.StatementCategory.CLASS_DEF,
-            c.Infra.StatementCategory.TYPE_ALIAS,
+            flext_infra.c.Infra.StatementCategory.FUNC_DEF,
+            flext_infra.c.Infra.StatementCategory.CLASS_DEF,
+            flext_infra.c.Infra.StatementCategory.TYPE_ALIAS,
         }:
             return occurrence.is_written()
         prefix = len(row.text) - len(row.text.lstrip())
@@ -713,8 +718,8 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
                 module.source_code
             )
             if (
-                scope.get_kind() == c.Infra.RopeScopeKind.MODULE
-                and row.enclosing_kind == c.Infra.RopeScopeKind.MODULE
+                scope.get_kind() == flext_infra.c.Infra.RopeScopeKind.MODULE
+                and row.enclosing_kind == flext_infra.c.Infra.RopeScopeKind.MODULE
             )
             or (
                 scope.get_start() < row.line <= scope.get_end()
@@ -724,7 +729,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
         )
         direct_indent = (
             0
-            if scope.get_kind() == c.Infra.RopeScopeKind.MODULE
+            if scope.get_kind() == flext_infra.c.Infra.RopeScopeKind.MODULE
             else min((row.indent for row in rows), default=declaration.indent)
         )
         if declaration.indent <= direct_indent:
@@ -740,7 +745,7 @@ class FlextInfraUtilitiesCodemodBindingChain(FlextInfraUtilitiesCodemodRules):
             if row.text.rstrip().endswith(":"):
                 guards.append(row)
         return bool(guards) and all(
-            row.category == c.Infra.StatementCategory.IF_GUARD
+            row.category == flext_infra.c.Infra.StatementCategory.IF_GUARD
             or row.text.lstrip().startswith(("else:", "elif "))
             for row in guards
         )

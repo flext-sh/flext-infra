@@ -11,12 +11,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p
-from flext_infra._utilities import FlextInfraUtilitiesModelsProtocol
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
+import flext_infra
+from flext_infra import _utilities, m
+from flext_infra._utilities import _rope
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesPydanticCensus:
@@ -35,9 +40,9 @@ class FlextInfraUtilitiesPydanticCensus:
             The complete Pydantic section.
 
         """
-        presets = FlextInfraUtilitiesRopePydantic.preset_names()
+        presets = _rope.FlextInfraUtilitiesRopePydantic.preset_names()
         facts = {
-            path: FlextInfraUtilitiesRopePydantic.class_facts(workspace, path)
+            path: _rope.FlextInfraUtilitiesRopePydantic.class_facts(workspace, path)
             for path in sorted(sources)
         }
         models = tuple(
@@ -48,13 +53,16 @@ class FlextInfraUtilitiesPydanticCensus:
                 line=line,
                 base=base,
                 preset=base if base in presets else "",
-                raw=base == c.Infra.PYDANTIC_RAW_MODEL_NAME,
+                raw=base == flext_infra.c.Infra.PYDANTIC_RAW_MODEL_NAME,
                 generated=cls._generated(source),
             )
             for path, source in sorted(sources.items())
             for name, (base, line) in facts[path].items()
             if base
-            and (base.endswith(c.Infra.PYDANTIC_MODEL_SUFFIX) or base in presets)
+            and (
+                base.endswith(flext_infra.c.Infra.PYDANTIC_MODEL_SUFFIX)
+                or base in presets
+            )
         )
         model_names = {model.name for model in models}
         return m.Infra.PydanticCensus(
@@ -63,14 +71,14 @@ class FlextInfraUtilitiesPydanticCensus:
                 m.Infra.PydanticEnumCensus(
                     package=cls._package(path),
                     name=name,
-                    tier=FlextInfraUtilitiesRopePydantic.tier(path),
+                    tier=_rope.FlextInfraUtilitiesRopePydantic.tier(path),
                     file_path=path,
                     line=line,
                     generated=cls._generated(sources[path]),
                 )
                 for path in sorted(sources)
                 for name, (base, line) in facts[path].items()
-                if base == c.Infra.PYDANTIC_STR_ENUM_NAME
+                if base == flext_infra.c.Infra.PYDANTIC_STR_ENUM_NAME
             ),
             literals=tuple(
                 m.Infra.PydanticLiteralCensus(
@@ -88,7 +96,7 @@ class FlextInfraUtilitiesPydanticCensus:
                     values,
                     kind,
                     line,
-                ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
+                ) in _rope.FlextInfraUtilitiesRopePydantic.literals(workspace, path)
             ),
             fields=tuple(
                 m.Infra.PydanticFieldCensus(
@@ -102,7 +110,7 @@ class FlextInfraUtilitiesPydanticCensus:
                 )
                 for path in sorted(sources)
                 for owner, name, annotation, described in (
-                    FlextInfraUtilitiesRopePydantic.field_facts(workspace, path)
+                    _rope.FlextInfraUtilitiesRopePydantic.field_facts(workspace, path)
                 )
             ),
             rebuilds=tuple(
@@ -113,7 +121,9 @@ class FlextInfraUtilitiesPydanticCensus:
                     generated=cls._generated(sources[path]),
                 )
                 for path in sorted(sources)
-                for _, line in FlextInfraUtilitiesRopePydantic.model_rebuild_calls(
+                for _, line in (
+                    _rope.FlextInfraUtilitiesRopePydantic
+                ).model_rebuild_calls(
                     workspace,
                     path,
                 )
@@ -153,21 +163,21 @@ class FlextInfraUtilitiesPydanticCensus:
         """
         root = workspace.repository_root
         rows: list[m.Infra.PydanticParityCensus] = []
-        packages = FlextInfraUtilitiesModelsProtocol.protocol_model_package_names(
-            root, workspace.rope_project
-        )
+        packages = (
+            _utilities.FlextInfraUtilitiesModelsProtocol
+        ).protocol_model_package_names(root, workspace.rope_project)
         for package in packages:
             rendered = (
-                FlextInfraUtilitiesModelsProtocol.protocol_model_sources_from_source(
-                    root, workspace.rope_project, package_name=package
-                )
+                _utilities.FlextInfraUtilitiesModelsProtocol
+            ).protocol_model_sources_from_source(
+                root, workspace.rope_project, package_name=package
             )
             if rendered.failure:
                 raise ValueError(rendered.error)
             for relative, expected in rendered.value.items():
                 path = root / relative
                 actual = (
-                    path.read_text(encoding=c.DEFAULT_ENCODING)
+                    path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
                     if path.is_file()
                     else None
                 )
@@ -216,9 +226,9 @@ class FlextInfraUtilitiesPydanticCensus:
                 ).as_posix(),
             ),
         ).get_ast()
-        disk = FlextInfraUtilitiesRopePydantic.member_map(disk_module)
-        render = FlextInfraUtilitiesRopePydantic.member_map(
-            FlextInfraUtilitiesRopePydantic.module_from_text(expected, str(path)),
+        disk = _rope.FlextInfraUtilitiesRopePydantic.member_map(disk_module)
+        render = _rope.FlextInfraUtilitiesRopePydantic.member_map(
+            _rope.FlextInfraUtilitiesRopePydantic.module_from_text(expected, str(path)),
         )
         rows: list[m.Infra.PydanticParityCensus] = []
 
@@ -233,18 +243,21 @@ class FlextInfraUtilitiesPydanticCensus:
             )
 
         rows.extend(
-            row(c.Infra.PARITY_MISSING_MEMBER, f"{name}: expected {render[name]}")
+            row(
+                flext_infra.c.Infra.PARITY_MISSING_MEMBER,
+                f"{name}: expected {render[name]}",
+            )
             for name in sorted(render)
             if name not in disk
         )
         rows.extend(
-            row(c.Infra.PARITY_EXTRA_MEMBER, f"{name}: disk {disk[name]}")
+            row(flext_infra.c.Infra.PARITY_EXTRA_MEMBER, f"{name}: disk {disk[name]}")
             for name in sorted(disk)
             if name not in render
         )
         rows.extend(
             row(
-                c.Infra.PARITY_TYPE_DRIFT,
+                flext_infra.c.Infra.PARITY_TYPE_DRIFT,
                 f"{name}: disk {disk[name]} != render {render[name]}",
             )
             for name in sorted(render.keys() & disk.keys())
@@ -260,7 +273,7 @@ class FlextInfraUtilitiesPydanticCensus:
             ``True`` for generated content.
 
         """
-        return source.lstrip().startswith(c.Infra.AUTOGEN_MARKER)
+        return source.lstrip().startswith(flext_infra.c.Infra.AUTOGEN_MARKER)
 
     @staticmethod
     def _package(path: Path) -> str:

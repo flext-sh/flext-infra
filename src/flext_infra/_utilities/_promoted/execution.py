@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, settings
+import flext_infra
+from flext_infra import c, m
 from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedInvocation
 
 if TYPE_CHECKING:
@@ -49,7 +50,7 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
         python = Path(sys.executable)
         if not python.is_file():
             cls.promoted_fail(message.WORKSPACE_PYTHON_MISSING, python=python)
-        active_venv = settings.Infra.virtual_env
+        active_venv = flext_infra.settings.Infra.virtual_env
         venv = Path(active_venv) if active_venv else Path(sys.prefix)
         env = os.environ.copy()
         env.update({
@@ -103,7 +104,7 @@ class FlextInfraUtilitiesPromotedExecution(FlextInfraUtilitiesPromotedInvocation
         )
         if result.failure:
             # The process error is literal text, never a message template.
-            raise c.Infra.PromotedRegistryError(
+            raise cls.PromotedRegistryError(
                 result.error or message.PROCESS_START_FAILED,
             )
         output: p.Cli.CommandOutput = result.value

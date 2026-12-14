@@ -20,25 +20,26 @@ import io
 import re
 import textwrap
 import tokenize
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping
 from functools import lru_cache
 from itertools import pairwise
 from operator import itemgetter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesLintSourcePositions,
-    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesScriptMetadata,
+    _pyproject,
+    _rope,
 )
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntimeModules,
-)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesLintRecipes(
@@ -83,11 +84,13 @@ class FlextInfraUtilitiesLintRecipes(
             unsupported declaration.
 
         """
-        result_type = r[tuple[str, str, int]]
+        result_type = flext_infra.r[tuple[str, str, int]]
         if declared is not None:
             identity = (declared.author_name, declared.license, declared.year)
         else:
-            metadata = FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
+            metadata = (
+                _pyproject.FlextInfraUtilitiesPyprojectConform
+            ).read_project_metadata_result(
                 project_root,
                 source_project=source_project,
             )
@@ -100,7 +103,7 @@ class FlextInfraUtilitiesLintRecipes(
                     f"project manifest declares no author name: {project_root}",
                 )
             license_id = u.Cli.json_walk_path(
-                FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+                _pyproject.FlextInfraUtilitiesPyprojectConform.pyproject_payload(
                     project_root / c.PYPROJECT_FILENAME,
                     source_project=source_project,
                 ),
@@ -137,8 +140,8 @@ class FlextInfraUtilitiesLintRecipes(
             The ``project_notice_identity`` result for the declared inputs.
 
         """
-        result_type = r[tuple[str, str, int]]
-        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        result_type = flext_infra.r[tuple[str, str, int]]
+        artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
         declaration = artifacts.load_repository_declaration_inputs(project_root)
         if declaration.failure:
             return result_type.from_failure(declaration)
@@ -150,7 +153,7 @@ class FlextInfraUtilitiesLintRecipes(
         return FlextInfraUtilitiesLintRecipes.project_notice_identity(
             project_root,
             declaration.value.spec.project,
-            config.Infra.codegen.scaffold.project,
+            flext_infra.config.Infra.codegen.scaffold.project,
         )
 
     @staticmethod
@@ -215,7 +218,7 @@ class FlextInfraUtilitiesLintRecipes(
             ):
                 continue
             root = candidate.resolve()
-            layers = FlextInfraConfig.config_layer_paths_for_repository(
+            layers = flext_infra.FlextInfraConfig.config_layer_paths_for_repository(
                 root,
                 filename=c.Infra.CODEGEN_CONFIG_FILENAME,
             )
@@ -232,7 +235,7 @@ class FlextInfraUtilitiesLintRecipes(
             else:
                 declaration = declaration_inputs
                 if declaration is None:
-                    artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+                    artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
                     declaration = artifacts.load_repository_declaration_inputs(
                         root,
                         source_project=source_project,
@@ -240,7 +243,7 @@ class FlextInfraUtilitiesLintRecipes(
                 notice = cls.project_notice_identity(
                     root,
                     declaration.spec.project,
-                    config.Infra.codegen.scaffold.project,
+                    flext_infra.config.Infra.codegen.scaffold.project,
                     source_project=source_project,
                 )
             if notice.failure:
@@ -257,8 +260,10 @@ class FlextInfraUtilitiesLintRecipes(
                 not marker
                 or marker == "."
                 or len(marker)
-                > FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                    FlextInfraUtilitiesProjectManagedArtifacts
+                > (
+                    _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+                ).native_tool_setting(
+                    _utilities.FlextInfraUtilitiesProjectManagedArtifacts
                     .load_tooling_inputs(root, source_project=source_project)
                     .unwrap()
                     .document,
@@ -301,7 +306,7 @@ class FlextInfraUtilitiesLintRecipes(
             The repaired module source.
 
         """
-        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        tree = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         lines = source.splitlines(keepends=True)
         sections, removed, summaries, wants_notice = cls._collected_sections(
             tree,
@@ -545,8 +550,10 @@ class FlextInfraUtilitiesLintRecipes(
             The span to replace and the summary text that replaces it.
 
         """
-        width = FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-            config.Infra.tooling, "ruff", "line-length", int
+        width = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).native_tool_setting(
+            flext_infra.config.Infra.tooling, "ruff", "line-length", int
         )
 
         def literal(indent: str) -> str:
@@ -659,13 +666,15 @@ class FlextInfraUtilitiesLintRecipes(
         bases: MutableMapping[str, set[str]] = {}
         methods: MutableMapping[str, set[str]] = {}
         for source in sources:
-            for node in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(
-                FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+            for node in _rope.FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(
+                _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
             ):
-                if not isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
+                if not isinstance(
+                    node, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef
+                ):
                     continue
                 bases.setdefault(node.name, set()).update(
-                    FlextInfraUtilitiesRopeAnalysis.Tree.unparse(base).rsplit(
+                    _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(base).rsplit(
                         ".", maxsplit=1
                     )[-1]
                     for base in node.bases
@@ -742,7 +751,7 @@ class FlextInfraUtilitiesLintRecipes(
             targets.
 
         """
-        tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        tree = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         return tuple(
             (issue, owner, method)
             for issue in issues
@@ -763,10 +772,10 @@ class FlextInfraUtilitiesLintRecipes(
         """
         receiver = (*method.args.posonlyargs, *method.args.args)[0].arg
         return any(
-            isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+            isinstance(node, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Name)
             and node.id in {receiver, "super", "__class__"}
             for statement in method.body
-            for node in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(statement)
+            for node in _rope.FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(statement)
         )
 
     @classmethod
@@ -811,7 +820,7 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         for base in owner.bases:
-            root = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(base).split(
+            root = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(base).split(
                 "[", maxsplit=1
             )[0]
             if root.rsplit(".", maxsplit=1)[-1].strip() in c.Infra.SERVICE_BASE_ROOTS:
@@ -836,8 +845,10 @@ class FlextInfraUtilitiesLintRecipes(
             ValueError: If no class method with a receiver matches the finding.
 
         """
-        for owner in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(tree):
-            if not isinstance(owner, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
+        for owner in _rope.FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(tree):
+            if not isinstance(
+                owner, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef
+            ):
                 continue
             for method in owner.body:
                 if (
@@ -1006,7 +1017,7 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         summary = (
-            FlextInfraUtilitiesRopeAnalysis.Tree.docstring(function) or ""
+            _rope.FlextInfraUtilitiesRopeAnalysis.Tree.docstring(function) or ""
         ).splitlines()[0]
         match = re.match(r"(?i)returns?\s+(?P<rest>.+)", summary.strip().rstrip("."))
         if match:
@@ -1014,7 +1025,7 @@ class FlextInfraUtilitiesLintRecipes(
             return f"{rest[:1].upper()}{rest[1:]}."
         if function.returns is None:
             return "The resulting value."
-        rendered = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(function.returns)
+        rendered = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(function.returns)
         return f"The resulting ``{rendered}``."
 
     @staticmethod
@@ -1025,14 +1036,18 @@ class FlextInfraUtilitiesLintRecipes(
             The resulting ``str``.
 
         """
-        if isinstance(function.returns, FlextInfraUtilitiesRopeAnalysis.Tree.Subscript):
+        if isinstance(
+            function.returns, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Subscript
+        ):
             element = function.returns.slice
             if (
-                isinstance(element, FlextInfraUtilitiesRopeAnalysis.Tree.Tuple)
+                isinstance(element, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Tuple)
                 and element.elts
             ):
                 element = element.elts[0]
-            return f"Each ``{FlextInfraUtilitiesRopeAnalysis.Tree.unparse(element)}``."
+            return f"Each ``{
+                (_rope.FlextInfraUtilitiesRopeAnalysis.Tree).unparse(element)
+            }``."
         return "Each yielded value."
 
     @classmethod
@@ -1057,11 +1072,11 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         name = cls._finding_exception(issue, path)
-        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(function)
+        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(function)
         clauses = [
             cls._raise_condition(function, raised, parents)
-            for raised in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(function)
-            if isinstance(raised, FlextInfraUtilitiesRopeAnalysis.Tree.Raise)
+            for raised in _rope.FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(function)
+            if isinstance(raised, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Raise)
             and name.rsplit(".", maxsplit=1)[-1] in cls._raised_names(raised, parents)
         ]
         if not clauses:
@@ -1103,29 +1118,33 @@ class FlextInfraUtilitiesLintRecipes(
         if raised.exc is not None:
             target = (
                 raised.exc.func
-                if isinstance(raised.exc, FlextInfraUtilitiesRopeAnalysis.Tree.Call)
+                if isinstance(
+                    raised.exc, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Call
+                )
                 else raised.exc
             )
             return frozenset({
-                FlextInfraUtilitiesRopeAnalysis.Tree.unparse(target).rsplit(
+                _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(target).rsplit(
                     ".", maxsplit=1
                 )[-1]
             })
         node: t.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None:
             if (
-                isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
+                isinstance(
+                    parent, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler
+                )
                 and parent.type is not None
             ):
                 caught = (
                     parent.type.elts
                     if isinstance(
-                        parent.type, FlextInfraUtilitiesRopeAnalysis.Tree.Tuple
+                        parent.type, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Tuple
                     )
                     else (parent.type,)
                 )
                 return frozenset(
-                    FlextInfraUtilitiesRopeAnalysis.Tree.unparse(item).rsplit(
+                    _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(item).rsplit(
                         ".", maxsplit=1
                     )[-1]
                     for item in caught
@@ -1149,18 +1168,24 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         if (
-            isinstance(raised.exc, FlextInfraUtilitiesRopeAnalysis.Tree.Call)
+            isinstance(raised.exc, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Call)
             and raised.exc.args
         ):
             message = raised.exc.args[0]
-            if isinstance(message, FlextInfraUtilitiesRopeAnalysis.Tree.Name):
+            if isinstance(message, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Name):
                 assigned = [
                     node.value
-                    for node in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(function)
-                    if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Assign)
+                    for node in _rope.FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(
+                        function
+                    )
+                    if isinstance(
+                        node, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Assign
+                    )
                     and node.lineno < raised.lineno
                     and any(
-                        isinstance(target, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                        isinstance(
+                            target, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Name
+                        )
                         and target.id == message.id
                         for target in node.targets
                     )
@@ -1180,16 +1205,18 @@ class FlextInfraUtilitiesLintRecipes(
                 return f"if {stated}"
         node: t.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None and parent is not function:
-            if isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.If):
-                test = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.test)
+            if isinstance(parent, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.If):
+                test = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.test)
                 return (
                     f"if ``{test}``" if node in parent.body else f"if ``not ({test})``"
                 )
             if (
-                isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
+                isinstance(
+                    parent, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler
+                )
                 and parent.type is not None
             ):
-                caught = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.type)
+                caught = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.type)
                 return f"if a ``{caught}`` is caught"
             node = parent
         return "always"
@@ -1203,14 +1230,16 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         if isinstance(
-            node, FlextInfraUtilitiesRopeAnalysis.Tree.Constant
+            node, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Constant
         ) and isinstance(node.value, str):
             return node.value
-        if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.JoinedStr):
+        if isinstance(node, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.JoinedStr):
             prefix: list[str] = []
             for part in node.values:
                 if not (
-                    isinstance(part, FlextInfraUtilitiesRopeAnalysis.Tree.Constant)
+                    isinstance(
+                        part, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.Constant
+                    )
                     and isinstance(part.value, str)
                 ):
                     break
@@ -1229,7 +1258,7 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         name = definition.name
-        if isinstance(definition, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
+        if isinstance(definition, _rope.FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
             return (
                 f"Tests for ``{name.removeprefix('Tests')}``."
                 if name.startswith("Tests") and name != "Tests"
@@ -1254,8 +1283,10 @@ class FlextInfraUtilitiesLintRecipes(
             The docstring literal with the wanted sections appended.
 
         """
-        width = FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-            config.Infra.tooling, "ruff", "line-length", int
+        width = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).native_tool_setting(
+            flext_infra.config.Infra.tooling, "ruff", "line-length", int
         )
         prefix, inner = cls._split_literal(raw)
         inner = inner.rstrip()
@@ -1311,8 +1342,11 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         found = re.search(
-            FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                config.Infra.tooling, "ruff.lint.flake8-copyright", "notice-rgx", str
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
+                flext_infra.config.Infra.tooling,
+                "ruff.lint.flake8-copyright",
+                "notice-rgx",
+                str,
             ),
             inner,
         )
@@ -1343,7 +1377,7 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         docstring = cls._docstring_expr(
-            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+            _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
                 source, filename=str(path)
             )
         )
@@ -1363,7 +1397,7 @@ class FlextInfraUtilitiesLintRecipes(
         text = f"{before}\n\n{after}" if before.strip() else after
         updated = cls._with_notice(f'{prefix}"""{text}"""', inner[first:last].strip())
         rewritten = f"{source[:start]}{updated}{source[end:]}"
-        FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+        _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
             rewritten, filename=str(path)
         )
         return rewritten
@@ -1433,8 +1467,8 @@ class FlextInfraUtilitiesLintRecipes(
                 a structured comment block.
 
         """
-        before = FlextInfraUtilitiesRopeAnalysis.Tree.dump(
-            FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
+        before = _rope.FlextInfraUtilitiesRopeAnalysis.Tree.dump(
+            _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         )
         blocks = cls.script_metadata_blocks(source)
         structured = {
@@ -1470,15 +1504,15 @@ class FlextInfraUtilitiesLintRecipes(
                 lines[number - 1] = replacement
         repaired = "".join(lines)
         if receivers:
-            module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 None, repaired
             )
             repaired = module.get_source_binding_index().group_attribute_receivers(
                 receivers
             )
         if (
-            FlextInfraUtilitiesRopeAnalysis.Tree.dump(
-                FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(repaired)
+            _rope.FlextInfraUtilitiesRopeAnalysis.Tree.dump(
+                _rope.FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(repaired)
             )
             != before
         ):
@@ -1695,7 +1729,7 @@ class FlextInfraUtilitiesLintRecipes(
             if body[:3] == quote * 3:
                 continue
             literals.append(
-                m.Infra.LineWrapLiteral(
+                flext_infra.m.Infra.LineWrapLiteral(
                     start=start,
                     end=end,
                     prefix=head[: len(head) - len(body)],

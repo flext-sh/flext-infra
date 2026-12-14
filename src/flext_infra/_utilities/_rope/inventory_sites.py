@@ -9,9 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeImports
+from flext_infra import _utilities, c, m, p, t
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesRopeInventorySites:
@@ -36,7 +35,7 @@ class FlextInfraUtilitiesRopeInventorySites:
             The resulting ``m.Infra.ReferenceSite | None``.
 
         """
-        file_path = FlextInfraUtilitiesRopeImports.location_file_path(location)
+        file_path = _rope.FlextInfraUtilitiesRopeImports.location_file_path(location)
         if file_path is None:
             return None
         return m.Infra.ReferenceSite(
@@ -94,7 +93,9 @@ class FlextInfraUtilitiesRopeInventorySites:
             The resulting ``bool``.
 
         """
-        location_path = FlextInfraUtilitiesRopeImports.location_file_path(location)
+        location_path = (_rope.FlextInfraUtilitiesRopeImports).location_file_path(
+            location
+        )
         if (
             definition_path is not None
             and location_path is not None
@@ -172,7 +173,9 @@ class FlextInfraUtilitiesRopeInventorySites:
             ValueError: If directory or filename families are ambiguous.
 
         """
-        families = FlextInfraUtilitiesCodegenNamespace.facade_families().values()
+        families = (
+            (_utilities.FlextInfraUtilitiesCodegenNamespace).facade_families().values()
+        )
         directory_families = {
             family.suffix
             for family in families
@@ -217,9 +220,13 @@ class FlextInfraUtilitiesRopeInventorySites:
 
         """
         if kind == "constant":
-            return FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(
-                c.Infra.CONSTANTS_PY,
-            ).suffix
+            return (
+                (_utilities.FlextInfraUtilitiesCodegenNamespace)
+                .facade_family_declared_by(
+                    c.Infra.CONSTANTS_PY,
+                )
+                .suffix
+            )
         return FlextInfraUtilitiesRopeInventorySites._actual_tier(convention)
 
     @staticmethod

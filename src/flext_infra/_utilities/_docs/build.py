@@ -7,15 +7,16 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p
-from flext_infra._utilities._docs import (
-    FlextInfraUtilitiesDocsBase,
-    FlextInfraUtilitiesDocsScopePaths,
-)
+import flext_infra
+from flext_infra import p
+from flext_infra._utilities import _docs
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class FlextInfraUtilitiesDocsBuild:
@@ -29,7 +30,9 @@ class FlextInfraUtilitiesDocsBuild:
             Primary mkdocs.yml then optional product mkdocs.yaml.
 
         """
-        return FlextInfraUtilitiesDocsScopePaths.docs_mkdocs_config_paths(scope.path)
+        return (_docs.FlextInfraUtilitiesDocsScopePaths).docs_mkdocs_config_paths(
+            scope.path
+        )
 
     @staticmethod
     def docs_run_mkdocs(scope: p.Infra.DocScope) -> p.Infra.DocsPhaseReport:
@@ -41,10 +44,10 @@ class FlextInfraUtilitiesDocsBuild:
         """
         configs = FlextInfraUtilitiesDocsBuild.docs_mkdocs_config_files(scope)
         if not configs:
-            return m.Infra.DocsPhaseReport(
+            return flext_infra.m.Infra.DocsPhaseReport(
                 phase="build",
                 scope=scope.name,
-                result=c.Infra.ResultStatus.FAIL,
+                result=flext_infra.c.Infra.ResultStatus.FAIL,
                 reason="mkdocs.yml not found",
                 site_dir="",
                 passed=False,
@@ -62,10 +65,10 @@ class FlextInfraUtilitiesDocsBuild:
             if not report.passed:
                 return report
         if primary_report is None:
-            return m.Infra.DocsPhaseReport(
+            return flext_infra.m.Infra.DocsPhaseReport(
                 phase="build",
                 scope=scope.name,
-                result=c.Infra.ResultStatus.FAIL,
+                result=flext_infra.c.Infra.ResultStatus.FAIL,
                 reason="mkdocs build produced no report",
                 site_dir="",
                 passed=False,
@@ -97,14 +100,14 @@ class FlextInfraUtilitiesDocsBuild:
         """
         site_dir = (
             scope.path
-            / c.Infra.DEFAULT_DOCS_OUTPUT_DIR
-            / f"{c.Infra.DIR_SITE}{site_suffix}"
+            / flext_infra.c.Infra.DEFAULT_DOCS_OUTPUT_DIR
+            / f"{flext_infra.c.Infra.DIR_SITE}{site_suffix}"
         )
         FlextInfraUtilitiesDocsBuild._run_mkapi(scope, settings, site_dir)
-        return m.Infra.DocsPhaseReport(
+        return flext_infra.m.Infra.DocsPhaseReport(
             phase="build",
             scope=scope.name,
-            result=c.Infra.ResultStatus.OK,
+            result=flext_infra.c.Infra.ResultStatus.OK,
             reason=f"build succeeded ({settings.name})",
             site_dir=site_dir.as_posix(),
             passed=True,
@@ -119,13 +122,13 @@ class FlextInfraUtilitiesDocsBuild:
     ) -> None:
         """Run the docs engine's native strict build as a child process."""
         with u.Cli.file_changes_lock(
-            FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
+            _docs.FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
         ):
             plan = u.Cli.atomic_plan_directory_chain(site_dir).unwrap()
             created: list[p.Cli.AtomicDirectoryState] = []
             _ = u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=config.Infra.codegen.modes.directory_generated,
+                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
@@ -133,7 +136,7 @@ class FlextInfraUtilitiesDocsBuild:
                 (
                     sys.executable,
                     "-m",
-                    c.Infra.DOCS_ENGINE_MODULE,
+                    flext_infra.c.Infra.DOCS_ENGINE_MODULE,
                     "build",
                     "--strict",
                     "--clean",
@@ -142,7 +145,7 @@ class FlextInfraUtilitiesDocsBuild:
                     "--site-dir",
                     str(site_dir),
                 ),
-                m.Cli.RunRequest(cwd=settings.parent),
+                flext_infra.m.Cli.RunRequest(cwd=settings.parent),
             ).map(lambda _: True)
             try:
                 result.unwrap()
@@ -154,7 +157,7 @@ class FlextInfraUtilitiesDocsBuild:
                         settings=settings,
                         site_dir=site_dir,
                     )
-                except c.EXC_OS_RUNTIME_TYPE as publication_failure:
+                except flext_infra.c.EXC_OS_RUNTIME_TYPE as publication_failure:
                     primary.add_note(
                         f"docs build receipt publication failed: {publication_failure}",
                     )
@@ -173,19 +176,21 @@ class FlextInfraUtilitiesDocsBuild:
         process: p.Cli.ProcessOutcome | None = None
         match result.error_data:
             case {
-                c.Cli.PROCESS_EXIT_CODE_KEY: int(return_code),
-                c.Cli.PROCESS_TIMED_OUT_KEY: bool(timed_out),
-                c.Cli.PROCESS_FORWARDED_SIGNAL_KEY: (int() | None) as signal,
+                flext_infra.c.Cli.PROCESS_EXIT_CODE_KEY: int(return_code),
+                flext_infra.c.Cli.PROCESS_TIMED_OUT_KEY: bool(timed_out),
+                flext_infra.c.Cli.PROCESS_FORWARDED_SIGNAL_KEY: (
+                    int() | None
+                ) as signal,
             } if not isinstance(return_code, bool) and not isinstance(signal, bool):
-                process = m.Cli.ProcessOutcome(
+                process = flext_infra.m.Cli.ProcessOutcome(
                     raw_return_code=return_code,
                     timed_out=timed_out,
                     forwarded_signal=signal,
                 )
-        report = m.Infra.DocsPhaseReport(
+        report = flext_infra.m.Infra.DocsPhaseReport(
             phase="build",
             scope=scope.name,
-            result=c.Infra.ResultStatus.FAIL,
+            result=flext_infra.c.Infra.ResultStatus.FAIL,
             reason=f"strict build failed ({settings.name})",
             site_dir=site_dir.as_posix(),
             strict=True,
@@ -213,10 +218,10 @@ class FlextInfraUtilitiesDocsBuild:
         """
         settings = scope.path / "mkdocs.yml"
         if not settings.exists():
-            return m.Infra.DocsPhaseReport(
+            return flext_infra.m.Infra.DocsPhaseReport(
                 phase="serve",
                 scope=scope.name,
-                result=c.Infra.ResultStatus.FAIL,
+                result=flext_infra.c.Infra.ResultStatus.FAIL,
                 reason="mkdocs.yml not found",
                 site_dir="",
                 passed=False,
@@ -225,7 +230,7 @@ class FlextInfraUtilitiesDocsBuild:
             (
                 sys.executable,
                 "-m",
-                c.Infra.DOCS_ENGINE_MODULE,
+                flext_infra.c.Infra.DOCS_ENGINE_MODULE,
                 "serve",
                 "--config-file",
                 str(settings.resolve()),
@@ -234,14 +239,15 @@ class FlextInfraUtilitiesDocsBuild:
                 "--strict" if strict else "--no-strict",
                 *(() if livereload else ("--no-livereload",)),
             ),
-            m.Cli.RunRequest(
-                output=c.Cli.ProcessOutputMode.INHERIT, cwd=settings.resolve().parent
+            flext_infra.m.Cli.RunRequest(
+                output=flext_infra.c.Cli.ProcessOutputMode.INHERIT,
+                cwd=settings.resolve().parent,
             ),
         ).unwrap()
-        return m.Infra.DocsPhaseReport(
+        return flext_infra.m.Infra.DocsPhaseReport(
             phase="serve",
             scope=scope.name,
-            result=c.Infra.ResultStatus.OK,
+            result=flext_infra.c.Infra.ResultStatus.OK,
             reason="dev server stopped",
             site_dir="",
             passed=True,
@@ -255,13 +261,13 @@ class FlextInfraUtilitiesDocsBuild:
         process: p.Cli.ProcessOutcome | None = None,
     ) -> None:
         """Persist the build report and its optional native process outcome."""
-        payload = {c.Infra.RK_SUMMARY: report.model_dump(mode="json")}
+        payload = {flext_infra.c.Infra.RK_SUMMARY: report.model_dump(mode="json")}
         if process is not None:
-            payload["process"] = m.Cli.ProcessOutcome.model_validate(
+            payload["process"] = flext_infra.m.Cli.ProcessOutcome.model_validate(
                 process, from_attributes=True
             ).model_dump(mode="json")
-        _ = FlextInfraUtilitiesDocsBase.write_json_report(
-            scope.report_dir / c.Infra.DOCS_BUILD_SUMMARY_FILENAME,
+        _ = _docs.FlextInfraUtilitiesDocsBase.write_json_report(
+            scope.report_dir / flext_infra.c.Infra.DOCS_BUILD_SUMMARY_FILENAME,
             payload,
         ).unwrap()
         lines = [
@@ -278,8 +284,8 @@ class FlextInfraUtilitiesDocsBuild:
                 f"Timed out: {process.timed_out}",
                 f"Forwarded signal: {process.forwarded_signal}",
             ))
-        _ = FlextInfraUtilitiesDocsBase.write_markdown(
-            scope.report_dir / c.Infra.DOCS_BUILD_REPORT_FILENAME,
+        _ = _docs.FlextInfraUtilitiesDocsBase.write_markdown(
+            scope.report_dir / flext_infra.c.Infra.DOCS_BUILD_REPORT_FILENAME,
             lines,
         ).unwrap()
 

@@ -15,15 +15,18 @@ from __future__ import annotations
 
 import ast
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 from re import Match
+from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
+    _pyproject,
+    _rope,
 )
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodBindingChain,
@@ -31,13 +34,10 @@ from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodNativeCascade,
     FlextInfraUtilitiesCodemodNativePackage,
 )
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraUtilitiesCodemodProject(
@@ -72,7 +72,9 @@ class FlextInfraUtilitiesCodemodProject(
         resolved = root.resolve()
         with FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
             resolved,
-            FlextInfraUtilitiesProjectDiscovery.governed_project_roots(resolved),
+            (_utilities.FlextInfraUtilitiesProjectDiscovery).governed_project_roots(
+                resolved
+            ),
         ) as snapshot:
             project = snapshot.engine
             resources = tuple(
@@ -84,7 +86,7 @@ class FlextInfraUtilitiesCodemodProject(
                 for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
                     snapshot, member
                 )
-                if path.suffix == c.Infra.EXT_PYTHON
+                if path.suffix == flext_infra.c.Infra.EXT_PYTHON
             )
             return cls.snapshot_import_graph(project, resources=resources)
 
@@ -123,9 +125,9 @@ class FlextInfraUtilitiesCodemodProject(
         ).exists():
             return True
         snapshots = FlextInfraUtilitiesWorkspaceSnapshot
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
-            FlextInfraUtilitiesRopeRuntime.file_resource_at(project, facade_file),
+            _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(project, facade_file),
         )
         namespaces = tuple(
             nested.pyobject
@@ -142,15 +144,16 @@ class FlextInfraUtilitiesCodemodProject(
         for path in snapshots.workspace_python_files(snapshot, member):
             if (
                 not path.is_relative_to(package)
-                or path.name == c.Infra.INIT_PY
-                or path.suffix != c.Infra.EXT_PYTHON
+                or path.name == flext_infra.c.Infra.INIT_PY
+                or path.suffix != flext_infra.c.Infra.EXT_PYTHON
             ):
                 continue
             declared = frozenset(snapshots.workspace_public_exports(snapshot, path))
             if not declared:
                 continue
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
-                project, FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path)
+            module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                project,
+                (_rope.FlextInfraUtilitiesRopeRuntime).file_resource_at(project, path),
             )
             required = {
                 id(scope.pyobject)
@@ -191,12 +194,12 @@ class FlextInfraUtilitiesCodemodProject(
 
         """
         bindings = scope.get_defined_names()
-        unknown = FlextInfraUtilitiesRopeRuntime.runtime_callable(
-            c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
+        unknown = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+            flext_infra.c.Infra.ROPE_PYOBJECTS_MODULE, "get_unknown"
         )()
         selected: list[p.Infra.RopeScope] = []
         for child in scope.get_scopes():
-            if child.get_kind() != c.Infra.RopeScopeKind.CLASS:
+            if child.get_kind() != flext_infra.c.Infra.RopeScopeKind.CLASS:
                 continue
             name = child.pyobject.get_name()
             if names is not None and name not in names:
@@ -257,12 +260,12 @@ class FlextInfraUtilitiesCodemodProject(
 
         """
         return tuple(
-            m.Infra.AstGrepOwnedPathDiagnostic.model_validate({
+            flext_infra.m.Infra.AstGrepOwnedPathDiagnostic.model_validate({
                 "file": path.relative_to(root.resolve()).as_posix(),
                 "ruleId": rule.id,
-                "severity": c.Infra.NativeRuleSeverity.ERROR,
+                "severity": flext_infra.c.Infra.NativeRuleSeverity.ERROR,
                 "message": rule.message,
-                "origin": c.Infra.ModFindingOrigin.OWNED_PATH,
+                "origin": flext_infra.c.Infra.ModFindingOrigin.OWNED_PATH,
                 "text": "",
                 "lines": "",
                 "range": {
@@ -295,7 +298,9 @@ class FlextInfraUtilitiesCodemodProject(
 
         """
         root = project.resolve()
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
         sources = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
             snapshot, root
         )
@@ -307,8 +312,8 @@ class FlextInfraUtilitiesCodemodProject(
             ),
         })
         rule_id = (
-            f"{c.Infra.CODEMOD_AMBIENT_ENVIRON_SHAPE}"
-            f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
+            f"{flext_infra.c.Infra.CODEMOD_AMBIENT_ENVIRON_SHAPE}"
+            f"{flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         )
         module = "os-module"
         member: dict[str, t.JsonValue] = {
@@ -452,12 +457,12 @@ class FlextInfraUtilitiesCodemodProject(
             The entrypoint sources that hold the isolated-execution role.
 
         """
-        fields = set(m.Cli.PythonScriptExecution.model_fields)
+        fields = set(flext_infra.m.Cli.PythonScriptExecution.model_fields)
         candidates: dict[Path, list[ast.Call]] = {}
         for path in sources:
             if not path.is_file():
                 continue
-            text = path.read_text(encoding=c.DEFAULT_ENCODING)
+            text = path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
             if "__module__" not in text:
                 continue
             calls = [
@@ -476,21 +481,23 @@ class FlextInfraUtilitiesCodemodProject(
                 candidates[path] = calls
         if not candidates:
             return frozenset()
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         elected: set[Path] = set()
-        with FlextInfraUtilitiesRopeCore.open_project(root) as project:
+        with _rope.FlextInfraUtilitiesRopeCore.open_project(root) as project:
             for path, calls in candidates.items():
                 resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                     project.get_resource(path.relative_to(root).as_posix()), path
                 )
-                module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+                module = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
+                    project, resource
+                )
                 for node in calls:
                     scope = runtime.scope_at(
                         module, runtime.source_offset(module.source_code, node.func)
                     )
                     target = cls._execution_entrypoint(project, module, scope, node)
                     if target is not None and cls._isolated_imports_hold(
-                        target.read_text(encoding=c.DEFAULT_ENCODING)
+                        target.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
                     ):
                         elected.add(target.resolve())
         return frozenset(elected)
@@ -513,7 +520,7 @@ class FlextInfraUtilitiesCodemodProject(
             else node.level == 0
             and (node.module or "").partition(".")[0] in sys.stdlib_module_names
             for node in imports
-            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
+            if isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES)
         )
 
     @classmethod
@@ -533,10 +540,10 @@ class FlextInfraUtilitiesCodemodProject(
             ValueError: If the metadata or its entrypoint identity is invalid.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         types = FlextInfraUtilitiesRopeRuntimeTypes
         fields = {keyword.arg: keyword.value for keyword in node.keywords}
-        if set(fields) != set(m.Cli.PythonScriptExecution.model_fields):
+        if set(fields) != set(flext_infra.m.Cli.PythonScriptExecution.model_fields):
             return None
         position = runtime.source_offset(module.source_code, node.func)
         lexical = runtime.scope_at(module, position)
@@ -545,7 +552,7 @@ class FlextInfraUtilitiesCodemodProject(
         constructor = runtime.resolve_symbol(lexical, node.func)
         if constructor is None or not types.py_class(constructor.get_object()):
             return None
-        contract = m.Cli.PythonScriptExecution
+        contract = flext_infra.m.Cli.PythonScriptExecution
         expected = runtime.qualified_name(
             project, contract.__qualname__, module_name=contract.__module__
         )
@@ -571,7 +578,7 @@ class FlextInfraUtilitiesCodemodProject(
         if target is None or (target_resource := target.get_resource()) is None:
             msg = "execution entrypoint has no original source resource"
             raise ValueError(msg)
-        _ = m.Cli.PythonScriptExecution.model_validate(
+        _ = flext_infra.m.Cli.PythonScriptExecution.model_validate(
             {"module": target.get_name(), "role": role.value},
         )
         return Path(target_resource.real_path)
@@ -595,10 +602,10 @@ class FlextInfraUtilitiesCodemodProject(
             ValueError: When the condition argument shape is wrong.
 
         """
-        if len(condition.arg) != c.Infra.PRIMITIVE_OWNER_OPERAND_COUNT:
+        if len(condition.arg) != flext_infra.c.Infra.PRIMITIVE_OWNER_OPERAND_COUNT:
             msg = "implementation-owner requires a module and public primitive"
             raise ValueError(msg)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         types = FlextInfraUtilitiesRopeRuntimeTypes
         module_name, expression = condition.arg
         primitive = runtime.qualified_name(
@@ -663,11 +670,17 @@ class FlextInfraUtilitiesCodemodProject(
                 child.pyobject
                 for child in scope.get_scopes()
                 if child.get_kind()
-                in {c.Infra.RopeScopeKind.FUNCTION, c.Infra.RopeScopeKind.CLASS}
+                in {
+                    flext_infra.c.Infra.RopeScopeKind.FUNCTION,
+                    flext_infra.c.Infra.RopeScopeKind.CLASS,
+                }
             )
             return path, pending
         parent = scope.parent
-        if parent is not None and parent.get_kind() == c.Infra.RopeScopeKind.CLASS:
+        if (
+            parent is not None
+            and parent.get_kind() == flext_infra.c.Infra.RopeScopeKind.CLASS
+        ):
             pending.append(parent.pyobject)
         pending.extend(
             FlextInfraUtilitiesCodemodProject._implementation_calls(
@@ -698,7 +711,7 @@ class FlextInfraUtilitiesCodemodProject(
             TypeError: If Rope lacks native call or source-position lookup.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         types = FlextInfraUtilitiesRopeRuntimeTypes
         source = module.source_code
         finder = runtime.runtime_callable("rope.base.worder", "Worder")(source)
@@ -725,7 +738,7 @@ class FlextInfraUtilitiesCodemodProject(
                 continue
             try:
                 binding = names.get_pyname_at(first)
-            except FlextInfraUtilitiesRopeRuntime.rope_unresolved_error_types():
+            except _rope.FlextInfraUtilitiesRopeRuntime.rope_unresolved_error_types():
                 # Rope raises for offsets on keywords / non-identifiers; such
                 # positions elect no binding.
                 continue
@@ -760,10 +773,12 @@ class FlextInfraUtilitiesCodemodProject(
 
         """
         if validation.failure:
-            return r[tuple[p.Infra.CensusViolation, ...]].from_failure(validation)
+            return flext_infra.r[tuple[p.Infra.CensusViolation, ...]].from_failure(
+                validation
+            )
         matches: list[Match[str]] = []
         for violation in validation.value.violations:
-            match = c.Infra.VIOLATION_PATTERN.match(violation)
+            match = flext_infra.c.Infra.VIOLATION_PATTERN.match(violation)
             if match is None:
                 msg = (
                     f"namespace violation does not follow the report format: "
@@ -774,21 +789,23 @@ class FlextInfraUtilitiesCodemodProject(
         with cls.codemod_workspace_snapshot(root) as snapshot:
             planned = cls.codemod_rule_plan(snapshot)
         if planned.failure:
-            return r[tuple[p.Infra.CensusViolation, ...]].from_failure(planned)
+            return flext_infra.r[tuple[p.Infra.CensusViolation, ...]].from_failure(
+                planned
+            )
         repairable = frozenset(
             rule.id
             for rule in planned.value.rules
             if rule.fixable
             or rule.relocation is not None
-            or rule.id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+            or rule.id.partition(flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
             in {
                 rule_id
-                for rule_ids in c.Infra.SEMANTIC_CUTOVER_RULE_IDS.values()
+                for rule_ids in flext_infra.c.Infra.SEMANTIC_CUTOVER_RULE_IDS.values()
                 for rule_id in rule_ids
             }
         )
         parsed = tuple(
-            m.Infra.CensusViolation(
+            flext_infra.m.Infra.CensusViolation(
                 module=match.group("module"),
                 rule=match.group("rule"),
                 line=int(match.group("line")),
@@ -797,7 +814,7 @@ class FlextInfraUtilitiesCodemodProject(
             )
             for match in matches
         )
-        return r[tuple[p.Infra.CensusViolation, ...]].ok(parsed)
+        return flext_infra.r[tuple[p.Infra.CensusViolation, ...]].ok(parsed)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesCodemodProject"]

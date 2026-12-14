@@ -18,21 +18,22 @@ from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p, t
+import flext_infra
+from flext_infra import _utilities, c, e, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesPythonModel,
+    _rope,
 )
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
+
+if TYPE_CHECKING:
+    from typing import ClassVar
+
+    from flext_infra import t
 
 
 class FlextInfraUtilitiesWorkspaceSnapshot:
@@ -183,7 +184,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     for path in discover(
                         scope,
                         workspace_excluded_top_dirs=frozenset(
-                            config.Infra.codegen.source_scan_ignored
+                            flext_infra.config.Infra.codegen.source_scan_ignored
                         ),
                         source_project=project,
                     )
@@ -277,7 +278,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 root, project_roots, declared_files, original_root=original_root
             )
             project_context = (
-                FlextInfraUtilitiesRopeCore.workspace_overlay_project(
+                _rope.FlextInfraUtilitiesRopeCore.workspace_overlay_project(
                     root,
                     project_roots,
                     declared_files=declared_files,
@@ -319,7 +320,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     *(
                         project / name
                         for project in (root, *project_roots)
-                        for name in config.Infra.source_scan.roots
+                        for name in flext_infra.config.Infra.source_scan.roots
                     ),
                 )
                 if folder.is_dir()
@@ -419,8 +420,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 else before.mode
             )
             if mode is None:
-                mode = config.Infra.codegen.modes.file_default
-            declarations[path] = m.Infra.CodegenFilePlan(
+                mode = flext_infra.config.Infra.codegen.modes.file_default
+            declarations[path] = flext_infra.m.Infra.CodegenFilePlan(
                 project=owner,
                 path=path,
                 before=before,
@@ -452,14 +453,14 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         root = root.resolve()
         member_roots = tuple(dict.fromkeys(member.resolve() for member in members))
         project_context = (
-            FlextInfraUtilitiesRopeCore.workspace_overlay_project(root, (root,))
+            _rope.FlextInfraUtilitiesRopeCore.workspace_overlay_project(root, (root,))
             if source_project is None
             else source_project.source_view(
                 declared_files=None, additional_source_folders=None
             )
         )
         with project_context as project:
-            yield m.Infra.WorkspaceSnapshot(
+            yield flext_infra.m.Infra.WorkspaceSnapshot(
                 workspace_root=root,
                 members=member_roots,
                 engine=project,
@@ -523,7 +524,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 for path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
                     member,
                     workspace_excluded_top_dirs=frozenset(
-                        config.Infra.codegen.source_scan_ignored
+                        flext_infra.config.Infra.codegen.source_scan_ignored
                     ),
                     source_project=view,
                 )
@@ -594,7 +595,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             )
             ordered = (
                 identity,
-                *FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
+                *_rope.FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
                     (
                         *(cls._linearized(snapshot, parent) for parent in parents),
                         tuple(cls._object_identity(parent) for parent in parents),
@@ -646,7 +647,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         resource = None if module is None else module.get_resource()
         if resource is None:
             return f"builtins.{value.get_name()}"
-        name = FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        name = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.base.libutils", "modname"
         )(resource)
         if not isinstance(name, str):
@@ -684,7 +685,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         if source is not None and source.digest == digest:
             return source
         state = snapshot.engine.source_state(path, required=False)
-        source = m.Infra.WorkspaceSnapshotSource.model_validate({
+        source = flext_infra.m.Infra.WorkspaceSnapshotSource.model_validate({
             "path": (path),
             "state": (state),
             "digest": digest,
@@ -730,7 +731,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         owner = FlextInfraUtilitiesWorkspaceSnapshot
         if path not in snapshot.exports:
             owner.workspace_source(snapshot, path)
-            model = FlextInfraUtilitiesPythonModel
+            model = _utilities.FlextInfraUtilitiesPythonModel
             snapshot.exports[path] = (
                 model.python_model_exports(
                     model.python_model_module_at(

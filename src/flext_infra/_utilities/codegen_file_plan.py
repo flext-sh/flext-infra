@@ -7,13 +7,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from itertools import islice
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+import flext_infra
+from flext_infra import p
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -201,7 +205,7 @@ class FlextInfraUtilitiesCodegenFilePlan:
             message = f"semantic source edit has no original candidate witness: {path}"
             raise ValueError(message)
         previous = declared_files.get(path)
-        original = edit.original_source.encode(c.DEFAULT_ENCODING)
+        original = edit.original_source.encode(flext_infra.c.DEFAULT_ENCODING)
         if source_project.source_text(path) != edit.original_source or (
             previous is not None and previous.desired_content != original
         ):
@@ -217,17 +221,21 @@ class FlextInfraUtilitiesCodegenFilePlan:
             message = f"semantic source edit has no publication mode: {path}"
             raise ValueError(message)
         if previous is None:
-            return m.Infra.CodegenFilePlan(
+            return flext_infra.m.Infra.CodegenFilePlan(
                 project=root,
                 path=path,
                 before=before,
-                desired_content=edit.updated_source.encode(c.DEFAULT_ENCODING),
+                desired_content=edit.updated_source.encode(
+                    flext_infra.c.DEFAULT_ENCODING
+                ),
                 desired_mode=mode,
             )
         return previous.model_copy(
             update={
                 "before": before,
-                "desired_content": edit.updated_source.encode(c.DEFAULT_ENCODING),
+                "desired_content": edit.updated_source.encode(
+                    flext_infra.c.DEFAULT_ENCODING
+                ),
                 "desired_mode": mode,
             }
         )
@@ -254,7 +262,9 @@ class FlextInfraUtilitiesCodegenFilePlan:
             content is not None
             and bool(content.strip())
             and not content.startswith(
-                c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING),
+                flext_infra.c.Infra.AUTOGEN_MARKER.encode(
+                    flext_infra.c.DEFAULT_ENCODING
+                ),
             )
         )
 
@@ -270,8 +280,8 @@ class FlextInfraUtilitiesCodegenFilePlan:
             Whether the file's first line carries a declared generator header.
 
         """
-        with path.open(encoding=c.DEFAULT_ENCODING) as handle:
-            return handle.readline().startswith(c.Infra.AUTOGEN_MARKER)
+        with path.open(encoding=flext_infra.c.DEFAULT_ENCODING) as handle:
+            return handle.readline().startswith(flext_infra.c.Infra.AUTOGEN_MARKER)
 
     @staticmethod
     def required_file_states(
@@ -290,9 +300,11 @@ class FlextInfraUtilitiesCodegenFilePlan:
         for path in sorted(set(paths)):
             state = u.Cli.atomic_read_binary_file_state(path, required=True)
             if state.failure:
-                return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(state)
+                return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].from_failure(
+                    state
+                )
             states.append(state.value)
-        return r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(states))
+        return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(states))
 
     @staticmethod
     def atomic_file_state_differs(
@@ -352,10 +364,10 @@ class FlextInfraUtilitiesCodegenFilePlan:
             drift = FlextInfraUtilitiesCodegenFilePlan.codegen_file_drift_report(
                 residual,
             )
-            return r[bool].fail(
+            return flext_infra.r[bool].fail(
                 f"{subject} did not reach a fixed point: {names}\n{drift}",
             )
-        return r[bool].ok(value=True)
+        return flext_infra.r[bool].ok(value=True)
 
     @staticmethod
     def codegen_file_drift_report(

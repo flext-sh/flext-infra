@@ -12,7 +12,8 @@ import shlex
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -68,7 +69,7 @@ class FlextInfraWorkspaceSetupIntegration:
             The number authorized, or the first original direnv failure.
 
         """
-        if cls._ci_context(config.Infra.codegen.make):
+        if cls._ci_context(flext_infra.config.Infra.codegen.make):
             return r[int].ok(0)
         roots = tuple(
             dict.fromkeys(

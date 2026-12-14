@@ -7,29 +7,29 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import MutableMapping, MutableSequence, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, t
+import flext_infra
+from flext_infra import _utilities, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesProtectedEdit,
     FlextInfraUtilitiesProtectedEditLinting,
-    FlextInfraUtilitiesRefactorNamespaceCommon,
     FlextInfraUtilitiesTransformerHeader,
+    _rope,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeSource,
+    _analysis,
 )
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisAstHelpers,
-)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 class FlextInfraUtilitiesRefactorNamespaceMoves:
@@ -97,7 +97,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         ranges: MutableSequence[tuple[int, int]] = []
         moved: MutableSequence[str] = []
         for name in sorted(names):
-            found = FlextInfraUtilitiesRefactorNamespaceCommon.find_top_level_block(
+            found = (
+                _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+            ).find_top_level_block(
                 lines=lines,
                 header=f"class {name}",
             )
@@ -122,17 +124,19 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
 
         """
         expected_target_source = (
-            target_file.read_text(encoding=c.DEFAULT_ENCODING)
+            target_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
             if target_file.is_file()
             else None
         )
         target_source = (
             expected_target_source
             if expected_target_source is not None
-            else f"{c.Infra.FUTURE_ANNOTATIONS}\n"
+            else f"{flext_infra.c.Infra.FUTURE_ANNOTATIONS}\n"
         )
         target_lines: Sequence[str] = target_source.splitlines()
-        target_lines = FlextInfraUtilitiesRefactorNamespaceCommon.insert_import_lines(
+        target_lines = (
+            _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+        ).insert_import_lines(
             lines=target_lines,
             imports=(
                 FlextInfraUtilitiesRefactorNamespaceMoves._collect_required_import_lines(
@@ -172,7 +176,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         gates: Sequence[str] | None,
     ) -> None:
         """Move named protocols and their consumers in one protected transaction."""
-        source = source_file.read_text(encoding=c.DEFAULT_ENCODING)
+        source = source_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
         blocks, ranges, moved = (
             FlextInfraUtilitiesRefactorNamespaceMoves._moved_block_facts(
                 source.splitlines(),
@@ -181,10 +185,12 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         )
         if not blocks:
             return
-        target_file = FlextInfraUtilitiesRefactorNamespaceCommon.canonical_target_file(
+        target_file = (
+            _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+        ).canonical_target_file(
             project_root=project_root,
             source_file=source_file,
-            filename=c.Infra.PROTOCOLS_PY,
+            filename=flext_infra.c.Infra.PROTOCOLS_PY,
         )
         updated_target, expected_target_source = (
             FlextInfraUtilitiesRefactorNamespaceMoves._prepared_target(
@@ -293,12 +299,12 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         pymodule = FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
         lines = source.splitlines()
         module_ast = pymodule.get_ast()
-        if not FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(module_ast):
+        if not _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(module_ast):
             return source
         for node in getattr(module_ast, "body", ()) or ():
-            if not FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(node):
+            if not _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(node):
                 continue
-            if c.Infra.DUNDER_ALL not in (
+            if flext_infra.c.Infra.DUNDER_ALL not in (
                 FlextInfraUtilitiesRopeAnalysis.assignment_target_names(node)
             ):
                 continue
@@ -347,19 +353,23 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             if isinstance(node, ast.AnnAssign)
             and isinstance(node.target, ast.Name)
             and node.target.id in alias_names
-            and isinstance(node.annotation, c.Infra.AST_NAME_REFERENCE_TYPES)
+            and isinstance(
+                node.annotation, flext_infra.c.Infra.AST_NAME_REFERENCE_TYPES
+            )
             and (
                 node.annotation.id
                 if isinstance(node.annotation, ast.Name)
                 else node.annotation.attr
             )
             == "TypeAlias"
-            and isinstance(node.value, c.Infra.AST_NAME_REFERENCE_TYPES)
+            and isinstance(node.value, flext_infra.c.Infra.AST_NAME_REFERENCE_TYPES)
         ]
         if not candidates:
             return set()
-        with FlextInfraUtilitiesRopeCore.open_project(project_root) as rope_project:
-            resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
+        with (_rope.FlextInfraUtilitiesRopeCore).open_project(
+            project_root
+        ) as rope_project:
+            resource = _rope.FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                 rope_project, source_file
             )
             if resource is None:
@@ -396,9 +406,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             The resulting ``str | None``.
 
         """
-        typing_match = c.Infra.TYPING_FACTORY_ASSIGN_RE.match(stripped)
+        typing_match = flext_infra.c.Infra.TYPING_FACTORY_ASSIGN_RE.match(stripped)
         typing_name = typing_match.group(1) if typing_match is not None else ""
-        legacy_alias_match = c.Infra.LEGACY_TYPEALIAS_RE.match(stripped)
+        legacy_alias_match = flext_infra.c.Infra.LEGACY_TYPEALIAS_RE.match(stripped)
         should_move = any(
             stripped.startswith((f"type {name} =", f"{name}: TypeAlias ="))
             or typing_name == name
@@ -579,7 +589,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             The resulting ``str``.
 
         """
-        lines = FlextInfraUtilitiesRefactorNamespaceCommon.insert_import_lines(
+        lines = (
+            _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+        ).insert_import_lines(
             lines=target_lines,
             imports=missing_imports,
         )
@@ -612,9 +624,11 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             ).unwrap()
             for path, source in writes.items()
         }
-        ok, reports = FlextInfraUtilitiesProtectedEdit.protected_source_writes(
+        ok, reports = (
+            _utilities.FlextInfraUtilitiesProtectedEdit
+        ).protected_source_writes(
             candidate_writes,
-            request=m.Infra.ProtectedSourceWritesRequest(
+            request=flext_infra.m.Infra.ProtectedSourceWritesRequest(
                 workspace=project_root,
                 expected_sources=expected_sources,
                 gates=gates,
@@ -645,7 +659,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         """
         for path, candidate in written.items():
             live = (
-                path.read_text(encoding=c.DEFAULT_ENCODING) if path.is_file() else None
+                path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+                if path.is_file()
+                else None
             )
             if live != candidate:
                 continue
@@ -653,7 +669,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             if original is None:
                 path.unlink(missing_ok=True)
                 continue
-            path.write_text(original, encoding=c.DEFAULT_ENCODING)
+            path.write_text(original, encoding=flext_infra.c.DEFAULT_ENCODING)
 
     @classmethod
     def _move_typing_alias_lines(
@@ -704,7 +720,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             RuntimeError: If the destination imports conflict.
 
         """
-        source = source_file.read_text(encoding=c.DEFAULT_ENCODING)
+        source = source_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
         moved_lines, kept_lines, _first_moved_line = cls._split_alias_lines(
             source.splitlines(),
             alias_names,
@@ -720,20 +736,22 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             source=source,
             blocks=moved_lines,
         )
-        target_file = FlextInfraUtilitiesRefactorNamespaceCommon.canonical_target_file(
+        target_file = (
+            _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+        ).canonical_target_file(
             project_root=project_root,
             source_file=source_file,
-            filename=c.Infra.TYPINGS_PY,
+            filename=flext_infra.c.Infra.TYPINGS_PY,
         )
         expected_target_source = (
-            target_file.read_text(encoding=c.DEFAULT_ENCODING)
+            target_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
             if target_file.is_file()
             else None
         )
         target_source = (
             expected_target_source
             if expected_target_source is not None
-            else f"{c.Infra.FUTURE_ANNOTATIONS}\n"
+            else f"{flext_infra.c.Infra.FUTURE_ANNOTATIONS}\n"
         )
         if cls._imports_unresolvable(
             required_imports,
@@ -780,7 +798,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             RuntimeError: If module identities or destination bindings conflict.
 
         """
-        source_resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
+        source_resource = _rope.FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
             rope_project,
             source_file,
         )
@@ -813,7 +831,7 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             msg = f"ambiguous typing alias modules: {source_module} -> {target_module}"
             raise RuntimeError(msg)
         if resolved_target is not None:
-            target_names = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            target_names = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 rope_project,
                 resolved_target,
             ).get_attributes()
@@ -841,7 +859,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
 
         """
         target_file = next(path for path in writes if path != source_file)
-        with FlextInfraUtilitiesRopeCore.open_project(project_root) as rope_project:
+        with (_rope.FlextInfraUtilitiesRopeCore).open_project(
+            project_root
+        ) as rope_project:
             source_module, target_module = cls._resolve_declaration_modules(
                 rope_project,
                 source_file,
@@ -851,7 +871,9 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             )
             writes[source_file] = (
                 "\n".join(
-                    FlextInfraUtilitiesRefactorNamespaceCommon.insert_import_lines(
+                    (
+                        _utilities.FlextInfraUtilitiesRefactorNamespaceCommon
+                    ).insert_import_lines(
                         lines=writes[source_file].splitlines(),
                         imports=cls._declaration_source_imports(
                             target_module=target_module,
@@ -862,12 +884,16 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
                 ).rstrip()
                 + "\n"
             )
-            for resource in FlextInfraUtilitiesRopeCore.python_resources(rope_project):
+            for resource in (_rope.FlextInfraUtilitiesRopeCore).python_resources(
+                rope_project
+            ):
                 path = Path(resource.real_path).resolve()
                 if path == source_file.resolve():
                     continue
                 original = resource.read()
-                prepared = FlextInfraUtilitiesRopeImports.plan_from_import_aliases(
+                prepared = (
+                    _rope.FlextInfraUtilitiesRopeImports
+                ).plan_from_import_aliases(
                     rope_project,
                     resource,
                     source_module=source_module,
@@ -969,9 +995,11 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         moved_ast = FlextInfraUtilitiesRopeAnalysis.ensure_ast_node(
             moved_pymodule.get_ast(),
         )
-        runtime_aliases = u.runtime_alias_names(c.Infra.PKG_INFRA_UNDERSCORE)
+        runtime_aliases = u.runtime_alias_names(
+            flext_infra.c.Infra.PKG_INFRA_UNDERSCORE
+        )
         moved_ast = moved_pymodule.get_ast()
-        if not FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(moved_ast):
+        if not _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(moved_ast):
             return ()
         moved_aliases: set[str] = set()
         for node in FlextInfraUtilitiesRopeAnalysis.walk_ast_nodes(moved_ast):
@@ -989,7 +1017,8 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
         if not missing_aliases:
             return ()
         return [
-            f"from {c.Infra.PKG_CORE_UNDERSCORE} import {', '.join(missing_aliases)}",
+            f"from {flext_infra.c.Infra.PKG_CORE_UNDERSCORE} import "
+            f"{', '.join(missing_aliases)}",
         ]
 
 

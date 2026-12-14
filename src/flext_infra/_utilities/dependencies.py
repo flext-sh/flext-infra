@@ -6,23 +6,27 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from json import dumps
 from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependency,
     FlextInfraUtilitiesDependencyRequirements,
-    FlextInfraUtilitiesManagedConflicts,
+    _git,
 )
-from flext_infra._utilities._git import FlextInfraUtilitiesGitMutationScope
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 class FlextInfraUtilitiesDependencies(
@@ -45,7 +49,7 @@ class FlextInfraUtilitiesDependencies(
             The target requirement changes and unresolved native import identities.
 
         """
-        result_type = r[p.Infra.RuntimeDependencyPlan]
+        result_type = flext_infra.r[p.Infra.RuntimeDependencyPlan]
         payload = FlextInfraUtilitiesDependencies._locked_environment_and_document(
             scan,
             inputs,
@@ -77,7 +81,7 @@ class FlextInfraUtilitiesDependencies(
             ),
         )
         return result_type.ok(
-            m.Infra.RuntimeDependencyPlan.model_validate({
+            flext_infra.m.Infra.RuntimeDependencyPlan.model_validate({
                 "source": (scan.source),
                 "before": (scan.settings),
                 "dependencies": (tuple(selected)),
@@ -100,18 +104,20 @@ class FlextInfraUtilitiesDependencies(
     def _locked_environment_and_document(
         scan: p.Infra.DeptryScan,
         inputs: p.Infra.RuntimeDependencyInputs,
-    ) -> p.Result[tuple[p.Infra.LockedEnvironment, t.JsonMapping]]:
+    ) -> p.Result[tuple[p.Infra.LockedEnvironment, flext_infra.t.JsonMapping]]:
         """Authenticate provenance and decode the lock and declaration payloads.
 
         Returns:
             The validated locked environment and native pyproject mapping.
 
         """
-        result_type = r[tuple[p.Infra.LockedEnvironment, t.JsonMapping]]
+        result_type = flext_infra.r[
+            tuple[p.Infra.LockedEnvironment, flext_infra.t.JsonMapping]
+        ]
         target = inputs.target_root
         if (
             not target.is_absolute()
-            or scan.settings.path != target / c.PYPROJECT_FILENAME
+            or scan.settings.path != target / flext_infra.c.PYPROJECT_FILENAME
         ):
             return result_type.fail("dependency provenance belongs to another target")
         if (
@@ -123,18 +129,20 @@ class FlextInfraUtilitiesDependencies(
                 "dependency provenance lacks its interpreter or settings"
             )
         if (
-            inputs.lock.path.name != c.Infra.UV_LOCK_FILENAME
+            inputs.lock.path.name != flext_infra.c.Infra.UV_LOCK_FILENAME
             or inputs.lock.content is None
         ):
             return result_type.fail("dependency provenance lacks its native UV lock")
         lock_payload = u.Cli.toml_mapping_from_text(
-            inputs.lock.content.decode(c.DEFAULT_ENCODING),
+            inputs.lock.content.decode(flext_infra.c.DEFAULT_ENCODING),
         )
         if lock_payload is None:
             return result_type.fail(f"invalid dependency lock: {inputs.lock.path}")
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(lock_payload))
+        locked = flext_infra.m.Infra.LockedEnvironment.model_validate_json(
+            dumps(lock_payload)
+        )
         document = u.Cli.toml_mapping_from_text(
-            scan.settings.content.decode(c.DEFAULT_ENCODING),
+            scan.settings.content.decode(flext_infra.c.DEFAULT_ENCODING),
         )
         if document is None:
             return result_type.fail(
@@ -145,7 +153,7 @@ class FlextInfraUtilitiesDependencies(
     @staticmethod
     def _declared_runtime_requirements(
         scan: p.Infra.DeptryScan,
-        document: t.JsonMapping,
+        document: flext_infra.t.JsonMapping,
     ) -> p.Result[p.Infra.MemberRequirements]:
         """Read the project table into its typed requirement declarations.
 
@@ -153,17 +161,21 @@ class FlextInfraUtilitiesDependencies(
             The validated member requirements, or the declaration failure.
 
         """
-        result_type = r[p.Infra.MemberRequirements]
-        project = u.Cli.toml_mapping_child(document, c.Infra.PROJECT)
+        result_type = flext_infra.r[p.Infra.MemberRequirements]
+        project = u.Cli.toml_mapping_child(document, flext_infra.c.Infra.PROJECT)
         if project is None:
             return result_type.fail(
                 f"project declaration is absent: {scan.settings.path}"
             )
-        declarations = m.Infra.DepsToml.MemberRequirements.model_validate({
-            "name": project[c.Infra.NAME],
-            "dependencies": project.get(c.Infra.DEPENDENCIES, []),
-            "optional_dependencies": project.get(c.Infra.OPTIONAL_DEPENDENCIES, {}),
-            "dependency-groups": document.get(c.Infra.DEPENDENCY_GROUPS, {}),
+        declarations = flext_infra.m.Infra.DepsToml.MemberRequirements.model_validate({
+            "name": project[flext_infra.c.Infra.NAME],
+            "dependencies": project.get(flext_infra.c.Infra.DEPENDENCIES, []),
+            "optional_dependencies": project.get(
+                flext_infra.c.Infra.OPTIONAL_DEPENDENCIES, {}
+            ),
+            "dependency-groups": document.get(
+                flext_infra.c.Infra.DEPENDENCY_GROUPS, {}
+            ),
         })
         return result_type.ok(declarations)
 
@@ -178,7 +190,7 @@ class FlextInfraUtilitiesDependencies(
             Parsed provider requirement pairs, or the first provenance failure.
 
         """
-        result_type = r[
+        result_type = flext_infra.r[
             tuple[tuple[p.Infra.RuntimeDependencyProvider, Requirement], ...]
         ]
         suppliers = tuple(
@@ -206,8 +218,8 @@ class FlextInfraUtilitiesDependencies(
         declarations: p.Infra.MemberRequirements,
         suppliers: tuple[tuple[p.Infra.RuntimeDependencyProvider, Requirement], ...],
         *,
-        development_only: t.StrTuple,
-        used_without_import: t.StrTuple,
+        development_only: flext_infra.t.StrTuple,
+        used_without_import: flext_infra.t.StrTuple,
     ) -> tuple[list[str], list[str]]:
         """Select retained runtime requirements and collect unresolved modules.
 
@@ -239,7 +251,7 @@ class FlextInfraUtilitiesDependencies(
         unused = {
             canonicalize_name(item.module)
             for item in scan.report.root
-            if item.error.code == c.Infra.DEPTRY_UNUSED_DEPENDENCY_CODE
+            if item.error.code == flext_infra.c.Infra.DEPTRY_UNUSED_DEPENDENCY_CODE
         } - set(used_without_import)
         selected = [
             raw
@@ -248,7 +260,10 @@ class FlextInfraUtilitiesDependencies(
         ]
         unresolved: list[str] = []
         for diagnostic in scan.report.root:
-            if diagnostic.error.code not in c.Infra.DEPTRY_UNDECLARED_IMPORT_CODES:
+            if (
+                diagnostic.error.code
+                not in flext_infra.c.Infra.DEPTRY_UNDECLARED_IMPORT_CODES
+            ):
                 continue
             providers = tuple(
                 (provider, requirement)
@@ -288,15 +303,15 @@ class FlextInfraUtilitiesDependencies(
 
         """
         if plan.unresolved_modules:
-            return r[bool].fail(
+            return flext_infra.r[bool].fail(
                 "runtime import requires one authored, installed, locked supplier: "
                 + ", ".join(plan.unresolved_modules),
             )
-        lease = FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
+        lease = _git.FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
             plan.before.path.parent
         )
         if lease.failure:
-            return r[bool].from_failure(lease)
+            return flext_infra.r[bool].from_failure(lease)
         with u.Cli.file_changes_lock(lease.value):
             u.Cli.atomic_verify_binary_file_states(plan.inputs).unwrap()
             unchanged = cls._verified_deptry_sources(
@@ -304,7 +319,7 @@ class FlextInfraUtilitiesDependencies(
                 moment="before publication",
             )
             if unchanged.failure:
-                return r[bool].from_failure(unchanged)
+                return flext_infra.r[bool].from_failure(unchanged)
             return cls._sync_runtime_dependency_declaration(plan)
 
     @staticmethod
@@ -321,27 +336,35 @@ class FlextInfraUtilitiesDependencies(
 
         """
         if plan.before.content is None:
-            return r[bool].fail(f"dependency declaration is absent: {plan.before.path}")
-        document = u.Cli.toml_parse_text(plan.before.content.decode(c.DEFAULT_ENCODING))
+            return flext_infra.r[bool].fail(
+                f"dependency declaration is absent: {plan.before.path}"
+            )
+        document = u.Cli.toml_parse_text(
+            plan.before.content.decode(flext_infra.c.DEFAULT_ENCODING)
+        )
         if document is None:
-            return r[bool].fail(f"invalid dependency declaration: {plan.before.path}")
-        project = u.Cli.toml_table_child(document, c.Infra.PROJECT)
+            return flext_infra.r[bool].fail(
+                f"invalid dependency declaration: {plan.before.path}"
+            )
+        project = u.Cli.toml_table_child(document, flext_infra.c.Infra.PROJECT)
         if project is None:
-            return r[bool].fail(f"project declaration is absent: {plan.before.path}")
+            return flext_infra.r[bool].fail(
+                f"project declaration is absent: {plan.before.path}"
+            )
         changed = u.Cli.toml_sync_string_list(
-            project, c.Infra.DEPENDENCIES, plan.dependencies
+            project, flext_infra.c.Infra.DEPENDENCIES, plan.dependencies
         )
         if changed:
             u.Cli.atomic_write_binary_file_guarded(
                 plan.before,
-                document.as_string().encode(c.DEFAULT_ENCODING),
+                document.as_string().encode(flext_infra.c.DEFAULT_ENCODING),
                 permission_mode=plan.before.mode,
             ).unwrap()
-        return r[bool].ok(changed)
+        return flext_infra.r[bool].ok(changed)
 
     @staticmethod
     def project_dev_groups_from_payload(
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
     ) -> Mapping[str, Sequence[str]]:
         """Collect optional dependency groups from one normalized payload.
 
@@ -349,22 +372,22 @@ class FlextInfraUtilitiesDependencies(
             The resulting ``Mapping[str, Sequence[str]]``.
 
         """
-        project = u.Cli.json_as_mapping(payload.get(c.Infra.PROJECT, None))
+        project = u.Cli.json_as_mapping(payload.get(flext_infra.c.Infra.PROJECT, None))
         optional = u.Cli.json_as_mapping(
-            project.get(c.Infra.OPTIONAL_DEPENDENCIES, None),
+            project.get(flext_infra.c.Infra.OPTIONAL_DEPENDENCIES, None),
         )
         groups = {
             str(group): tuple(
                 str(item) for item in u.Cli.json_as_sequence(optional.get(group, None))
             )
-            for group in c.Infra.CANONICAL_DEV_DEPENDENCY_GROUPS
+            for group in flext_infra.c.Infra.CANONICAL_DEV_DEPENDENCY_GROUPS
         }
         return {group: values for group, values in groups.items() if values}
 
     @classmethod
     def project_dev_groups(
         cls,
-        document: t.Cli.TomlDocument,
+        document: flext_infra.t.Cli.TomlDocument,
     ) -> Mapping[str, Sequence[str]]:
         """Collect optional dependency groups from one TOML document.
 
@@ -381,7 +404,7 @@ class FlextInfraUtilitiesDependencies(
     @classmethod
     def canonical_dev_dependencies(
         cls,
-        document: t.Cli.TomlDocument,
+        document: flext_infra.t.Cli.TomlDocument,
     ) -> Sequence[str]:
         """Merge all canonical dev dependency groups from one TOML document.
 
@@ -397,7 +420,7 @@ class FlextInfraUtilitiesDependencies(
     @classmethod
     def canonical_dev_dependencies_from_payload(
         cls,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
     ) -> Sequence[str]:
         """Merge all canonical dev dependency groups from one normalized payload.
 
@@ -408,7 +431,7 @@ class FlextInfraUtilitiesDependencies(
         groups = cls.project_dev_groups_from_payload(payload)
         return cls.dedupe_specs([
             requirement
-            for group in c.Infra.CANONICAL_DEV_DEPENDENCY_GROUPS
+            for group in flext_infra.c.Infra.CANONICAL_DEV_DEPENDENCY_GROUPS
             for requirement in groups.get(str(group), ())
         ])
 
@@ -437,7 +460,7 @@ class FlextInfraUtilitiesDependencies(
 
         """
         own = canonicalize_name(distribution)
-        is_root = standalone or own == canonicalize_name(c.Infra.PKG_ROOT)
+        is_root = standalone or own == canonicalize_name(flext_infra.c.Infra.PKG_ROOT)
         root_suppliers = (
             set()
             if is_root
@@ -484,7 +507,7 @@ class FlextInfraUtilitiesDependencies(
     @classmethod
     def project_dependency_names_from_payload(
         cls,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
     ) -> Sequence[str]:
         """Return strict names from the PEP 621 runtime dependency array.
 
@@ -498,11 +521,11 @@ class FlextInfraUtilitiesDependencies(
             ValueError: If [project].dependencies entries must not be blank.
 
         """
-        project = payload.get(c.Infra.PROJECT)
+        project = payload.get(flext_infra.c.Infra.PROJECT)
         if not isinstance(project, Mapping):
             msg = "pyproject payload must define a [project] mapping"
             raise TypeError(msg)
-        raw_dependencies = project.get(c.Infra.DEPENDENCIES, [])
+        raw_dependencies = project.get(flext_infra.c.Infra.DEPENDENCIES, [])
         if not isinstance(raw_dependencies, list):
             msg = "[project].dependencies must be an array of requirement strings"
             raise TypeError(msg)
@@ -544,7 +567,7 @@ class FlextInfraUtilitiesDependencies(
                 selected_count += 1
                 by_root[repository_root] = repository
         if selected_count != len(by_root) or frozenset(by_root) != governed:
-            return r.fail(
+            return flext_infra.r.fail(
                 "workspace declarations differ from governed repositories: "
                 f"duplicate_paths={selected_count - len(by_root)}; "
                 f"missing={tuple(sorted(governed.difference(by_root)))}"
@@ -554,7 +577,7 @@ class FlextInfraUtilitiesDependencies(
             repository.distribution: repository_root
             for repository_root, repository in by_root.items()
         }
-        return r.ok((ordered, by_distribution))
+        return flext_infra.r.ok((ordered, by_distribution))
 
     @classmethod
     def workspace_dependency_order(
@@ -628,7 +651,9 @@ class FlextInfraUtilitiesDependencies(
 
         """
         if not workspace.inputs:
-            return r.fail("bootstrap requires authenticated workspace inputs")
+            return flext_infra.r.fail(
+                "bootstrap requires authenticated workspace inputs"
+            )
         repositories = (workspace.repository, *workspace.subprojects)
         graph = cls.workspace_dependency_graph(
             root,
@@ -642,7 +667,7 @@ class FlextInfraUtilitiesDependencies(
         }
         return u.Cli.dag_closure(graph, frozenset((distribution,))).flat_map(
             lambda closed: u.Cli.dag_order({name: graph[name] for name in closed}).map(
-                lambda names: m.Infra.BootstrapRequirementsRenderSpec(
+                lambda names: flext_infra.m.Infra.BootstrapRequirementsRenderSpec(
                     # requirements files are not shell: shlex quoting breaks
                     # uv pip; PEP 508 direct reference + URL-encoded path is
                     # the portable form for pip and uv alike.
@@ -721,7 +746,7 @@ class FlextInfraUtilitiesDependencies(
         manifests: Mapping[Path, p.Infra.CodegenFilePlan],
         *,
         observations: Mapping[Path, p.Cli.AtomicFileState] | None = None,
-    ) -> t.JsonMapping:
+    ) -> flext_infra.t.JsonMapping:
         """Read one project's dependency manifest, planned payload first.
 
         Args:
@@ -738,7 +763,7 @@ class FlextInfraUtilitiesDependencies(
                 no owning payload or does not parse.
 
         """
-        path = project / c.PYPROJECT_FILENAME
+        path = project / flext_infra.c.PYPROJECT_FILENAME
         plan = manifests.get(path)
         if plan is None:
             content = cls._workspace_manifest_unplanned_content(
@@ -750,24 +775,29 @@ class FlextInfraUtilitiesDependencies(
                 raise ValueError(msg)
             content = plan.desired_content
         recovered = (
-            FlextInfraUtilitiesManagedConflicts.pyproject_managed_file().flat_map(
-                lambda spec: FlextInfraUtilitiesManagedConflicts.recover_managed_toml(
-                    content.decode(c.DEFAULT_ENCODING),
+            (_utilities.FlextInfraUtilitiesManagedConflicts)
+            .pyproject_managed_file()
+            .flat_map(
+                lambda spec: (
+                    _utilities.FlextInfraUtilitiesManagedConflicts
+                ).recover_managed_toml(
+                    content.decode(flext_infra.c.DEFAULT_ENCODING),
                     conflict_sections=spec.conflict_sections,
                 )
             )
         )
         if recovered.failure:
-            if recovered.error_code == c.ErrorCode.VALIDATION_ERROR:
+            if recovered.error_code == flext_infra.c.ErrorCode.VALIDATION_ERROR:
                 recovered = recovered.map_error(
                     lambda error: f"invalid workspace manifest: {path}: {error}",
                 )
-                message = r.require_error(recovered)
+                message = flext_infra.r.require_error(recovered)
                 error = ValueError(message)
                 if recovered.exception is not None:
                     error.__cause__ = recovered.exception
                 return (
-                    r[t.JsonMapping]
+                    flext_infra
+                    .r[flext_infra.t.JsonMapping]
                     .fail(
                         message,
                         error_code=recovered.error_code,
@@ -873,7 +903,7 @@ class FlextInfraUtilitiesDependencies(
         extras = f"[{','.join(sorted(parsed.extras))}]" if parsed.extras else ""
         kept = (
             ()
-            if operator == c.Infra.UPG_PIN_OPERATOR
+            if operator == flext_infra.c.Infra.UPG_PIN_OPERATOR
             else sorted(
                 str(clause)
                 for clause in parsed.specifier
@@ -887,7 +917,7 @@ class FlextInfraUtilitiesDependencies(
 
     @staticmethod
     def requirement_arrays(
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
     ) -> Sequence[tuple[tuple[str, ...], str]]:
         """Return every requirement array of one pyproject by table path.
 
@@ -897,22 +927,28 @@ class FlextInfraUtilitiesDependencies(
             ``[tool.uv]`` constraint dependencies.
 
         """
-        optional = (c.Infra.PROJECT, c.Infra.OPTIONAL_DEPENDENCIES)
-        groups = (c.Infra.DEPENDENCY_GROUPS,)
+        optional = (
+            flext_infra.c.Infra.PROJECT,
+            flext_infra.c.Infra.OPTIONAL_DEPENDENCIES,
+        )
+        groups = (flext_infra.c.Infra.DEPENDENCY_GROUPS,)
         return (
-            ((c.Infra.PROJECT,), c.Infra.DEPENDENCIES),
+            ((flext_infra.c.Infra.PROJECT,), flext_infra.c.Infra.DEPENDENCIES),
             *(
                 (path, key)
                 for path in (optional, groups)
                 for key in u.Cli.toml_mapping_path(payload, path) or {}
             ),
-            ((c.Infra.TOOL, c.Infra.UV), c.Infra.UV_CONSTRAINT_DEPENDENCIES_KEY),
+            (
+                (flext_infra.c.Infra.TOOL, flext_infra.c.Infra.UV),
+                flext_infra.c.Infra.UV_CONSTRAINT_DEPENDENCIES_KEY,
+            ),
         )
 
     @classmethod
     def declared_dependency_names(
         cls,
-        document: t.Cli.TomlDocument,
+        document: flext_infra.t.Cli.TomlDocument,
     ) -> Sequence[str]:
         """Return normalized dependency names from one TOML document.
 
@@ -928,7 +964,7 @@ class FlextInfraUtilitiesDependencies(
     @classmethod
     def declared_dependency_names_from_payload(
         cls,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
     ) -> Sequence[str]:
         """Return normalized dependency names across supported dependency tables.
 
@@ -946,18 +982,18 @@ class FlextInfraUtilitiesDependencies(
     def _append_project_dependency_names(
         cls,
         *,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
         names: set[str],
     ) -> None:
         """Append project dependency names."""
-        project = payload.get(c.Infra.PROJECT)
+        project = payload.get(flext_infra.c.Infra.PROJECT)
         if not isinstance(project, Mapping):
             return
         cls._append_requirement_names(
-            raw_requirements=project.get(c.Infra.DEPENDENCIES),
+            raw_requirements=project.get(flext_infra.c.Infra.DEPENDENCIES),
             names=names,
         )
-        optional_dependencies = project.get(c.Infra.OPTIONAL_DEPENDENCIES)
+        optional_dependencies = project.get(flext_infra.c.Infra.OPTIONAL_DEPENDENCIES)
         if not isinstance(optional_dependencies, Mapping):
             return
         for raw_requirements in optional_dependencies.values():
@@ -970,11 +1006,11 @@ class FlextInfraUtilitiesDependencies(
     def _append_dependency_group_names(
         cls,
         *,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
         names: set[str],
     ) -> None:
         """Append dependency group names."""
-        dependency_groups = payload.get(c.Infra.DEPENDENCY_GROUPS)
+        dependency_groups = payload.get(flext_infra.c.Infra.DEPENDENCY_GROUPS)
         if not isinstance(dependency_groups, Mapping):
             return
         for raw_requirements in dependency_groups.values():
@@ -987,28 +1023,28 @@ class FlextInfraUtilitiesDependencies(
     def _append_poetry_dependency_names(
         cls,
         *,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
         names: set[str],
     ) -> None:
         """Append poetry dependency names."""
-        tool = payload.get(c.Infra.TOOL)
+        tool = payload.get(flext_infra.c.Infra.TOOL)
         if not isinstance(tool, Mapping):
             return
-        poetry = tool.get(c.Infra.POETRY)
+        poetry = tool.get(flext_infra.c.Infra.POETRY)
         if not isinstance(poetry, Mapping):
             return
         cls._append_mapping_dependency_names(
-            raw_mapping=poetry.get(c.Infra.DEPENDENCIES),
+            raw_mapping=poetry.get(flext_infra.c.Infra.DEPENDENCIES),
             names=names,
         )
-        poetry_groups = poetry.get(c.Infra.GROUP)
+        poetry_groups = poetry.get(flext_infra.c.Infra.GROUP)
         if not isinstance(poetry_groups, Mapping):
             return
         for raw_group in poetry_groups.values():
             if not isinstance(raw_group, Mapping):
                 continue
             cls._append_mapping_dependency_names(
-                raw_mapping=raw_group.get(c.Infra.DEPENDENCIES),
+                raw_mapping=raw_group.get(flext_infra.c.Infra.DEPENDENCIES),
                 names=names,
             )
 
@@ -1016,7 +1052,7 @@ class FlextInfraUtilitiesDependencies(
     def _append_requirement_names(
         cls,
         *,
-        raw_requirements: t.JsonValue,
+        raw_requirements: flext_infra.t.JsonValue,
         names: set[str],
     ) -> None:
         """Append requirement names."""
@@ -1032,7 +1068,7 @@ class FlextInfraUtilitiesDependencies(
     def _append_mapping_dependency_names(
         cls,
         *,
-        raw_mapping: t.JsonValue,
+        raw_mapping: flext_infra.t.JsonValue,
         names: set[str],
     ) -> None:
         """Append mapping dependency names."""
@@ -1047,7 +1083,7 @@ class FlextInfraUtilitiesDependencies(
     @classmethod
     def local_dependency_names_from_payload(
         cls,
-        payload: t.JsonMapping,
+        payload: flext_infra.t.JsonMapping,
         *,
         workspace_project_names: Sequence[str] = (),
     ) -> Sequence[str]:

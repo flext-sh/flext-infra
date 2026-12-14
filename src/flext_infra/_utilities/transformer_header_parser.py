@@ -9,10 +9,13 @@ from __future__ import annotations
 import io
 import token
 import tokenize
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m
+import flext_infra
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -30,7 +33,7 @@ class FlextInfraUtilitiesTransformerHeaderParser:
 
         """
         tokens = tuple(tokenize.tokenize(io.BytesIO(source.encode()).readline))
-        span = m.Infra.HeaderSpan(shebang_end=cls._shebang_end(source))
+        span = flext_infra.m.Infra.HeaderSpan(shebang_end=cls._shebang_end(source))
         span.encoding_end = cls._encoding_end(source, span.shebang_end)
         span.comments_end = cls._leading_comments_end(source, span.encoding_end)
         aliases: set[str] = set()
@@ -81,7 +84,7 @@ class FlextInfraUtilitiesTransformerHeaderParser:
                 has_future_annotations = "annotations" in imported_aliases
             else:
                 aliases.update(imported_aliases)
-        return m.Infra.HeaderInfo(
+        return flext_infra.m.Infra.HeaderInfo(
             has_future_annotations=has_future_annotations,
             aliases=frozenset(aliases),
             span=span,
@@ -111,7 +114,7 @@ class FlextInfraUtilitiesTransformerHeaderParser:
         if start >= len(source):
             return start
         head = source[start:]
-        if c.Infra.ENCODING_COOKIE_RE.match(head) is None:
+        if flext_infra.c.Infra.ENCODING_COOKIE_RE.match(head) is None:
             return start
         line_end = head.find("\n")
         return start + (len(head) if line_end == -1 else line_end + 1)

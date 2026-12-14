@@ -22,8 +22,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import FlextInfraSyntaxTree, p, t
-from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
+from flext_infra import FlextInfraSyntaxTree, _utilities, p, t
 
 
 class FlextInfraUtilitiesSemanticCutoverAliasCst:
@@ -71,12 +70,14 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 }
                 for name in names
             ):
-                return FlextInfraUtilitiesQualifiedNames.prove_import_root(
+                return _utilities.FlextInfraUtilitiesQualifiedNames.prove_import_root(
                     names,
                     tuple(
                         self.get_metadata(
                             QualifiedNameProvider,
-                            FlextInfraUtilitiesQualifiedNames.lexical_root(node),
+                            (_utilities.FlextInfraUtilitiesQualifiedNames).lexical_root(
+                                node
+                            ),
                             (),
                         ),
                     ),
@@ -164,7 +165,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
                 # The rewritten receiver is a bare name: a non-import binding
                 # of it in the read's scope would capture the reference.
-                receiver = FlextInfraUtilitiesQualifiedNames.lexical_root(node)
+                receiver = (_utilities.FlextInfraUtilitiesQualifiedNames).lexical_root(
+                    node
+                )
                 receiver_scope = self.get_metadata(ScopeProvider, receiver, None)
                 head = target.partition(".")[0]
                 if isinstance(receiver_scope, Scope) and any(
@@ -292,7 +295,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         ) -> t.Infra.SyntaxTree.Name:
 
             parent = self.get_metadata(ParentNodeProvider, original_node)
-            if FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
+            if _utilities.FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
                 parent,
                 original_node,
             ):
@@ -322,7 +325,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 == original_node.value.value
             ):
                 return cst.RemoveFromParent()
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
+            return _utilities.FlextInfraUtilitiesQualifiedNames.filter_exports(
                 updated_node,
                 self.plan.local_aliases,
             )
@@ -335,7 +338,7 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         ) -> t.Infra.SyntaxTree.BaseSmallStatement:
 
             del original_node
-            return FlextInfraUtilitiesQualifiedNames.filter_exports(
+            return _utilities.FlextInfraUtilitiesQualifiedNames.filter_exports(
                 updated_node,
                 self.plan.local_aliases,
             )
@@ -348,7 +351,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
         ) -> t.Infra.SyntaxTree.BaseSmallStatement | t.Infra.SyntaxTree.RemovalSentinel:
 
             rewrites = self.plan.import_aliases.get(
-                FlextInfraUtilitiesQualifiedNames.dotted_name(original_node.module)
+                (_utilities.FlextInfraUtilitiesQualifiedNames).dotted_name(
+                    original_node.module
+                )
                 or "",
             )
             if not rewrites or isinstance(
@@ -358,7 +363,10 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             retained: list[t.Infra.SyntaxTree.ImportAlias] = []
             for imported in updated_node.names:
                 target = rewrites.get(
-                    FlextInfraUtilitiesQualifiedNames.dotted_name(imported.name) or "",
+                    (_utilities.FlextInfraUtilitiesQualifiedNames).dotted_name(
+                        imported.name
+                    )
+                    or "",
                 )
                 if target is None:
                     retained.append(imported)
@@ -384,7 +392,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
             if matched is None:
                 return updated_node
             target = matched[0]
-            lexical = FlextInfraUtilitiesQualifiedNames.dotted_name(original_node)
+            lexical = (_utilities.FlextInfraUtilitiesQualifiedNames).dotted_name(
+                original_node
+            )
             if lexical is None or "." not in lexical:
                 return updated_node.with_changes(attr=cst.Name(target))
             module, _, alias = lexical.rpartition(".")
@@ -394,7 +404,9 @@ class FlextInfraUtilitiesSemanticCutoverAliasCst:
                 and module in self.plan.root_published_modules
                 and self.plan.qualified_aliases.get(f"{root}.{alias}") == target
             ):
-                receiver = FlextInfraUtilitiesQualifiedNames.lexical_root(original_node)
+                receiver = (_utilities.FlextInfraUtilitiesQualifiedNames).lexical_root(
+                    original_node
+                )
                 if not isinstance(
                     receiver,
                     FlextInfraSyntaxTree.nodes.Name
