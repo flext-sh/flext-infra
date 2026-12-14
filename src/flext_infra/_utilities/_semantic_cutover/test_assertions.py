@@ -60,8 +60,6 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
     COMPARISON_MATCHERS: ClassVar[Mapping[str, str]] = MappingProxyType({
         "==": "tm.that({left}, eq={right})",
         "!=": "tm.that({left}, ne={right})",
-        "in": "tm.that({right}, has={left})",
-        "not in": "tm.that({right}, lacks={left})",
         "is None": "tm.that({left}, none=True)",
         "is not None": "tm.that({left}, none=False)",
     })
@@ -614,6 +612,9 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
     @classmethod
     def _assert_comparison_matcher(cls, test: str, masked: str) -> str:
         """Map a single top-level comparison to its typed matcher.
+
+        Membership stays a native predicate to retain operand order and the
+        container's own membership semantics instead of has/lacks projections.
 
         Returns:
             The typed matcher, or the truth matcher for any other expression.

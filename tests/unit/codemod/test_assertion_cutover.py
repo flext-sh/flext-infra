@@ -80,8 +80,8 @@ class TestsFlextInfraTestAssertionCutover:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_membership_uses_has_and_lacks(tmp_path: Path) -> None:
-        """Membership becomes ``has`` and ``lacks`` on the container."""
+    def test_membership_keeps_native_predicates(tmp_path: Path) -> None:
+        """Membership keeps the original operand order and native containment."""
         updated = u.Tests.semantic_cutover_source(
             c.Infra.SemanticCutoverPhase.TEST_ASSERT_TO_MATCHER,
             tmp_path,
@@ -89,8 +89,8 @@ class TestsFlextInfraTestAssertionCutover:
             u.Tests.semantic_cutover_assertion("membership"),
         )
 
-        tm.that(updated, has="tm.that(items, has=item)")
-        tm.that(updated, has="tm.that(items, lacks=other)")
+        tm.that(updated, has="tm.that(item in items, truth=True)")
+        tm.that(updated, has="tm.that(other not in items, truth=True)")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -164,7 +164,7 @@ class TestsFlextInfraTestAssertionCutover:
                 " truth=False)"
             ),
         )
-        tm.that(updated, has='tm.that([d for d in docs if d], has="x")')
+        tm.that(updated, has='tm.that("x" in [d for d in docs if d], truth=True)')
         tm.that(updated, lacks="has=not [d for d")
 
     @staticmethod
@@ -207,7 +207,7 @@ class TestsFlextInfraTestAssertionCutover:
         )
 
         tm.that(updated, has="tm.that(value, eq=(")
-        tm.that(updated, has='tm.that(items, has=item, msg="message")')
+        tm.that(updated, has='tm.that(item in items, truth=True, msg="message")')
         tm.that(updated, lacks="assert ")
 
     @staticmethod
