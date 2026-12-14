@@ -21,6 +21,7 @@ class TestsFlextInfraFacadeProviderRemoval:
     """A generated facade never keeps a provider the family no longer declares."""
 
     @staticmethod
+    @c.Tests.MARK.slow
     def test_removed_provider_leaves_the_regenerated_facade(
         stale_facade_checkout: tuple[p.Infra.RopeProject, Path, Path],
     ) -> None:

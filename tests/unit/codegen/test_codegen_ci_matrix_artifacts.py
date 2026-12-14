@@ -485,12 +485,10 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])["docs-quality"]
         )
         inputs = tm.ok(u.Infra.load_codegen_inputs(rendered_project))
-        tm.that(
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(docs_job["env"])[
-                inputs.spec.make.ci.variable
-            ],
-            eq=inputs.spec.make.ci.value,
-        )
+        # ADR-037: the Makefile derives the CI token from GITHUB_ACTIONS, so
+        # the job never exports it by hand (same contract as the ci matrix).
+        docs_env = u.Cli.JSON_MAPPING_ADAPTER.validate_python(docs_job.get("env", {}))
+        tm.that(docs_env, lacks=inputs.spec.make.ci.variable)
         steps = [
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(step)
             for step in u.Cli.JSON_LIST_ADAPTER.validate_python(docs_job["steps"])
