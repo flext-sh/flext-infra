@@ -338,9 +338,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             Whether any porcelain entry has a worktree-side change.
 
         """
-        return any(
-            line[1:2] != " " for line in porcelain.splitlines() if line.strip()
-        )
+        return any(line[1:2] != " " for line in porcelain.splitlines() if line.strip())
 
     @classmethod
     def git_begin_gate_capture(

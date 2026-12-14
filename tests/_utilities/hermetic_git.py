@@ -386,7 +386,7 @@ class TestsFlextInfraUtilitiesHermeticGit:
                     env=environment,
                     remove_env_keys=tuple(
                         key
-                        for key in c.Tests.GIT_LOCAL_ENV_KEYS
+                        for key in c.Infra.GIT_LOCAL_ENV_KEYS
                         if key not in environment
                     ),
                 ),

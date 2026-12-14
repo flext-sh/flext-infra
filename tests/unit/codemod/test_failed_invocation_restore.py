@@ -463,7 +463,9 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.ok(u.Cli.atomic_write_text_file(accepted, source))
         tm.ok(u.Cli.atomic_write_text_file(unrelated, newer))
 
-        tm.fail(
+        # A broken candidate is a caller defect the formatter preflight
+        # raises as SyntaxError (FlextInfraUtilitiesProtectedEditLinting).
+        with u.Tests.raises(SyntaxError):
             FlextInfraCodemodSemanticApply.publish_planned_edits(
                 mod_workspace,
                 (
@@ -475,7 +477,6 @@ class TestsFlextInfraFailedInvocationProgress:
                     ),
                 ),
             )
-        )
 
         tm.that(accepted.read_text(encoding="utf-8"), eq=source)
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)
