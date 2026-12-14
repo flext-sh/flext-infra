@@ -3,6 +3,16 @@ valid:
   - |
     def normalized(value: str) -> str:
         return owner(value).strip()
+  - |
+    def owner(value: int) -> int:
+        return value
+    def delegated(value: int = 7) -> int:
+        return owner(value)
+  - |
+    async def owner(value: int) -> int:
+        return value
+    async def delegated(value: int = 7) -> int:
+        return await owner(value)
 invalid:
   - |
     def delegated(value: str) -> str:

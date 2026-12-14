@@ -353,12 +353,13 @@ class TestsFlextInfraModEvidenceInputs:
     def test_native_jsonl_preserves_large_unicode_record(mod_workspace: Path) -> None:
         """A real native record spanning read blocks retains complete evidence."""
         source = mod_workspace / "consumer.py"
+        preamble = "from typing import Annotated\n\n"
         content = (
-            'def edge(value: str = "'
+            'def edge(value: Annotated[str, "'
             + "é\u2028" * 600_000
-            + '") -> str:\n    return str(value)\n'
+            + '"]) -> str:\n    return str(value)\n'
         )
-        source.write_text(content, encoding="utf-8")
+        source.write_text(preamble + content, encoding="utf-8")
         report = tm.ok(
             FlextInfraModGateEngine.scan(
                 mod_workspace, fix=False, selection=("ban-pass-through-wrapper",)
@@ -370,7 +371,10 @@ class TestsFlextInfraModEvidenceInputs:
         with u.Infra.mod_native_readers(report.native_artifacts) as readers:
             native = u.Infra.mod_native_payload(finding, readers)
         tm.that(native["text"], eq=finding.text)
-        tm.that(tm.not_none(finding.source_state).content, eq=content.encode("utf-8"))
+        tm.that(
+            tm.not_none(finding.source_state).content,
+            eq=(preamble + content).encode("utf-8"),
+        )
         evidence = m.Infra.ModScanEvidence.model_validate_json(
             (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes()
         )
