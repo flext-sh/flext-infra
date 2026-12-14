@@ -24,19 +24,6 @@ class FlextInfraRopeRestructure(Restructure):
 
     project: p.Infra.RopeProject
 
-    class _IdentityChoices:
-        """Delegate every alternative to Rope's exact native identity matcher."""
-
-        def __init__(self, wildcard: p.Infra.RopeWildcard[str]) -> None:
-            self._wildcard = wildcard
-
-        @staticmethod
-        def get_name() -> str:
-            return "identity_choices"
-
-        def matches(self, suspect: p.AttributeProbe, arg: Sequence[str]) -> bool:
-            return any(self._wildcard.matches(suspect, choice) for choice in arg)
-
     def __init__(
         self,
         project: p.AttributeProbe,
@@ -51,7 +38,6 @@ class FlextInfraRopeRestructure(Restructure):
         if not isinstance(project, Project):
             message = "Rope restructuring requires a native project"
             raise TypeError(message)
-        default: p.Infra.RopeWildcard[str] = DefaultWildcard(project)
         self._match_filter = request.match_filter
         self.matched_count = 0
         self.admitted_count = 0
@@ -61,9 +47,7 @@ class FlextInfraRopeRestructure(Restructure):
             request.pattern,
             request.goal,
             {
-                name: value
-                if isinstance(value, str)
-                else ("identity_choices", tuple(value))
+                name: DefaultWildcard.compile_constraints(value)
                 for name, value in request.arguments.items()
             },
             list(
@@ -71,13 +55,6 @@ class FlextInfraRopeRestructure(Restructure):
                 if isinstance(request.imports, Mapping)
                 else request.imports
             ),
-            {
-                wildcard.get_name(): wildcard
-                for wildcard in (
-                    default,
-                    self._IdentityChoices(default),
-                )
-            },
             match_filter=self._admit_match,
             import_filter=self._admit_imports,
         )
