@@ -19,7 +19,7 @@ from flext_infra.codegen import (
 )
 from flext_infra.docs import FlextInfraDocGenerator
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, m, p, t, tm, u
+from tests import c, e, m, p, r, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = [c.Tests.MARK.slow]
@@ -959,7 +959,7 @@ class TestsFlextInfraCodegenBootstrap:
         state: str,
         kind: c.Infra.ProjectKind,
     ) -> None:
-        """A new root plans control and sources together without changing its tree."""
+        """A new root plans control and sources without changing versionable files."""
         root = tmp_path / "flext-first"
         TestsFlextInfraConformSupport.declare_new_project(
             root,
@@ -1025,7 +1025,11 @@ class TestsFlextInfraCodegenBootstrap:
             (("pyrefly",), "search-path", ["src", "."]),
         ):
             tm.that(u.Tests.toml_table_at(metadata, "tool", *path)[key], eq=expected)
-        tm.ok(u.Infra.publish_codegen_plans(root, plan.files))
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(tuple(plan.files))
+            )
+        )
         tm.that(
             (root / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
             eq=metadata,

@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.9 supersedes 2026-12-13.8.
+Revision 2026-12-13.10 supersedes 2026-12-13.9.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -960,7 +960,11 @@ the same view, accepting planned additions and rejecting planned removals. Prese
 native physical discovery when no candidate is supplied and preserve context
 identity when the final Ruff, Deptry and Pyrefly projections are unchanged.
 Public contract cases assert literal namespaces, includes and search precedence,
-absence of planning effects, publication parity and the guarded admission matrix.
+unchanged versionable files during planning, publication parity and the guarded
+admission matrix. Plan tests materialize every returned immutable file through the
+existing public test utility. They do not add a second production-normalization
+pass to that planning contract. End-to-end consumers retain the production
+admission, normalization and publication path, with their existing oracles.
 The existing parsed document state carries path and payload between phase owners.
 Build normalization and dependency consolidation precede the tool phases; workspace
 members retain the development requirements elected by the workspace root. Parsing
