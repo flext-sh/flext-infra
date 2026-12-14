@@ -473,7 +473,7 @@ class FlextInfraGates:
         passed: bool,
         errors: Sequence[str],
         started: float,
-    ) -> p.Infra.GateResult:
+    ) -> m.Infra.GateResult:
         """Summarize one gate run: identity, verdict, report lines and duration.
 
         Returns:

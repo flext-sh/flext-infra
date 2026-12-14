@@ -718,9 +718,9 @@ class FlextInfraWorkspaceChecker(
         targets: tuple[p.Infra.CheckProjectTarget, ...],
         selection: tuple[Sequence[str], tuple[str, ...]],
         ctx: p.Infra.GateContext,
-        outcome: p.Infra.LoopOutcome,
+        outcome: m.Infra.LoopOutcome,
     ) -> tuple[
-        p.Infra.LoopOutcome, tuple[p.Infra.CheckProjectTarget, ...], tuple[str, ...]
+        m.Infra.LoopOutcome, tuple[p.Infra.CheckProjectTarget, ...], tuple[str, ...]
     ]:
         """Run the pending gates in phases ordered by declared check budget.
 

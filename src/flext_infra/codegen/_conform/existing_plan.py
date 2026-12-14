@@ -883,14 +883,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
         inputs: p.Infra.CodegenInputs,
-    ) -> p.Result[p.Infra.CodegenRepositoryPlanOutcome]:
+    ) -> p.Result[m.Infra.CodegenRepositoryPlanOutcome]:
         """Plan metadata and its bootstrap closure before Python source analysis.
 
         Returns:
             The existing repository outcome, or the original planning failure.
 
         """
-        result_type = r[p.Infra.CodegenRepositoryPlanOutcome]
+        result_type = r[m.Infra.CodegenRepositoryPlanOutcome]
         root, codegen = target.root, inputs.spec
         manifest = next(
             (
@@ -1037,14 +1037,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
         inputs: p.Infra.CodegenInputs,
-    ) -> p.Result[p.Infra.CodegenRepositoryPlanOutcome]:
+    ) -> p.Result[m.Infra.CodegenRepositoryPlanOutcome]:
         """Use the native scaffold metadata context without a Python snapshot.
 
         Returns:
-            The resulting ``p.Result[p.Infra.CodegenRepositoryPlanOutcome]``.
+            The resulting ``p.Result[m.Infra.CodegenRepositoryPlanOutcome]``.
 
         """
-        result_type = r[p.Infra.CodegenRepositoryPlanOutcome]
+        result_type = r[m.Infra.CodegenRepositoryPlanOutcome]
         root, codegen, project = target.root, inputs.spec, workspace.project
         if project is None:
             return result_type.fail(f"scaffold control has no declared project: {root}")
@@ -1188,14 +1188,14 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         workspace: p.Infra.WorkspaceSpec,
         inputs: p.Infra.CodegenInputs,
         metadata: p.Infra.CodegenFilePlan,
-    ) -> p.Result[p.Infra.CodegenRepositoryPlanOutcome]:
+    ) -> p.Result[m.Infra.CodegenRepositoryPlanOutcome]:
         """Close bootstrap artifacts over the authenticated metadata candidate.
 
         Returns:
-            The resulting ``p.Result[p.Infra.CodegenRepositoryPlanOutcome]``.
+            The resulting ``p.Result[m.Infra.CodegenRepositoryPlanOutcome]``.
 
         """
-        result_type = r[p.Infra.CodegenRepositoryPlanOutcome]
+        result_type = r[m.Infra.CodegenRepositoryPlanOutcome]
         codegen = inputs.spec
         bootstrap_entry = codegen.templates.bootstrap_entry
         destinations = frozenset((

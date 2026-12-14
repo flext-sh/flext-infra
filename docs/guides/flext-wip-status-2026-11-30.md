@@ -24,13 +24,20 @@ SPDX-License-Identifier: MIT
 
 ### Document control
 
-- Version: **1.4**.
+- Version: **1.5**.
 - Date: **2026-11-30**, America/Sao_Paulo.
 - Author: **Marlon Costa <marlon.costa@datacosmos.com.br>**, Datacosmos.
 - Delivery status: **IN PROGRESS**.
 - Repository: `flext-sh/flext-infra`.
-- Owning continuation: [PR #2950][handoff-pr], branch `docs/wip-status-20261130`, against `0.12.0-dev`; historical [PR #2948][infra-pr] is merged.
-- Publication scope: update this requested Markdown handoff after the concurrent source PRs merged; preserve their complete history.
+- Previous continuation: [PR #2950][handoff-pr], merged in `df9db5ab`.
+- Consumer qualification base: `a6cafe0a` on `0.12.0-dev`.
+
+On this base, native generation, `make upg` and `make setup` installed Rope
+`1.15.2+dc.10` at `82002624`, Core at `17b82960` and CLI at `b52336ac`.
+Pyrefly 1.5.0 reported zero errors. The unchanged provider-removal test
+passed with a 1.05 s call under its two-second limit. These receipts cover
+the isolated checkout. Integrated CI, causal profiling and runtime publication
+remain open.
 
 **Integration checkpoint after #2953.** The integration branch advanced to
 `632828f53a3727a5d457a1050d8c3563b63173fc`. Its [ordinary CI](https://github.com/flext-sh/flext-infra/actions/runs/46454260980/job/141972786738)
@@ -500,13 +507,14 @@ omitted repository or local buffer is implicitly complete or deletable.
 ### Additional concurrent work and preservation evidence
 
 Revision 1.3 preserves the complete preceding document at
-`89546c1cb9d510de944417f2d50252ad50d55d66`. The final parent census returned three open PRs:
-#769 at `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c`,
-#772 at `a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc`, and
+`89546c1cb9d510de944417f2d50252ad50d55d66`. The parent census at that revision returned
+three open PRs:
+PR #769 at `58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c`,
+PR #772 at `a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc`, and
 [#773][parent-pr773] at `35d2e9d13f3754457b4d7ff265957a796bb35dc8`.
 All target `764b13f735af4fa968956ff15bbe606301db09b6`.
-#772 and #773 are ready with auto-merge enabled; #769 has no auto-merge.
-#773 was created at 2026-11-30T12:31:18Z, branch `wip/flext-5dbxq.1`,
+PR #772 and #773 are ready with auto-merge enabled; #769 has no auto-merge.
+PR #773 was created at 2026-11-30T12:31:18Z, branch `wip/flext-5dbxq.1`,
 title `Wip/flext 5dbxq.1`, with no body returned. Its unique source intent
 and acceptance remain **unverified**. Preserve and reconcile the contributions;
 this census does not authorize dropping a ref or changing an auto-merge setting.
@@ -622,7 +630,7 @@ supplier | native Make + installed-wheel contracts | Rope dc-use/isolated wheel 
 adoption | catalogue/generation/upg/setup | historical Infra PR2948 | not executed | proposal prepared;writer route unavailable;installed supplier unchanged | 0a345aa8/5cc941b0 | Makefile.j2:135-150;execution-context.md:4069-4075
 full | GitHub dispatch inventory and workflow read | flext-sh/flext-infra remote | API success | latest dispatch historical;no current COMPLETE/FULL/harness proof | 46296681511/bd898497 | .github/workflows/ci.yml:167-180
 sonar | GitHub check-runs read | Infra integration043a52a0 | failure | ReliabilityE;SecurityC;causal findings unverified | check141631165263/043a52a0 | .sonarcloud.properties:6
-handoff | update this requested Markdown via connector | documentation continuation after merged PR2948 | recorded in PR | one documentation path;all source merges preserved;runtime acceptance open | new documentation commit and CI linked in PR | operator request;AGENTS.md:121-126,275-312
+handoff | publish Markdown | Infra after #2948 | recorded | one document, runtime open | #2950 | AGENTS.md:121-126,275-312
 ```
 
 #### 11. Continuation prompt
@@ -682,7 +690,7 @@ pulada, verde do fornecedor ou verde do PR não provam a integração.
 Preserve a contribuição já integrada da PR #2949 e qualifique seu aceite
 específico ainda sem recibo; não repita seu merge. Preserve também Rope
 PR #72 em bcf75a9c, pai #769 em 58ce3f1b, #772 em a9789a53 e
-#773 em 35d2e9d1. #772 e #773 tinham auto-merge ativo; reconcilie o
+PR #773 em 35d2e9d1. #772 e #773 tinham auto-merge ativo; reconcilie o
 conteúdo antes de integrar, sem presumir absorção. AI Hub dev b1714282
 tem zero PRs abertas, mas CI vermelho por resolução de GNU Make.
 O pai falha na coleta por ModelMetaclass.model_fields. Preserve cada

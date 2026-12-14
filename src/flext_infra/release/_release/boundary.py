@@ -107,7 +107,7 @@ class FlextInfraReleaseReleaseBoundary(FlextInfraProjectSelectionServiceBase[boo
         log: Path,
         *,
         exit_code: int,
-        artifacts: Sequence[p.Infra.BuildArtifact] = (),
+        artifacts: Sequence[m.Infra.BuildArtifact] = (),
         source: tuple[p.Infra.SourceSnapshot, str] | None = None,
     ) -> p.Infra.BuildRecord:
         """Model one strict build record with absolute paths.

@@ -504,7 +504,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
     def _control_outcome(
         self,
         task: p.Infra.CodegenRepositoryPlanTask,
-    ) -> p.Infra.CodegenRepositoryPlanOutcome:
+    ) -> m.Infra.CodegenRepositoryPlanOutcome:
         """Plan one control repository; its first failure stops the cohort.
 
         A success extends the provider plans visible to later repositories.
@@ -530,14 +530,14 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
     def _control_repository(
         self,
         task: p.Infra.CodegenRepositoryPlanTask,
-    ) -> p.Result[p.Infra.CodegenRepositoryPlanOutcome]:
+    ) -> p.Result[m.Infra.CodegenRepositoryPlanOutcome]:
         """Resolve a control target through the existing metadata owners.
 
         Returns:
             The control target's planning outcome, or its first failure.
 
         """
-        result_type = r[p.Infra.CodegenRepositoryPlanOutcome]
+        result_type = r[m.Infra.CodegenRepositoryPlanOutcome]
         resolved = self._resolved_repository_root(
             task.root, task.workspace, task.current_target, task.repository
         )
@@ -867,21 +867,22 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
 
         """
         return tuple(
-            m.Infra.CodegenPlan(
-                request=plan.request,
-                workspace=plan.workspace,
-                uv_environments=plan.uv_environments,
-                repositories=tuple(repositories[name] for name in sorted(component)),
-                files=tuple(
-                    file
-                    for file in plan.files
-                    if projects[file.project].intersection(component)
-                ),
-                outcomes=tuple(
-                    outcome
-                    for outcome in plan.outcomes
-                    if outcome.repository in component
-                ),
+            plan.model_copy(
+                update={
+                    "repositories": tuple(
+                        repositories[name] for name in sorted(component)
+                    ),
+                    "files": tuple(
+                        file
+                        for file in plan.files
+                        if projects[file.project].intersection(component)
+                    ),
+                    "outcomes": tuple(
+                        outcome
+                        for outcome in plan.outcomes
+                        if outcome.repository in component
+                    ),
+                }
             )
             for component in u.Cli.dag_strongly_connected(edges)
         )

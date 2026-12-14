@@ -423,14 +423,14 @@ class FlextInfraCodemodRenameSources:
         root: Path,
         source_plan: p.Infra.SemanticSourcePlan,
         census: p.Infra.ProtocolPlacementCensus,
-    ) -> p.Result[tuple[p.Infra.SemanticRewireIntent, ...]]:
+    ) -> p.Result[tuple[m.Infra.SemanticRewireIntent, ...]]:
         """Adapt the protocol census to the shared native relocation identities.
 
         Returns:
             Portable intents or the census's original unresolved findings.
 
         """
-        outcome = r[tuple[p.Infra.SemanticRewireIntent, ...]]
+        outcome = r[tuple[m.Infra.SemanticRewireIntent, ...]]
         if census.findings:
             return outcome.fail("\n".join(census.findings))
         supplier = root.resolve().relative_to(source_plan.candidate.workspace)

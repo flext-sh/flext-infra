@@ -169,14 +169,14 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         *,
         projections: tuple[p.Infra.CodegenLayerProjection, ...] = (),
         source_project: p.Infra.RopeProject | None = None,
-    ) -> p.Result[p.Infra.ToolingInputs]:
+    ) -> p.Result[m.Infra.ToolingInputs]:
         """Elect tooling policy and capture every consulted configuration layer.
 
         Returns:
             The project-specific document and unchanged source snapshots.
 
         """
-        result_type = r[p.Infra.ToolingInputs]
+        result_type = r[m.Infra.ToolingInputs]
         document = cls.load_config_document_inputs(
             repository_root,
             filename="tooling.yaml",
@@ -840,7 +840,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         return r[tuple[int, ...]].ok(cls._directory_state_key(state))
 
     @staticmethod
-    def empty_snapshot() -> p.Infra.ProjectManagedArtifactsSnapshot:
+    def empty_snapshot() -> m.Infra.ProjectManagedArtifactsSnapshot:
         """Return the explicit managed-artifact state for a future scaffold.
 
         Returns:
@@ -903,17 +903,17 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def load_project_managed_artifacts(
         cls,
         project_dir: Path,
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsResolution]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsResolution]:
         """Snapshot every YAML once and parse that exact source set.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsResolution]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsResolution]``.
 
         """
         snapshot = cls.snapshot_project_managed_artifacts(project_dir)
         if snapshot.failure:
-            return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
-        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[m.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
+        return r[m.Infra.ProjectManagedArtifactsResolution].ok(
             snapshot.value.resolution,
         )
 
@@ -921,24 +921,24 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def snapshot_project_managed_artifacts(
         cls,
         project_dir: Path,
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsSnapshot]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsSnapshot]:
         """Capture and parse exactly one immutable project configuration view.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsSnapshot]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsSnapshot]``.
 
         """
         source_snapshot = cls.snapshot_config_sources(project_dir)
         if source_snapshot.failure:
-            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(
+            return r[m.Infra.ProjectManagedArtifactsSnapshot].from_failure(
                 source_snapshot,
             )
         resolution = cls.load_project_managed_artifacts_from_snapshot(
             source_snapshot.value,
         )
         if resolution.failure:
-            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
-        return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
+            return r[m.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
+        return r[m.Infra.ProjectManagedArtifactsSnapshot].ok(
             m.Infra.ProjectManagedArtifactsSnapshot(
                 sources=source_snapshot.value,
                 resolution=resolution.value,
@@ -951,7 +951,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         project_dir: Path,
         *,
         read_committed_directory: Callable[[Path, str], p.Result[Mapping[str, bytes]]],
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsResolution]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsResolution]:
         """Load ManagedArtifacts from the project's committed ``HEAD`` catalog.
 
         Render inputs are ``f(SSOT, templates, PINS)``. A worktree can carry
@@ -960,7 +960,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         projection.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsResolution]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsResolution]``.
 
         """
         snapshot = cls.snapshot_committed_project_managed_artifacts(
@@ -968,8 +968,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             read_committed_directory=read_committed_directory,
         )
         if snapshot.failure:
-            return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
-        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[m.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
+        return r[m.Infra.ProjectManagedArtifactsResolution].ok(
             snapshot.value.resolution,
         )
 
@@ -979,14 +979,14 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         project_dir: Path,
         *,
         read_committed_directory: Callable[[Path, str], p.Result[Mapping[str, bytes]]],
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsSnapshot]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsSnapshot]:
         """Capture and parse the committed catalog without physical source states.
 
         ``sources`` stays empty because Git objects are already immutable, so a
         physical re-read is meaningless.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsSnapshot]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsSnapshot]``.
 
         """
         resolved = project_dir.expanduser().resolve()
@@ -995,7 +995,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             c.CONFIG_DIR_NAME,
         )
         if blobs.failure:
-            return r[p.Infra.ProjectManagedArtifactsSnapshot].fail(
+            return r[m.Infra.ProjectManagedArtifactsSnapshot].fail(
                 f"cannot open committed project config catalog at {resolved}: "
                 f"{blobs.error}",
             )
@@ -1005,11 +1005,11 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if name.endswith(".yaml")
         }
         if not payloads:
-            return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(cls.empty_snapshot())
+            return r[m.Infra.ProjectManagedArtifactsSnapshot].ok(cls.empty_snapshot())
         resolution = cls._load_project_managed_artifacts_from_payloads(payloads)
         if resolution.failure:
-            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
-        return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
+            return r[m.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
+        return r[m.Infra.ProjectManagedArtifactsSnapshot].ok(
             m.Infra.ProjectManagedArtifactsSnapshot(
                 sources=(),
                 resolution=resolution.value,
@@ -1020,17 +1020,17 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def load_project_managed_artifacts_from_snapshot(
         cls,
         source_snapshot: tuple[p.Cli.AtomicFileState, ...],
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsResolution]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsResolution]:
         """Parse one caller-owned immutable project YAML snapshot.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsResolution]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsResolution]``.
 
         """
         payloads: MutableMapping[Path, bytes] = {}
         for source_state in source_snapshot:
             if source_state.content is None:
-                return r[p.Infra.ProjectManagedArtifactsResolution].fail(
+                return r[m.Infra.ProjectManagedArtifactsResolution].fail(
                     f"project config snapshot is absent: {source_state.path}",
                 )
             payloads[source_state.path] = source_state.content
@@ -1040,22 +1040,22 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def _load_project_managed_artifacts_from_payloads(
         cls,
         payloads: Mapping[Path, bytes],
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsResolution]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsResolution]:
         """Parse one immutable path-to-bytes project YAML catalog.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsResolution]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsResolution]``.
 
         """
         if not payloads:
-            return r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[m.Infra.ProjectManagedArtifactsResolution].ok(
                 cls.empty_snapshot().resolution,
             )
-        fragments: list[tuple[Path, p.Infra.ProjectManagedArtifactsFragment]] = []
+        fragments: list[tuple[Path, m.Infra.ProjectManagedArtifactsFragment]] = []
         for source, content in sorted(payloads.items()):
             parsed = cls._parse_project_fragment(source, content)
             if parsed.failure:
-                return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(parsed)
+                return r[m.Infra.ProjectManagedArtifactsResolution].from_failure(parsed)
             fragments.append((source, parsed.value))
         return cls._compose_project_fragments(fragments)
 
@@ -1063,7 +1063,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     def _parse_project_fragment(
         source: Path,
         content: bytes,
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsFragment]:
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsFragment]:
         """Decode one project YAML source into its managed-artifact fragment.
 
         Returns:
@@ -1073,16 +1073,16 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         try:
             source_text = content.decode(c.DEFAULT_ENCODING)
         except UnicodeDecodeError as exc:
-            return r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
+            return r[m.Infra.ProjectManagedArtifactsFragment].fail_op(
                 f"decode project config source {source}",
                 exc,
             )
         loaded = u.Cli.yaml_parse(source_text)
         if loaded.failure:
-            return r[p.Infra.ProjectManagedArtifactsFragment].from_failure(loaded)
+            return r[m.Infra.ProjectManagedArtifactsFragment].from_failure(loaded)
         managed = loaded.value.get("ManagedArtifacts")
         if not managed:
-            return r[p.Infra.ProjectManagedArtifactsFragment].ok(
+            return r[m.Infra.ProjectManagedArtifactsFragment].ok(
                 m.Infra.ProjectManagedArtifactsFragment(),
             )
         return u.validate_value(
@@ -1115,9 +1115,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     @staticmethod
     def _merge_gitignore(
         source: Path,
-        gitignore: p.Infra.ProjectGitignoreConfig | None,
+        gitignore: m.Infra.ProjectGitignoreConfig | None,
         patterns: list[str],
-        blocks: list[p.Infra.ProjectGitignorePreservedBlock],
+        blocks: list[m.Infra.ProjectGitignorePreservedBlock],
         markers: MutableMapping[str, Path],
     ) -> str | None:
         """Merge one source's gitignore patterns and uniquely owned blocks.
@@ -1149,18 +1149,18 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
     @classmethod
     def _compose_project_fragments(
         cls,
-        fragments: Sequence[tuple[Path, p.Infra.ProjectManagedArtifactsFragment]],
-    ) -> p.Result[p.Infra.ProjectManagedArtifactsResolution]:
+        fragments: Sequence[tuple[Path, m.Infra.ProjectManagedArtifactsFragment]],
+    ) -> p.Result[m.Infra.ProjectManagedArtifactsResolution]:
         """Compose source fragments in path order into one resolution.
 
         Returns:
-            The resulting ``p.Result[p.Infra.ProjectManagedArtifactsResolution]``.
+            The resulting ``p.Result[m.Infra.ProjectManagedArtifactsResolution]``.
 
         """
-        mise_tools: MutableMapping[str, p.Infra.ProjectMiseTool] = {}
+        mise_tools: MutableMapping[str, m.Infra.ProjectMiseTool] = {}
         mise_sources: MutableMapping[str, Path] = {}
         gitignore_patterns: list[str] = []
-        gitignore_blocks: list[p.Infra.ProjectGitignorePreservedBlock] = []
+        gitignore_blocks: list[m.Infra.ProjectGitignorePreservedBlock] = []
         gitignore_markers: MutableMapping[str, Path] = {}
         for source, fragment in fragments:
             failure = cls._merge_gitignore(
@@ -1177,7 +1177,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 mise_sources,
             )
             if failure is not None:
-                return r[p.Infra.ProjectManagedArtifactsResolution].fail(failure)
+                return r[m.Infra.ProjectManagedArtifactsResolution].fail(failure)
         artifacts = m.Infra.ProjectManagedArtifactsConfig(
             Mise=m.Infra.ProjectMiseConfig(tools=dict(sorted(mise_tools.items()))),
             Gitignore=m.Infra.ProjectGitignoreConfig(
@@ -1185,7 +1185,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 preserved_blocks=tuple(gitignore_blocks),
             ),
         )
-        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
+        return r[m.Infra.ProjectManagedArtifactsResolution].ok(
             m.Infra.ProjectManagedArtifactsResolution(
                 artifacts=artifacts,
                 mise_tool_sources=dict(sorted(mise_sources.items())),

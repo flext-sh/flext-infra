@@ -197,11 +197,11 @@ class FlextInfraWorkspaceCheckUnion:
         }
 
     @staticmethod
-    def _merged_union_result(
-        project_result: p.Infra.ProjectResult,
+    def _merged_union_result[ResultT: p.Infra.ProjectResult](
+        project_result: ResultT,
         resolved_gates: Sequence[str],
         union_executions: Mapping[str, p.Infra.GateExecution],
-    ) -> p.Infra.ProjectResult:
+    ) -> ResultT:
         """Report the union and per-project executions in declared gate order.
 
         Returns:

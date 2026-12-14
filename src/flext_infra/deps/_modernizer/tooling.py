@@ -154,7 +154,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         payload: t.MutableJsonMapping,
         *,
         project_kind: str,
-        tool_config: p.Infra.ToolConfigDocument,
+        tool_config: m.Infra.ToolConfigDocument,
         sources: tuple[p.Cli.AtomicFileState, ...] = (),
     ) -> p.Result[m.Infra.ToolingRuntimeContext]:
         """Project every declared table from one conformed native document.
