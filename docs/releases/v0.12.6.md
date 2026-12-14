@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- feat(testing): publish native runner annotations (#3260)
 - fix(testing): preserve native staging and planned bootstrap facades (#3250)
 - fix(codemod): detect indexed sys.path deletion (#3252)
 - fix(codemod): preserve decorated wrapper contracts and detect typed pairs (#3254)
