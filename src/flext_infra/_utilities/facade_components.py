@@ -951,6 +951,8 @@ class FlextInfraUtilitiesFacadeComponents:
 
         A recomposed domain owner (``rendering[1]``) also proves every
         enclosing declaration's ancestry (``_facade_consumer_orders``).
+        An unchanged ordinary facade retains the earlier proof of its exact
+        source; temporary render views have restored the same candidate.
 
         Returns:
             The rendered text, or the owner's linearization failure.
@@ -958,6 +960,11 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         path, directory = location
         text, recomposed = rendering
+        if (
+            not recomposed
+            and text == owner.get_module().source_code == project.source_text(path)
+        ):
+            return r[str].ok(text)
         declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
             Path(project.root.real_path), (), {path: text}, source_project=project
         )

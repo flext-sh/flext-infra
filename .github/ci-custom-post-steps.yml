@@ -1,6 +1,6 @@
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-13.8; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
       # checkout and tools for the affected PRs only.
       - name: Verify changed Make provisioning contracts
@@ -64,6 +64,7 @@
             tests/unit/codegen/test_codegen_pytest_parameters.py
             tests/unit/codegen/test_codegen_conform_progress.py
             tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
+            tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_unchanged_facade_revalidates_candidate_provider
             tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_namespace_normalization_matches_published_sources
             tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_production_namespaces_reach_tooling_context
             tests/unit/deps/test_diagnostic_path_exceptions.py::TestsFlextInfraDepsDiagnosticPathExceptions::test_candidate_exception_root_uses_planned_presence

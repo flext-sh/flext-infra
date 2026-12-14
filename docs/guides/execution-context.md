@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.11 supersedes 2026-12-13.10.
+Revision 2026-12-13.12 supersedes 2026-12-13.11.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -6403,6 +6403,14 @@ owning composition and preserve its consumed capabilities; do not hand-reorder
 the generated root, drop a capability, or suppress the native C3 failure.
 Generation must retain a jointly valid ancestry for dependent facades before
 publication. A failure while importing that aggregate does not prove any gate ran.
+An ordinary facade whose normalized text equals both its previously proved module
+and the current candidate source reuses that same C3 proof. Every preceding
+ownership, initializer, provider and normalization check still runs. A changed
+rendering keeps its final proof; a recomposed domain also keeps its enclosing
+consumer checks. This is invocation-local proof reuse, not a new cache. The public
+regression changes only a candidate provider to an impossible C3 diamond while
+the facade stays identical, expects refusal, then verifies view restoration and
+unchanged physical sources. No timing improvement is established without a run.
 Native composition ownership includes both domain superclasses and published
 class members supplied by that domain. A facade that publishes input entities
 through aliases retains its authored identity and nested declarations.

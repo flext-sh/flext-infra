@@ -368,6 +368,10 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                 record_path.unlink()
             else:
                 record_path.write_text(record, encoding="utf-8")
+            before = {
+                path: path.read_bytes() if path.exists() else None
+                for path in (metadata / "METADATA", direct_url, record_path)
+            }
             identities.append(
                 self._toolchain_identity(
                     site_packages,
@@ -378,6 +382,10 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
                         else None
                     ),
                 )
+            )
+            tm.that(
+                {path: path.read_bytes() if path.exists() else None for path in before},
+                eq=before,
             )
         if reidentified is not None:
             tm.that(identities[0] != identities[1], eq=reidentified)

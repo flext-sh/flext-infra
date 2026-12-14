@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra.workspace import FlextInfraRopeWorkspace
@@ -349,6 +350,49 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(rendered.partition("\n")[0], eq=c.Infra.AUTOGEN_HEADER)
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
+
+    def test_unchanged_facade_revalidates_candidate_provider(
+        self, tmp_path: Path
+    ) -> None:
+        """An unchanged facade rejects an invalid provider and restores its view."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            self.PARTS,
+            'class FlextSampleConstants(FlextConstants):\n    """Sample constants."""',
+        )
+        rendered = self._render(root, directory, path)
+        path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+        provider = directory / "flextsampleconstantsextra.py"
+        original = provider.read_text(encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            render = partial(
+                u.Infra.facade_component_source,
+                workspace.rope_project,
+                path,
+                directory,
+                family=c.Infra.FacadeFamily.C,
+            )
+            tm.that(tm.ok(render()), eq=rendered)
+            with workspace.rope_project.source_view(
+                declared_files=u.Infra.workspace_declared_sources(
+                    root,
+                    (),
+                    {
+                        provider: "class Left: pass\nclass Right: pass\n"
+                        "class Forward(Left, Right): pass\n"
+                        "class Reverse(Right, Left): pass\n"
+                        "class FlextSampleConstantsExtra(Forward, Reverse): pass\n"
+                        "__all__ = ['FlextSampleConstantsExtra']\n"
+                    },
+                    source_project=workspace.rope_project,
+                ),
+                additional_source_folders=None,
+            ):
+                tm.that(workspace.rope_project.source_text(path), eq=rendered)
+                tm.fail(render(), has="Inconsistent class MRO:")
+            tm.that(tm.ok(render()), eq=rendered)
+        tm.that(provider.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=rendered)
 
     @c.Tests.MARK.slow
     def test_part_declaring_the_domain_beside_members_composes_whole(
