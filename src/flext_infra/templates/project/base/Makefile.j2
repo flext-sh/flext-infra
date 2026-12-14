@@ -1120,6 +1120,7 @@ _builtin_converge_all: _builtin_require_environment
 {{ "\t" }}	export GIT_INDEX_FILE="$$scratch/index"; git read-tree HEAD && git add -A && git write-tree \
 {{ "\t" }}); \
 {{ "\t" }}tree() { for project in . $(WORKSPACE_SUBPROJECTS); do snapshot "$$project" || return; done; }; \
+{{ "\t" }}export FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}"; \
 {{ "\t" }}before="$$(tree)" || exit 1; pass=0; \
 {{ "\t" }}while :; do \
 {{ "\t" }}	pass=$$((pass + 1)); \
