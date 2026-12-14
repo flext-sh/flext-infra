@@ -13,17 +13,20 @@ from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, ClassVar, override
 
-from flext_infra import c, check, m, p, r, s, t, u, workspace
+import flext_infra
+from flext_infra import _utilities, c, check, m, p, r, s, t, u, workspace
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
-from flext_infra._utilities import FlextInfraUtilitiesReleaseForge
 from flext_infra.codegen import (
     FlextInfraCodegenCensus,
     FlextInfraCodegenConform,
     FlextInfraCodegenFixer,
 )
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraModTextGateEngine
-from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
+from flext_infra.codemod import (
+    FlextInfraApplyRenames,
+    FlextInfraModTextGateEngine,
+    _rename,
+)
 from flext_infra.release import FlextInfraReleaseOrchestrator
 from flext_infra.services import (
     FlextInfraCandidateBootstrapService,
@@ -106,7 +109,7 @@ class FlextInfra(
         session = workspace.FlextInfraRopeWorkspace.open_workspace(
             resolved_root, rope_repository_root=rope_repository_root
         )
-        session.semantic_rename_planner = FlextInfraCodemodRenameSymbols
+        session.semantic_rename_planner = _rename.FlextInfraCodemodRenameSymbols
         session.model_envelope_checker = partial(
             FlextInfraModHandlers.model_envelope_diagnostics, session.repository_root
         )
@@ -205,7 +208,7 @@ class FlextInfra(
             index=request.index,
             pr_title=request.pr_title,
             conform_collaborators=self.codegen_conform_collaborators(),
-            release_forge=FlextInfraUtilitiesReleaseForge,
+            release_forge=_utilities.FlextInfraUtilitiesReleaseForge,
         ).execute()
 
     def workspace_propagate(
@@ -716,7 +719,10 @@ class FlextInfra(
                 continue
             executed = True
             if outcome:
-                if outcome != c.Infra.Pytest.ExitCode.TESTS_FAILED:
+                if (
+                    outcome
+                    != flext_infra.FlextInfraTestRunner.nodes.ExitCode.TESTS_FAILED
+                ):
                     return r[int].ok(outcome)
                 if not status:
                     status = outcome
@@ -854,8 +860,23 @@ class FlextInfra(
         return r[t.JsonDict].ok(report)
 
 
-infra: FlextInfra = FlextInfra.fetch_global()
-"""Shared FlextInfra facade instance."""
+if TYPE_CHECKING:
+    infra: FlextInfra
+
+
+def __getattr__(name: str) -> FlextInfra:
+    """Resolve the infra singleton only when it is read.
+
+    Returns:
+        The validated process-wide singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "infra":
+        return FlextInfra.fetch_global()
+    raise AttributeError(name)
 
 
 __all__: list[str] = ["FlextInfra", "infra"]

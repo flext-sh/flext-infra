@@ -8,8 +8,6 @@
 {%- set settings_class_line = "class _" ~ class_stem ~ "Settings(" ~ settings_base_class ~ "):" -%}
 {%- set settings_class_declaration = settings_class_line if settings_class_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "class _" ~ class_stem ~ "Settings(\n    " ~ settings_base_class ~ "\n):" -%}
 {%- set settings_type = "_" ~ class_stem ~ "Settings" -%}
-{%- set settings_singleton_line = "settings: " ~ settings_type ~ " = " ~ settings_type ~ ".fetch_global()" -%}
-{%- set settings_singleton_declaration = settings_singleton_line if settings_singleton_line | length <= tooling_runtime.tool_options["ruff"]["line-length"] else "settings: " ~ settings_type ~ " = (\n    " ~ settings_type ~ ".fetch_global()\n)" -%}
 """Direct {{ class_stem }} settings singleton export.
 
 Copyright (c) {{ year }} {{ author_name }}. All rights reserved.
@@ -27,7 +25,7 @@ from collections.abc import (
     Sequence,
 )
 
-from typing import Annotated, ClassVar
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
 # NOTE: measure rendered lines so every project is Ruff-native.
 {# NOTE: FlextSettingsConfig is the public flext-core owner of SettingsConfigDict; Ruff orders the module imports by name. -#}
@@ -78,6 +76,23 @@ from flext_core import {{ settings_base_class }}, FlextSettingsConfig, m, t
     )
 
 
-{{ settings_singleton_declaration }}
+if TYPE_CHECKING:
+    settings: {{ settings_type }}
+
+
+def __getattr__(name: str) -> {{ settings_type }}:
+    """Resolve the settings singleton only when it is read.
+
+    Returns:
+        The validated process-wide singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "settings":
+        return {{ settings_type }}.fetch_global()
+    raise AttributeError(name)
+
 
 __all__: list[str] = ["settings"]
