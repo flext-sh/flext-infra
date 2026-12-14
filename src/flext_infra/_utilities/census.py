@@ -149,14 +149,16 @@ class FlextInfraUtilitiesRefactorCensus:
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
-        if (
-            isinstance(value, ast.Compare)
-            and len(value.ops) == 1
-            and isinstance(value.comparators[0], ast.Constant)
-        ):
-            value = value.left
-        if isinstance(value, ast.Await):
-            value = value.value
+        while True:
+            match value:
+                case ast.Await(value=inner) | ast.UnaryOp(op=ast.Not(), operand=inner):
+                    value = inner
+                case ast.Compare(left=inner, comparators=[ast.Constant()]):
+                    value = inner
+                case ast.Compare(left=ast.Constant(), comparators=[inner]):
+                    value = inner
+                case _:
+                    break
         if not isinstance(value, ast.Call):
             return ""
         if isinstance(value.func, ast.Name):

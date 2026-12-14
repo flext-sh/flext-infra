@@ -108,6 +108,12 @@ class TestSubject:
         result = service.old()
         assert result is False
 
+def test_negated_old():
+    assert not Service().old()
+
+def test_reversed_old():
+    assert False is Service().old()
+
 def test_live():
     assert Service().local() == 1
     assert Service().run() == 1
