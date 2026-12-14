@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenLayout
 from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenLayoutGitignore:
@@ -30,7 +31,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         TestsFlextInfraCodegenLayoutSupport.declare_layout_override(root, override)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_adds_ignore_entries_exactly_once(
         cls,
         tmp_path: Path,
@@ -68,7 +69,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_uses_git_mv_for_tracked_files(tmp_path: Path) -> None:
         """Tracked sources move through git so history follows the rename."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -89,7 +90,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         tm.fail("output.log" in tracked_names)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_managed_ignore_render_includes_layout_additions(
         cls,
         tmp_path: Path,
@@ -111,7 +112,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
             tm.that(entries.count(pattern), eq=1)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_ignore_keeps_backup_named_python_sources(
         tmp_path: Path,
     ) -> None:
@@ -138,8 +139,10 @@ class TestsFlextInfraCodegenLayoutGitignore:
         tm.ok(tracked.failure)
 
     @classmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("directory_suffix", ["", "-lane"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "directory_suffix", ["", "-lane"]
+    )
     def test_rendered_ignore_satisfies_layout_additions(
         cls,
         tmp_path: Path,
@@ -226,7 +229,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_layout_preserves_tracked_ignored_files_and_ignores_local_artifacts(
         tmp_path: Path,
     ) -> None:

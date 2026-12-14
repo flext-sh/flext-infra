@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModScanSelection:
     """Exercise actual native findings through the public scanner boundary."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_selection_respects_binding_and_collision(
         mod_workspace: Path,
     ) -> None:
@@ -114,7 +115,7 @@ class TestsFlextInfraModScanSelection:
             tm.that(len(entries), eq=conflicts)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "expected"),
         [
             ("del sys.path[0]", True),

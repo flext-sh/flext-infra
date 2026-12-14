@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.gates import FlextInfraDuplicationEvidence
-from tests import c, m, p, tm, u
+from tests import m, p, tm
 
 
 class TestsFlextInfraDuplicationEvidence:
@@ -90,7 +91,7 @@ class TestsFlextInfraDuplicationEvidence:
             execution="offline contract fixture",
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mirrors_preserve_inventory_and_raw_hard(self, tmp_path: Path) -> None:
         """A mirror has its own reason but links back to the original candidate."""
         report = self._report(tmp_path, "value = calculate()\n", mirror=True)
@@ -100,7 +101,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.counts["mirror"], eq=1)
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_body_floor_uses_selected_config(self, tmp_path: Path) -> None:
         """A real cloned body at the configured floor remains a behavioral candidate."""
         config = m.Infra.ProjectDuplicationOverrides()
@@ -112,7 +113,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="behavioral_candidate")
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_padding_does_not_raise_body_measure(self, tmp_path: Path) -> None:
         """Copyright and a long docstring cannot promote a short body above floor."""
         config = m.Infra.ProjectDuplicationOverrides()
@@ -124,7 +125,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(item.measures[0].lines, eq=1)
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_import_only_carries_no_reviewable_behavior(self, tmp_path: Path) -> None:
         """A span of imports alone has no retained body to review.
 
@@ -139,7 +140,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="non_behavioral_only")
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_future_and_docstring_only_is_structural(self, tmp_path: Path) -> None:
         """Removing syntax from measurement never removes its raw-hard finding."""
         assessment = self._assess(
@@ -151,7 +152,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="non_behavioral_only")
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_definition_time_effects_are_retained(self, tmp_path: Path) -> None:
         """Decorator registration and default factories must not disappear."""
         source = "@register()\ndef action(value=calculate()):\n    return value\n"
@@ -159,8 +160,10 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].measures[0].lines, eq=3)
         tm.ok(assessment.candidates[0].measures[0].tokens > 0)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("format_name", ["txt", "yaml", "json"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "format_name", ["txt", "yaml", "json"]
+    )
     def test_data_never_gets_generic_exemption(
         self, tmp_path: Path, format_name: str
     ) -> None:
@@ -176,8 +179,10 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq=expected)
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("failure", ["missing", "syntax", "encoding", "span"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "failure", ["missing", "syntax", "encoding", "span"]
+    )
     def test_unreadable_or_unparseable_source_fails_closed(
         self, tmp_path: Path, failure: str
     ) -> None:
@@ -196,7 +201,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="analysis_error")
         tm.that(assessment.counts["raw_hard"], eq=1)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_raw_trailer_preserved_and_second_document_rejected(
         self, tmp_path: Path
     ) -> None:
@@ -207,21 +212,29 @@ class TestsFlextInfraDuplicationEvidence:
             raw + "\nERROR: jscpd threshold exceeded\n"
         )
         tm.that(parsed, eq=report)
-        with u.Tests.raises(ValueError, match="second JSON"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="second JSON"
+        ):
             FlextInfraDuplicationEvidence.parse(raw + "\n{}")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_report_is_not_an_empty_success(self, tmp_path: Path) -> None:
         """Missing statistics or mismatched inventory cannot authorize green."""
-        with u.Tests.raises(ValueError, match="statistics"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="statistics"
+        ):
             FlextInfraDuplicationEvidence.parse('{"duplicates": []}')
         report = self._report(tmp_path, "value = calculate()\n")
         malformed = report.model_dump_json().replace('"clones":1', '"clones":2')
-        with u.Tests.raises(ValueError, match="clone total"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="clone total"
+        ):
             FlextInfraDuplicationEvidence.parse(malformed)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("format_name", ["yaml", "json", "markdown"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "format_name", ["yaml", "json", "markdown"]
+    )
     def test_invalid_data_or_unmapped_format_fails_closed(
         self,
         tmp_path: Path,
@@ -232,7 +245,7 @@ class TestsFlextInfraDuplicationEvidence:
         assessment = self._assess(tmp_path, report)
         tm.that(assessment.candidates[0].disposition, eq="analysis_error")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_first_fragment_drift_is_not_reclassified(self, tmp_path: Path) -> None:
         """A parseable changed source still fails its historical fragment binding."""
         report = self._report(tmp_path, "value = calculate()\n")
@@ -241,7 +254,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="analysis_error")
         tm.that(assessment.candidates[0].reason, has="no longer matches")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_disjoint_bodies_do_not_form_one_large_run(self, tmp_path: Path) -> None:
         """Comments cannot join physically separate regions to reach a floor."""
         config = m.Infra.ProjectDuplicationOverrides()
@@ -264,16 +277,18 @@ class TestsFlextInfraDuplicationEvidence:
             )
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_trailer_is_not_a_valid_scan(self, tmp_path: Path) -> None:
         """Unrecognized tool output requires an explicit parser contract change."""
         report = self._report(tmp_path, "value = calculate()\n")
-        with u.Tests.raises(ValueError, match="unrecognized console"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unrecognized console"
+        ):
             FlextInfraDuplicationEvidence.parse(
                 report.model_dump_json() + "\nunknown output"
             )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scanner_byte_columns_bind_unicode_sources(self, tmp_path: Path) -> None:
         """Real scanner byte columns must not become false source-drift failures."""
         report = self._report(tmp_path, "value = 'a\u00e7\u00e3o'\n")
@@ -344,7 +359,7 @@ class TestsFlextInfraDuplicationEvidence:
             },
         })
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_comparison_root_side_is_measured_without_ownership(
         self, tmp_path: Path
     ) -> None:
@@ -370,7 +385,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.ok(assessment.candidates[0].measures[0].tokens > 0)
         tm.ok(assessment.candidates[0].measures[1].tokens > 0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_external_side_fails_closed(self, tmp_path: Path) -> None:
         """Without the declaration the external side stays outside this gate."""
         project = tmp_path / "project"
@@ -384,7 +399,7 @@ class TestsFlextInfraDuplicationEvidence:
         tm.that(assessment.candidates[0].disposition, eq="analysis_error")
         tm.that(assessment.candidates[0].reason, has="outside selected project scope")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_comparison_root_never_extends_measurement(
         self, tmp_path: Path
     ) -> None:

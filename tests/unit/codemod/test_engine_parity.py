@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
+import flext_infra
 from tests import (
     FlextInfraCli,
     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
@@ -187,8 +188,8 @@ class TestsFlextInfraCodemodEngineParity:
             (root / relative).resolve(): source for relative, source in sources.items()
         }
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("ast_grep_rule_id", "rope_contract_id", "sources", "expected"),
         tuple(CASES),
         ids=tuple(case[0] for case in CASES),
@@ -229,7 +230,7 @@ class TestsFlextInfraCodemodEngineParity:
             },
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_retired_native_capture_rule_keeps_its_rope_migration_contract(
         self, tmp_path: Path
     ) -> None:
@@ -285,8 +286,8 @@ class TestsFlextInfraCodemodEngineParity:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("case", "expected"),
         (
             ("nominal", (True, ())),

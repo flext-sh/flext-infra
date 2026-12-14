@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFacadeNestedPublication:
@@ -85,7 +86,7 @@ class TestsFacadeNestedPublication:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_level_family_class_names_its_part_class(
         cls, tmp_path: Path
     ) -> None:
@@ -113,7 +114,7 @@ class TestsFacadeNestedPublication:
         tm.that(message, has=f"{package.name}._models.ledger.Entry -> ModelsLedger")
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_class_reaches_the_facade_only_through_the_mro(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -143,8 +144,10 @@ class TestsFacadeNestedPublication:
             cwd=root,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("annotation", ["", ": TypeAlias"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "annotation", ["", ": TypeAlias"]
+    )
     def test_stale_self_publications_retire_with_their_imports(
         self,
         tmp_path: Path,
@@ -189,7 +192,7 @@ class TestsFacadeNestedPublication:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_unresolved_publication_names_its_line(
         cls, tmp_path: Path
     ) -> None:
@@ -208,7 +211,7 @@ class TestsFacadeNestedPublication:
         )
         with (
             u.Infra.facade_source_project(root) as binding,
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=r"models\.py:\d+: facade publication Entry = Entry resolves",
             ),

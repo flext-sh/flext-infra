@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 _STATUS = m.Infra.MakeVerbSpec(name="status", description="Probe the active runtime.")
@@ -40,8 +41,10 @@ class TestsFlextInfraCodegenMakeAuthentication:
         return gh_config
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("verb", ["status", "help", "clean"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "verb", ["status", "help", "clean"]
+    )
     def test_local_verbs_need_no_credential(tmp_path: Path, verb: str) -> None:
         """Local public verbs complete without a GitHub credential."""
         project_root, _ = u.Tests.render_make_environment(

@@ -11,16 +11,17 @@ import pstats
 import sys
 from pathlib import Path
 
-from tests import c, m, t, tm, u
+import flext_infra
+from tests import m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileCli:
     """Exercise native CLI processes independently of report rendering."""
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_cli_profiles_retain_each_run_and_measure_startup(tmp_path: Path) -> None:
         """Repeated public CLI launches preserve raw runs including CLI imports."""
         output = tmp_path / "profile.pstats"
@@ -55,8 +56,8 @@ class TestsFlextInfraCProfileCli:
                 tm.that(rendered.getvalue(), has="(<module>)")
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "arguments",
         [("--help",), ("validate", "cprofile-report", "--invalid-profile-option")],
     )
@@ -96,7 +97,7 @@ class TestsFlextInfraCProfileCli:
             )
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_profile_publication_failure_keeps_the_original_cli_exception(
         tmp_path: Path,
     ) -> None:

@@ -9,10 +9,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodOwnPackageScans:
@@ -22,9 +23,11 @@ class TestsFlextInfraCodemodOwnPackageScans:
         """Declared packages and source roles keep strict scan boundaries."""
 
         @staticmethod
-        @c.Tests.MARK.slow
-        @c.Tests.MARK.parametrize("namespace", ["infra", "deployment_support"])
-        @c.Tests.MARK.parametrize(
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+            "namespace", ["infra", "deployment_support"]
+        )
+        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
             ("consumer", "target", "expected"),
             [
                 ("contracts/models.py", "contracts._models.entity", (True, True)),
@@ -113,9 +116,13 @@ class TestsFlextInfraCodemodOwnPackageScans:
             tm.that(source.read_text(encoding="utf-8"), eq=content)
 
         @staticmethod
-        @c.Tests.MARK.slow
-        @c.Tests.MARK.parametrize("with_utilities", [False, True])
-        @c.Tests.MARK.parametrize("constructor", ["native", "m", "t"])
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+            "with_utilities", [False, True]
+        )
+        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+            "constructor", ["native", "m", "t"]
+        )
         def test_adapter_construction_excludes_only_native_layer_zero_calls(
             mod_workspace: Path, *, with_utilities: bool, constructor: str
         ) -> None:
@@ -188,8 +195,8 @@ class TestsFlextInfraCodemodOwnPackageScans:
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original[path])
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "publisher",
@@ -311,8 +318,8 @@ class TestsFlextInfraCodemodOwnPackageScans:
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=candidate)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "rule_ids",
         [
             (
@@ -340,9 +347,11 @@ class TestsFlextInfraCodemodOwnPackageScans:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("producer", [False, True])
-    @c.Tests.MARK.parametrize("module_import", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("producer", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "module_import", [False, True]
+    )
     def test_own_utility_import_requires_the_declared_producer_family(
         mod_workspace: Path,
         *,
@@ -405,8 +414,8 @@ class TestsFlextInfraCodemodOwnPackageScans:
         tm.that(bool(report.entries), eq=producer and not module_import)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "dependencies",
         [None, (), ("pydantic; python_version < '0'",)],
     )
@@ -438,7 +447,7 @@ class TestsFlextInfraCodemodOwnPackageScans:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_installed_runtime_package_is_a_runtime_module(
         tmp_path: Path,
     ) -> None:
