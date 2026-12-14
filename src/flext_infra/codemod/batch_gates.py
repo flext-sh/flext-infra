@@ -11,7 +11,8 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.codemod import FlextInfraModReplacements
 from flext_infra.codemod._gates import FlextInfraModGateScanner
 
@@ -40,6 +41,8 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
             for entry in report.entries
             if entry.actionable and entry.source_state is not None
         )
+        if report.rule_plan is not None:
+            captured += report.rule_plan.catalogue_inputs
         verified = u.Cli.atomic_verify_binary_file_states(
             captured,
             nonsecret_source_paths=tuple(
@@ -60,7 +63,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         *,
         artifact_root: Path | None = None,
     ) -> p.Result[p.Infra.ModScanReport]:
-        """Keep owned-path validation independent of syntax transformations."""
+        """Execute native contracts and path admission on the captured inventory."""
         del targets
         unsupported = u.Infra.unmigrated_syntax_rules(plan)
         if unsupported:
@@ -70,8 +73,11 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
             )
         root = root.resolve()
         artifact_root = root if artifact_root is None else artifact_root.resolve()
+        contracts = cls._native_contract_findings(root, plan, context)
+        if contracts.failure:
+            return r[p.Infra.ModScanReport].from_failure(contracts)
         with tempfile.TemporaryDirectory(
-            prefix="mod-owned-path-",
+            prefix="mod-native-",
             dir=u.Cli.ensure_dir(
                 artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
             ).unwrap(),
@@ -79,18 +85,25 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
             path_findings = u.Infra.codemod_path_findings(
                 root, tuple(context.inventory), plan.rules
             )
-            if not path_findings:
+            if not path_findings and not contracts.value:
                 return r[p.Infra.ModScanReport].ok(cls.recounted(()))
-            path_report = Path(directory) / "owned-path.jsonl"
+            path_report = Path(directory) / "native.jsonl"
             u.Cli.atomic_write_text_file(
                 path_report,
-                "".join(finding.model_dump_json() + "\n" for finding in path_findings),
+                "".join(finding.model_dump_json() + "\n" for finding in path_findings)
+                + "".join(
+                    u.Cli.json_dumps(finding).unwrap() + "\n"
+                    for finding in contracts.value
+                ),
             ).unwrap()
             artifact = u.Infra.publish_mod_native_artifact(artifact_root, path_report)
             admitted_paths = cls._parse_findings(
                 artifact.path,
                 root,
-                ({rule.id: rule.resource for rule in plan.rules}, frozenset()),
+                (
+                    {rule.id: rule.resource for rule in plan.rules},
+                    frozenset(rule.id for rule in plan.rules if rule.fixable),
+                ),
                 context,
                 artifact,
             )
@@ -102,6 +115,103 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                     native_artifacts=(artifact,),
                 )
             )
+
+    @classmethod
+    def _native_contract_findings(
+        cls,
+        root: Path,
+        plan: p.Infra.CodemodRulePlan,
+        context: p.Infra.ModScanSourceContext,
+    ) -> p.Result[tuple[t.JsonMapping, ...]]:
+        """Report each contract's own edits against the same original source view.
+
+        Returns:
+            Exact native edit spans, or the original admission failure.
+
+        """
+        outcome = r[tuple[t.JsonMapping, ...]]
+        states = tuple(state for state in context.inventory.values() if state is not None)
+        verified = u.Cli.atomic_verify_binary_file_states((*states, *plan.catalogue_inputs))
+        if verified.failure:
+            return outcome.from_failure(verified)
+        selected = tuple(rule for rule in plan.rules if rule.native_contract is not None)
+        if not selected:
+            return outcome.ok(())
+        sources: dict[Path, str] = {}
+        for state in states:
+            if state.content is None:
+                return outcome.fail(f"native scan source is absent: {state.path}")
+            sources[state.path] = state.content.decode(c.DEFAULT_ENCODING)
+        findings: list[t.JsonMapping] = []
+        with flext_infra.FlextInfra().rope_workspace(root) as workspace:
+            for rule in selected:
+                contract = rule.native_contract
+                if contract is None:
+                    continue
+                if context.project_source_roots is not None and contract.owner_root is not None:
+                    owner = context.project_source_roots.get(contract.owner_root)
+                    if owner is None:
+                        return outcome.fail(f"native candidate has no contract owner: {contract.owner_root}")
+                    contract = contract.model_copy(update={"owner_root": owner})
+                planned = u.Infra.plan_contract_rules(workspace, sources, (contract,))
+                if planned.failure:
+                    return outcome.from_failure(planned)
+                for edit in planned.value:
+                    state = context.inventory.get(edit.file_path)
+                    if (
+                        state is None
+                        or state.content is None
+                        or edit.original_source != sources.get(edit.file_path)
+                    ):
+                        return outcome.fail(f"{rule.id}: native effect is outside its captured source: {edit.file_path}")
+                    if edit.retire_file:
+                        return outcome.fail(f"{rule.id}: file retirement requires the semantic publication owner")
+                    relative = edit.file_path.relative_to(root)
+                    context.authenticated[relative.as_posix()] = r[
+                        tuple[Path, p.Cli.AtomicFileState]
+                    ].ok((relative, state))
+                    findings.extend(
+                        cls._native_rewrite_finding(rule, relative, edit.original_source, rewrite)
+                        for rewrite in u.Infra.source_content_rewrites(
+                            edit.original_source, edit.updated_source
+                        )
+                    )
+        verified = u.Cli.atomic_verify_binary_file_states((*states, *plan.catalogue_inputs))
+        if verified.failure:
+            return outcome.from_failure(verified)
+        return outcome.ok(tuple(findings))
+
+    @staticmethod
+    def _native_rewrite_finding(
+        rule: p.Infra.CodemodRule,
+        path: Path,
+        source: str,
+        rewrite: p.Infra.SourceRewrite,
+    ) -> t.JsonMapping:
+        """Translate native character spans into the existing UTF-8 wire contract.
+
+        Returns:
+            One complete finding whose text and replacement use original bytes.
+
+        """
+        before = source[:rewrite.start].encode(c.DEFAULT_ENCODING)
+        through = source[:rewrite.end].encode(c.DEFAULT_ENCODING)
+        offsets: t.JsonDict = {"start": len(before), "end": len(through)}
+        return {
+            "file": path.as_posix(),
+            "ruleId": rule.id,
+            "severity": "error",
+            "origin": c.Infra.ModFindingOrigin.ROPE,
+            "message": rule.message or f"Native contract {rule.id}",
+            "text": source[rewrite.start:rewrite.end],
+            "replacement": rewrite.text,
+            "replacementOffsets": offsets,
+            "range": {
+                "start": {"line": before.count(b"\n"), "column": len(before.rsplit(b"\n", 1)[-1])},
+                "end": {"line": through.count(b"\n"), "column": len(through.rsplit(b"\n", 1)[-1])},
+                "byteOffset": offsets,
+            },
+        }
 
     @classmethod
     def _publish_scan(
@@ -197,7 +307,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         rules_by_id = {rule.id: rule for rule in plan.rules}
         targets = u.Infra.ast_grep_scan_targets(root, source_files=source_files)
         sys.stderr.write(
-            f"mod: ast-grep {'apply' if fix else 'scan'} "
+            f"mod: native {'apply' if fix else 'scan'} "
             f"providers={len(plan.rulesets)} rules={len(plan.rules)}\n",
         )
         sys.stderr.flush()

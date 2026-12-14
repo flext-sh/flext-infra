@@ -873,7 +873,7 @@ class FlextInfraModelsWorkspace:
             str | None, m.Field(description="Environment condition for this edge")
         ] = None
         extra: Annotated[
-            tuple[str, ...],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(description="Requested extras; absent means none"),
         ] = ()
 
@@ -889,18 +889,12 @@ class FlextInfraModelsWorkspace:
             m.Field(description="Locked source identity"),
         ]
         dependencies: Annotated[
-            tuple[
-                FlextInfraModelsWorkspace.LockedDependency,
-                ...,
-            ],
+            t.DocumentInput[tuple[FlextInfraModelsWorkspace.LockedDependency, ...]],
             m.Field(description="Resolved package edges; absent for a leaf package"),
         ] = ()
         optional_dependencies: Mapping[
             str,
-            tuple[
-                FlextInfraModelsWorkspace.LockedDependency,
-                ...,
-            ],
+            t.DocumentInput[tuple[FlextInfraModelsWorkspace.LockedDependency, ...]],
         ] = m.Field(
             default_factory=u.empty(
                 contract_factory=lambda: TypeForm(
@@ -913,10 +907,7 @@ class FlextInfraModelsWorkspace:
         )
         dev_dependencies: Mapping[
             str,
-            tuple[
-                FlextInfraModelsWorkspace.LockedDependency,
-                ...,
-            ],
+            t.DocumentInput[tuple[FlextInfraModelsWorkspace.LockedDependency, ...]],
         ] = m.Field(
             default_factory=u.empty(
                 contract_factory=lambda: TypeForm(
@@ -927,7 +918,7 @@ class FlextInfraModelsWorkspace:
             alias="dev-dependencies",
             description="Resolved edges by development group; absent means none",
         )
-        resolution_markers: tuple[str, ...] = m.Field(
+        resolution_markers: t.DocumentInput[tuple[str, ...]] = m.Field(
             default=(),
             alias="resolution-markers",
             description="Package fork conditions; absent means no fork restriction",
@@ -937,13 +928,10 @@ class FlextInfraModelsWorkspace:
         """Typed installation identities, never a dependency resolver."""
 
         package: Annotated[
-            tuple[
-                FlextInfraModelsWorkspace.LockedPackage,
-                ...,
-            ],
+            t.DocumentInput[tuple[FlextInfraModelsWorkspace.LockedPackage, ...]],
             m.Field(min_length=1, description="Nonempty lock-owned package inventory"),
         ]
-        members: tuple[str, ...] = m.Field(
+        members: t.DocumentInput[tuple[str, ...]] = m.Field(
             default=(),
             validation_alias=m.AliasPath("manifest", "members"),
             description="Native workspace members; absent outside a workspace",

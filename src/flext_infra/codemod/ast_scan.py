@@ -49,10 +49,14 @@ class FlextInfraCodemodAstScan(s[t.Cli.ResultValue]):
             planned = u.Infra.codemod_rule_plan(snapshot)
         if planned.failure:
             return r[t.Cli.ResultValue].from_failure(planned)
-        cli.display_text("ast: validate ast-grep rule fixtures")
+        cli.display_text("ast: validate native rule fixtures")
         FlextInfraModGateEngine.validate_rule_fixtures(
             self.repository_root,
             u.Infra.codemod_fixture_resources(planned.value),
+            rule_ids=tuple(
+                rule.id for rule in planned.value.rules
+                if rule.native_contract is not None
+            ),
         ).unwrap()
         if not self.effective_dry_run:
             return self._execute_apply(self.repository_root)

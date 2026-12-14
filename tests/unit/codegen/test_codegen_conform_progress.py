@@ -39,7 +39,10 @@ class TestsFlextInfraCodegenConformProgress:
         applied = tm.ok(
             TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
         )
-        tm.that(applied.written_files, eq=(root / c.Infra.MAKEFILE_FILENAME,))
+        tm.that(
+            applied.written_files,
+            eq=(root / c.Infra.ENVRC_FILENAME, root / c.Infra.MAKEFILE_FILENAME),
+        )
         captured = capsys.readouterr().out
         for stage in (
             "stage=planning state=start",

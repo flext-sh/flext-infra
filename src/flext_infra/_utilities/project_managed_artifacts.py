@@ -208,20 +208,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        section = u.validate_value(
-            flext_infra.m.Infra.ToolConfigDocument,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "tooling")),
-        )
-        if section.failure:
-            return result_type.from_failure(section)
-        admitted_paths = cls.native_tool_search_path_admission(
-            section.value, repository_root
-        )
+        raw = u.Cli.json_walk_path(document.value.values, ("Infra", "tooling"))
+        try:
+            section = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(raw),
+                flext_infra.m.Infra.ToolConfigDocument,
+            )
+        except flext_infra.m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        admitted_paths = cls.native_tool_search_path_admission(section, repository_root)
         if admitted_paths.failure:
             return result_type.from_failure(admitted_paths)
         return result_type.ok(
             flext_infra.m.Infra.ToolingInputs(
-                document=section.value,
+                document=section,
                 sources=document.value.sources,
             ),
         )
@@ -284,12 +284,16 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        loaded = u.validate_value(flext_infra.m.Infra.RepositoryDeltaSpec, repository)
-        if loaded.failure:
-            return result_type.from_failure(loaded)
+        try:
+            loaded = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(repository),
+                flext_infra.m.Infra.RepositoryDeltaSpec,
+            )
+        except flext_infra.m.ValidationError as exc:
+            return result_type.fail(str(exc))
         return result_type.ok(
             flext_infra.m.Infra.RepositoryDeclarationInputs(
-                spec=loaded.value,
+                spec=loaded,
                 kind=detected.value,
                 sources=document.value.sources,
             ),
@@ -417,13 +421,22 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             )
         if catalogue_inputs is not None:
             catalogue_inputs.extend(document.value.sources)
-        return u.validate_value(
-            flext_infra.m.Infra.RefactorCsvCampaignsSpec,
-            u.Cli.json_walk_path(
-                document.value.values,
-                ("Infra", "refactor_csv_campaigns"),
-            ),
-        )
+        try:
+            campaigns = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(
+                    u.Cli.json_walk_path(
+                        document.value.values,
+                        ("Infra", "refactor_csv_campaigns"),
+                    ),
+                ),
+                flext_infra.m.Infra.RefactorCsvCampaignsSpec,
+            )
+        except flext_infra.m.ValidationError as exc:
+            return flext_infra.e.fail_validation(
+                error=exc,
+                result_type=flext_infra.r[p.Infra.RefactorCsvCampaignsSpec],
+            )
+        return flext_infra.r[p.Infra.RefactorCsvCampaignsSpec].ok(campaigns)
 
     @classmethod
     def project_codegen_inputs(
@@ -586,7 +599,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         codegen = u.Cli.json_walk_path(document, ("Infra", "codegen"))
         try:
-            return flext_infra.m.Infra.CodegenConfigSpec.model_validate(codegen)
+            return u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen),
+                flext_infra.m.Infra.CodegenConfigSpec,
+            )
         except flext_infra.m.ValidationError as error:
             # Config-authoring failures surface as the service contract's own
             # error type, never as a raw third-party validation exception.
@@ -1128,10 +1144,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             return flext_infra.r[p.Infra.ProjectManagedArtifactsFragment].ok(
                 flext_infra.m.Infra.ProjectManagedArtifactsFragment(),
             )
-        return u.validate_value(
-            flext_infra.m.Infra.ProjectConfigDocument,
-            {"ManagedArtifacts": managed},
-        ).map(lambda document: document.ManagedArtifacts)
+        try:
+            document = u.Cli.config_decode(
+                {"ManagedArtifacts": managed},
+                flext_infra.m.Infra.ProjectConfigDocument,
+                source_path=source,
+            )
+        except flext_infra.m.ValidationError as exc:
+            return flext_infra.e.fail_validation(
+                error=exc,
+                result_type=flext_infra.r[p.Infra.ProjectManagedArtifactsFragment],
+            )
+        return flext_infra.r[p.Infra.ProjectManagedArtifactsFragment].ok(
+            document.ManagedArtifacts
+        )
 
     @staticmethod
     def _merge_unique_keys[V](

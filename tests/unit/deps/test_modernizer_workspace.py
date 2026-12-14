@@ -270,7 +270,13 @@ class TestsFlextInfraDepsModernizerWorkspace:
     def test_main_applies_only_selected_projects(
         modernizer_workspace_with_projects: Path,
     ) -> None:
-        """Verify main applies only selected projects."""
+        """Only selected members receive modernization and the root's dev policy."""
+        root_pyproject = modernizer_workspace_with_projects / c.PYPROJECT_FILENAME
+        root_pyproject.write_text(
+            root_pyproject.read_text(encoding="utf-8")
+            + '\n[project.optional-dependencies]\ndev = ["pytest>=9.2.0"]\n',
+            encoding="utf-8",
+        )
         selected_pyproject = (
             modernizer_workspace_with_projects / "selected" / c.PYPROJECT_FILENAME
         )
@@ -293,6 +299,14 @@ class TestsFlextInfraDepsModernizerWorkspace:
         tm.that(
             selected_pyproject.read_text(encoding="utf-8"),
             has='build-backend = "hatchling.build"',
+        )
+        tm.that(
+            u.Tests.toml_table_at(
+                selected_pyproject.read_text(encoding="utf-8"),
+                "project",
+                "optional-dependencies",
+            )["dev"],
+            eq=["pytest>=9.2.0"],
         )
         tm.that(ignored_pyproject.read_text(encoding="utf-8"), has='name = "ignored"')
 

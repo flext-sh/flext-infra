@@ -68,6 +68,8 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         repository_root: Path,
         scopes: Sequence[p.Infra.DocScope],
         inputs: p.Infra.DocsRootInputs,
+        *,
+        source_project: p.Infra.RopeProject,
     ) -> p.Result[
         tuple[
             list[tuple[Path, str]],
@@ -81,6 +83,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             repository_root: Repository receiving the rendered root pages.
             scopes: Complete discovered docs scope set.
             inputs: Workspace-level contract, exclusions and source inputs.
+            source_project: Shared native project reading the candidate sources.
 
         Returns:
             The resulting ``(rendered, project scopes, scope modules)`` triple.
@@ -95,7 +98,9 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         for scope in scopes:
             if scope.name == flext_infra.c.Infra.RK_ROOT:
                 continue
-            if (scope.path / flext_infra.c.Infra.DEFAULT_SRC_DIR).is_dir():
+            if source_project.source_query(
+                scope.path / flext_infra.c.Infra.DEFAULT_SRC_DIR, "isdir"
+            ):
                 src_paths.append(
                     (scope.path / "src").relative_to(repository_root).as_posix(),
                 )
@@ -103,7 +108,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                 if scope.package_name:
                     root_api.extend(
                         FlextInfraUtilitiesDocsGenerateRoot.docs_project_api_artifacts(
-                            scope, width=width
+                            scope, width=width, source_project=source_project
                         ),
                     )
                 continue
@@ -113,12 +118,15 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                     _docs.FlextInfraUtilitiesDocsApi.public_contract(
                         scope.path,
                         scope.package_name,
+                        rope_project=source_project,
                     ),
-                    metadata_projection=scope.metadata_projection,
+                    source_project=source_project,
                 )
             )
             scope_modules[scope.name] = (
-                FlextInfraUtilitiesDocsGenerateRoot._module_names(scope)
+                FlextInfraUtilitiesDocsGenerateRoot._module_names(
+                    scope, source_project=source_project
+                )
             )
             catalog_entries.append(
                 flext_infra.m.Infra.DocsCatalogEntry(
@@ -279,17 +287,42 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         cls,
         repository_root: Path,
         scopes: Sequence[p.Infra.DocScope],
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Render aggregate root targets from the complete discovered project set.
 
         Returns:
             The resulting
-                ``p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]``.
+                ``p.Result[tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]]``.
 
         """
-        tooling = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_tooling_inputs(repository_root)
+        if source_project is None:
+            declared = _utilities.FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                tuple(plan for scope in scopes for plan in scope.declared_files)
+            )
+            declared = _utilities.FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *declared,
+                    *(
+                        scope.metadata_projection
+                        for scope in scopes
+                        if scope.metadata_projection is not None
+                    ),
+                ),
+                ordered=True,
+            )
+            with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                repository_root,
+                declared_files=declared,
+                project_roots=tuple(scope.path for scope in scopes),
+            ) as candidate:
+                return cls.docs_root_artifacts(
+                    repository_root, scopes, source_project=candidate
+                )
+        tooling = _utilities.FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+            repository_root
+        )
         if tooling.failure:
             return flext_infra.r[
                 tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]
@@ -301,6 +334,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             _docs.FlextInfraUtilitiesDocsContract
         ).docs_workspace_contract(
             repository_root,
+            source_project=source_project,
         )
         exclude_docs = _docs.FlextInfraUtilitiesDocsRender.as_string_sequence(
             workspace_contract,
@@ -314,6 +348,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                 markdown_width=width,
                 exclude_docs=exclude_docs,
             ),
+            source_project=source_project,
         )
         if aggregated.failure:
             return flext_infra.r[
@@ -348,6 +383,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         *,
         repository_root: Path,
         aggregate_scopes: Sequence[p.Infra.DocScope],
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Return the rendered artifact inventory for one docs scope.
 
@@ -361,10 +397,12 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             return FlextInfraUtilitiesDocsGenerateRoot.docs_root_artifacts(
                 repository_root,
                 aggregate_scopes,
+                source_project=source_project,
             )
         return FlextInfraUtilitiesDocsGenerateRoot.docs_project_artifacts(
             scope,
             repository_root=repository_root,
+            source_project=source_project,
         )
 
 

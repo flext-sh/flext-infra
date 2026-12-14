@@ -638,7 +638,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         values = getattr(node, "values", ()) or ()
         entries: list[tuple[str, Sequence[str]]] = []
         refs: list[str] = []
-        for key_node, value_node in zip(keys, values, strict=False):
+        for key_node, value_node in zip(keys, values, strict=True):
             if key_node is None:
                 if FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(value_node):
                     ref_name = FlextInfraUtilitiesRopeAnalysisAstHelpers.name_of(

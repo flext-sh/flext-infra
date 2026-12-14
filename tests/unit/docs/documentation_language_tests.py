@@ -9,8 +9,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 import flext_infra
 from flext_infra import _typings
 from tests import c, m, p, t, tm, u
@@ -140,7 +138,7 @@ class TestsFlextInfraDocumentationLanguage:
             )
             theme = parsed["theme"]
             if not isinstance(theme, dict):
-                pytest.fail("the rendered theme must be a mapping")
+                flext_infra.FlextInfraTestRunner.nodes.fail("the rendered theme must be a mapping")
             tm.that(theme["language"], eq="pt-BR")
         tm.that(english, lacks="  language:")
         tm.that(english, has="name: Switch to dark mode")

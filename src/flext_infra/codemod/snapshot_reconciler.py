@@ -52,7 +52,7 @@ class FlextInfraCodemodSnapshotReconciler:
         excluded = tuple(path.resolve() for path in excluded_roots)
         test_dirs: set[str] = set()
         for provider in sorted(providers):
-            config_path = provider / c.Infra.CODEMOD_CONFIG_RELPATH
+            config_path = provider / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
             if not config_path.is_file():
                 continue
             resolved = config_path.resolve()
@@ -85,9 +85,9 @@ class FlextInfraCodemodSnapshotReconciler:
 
         """
         for ancestor in rule.resolve().parents:
-            if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file():
+            if (ancestor / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH.name).is_file():
                 return ancestor
-        msg = f"ast-grep rule has no owning sgconfig.yml: {rule}"
+        msg = f"native rule has no owning contracts.yaml: {rule}"
         raise ValueError(msg)
 
     @classmethod
@@ -139,17 +139,36 @@ class FlextInfraCodemodSnapshotReconciler:
             ValueError: If the native scanner configuration is not a regular file.
 
         """
-        config_path = config_root / c.Infra.CODEMOD_CONFIG_FILENAME
+        config_path = config_root / (
+            c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH.name
+            if fixtures
+            else c.Infra.CODEMOD_CONFIG_FILENAME
+        )
         if not stat.S_ISREG(config_path.lstat().st_mode):
             msg = f"ast-grep config must be a regular file: {config_path}"
             raise ValueError(msg)
         payload = u.Cli.yaml_safe_load(config_path).unwrap()
-        declared = cls._declared_directories(
-            config_path,
-            payload,
-            fixtures=fixtures,
-            require_tests=require_tests,
-        )
+        if fixtures:
+            catalog = u.Cli.config_decode(
+                payload,
+                m.Infra.RopeContractRules,
+                source_path=config_path,
+                metadata=m.Infra.RopeContractOrigin(owner_root=config_root),
+            )
+            if require_tests and not catalog.test_configs:
+                msg = f"native catalog declares no testConfigs: {config_path}"
+                raise ValueError(msg)
+            declared = {
+                c.Infra.CODEMOD_RULE_DIRS_KEY: (),
+                c.Infra.CODEMOD_UTIL_DIRS_KEY: (),
+                c.Infra.CODEMOD_TEST_DIR_KEY: tuple(
+                    item.test_dir.as_posix() for item in catalog.test_configs
+                ),
+            }
+        else:
+            declared = cls._declared_directories(
+                config_path, payload, fixtures=False, require_tests=require_tests
+            )
         resolved = cls._resolved_directories(
             config_root,
             config_path,
@@ -266,10 +285,8 @@ class FlextInfraCodemodSnapshotReconciler:
 
         ``ast-grep test`` rejects a drifted or missing snapshot but accepts the
         snapshot file of a removed rule and the entry of a deleted test case.
-        Both are residue of an unreviewed change, so they are reported, never
-        deleted in place: ``make mod-snapshots`` regenerates the owner's
-        projections for a reviewed commit. ``rule_ids`` scopes the report to the
-        snapshots of a selected run; ``None`` audits the whole catalog.
+        Report both for review without changing the fixtures. A selection
+        limits the report to the requested rule IDs.
 
         Returns:
             The resulting ``Sequence[str]``.

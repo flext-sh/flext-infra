@@ -1,4 +1,4 @@
-"""Explicit regeneration of the owned ast-grep rule-test snapshots.
+"""Explicit regeneration of the owned native contract snapshots.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -35,12 +35,14 @@ class FlextInfraCodemodSnapshotRefresh(s[t.Cli.ResultValue]):
         """
         resources: set[Path] = set()
         for project in u.Infra.governed_project_roots(self.repository_root):
-            planned = u.Infra.codemod_compose_rule_plan(
-                project, {project: None}, catalogs={}
+            inputs: list[p.Cli.AtomicFileState] = []
+            _ = u.Infra.declared_contract_rules(
+                project, catalogue_inputs=inputs
             )
-            if planned.failure:
-                return r[t.Cli.ResultValue].from_failure(planned)
-            resources.update(u.Infra.codemod_fixture_resources(planned.value))
+            resources.update(
+                state.path for state in inputs
+                if state.path.is_relative_to(self.repository_root.resolve())
+            )
         refreshed = FlextInfraModGateEngine.refresh_rule_snapshots(
             self.repository_root,
             tuple(sorted(resources)),
@@ -52,7 +54,7 @@ class FlextInfraCodemodSnapshotRefresh(s[t.Cli.ResultValue]):
             cli.display_text(f"mod-snapshots: {change}")
         if self.effective_dry_run and refreshed.value:
             return r[t.Cli.ResultValue].fail(
-                f"{len(refreshed.value)} ast-grep snapshot projection(s) differ "
+                f"{len(refreshed.value)} native snapshot projection(s) differ "
                 "from their rule tests",
             )
         cli.display_text(

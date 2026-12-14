@@ -89,6 +89,27 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         )
         tm.that(workspace.beads, eq=beads)
 
+    def test_only_document_input_decodes_paths_and_arrays(self, tmp_path: Path) -> None:
+        """Preserve strict Python inputs while decoding the repository document."""
+        root = self._beads_fixture_root(tmp_path, "ownership")
+        payload = self._beads_fixture_payload()
+        payload["ownership_command_prefix"] = ["direnv", "exec", ".", "bd"]
+        payload["ownership_command_cwd"] = "."
+        payload["custom_issue_types"] = ["incident"]
+        tm.ok(u.Cli.yaml_dump(root / "config" / "beads.yaml", payload))
+
+        beads = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(root))
+        tm.that(beads.ownership_command_prefix, eq=("direnv", "exec", ".", "bd"))
+        tm.that(beads.ownership_command_cwd, eq=Path())
+        tm.that(beads.custom_issue_types, eq=("incident",))
+        rejected = u.validate_value(m.Infra.BeadsProjectSpec, payload)
+        for field in (
+            "ownership_command_prefix",
+            "ownership_command_cwd",
+            "custom_issue_types",
+        ):
+            tm.fail(rejected, has=field)
+
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "missing_field",
@@ -115,6 +136,15 @@ class TestsFlextInfraRepositoryBeadsIdentity:
         [
             flext_infra.FlextInfraTestRunner.nodes.param(
                 "version", 2, id="unknown-version"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "ownership_command_cwd", 123, id="numeric-cwd"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "ownership_command_prefix", [False], id="boolean-command"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "custom_issue_types", "incident", id="scalar-types"
             ),
             flext_infra.FlextInfraTestRunner.nodes.param(
                 "workspace", "", id="empty-workspace"

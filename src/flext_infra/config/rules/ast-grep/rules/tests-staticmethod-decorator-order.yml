@@ -1,0 +1,50 @@
+# One decorator-order law for a static test method. Canonical stack, outermost
+# first:
+#
+#     fixture registration  >  @staticmethod  >  pytest marks
+#
+# - pytest owns fixture registration, so the fixture decorator wraps the
+#   `staticmethod` descriptor, never the reverse.
+# - Marks stacked above `@staticmethod` make analyzers bind the first
+#   parameter as `self`, so `@staticmethod` sits above every mark.
+#
+# Runtime members come from FlextInfraTestRunner.nodes, optionally qualified
+# by flext_infra. Direct pytest and the retired facade spellings retain their
+# ordering contract while callers migrate to the native runner.
+#
+# One adjacent out-of-order pair is swapped per application; the native
+# cascade repeats until the stack is ordered. `tests-method-without-self-is-static`
+# inserts `@staticmethod` directly above `def`, below any marks, and this rule
+# lifts it.
+id: tests-staticmethod-decorator-order
+language: python
+severity: error
+files:
+  - "**/tests/**/*.py"
+  - "**/conftest.py"
+rule:
+  kind: decorator
+  pattern: $FIRST
+  any:
+    - all:
+        - regex: '^@staticmethod$'
+        - precedes:
+            kind: decorator
+            pattern: $SECOND
+            regex: '^@(?:pytest|u\.Tests|(?:flext_infra\.)?FlextInfraTestRunner\.nodes)\.fixture(?:\(|$)'
+    - all:
+        - regex: '^@(?:pytest\.mark|c\.Tests\.MARK|(?:flext_infra\.)?FlextInfraTestRunner\.nodes\.mark)\b'
+        - precedes:
+            kind: decorator
+            pattern: $SECOND
+            regex: '^@staticmethod$'
+fix:
+  template: |-
+    $SECOND
+    $FIRST
+  expandEnd:
+    kind: decorator
+    pattern: $SECOND
+message: >-
+  Decorator order of a static test method: fixture registration outermost,
+  then @staticmethod, then pytest marks. Swap `$FIRST` and `$SECOND`.

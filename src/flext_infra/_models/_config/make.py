@@ -11,9 +11,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from flext_cli import m, t
+from flext_cli import m
 
-from flext_infra import FlextInfraConfigMakeContract, c, p
+from flext_infra import FlextInfraConfigMakeContract, c, p, t
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
@@ -76,7 +76,8 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         arguments: Annotated[
-            tuple[str, ...], m.Field(description="Native module argument tokens")
+            t.DocumentInput[tuple[str, ...]],
+            m.Field(description="Native module argument tokens"),
         ] = ()
         integrity: Annotated[
             bool, m.Field(description="Include this check in quick runtime integrity")
@@ -169,7 +170,7 @@ class FlextInfraModelsConfigMake(
 
         name: Annotated[t.NonEmptyStr, m.Field(description="Public Make verb")]
         arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Named Make inputs consumed by this operation"),
         ] = ()
         description: Annotated[
@@ -186,7 +187,7 @@ class FlextInfraModelsConfigMake(
             ),
         ] = True
         profiles: Annotated[
-            tuple[FlextInfraConstantsConfig.MakeProfile, ...],
+            t.DocumentInput[tuple[FlextInfraConstantsConfig.MakeProfile, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -205,9 +206,11 @@ class FlextInfraModelsConfigMake(
             ),
         ] = None
         cli: Annotated[
-            tuple[
-                Annotated[str, m.Field(pattern=r"^[a-z][a-z0-9-]*$")],
-                ...,
+            t.DocumentInput[
+                tuple[
+                    Annotated[str, m.Field(pattern=r"^[a-z][a-z0-9-]*$")],
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -253,7 +256,7 @@ class FlextInfraModelsConfigMake(
 
         verb: Annotated[t.NonEmptyStr, m.Field(description="Declared public Make verb")]
         phase: Annotated[
-            c.Infra.CheckPhase,
+            t.DocumentInput[c.Infra.CheckPhase],
             m.Field(description="Checker evidence phase; other verbs are complete"),
         ] = c.Infra.CheckPhase.COMPLETE
 
@@ -298,7 +301,7 @@ class FlextInfraModelsConfigMake(
         """One public command in the declared runtime acceptance sequence."""
 
         contexts: Annotated[
-            tuple[Literal["local", "ci"], ...],
+            t.DocumentInput[tuple[Literal["local", "ci"], ...]],
             m.Field(
                 min_length=1, description="Contexts where this acceptance step applies"
             ),
@@ -311,7 +314,9 @@ class FlextInfraModelsConfigMake(
             t.NonEmptyStr, m.Field(description="Required workflow identity")
         ]
         contexts: Annotated[
-            tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...],
+            t.DocumentInput[
+                tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...]
+            ],
             m.Field(
                 min_length=1, description="Contexts requiring the prior green phase"
             ),
@@ -328,14 +333,16 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         contexts: Annotated[
-            tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...],
+            t.DocumentInput[
+                tuple[Literal["local", "ci", "pre_commit", "pre_push"], ...]
+            ],
             m.Field(
                 min_length=1,
                 description="Execution contexts consuming this single workflow row",
             ),
         ]
         pre_commit_files: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Regexes (pre-commit native files) admitting this row in the "
@@ -358,9 +365,11 @@ class FlextInfraModelsConfigMake(
             return self
 
         requires: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeWorkflowRequirementSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeWorkflowRequirementSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -412,19 +421,19 @@ class FlextInfraModelsConfigMake(
         """
 
         format_check: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff format --check (read-only fmt)"),
         ]
         format_apply: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff format APPLY"),
         ]
         lint_check: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Flags for ruff check without mutation"),
         ]
         lint_fix: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Flags for ruff check --fix; MANDATORY unsafe-fix channel"
@@ -479,7 +488,7 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Ruff CLI flags for fmt/fix/check Make verbs"),
         ]
         fmt_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Gates whose mutating side the `make check` format pass drives "
@@ -507,16 +516,20 @@ class FlextInfraModelsConfigMake(
             ),
         ] = False
         workflow: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeWorkflowStepSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeWorkflowStepSpec,
+                    ...,
+                ]
             ],
             m.Field(min_length=1, description="Ordered canonical validation workflow"),
         ]
         lifecycle_steps: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeLifecycleStepSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeLifecycleStepSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1, description="Ordered public runtime acceptance steps"
@@ -527,7 +540,7 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Config-owned CI-only environment delta"),
         ]
         native_environment_unset: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description="Inherited selectors excluded from native project execution"
             ),
@@ -544,11 +557,11 @@ class FlextInfraModelsConfigMake(
                 m.Field(description="pytest-testmon's native database filename"),
             ]
             target_directory: Annotated[
-                Path,
+                t.Infra.DocumentPath,
                 m.Field(description="Repository-relative pytest target"),
             ]
             reports_directory: Annotated[
-                Path,
+                t.Infra.DocumentPath,
                 m.Field(description="Repository-relative pytest reports root"),
             ]
             config_receipts_directory: Annotated[
@@ -561,7 +574,7 @@ class FlextInfraModelsConfigMake(
                 ),
             ]
             config_insensitive_executables: Annotated[
-                tuple[t.NonEmptyStr, ...],
+                t.DocumentInput[tuple[t.NonEmptyStr, ...]],
                 m.Field(
                     description=(
                         "Programs whose child processes never read project config; "
@@ -595,23 +608,23 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         gate_acceptance_policy: Annotated[
-            FlextInfraConstantsConfig.GateAcceptancePolicy,
+            t.DocumentInput[FlextInfraConstantsConfig.GateAcceptancePolicy],
             m.Field(description="Policy recorded by original gate execution receipts"),
         ] = FlextInfraConstantsConfig.GateAcceptancePolicy.CLEAN
         gate_receipts_directory: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
         generation_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical generation profile"),
         ]
         modification_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical modification profile"),
         ]
         check_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description=(
                     "Repository-relative profile of the check route; the "
@@ -620,7 +633,7 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         tests_profile_path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description=(
                     "Repository-relative profile of the tests route; each "
@@ -663,7 +676,7 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         value: Annotated[
-            c.Infra.GateAdmissionClass,
+            t.DocumentInput[c.Infra.GateAdmissionClass],
             m.Field(description="Admission class the commit hook's rows declare"),
         ]
 
@@ -744,9 +757,11 @@ class FlextInfraModelsConfigMake(
         """Public verb catalog, CLI routing and lifecycle policies of Make."""
 
         verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Ordered canonical public verbs"),
         ]
@@ -781,21 +796,21 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         violations_sweep_repair_verbs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Default ordered violations-sweep Make operations",
             ),
         ]
         type_contract_rules: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Exact AST migrations of source-declared type contracts",
             ),
         ]
         common_arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Named controls accepted by every generated Make verb"),
         ] = ()
         bootstrap_bin_dir: Annotated[
@@ -828,9 +843,11 @@ class FlextInfraModelsConfigMake(
             m.Field(description="Per-profile overrides of the custom handler policy"),
         ]
         project_check_gates: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeProjectCheckGateSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeProjectCheckGateSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 default=(),
@@ -841,7 +858,7 @@ class FlextInfraModelsConfigMake(
             ),
         ] = ()
         check_prerequisite_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -851,7 +868,7 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         lints_gates: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(

@@ -43,13 +43,12 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
         )
         if not candidates:
             return ()
-        rule = m.Infra.FamilyFlattenRule.model_validate(
-            u.Cli.yaml_safe_load(
-                flext_infra.config.ssot_config_dir().parent
-                / c.Infra.CODEMOD_ROPE_RULES_RELPATH
-                / "flatten-family-namespace-wrapper.yaml",
-            ).unwrap(),
-        )
+        document = u.Cli.yaml_safe_load(
+            flext_infra.config.ssot_config_dir().parent
+            / c.Infra.CODEMOD_ROPE_RULES_RELPATH
+            / "flatten-family-namespace-wrapper.yaml",
+        ).unwrap()
+        rule = u.Cli.config_decode(document, m.Infra.FamilyFlattenRule)
         project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project,
             sources,

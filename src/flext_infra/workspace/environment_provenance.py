@@ -13,7 +13,6 @@ import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
 from importlib.metadata import Distribution
-from json import dumps
 from pathlib import Path, PurePath, PureWindowsPath
 from sys import modules
 from urllib.parse import unquote, urlparse
@@ -42,9 +41,14 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         PEP 610 records distinguish Git revisions with equal package versions.
         Editable source paths are excluded because consumers track their source
         files independently. Registry distributions have no direct-URL receipt.
+        Local noneditable builds require RECORD in FLEXT's identity contract:
+        their installed file hashes distinguish rebuilds at the same URL/version.
 
         Returns:
             The installed environment's deterministic SHA-256 identity.
+
+        Raises:
+            ValueError: If a local noneditable build has no nonempty RECORD.
 
         """
         provenance: MutableSequence[str] = []
@@ -58,6 +62,15 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             identity = (
                 "editable" if dir_info is not None and dir_info.editable else receipt
             )
+            if dir_info is not None and not dir_info.editable:
+                record = distribution.read_text("RECORD")
+                if record is None or not record.strip():
+                    msg = (
+                        "installed local distribution requires a nonempty RECORD "
+                        f"for toolchain identity: {distribution.name}"
+                    )
+                    raise ValueError(msg)
+                identity = f"{receipt}\x00{record}"
             provenance.append(
                 f"{distribution.name}={distribution.version}:{identity!r}",
             )
@@ -394,8 +407,11 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         document = u.Cli.toml_read_json(context.value.lock_path)
         if document.failure:
             return r[int].from_failure(document)
-        # TOML arrays are wire arrays; JSON mode preserves the strict tuple contract.
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(document.value))
+        locked = u.Cli.config_decode(
+            document.value,
+            m.Infra.LockedEnvironment,
+            source_path=context.value.lock_path,
+        )
         observed = FlextInfraWorkspaceDetector.load_workspace_spec(
             repository_root,
         )

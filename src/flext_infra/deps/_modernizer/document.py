@@ -333,9 +333,11 @@ class FlextInfraPyprojectModernizerDocument(
             state,
             (
                 *build_changes,
+                *FlextInfraConsolidateGroupsPhase().apply_payload(
+                    state.payload, canonical_dev
+                ),
                 *self._apply_document_phases(
                     state,
-                    canonical_dev=canonical_dev,
                     topology=topology,
                     codegen=inputs.value.spec,
                 ),
@@ -347,21 +349,26 @@ class FlextInfraPyprojectModernizerDocument(
         self,
         state: p.Infra.PyprojectDocumentState,
         *,
-        canonical_dev: Sequence[str],
         topology: p.Infra.PyprojectDeclaredTopology,
         codegen: p.Infra.CodegenConfigSpec,
         tool_config: p.Infra.ToolConfigDocument | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
-        """Run every managed phase, in order, over one parsed payload.
+        """Run managed tool phases after build and dependency normalization.
 
         Returns:
             The resulting ``Sequence[str]``.
 
         """
         path, payload = state.pyproject_path, state.payload
-        analyzer_context, paths_manager = self._analyzer_inputs(path, topology)
+        analyzer_context, paths_manager = self._analyzer_inputs(
+            path, topology, source_project=source_project
+        )
         tooling = (
-            u.Infra.load_tooling_inputs(path.parent).unwrap().document
+            u.Infra
+            .load_tooling_inputs(path.parent, source_project=source_project)
+            .unwrap()
+            .document
             if tool_config is None
             else tool_config
         )
@@ -371,8 +378,6 @@ class FlextInfraPyprojectModernizerDocument(
                 path.parent,
             ).unwrap()
         changes: MutableSequence[str] = [
-            *self._normalize_build_payload(payload),
-            *FlextInfraConsolidateGroupsPhase().apply_payload(payload, canonical_dev),
             *FlextInfraToolTablesPhase(tooling, codegen=codegen).apply_payload(
                 payload,
                 path=path,
@@ -382,6 +387,7 @@ class FlextInfraPyprojectModernizerDocument(
                 payload,
                 context=analyzer_context,
                 paths_manager=paths_manager,
+                source_project=source_project,
             ),
             *FlextInfraEnsureRuffConfigPhase(
                 tooling,
@@ -405,19 +411,20 @@ class FlextInfraPyprojectModernizerDocument(
         self,
         path: Path,
         topology: p.Infra.PyprojectDeclaredTopology,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> tuple[p.Infra.PyprojectAnalyzerContext, FlextInfraExtraPathsManager | None]:
         """Own the analyzer context and path manager of one manifest.
 
-        Scaffold (pre-write) contexts have no on-disk project root yet: they
-        derive analyzer configuration from declared roots only, which are then
-        complete topology facts, and disk discovery converges on the first
-        post-write conformance pass.
+        An injected candidate owns analyzer discovery before publication.
+        Without one, manifestless scaffolds use their declared roots and
+        existing manifests retain native filesystem discovery.
 
         Returns:
-            The analyzer context and, for an on-disk manifest, its path manager.
+            The analyzer context and its candidate or published path manager.
 
         """
-        exists = path.is_file()
+        exists = source_project is not None or path.is_file()
         return (
             m.Infra.PyprojectAnalyzerContext(
                 is_root=path.parent.resolve() == self.root.resolve(),

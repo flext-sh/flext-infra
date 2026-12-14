@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import flext_infra
@@ -72,3 +73,25 @@ class TestsFlextInfraTypingsInfra:
         ))
 
         tm.that(list(values), eq=["flext-core", "flext-infra"])
+
+    @staticmethod
+    def test_container_mapping_adapter_accepts_paths_and_scalars() -> None:
+        """Test container mapping adapter accepts paths and scalars."""
+        payload = u.type_adapter(Mapping[str, t.Scalar | Path]).validate_python({
+            "root": Path("/var/lib/flext"),
+            "enabled": True,
+            "retries": 3,
+        })
+
+        tm.that(payload["root"], eq=Path("/var/lib/flext"))
+        tm.that(payload["enabled"], eq=True)
+        tm.that(payload["retries"], eq=3)
+
+    @staticmethod
+    def test_container_mapping_adapter_rejects_nested_mapping() -> None:
+        """Test container mapping adapter rejects nested mapping."""
+        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+            u.type_adapter(Mapping[str, t.Scalar | Path]).validate_python({
+                "root": Path("/var/lib/flext"),
+                "settings": {"enabled": True},
+            })

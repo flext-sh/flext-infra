@@ -1,0 +1,34 @@
+# Fixture owner sets: fixture-utils/library-member-owner-pytest-{c,t,u}.yml.
+id: rewire-pytest-function-to-tests-utilities
+valid:
+  - |
+    with FlextInfraTestRunner.nodes.raises(ValueError):
+        run()
+  - |
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    def workspace() -> None: ...
+  - |
+    with u.Tests.raises(ValueError):
+        run()
+  - |
+    def probe(monkeypatch: pytest.MonkeyPatch) -> None: ...
+  - |
+    value = other.approx(1.0)
+  - |
+    value = pytest_helpers.raises
+  - |
+    pytest.fail("contract broken")
+  - |
+    with u.Tests.raises(ValueError):
+        pytest.fail("contract broken")
+invalid:
+  - |
+    with pytest.raises(ValueError):
+        run()
+  - |
+    value = pytest.approx(1.0)
+  - |
+    @pytest.fixture
+    def workspace() -> None: ...
+  - |
+    pytest.skip("not executed")

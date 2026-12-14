@@ -39,6 +39,29 @@ import flext_infra
 class FlextInfraTypesBase:
     """Base typings for flext-infra project."""
 
+    @staticmethod
+    def document_path(
+        value: t.ValidationInput[flext_cli.p.BaseModel],
+        info: flext_cli.p.ValidationInfo,
+    ) -> t.ValidationInput[flext_cli.p.BaseModel]:
+        """Decode a path token only for a declared configuration document.
+
+        Returns:
+            The document path or the unchanged input for strict validation.
+
+        """
+        context = info.context
+        if (
+            isinstance(value, str)
+            and isinstance(context, Mapping)
+            and context.get("kind") is flext_cli.c.ValidationInputKind.DOCUMENT
+        ):
+            return pathlib.Path(value)
+        return value
+
+    type DocumentPath = Annotated[
+        pathlib.Path, flext_cli.m.BeforeValidator(FlextInfraTypesBase.document_path)
+    ]
     type DocumentationLanguage = t.DocumentationLanguage
     "Supported project-local documentation presentation languages."
     type SignalHandler = Callable[[int, FrameType | None], object] | int | None
@@ -315,7 +338,7 @@ class FlextInfraTypesBase:
         t.StringConstraints(pattern=r"^ENFORCE-\d{3}$"),
     ]
     "Stable identity of one enforcement law (ENFORCE-NNN)."
-    type EnforcementIds = Sequence[EnforcementId]
+    type EnforcementIds = tuple[EnforcementId, ...]
     """Law ids one owner declaration claims, in declared order.
 
     Order and repetition are kept so the derived catalog can reject a claim

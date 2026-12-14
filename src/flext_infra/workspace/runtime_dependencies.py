@@ -10,7 +10,6 @@ import re
 from collections.abc import Mapping, Sequence
 from importlib.machinery import all_suffixes
 from importlib.metadata import Distribution
-from json import dumps
 from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
@@ -84,7 +83,9 @@ class FlextInfraRuntimeDependencyCollector:
         if payload is None or document is None:
             invalid = lock.path if payload is None else scan.settings.path
             return result.fail(f"invalid native dependency input: {invalid}")
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(payload))
+        locked = u.Cli.config_decode(
+            payload, m.Infra.LockedEnvironment, source_path=lock.path
+        )
         markers = FlextInfraBindingService.consumer_marker_environment(
             consumer_root=project_root,
             python=self._python,

@@ -155,7 +155,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("scenario", "expected"),
-        [("red", ["FixtureModels"]), ("green", ...)],
+        [("red", ["FixtureModels"]), ("green", [])],
     )
     def test_model_facade_root_requires_native_model_ancestry(
         self,
@@ -238,7 +238,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             fixed = tm.instance(projection["fixed"], str)
             _ = ast.parse(source)
             _ = ast.parse(fixed)
-        tm.fail((tmp_path / c.Infra.CODEMOD_CONFIG_RELPATH).exists())
+        tm.fail((tmp_path / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH).exists())
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
@@ -450,11 +450,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         *,
         verdict: bool,
     ) -> None:
-        """Native apply preserves the operator, one truth check, and the message.
-
-        The rewrite is one tm.that expression, so the message is evaluated once,
-        before the truth check, and reaches the AssertionError unchanged.
-        """
+        """Native apply preserves the operator, one truth check, and lazy messages."""
         u.Tests.WorktreeFixture.write_python_project(tmp_path, "assertion-fixture")
         self._owner(tmp_path)
         u.Tests.provision_checkout(tmp_path)
@@ -486,9 +482,10 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         fixed = sample.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(fixed, lacks="assert ")
-        lazy = ["left", "right", operator, "truth"] + ([] if verdict else ["message"])
-        eager = ["left", "right", operator, "message", "truth"]
-        for candidate, expected_events in ((original, lazy), (fixed, eager)):
+        expected_events = ["left", "right", operator, "truth"] + (
+            [] if verdict else ["message"]
+        )
+        for candidate in (original, fixed):
             source = (
                 "try:\n"
                 + "".join(f"    {line}\n" for line in candidate.splitlines())
@@ -626,23 +623,24 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         """Return the declared default for a new scratch catalog, not a provider.
 
         Returns:
-            The directory holding the local ``sgconfig.yml`` the plan reads.
+            The directory holding the local Rope contract catalog.
 
         """
-        return root / c.Infra.CODEMOD_CONFIG_RELPATH.parent
+        return root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH.parent
 
     @classmethod
     def _owner(
         cls,
         root: Path,
         *,
-        fix: str = "bar($A)",
+        fix: str = "bar(${argument})",
         invalid: Sequence[str] = ("foo(1)",),
         catalog_root: Path | None = None,
+        rule_ids: tuple[str, ...] = ("demo",),
     ) -> Path:
-        """Declare one governed rule with its test in the local catalog.
+        """Declare governed Rope rules and their cases in one local catalog.
 
-        The fixture configuration declares its rule and test directories at the
+        The fixture configuration declares its rules and test directory at the
         supplied catalog root. Git decides which provider a repository governs.
 
         Returns:
@@ -650,35 +648,33 @@ class TestsFlextInfraModRuleFixtureSnapshots:
 
         """
         catalog = cls._catalog(root) if catalog_root is None else catalog_root
-        config_path = catalog / c.Infra.CODEMOD_CONFIG_FILENAME
-        for directory in (root / "src", catalog / "rules", catalog / "tests"):
+        config_path = catalog / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH.name
+        for directory in (root / "src", catalog / "tests"):
             tm.ok(u.Cli.ensure_dir(directory))
+        if not (root / c.PYPROJECT_FILENAME).exists():
+            u.Tests.WorktreeFixture.write_python_project(root, "snapshot-fixture")
         u.Tests.copy_tracked_mise_seeds(root)
+        declarations = "".join(
+            f"  - id: {rule_id}\n"
+            "    pattern: foo(${argument})\n"
+            f"    goal: {fix}\n"
+            "    arguments: {}\n"
+            for rule_id in rule_ids
+        )
         tm.ok(
             u.Cli.atomic_write_text_file(
                 config_path,
-                "ruleDirs: [rules]\ntestConfigs:\n  - testDir: tests\n",
-            ),
-        )
-        rule = catalog / "rules" / "demo.yml"
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                rule,
-                "id: demo\nlanguage: python\nseverity: error\n"
-                f"rule:\n  pattern: foo($A)\nfix: {fix}\n",
+                f"rules:\n{declarations}testConfigs:\n  - testDir: tests\n",
             ),
         )
         cases = "".join(f"  - {case}\n" for case in invalid)
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                catalog / "tests" / "demo-test.yml",
-                f"id: demo\nvalid:\n  - baz(1)\ninvalid:\n{cases}",
-            ),
-        )
-        # The rule engine runs ast-grep through the owner's pinned Mise lock,
-        # which every governed repository carries; without it a host-global
-        # binary (or none, on CI runners) answered instead.
-        u.Tests.copy_tracked_mise_seeds(root)
+        for rule_id in rule_ids:
+            tm.ok(
+                u.Cli.atomic_write_text_file(
+                    catalog / "tests" / f"{rule_id}-test.yml",
+                    f"id: {rule_id}\nvalid:\n  - baz(1)\ninvalid:\n{cases}",
+                ),
+            )
         # A bare root becomes a checkout through its initial commit; an
         # existing checkout commits the catalog it now declares.
         if (root / c.Infra.GIT_DIR).exists():
@@ -687,7 +683,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             u.Tests.initialize_git_repo(root)
         u.Tests.git_bootstrap(root, ("add", str(config_path.relative_to(root))))
         u.Tests.git_bootstrap(root, ("add", str(catalog.relative_to(root))))
-        return rule
+        return config_path
 
     @classmethod
     def _snapshot(cls, root: Path, rule_id: str = "demo") -> Path:
@@ -733,13 +729,6 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             ),
         )
         rule = cls._owner(package)
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                cls._catalog(package) / c.Infra.CODEMOD_CONFIG_FILENAME,
-                f"{c.Infra.CODEMOD_SCOPE_KEY}: {c.Infra.CODEMOD_SCOPE_UNIVERSAL}\n"
-                "ruleDirs: [rules]\ntestConfigs:\n  - testDir: tests\n",
-            ),
-        )
         record = metadata / "RECORD"
         members = (
             *sorted(
@@ -766,45 +755,43 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         self, tmp_path: Path
     ) -> None:
         """A selected run never rewrites a sibling owner's committed snapshots."""
-        rule = self._owner(tmp_path)
-        other = rule.with_name("other.yml")
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                other,
-                rule.read_text(encoding=c.DEFAULT_ENCODING).replace(
-                    "id: demo",
-                    "id: other",
-                ),
-            ),
-        )
-        fixture = self._catalog(tmp_path) / "tests"
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                fixture / "other-test.yml",
-                (fixture / "demo-test.yml")
-                .read_text(encoding=c.DEFAULT_ENCODING)
-                .replace(
-                    "id: demo",
-                    "id: other",
-                ),
-            ),
-        )
+        rule = self._owner(tmp_path, rule_ids=("demo", "other"))
         tm.ok(
             FlextInfraModGateEngine.refresh_rule_snapshots(
                 tmp_path,
-                (rule, other),
+                (rule,),
                 apply=True,
             ),
         )
         snapshot = self._snapshot(tmp_path, "other")
         before = snapshot.read_bytes()
-        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
+        tm.fail(
+            FlextInfraModGateEngine.validate_rule_fixtures(
+                tmp_path, (rule,), rule_ids=("undeclared-fixture-rule",)
+            ),
+            has="unknown",
+        )
+        tm.fail(
+            FlextInfraModGateEngine.refresh_rule_snapshots(
+                tmp_path,
+                (rule,),
+                apply=True,
+                rule_ids=("undeclared-fixture-rule",),
+            ),
+            has="unknown",
+        )
+        tm.ok(
+            FlextInfraModGateEngine.validate_rule_fixtures(
+                tmp_path, (rule,), rule_ids=("demo",)
+            )
+        )
         tm.that(
             tm.ok(
                 FlextInfraModGateEngine.refresh_rule_snapshots(
                     tmp_path,
                     (rule,),
                     apply=True,
+                    rule_ids=("demo",),
                 ),
             ),
             empty=True,
@@ -816,39 +803,171 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         self, tmp_path: Path
     ) -> None:
         """Only the selected rules are proven; a drifted sibling fails its own run."""
-        rule = self._owner(tmp_path)
-        other = rule.with_name("other.yml")
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                other,
-                rule.read_text(encoding=c.DEFAULT_ENCODING).replace(
-                    "id: demo",
-                    "id: other",
-                ),
-            ),
-        )
-        fixture = self._catalog(tmp_path) / "tests"
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                fixture / "other-test.yml",
-                (fixture / "demo-test.yml")
-                .read_text(encoding=c.DEFAULT_ENCODING)
-                .replace("id: demo", "id: other"),
-            ),
-        )
+        rule = self._owner(tmp_path, rule_ids=("demo", "other"))
         tm.ok(
             FlextInfraModGateEngine.refresh_rule_snapshots(
                 tmp_path,
-                (rule, other),
+                (rule,),
                 apply=True,
             ),
         )
         self._snapshot(tmp_path, "other").unlink()
 
-        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
-        tm.fail(
-            FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule, other)),
+        tm.ok(
+            FlextInfraModGateEngine.validate_rule_fixtures(
+                tmp_path, (rule,), rule_ids=("demo",)
+            )
         )
+        tm.fail(
+            FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)),
+        )
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_catalogs_sharing_a_fixture_directory_keep_both_owners(
+        self, tmp_path: Path
+    ) -> None:
+        """A selected catalog never retires its sibling's declared snapshot."""
+        first = self._owner(tmp_path)
+        nested = first.parent / "nested"
+        second = self._owner(
+            tmp_path,
+            catalog_root=nested,
+            rule_ids=("other",),
+            fix="qux(${argument})",
+        )
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                first,
+                first.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                    "testDir: tests", "testDir: nested/tests"
+                ),
+            )
+        )
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                nested / "tests" / "demo-test.yml",
+                (first.parent / "tests" / "demo-test.yml").read_text(
+                    encoding=c.DEFAULT_ENCODING
+                ),
+            )
+        )
+        catalogs = (first, second)
+        tm.ok(
+            FlextInfraModGateEngine.refresh_rule_snapshots(
+                tmp_path, catalogs, apply=True
+            )
+        )
+        snapshots = nested / "tests" / c.Infra.CODEMOD_SNAPSHOT_DIRNAME
+        demo = snapshots / f"demo{c.Infra.CODEMOD_SNAPSHOT_SUFFIX}"
+        other = snapshots / f"other{c.Infra.CODEMOD_SNAPSHOT_SUFFIX}"
+        tm.that(self._snapshots(demo)["foo(1)"]["fixed"], eq="bar(1)")
+        tm.that(self._snapshots(other)["foo(1)"]["fixed"], eq="qux(1)")
+        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, catalogs))
+        before = other.read_bytes()
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                nested / "tests" / "other-test.yml",
+                "id: other\nvalid:\n  - foo(1)\ninvalid:\n  - baz(1)\n",
+            )
+        )
+        tm.ok(
+            FlextInfraModGateEngine.validate_rule_fixtures(
+                tmp_path, catalogs, rule_ids=("demo",)
+            )
+        )
+        tm.that(
+            tm.ok(
+                FlextInfraModGateEngine.refresh_rule_snapshots(
+                    tmp_path, catalogs, apply=True, rule_ids=("demo",)
+                )
+            ),
+            empty=True,
+        )
+        tm.that(other.read_bytes(), eq=before)
+        tm.fail(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, catalogs))
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_empty_catalog_still_audits_its_snapshot_residue(
+        self, tmp_path: Path
+    ) -> None:
+        """Removing the final rule leaves an owned snapshot until explicit refresh."""
+        rule = self._owner(tmp_path)
+        tm.ok(
+            FlextInfraModGateEngine.refresh_rule_snapshots(
+                tmp_path, (rule,), apply=True
+            )
+        )
+        snapshot = self._snapshot(tmp_path)
+        before = snapshot.read_bytes()
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                rule, "rules: []\ntestConfigs:\n  - testDir: tests\n"
+            )
+        )
+        tm.fail(
+            FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)),
+            has=c.Infra.CODEMOD_SNAPSHOT_REFRESH_HINT,
+        )
+        preview = tm.ok(
+            FlextInfraModGateEngine.refresh_rule_snapshots(
+                tmp_path, (rule,), apply=False
+            )
+        )
+        tm.that(preview, eq=(f"removed {snapshot}",))
+        tm.that(snapshot.read_bytes(), eq=before)
+        tm.that(
+            tm.ok(
+                FlextInfraModGateEngine.refresh_rule_snapshots(
+                    tmp_path, (rule,), apply=True
+                )
+            ),
+            eq=preview,
+        )
+        tm.fail(snapshot.exists())
+        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_member_fixture_executes_in_its_declared_project_scope(
+        self, tmp_path: Path
+    ) -> None:
+        """A root-invoked fixture retains its member distribution and source root."""
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(
+            tmp_path,
+            workspace="snapshot-workspace",
+            member="snapshot-member",
+        )
+        rule = self._owner(member)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                rule,
+                rule.read_text(encoding=c.DEFAULT_ENCODING).replace(
+                    "    arguments: {}\n",
+                    "    arguments: {}\n"
+                    "    scope:\n"
+                    "      targets:\n"
+                    "        - distribution: snapshot-member\n"
+                    "          module: fixture\n"
+                    "      files: ['**/src/fixture.py']\n"
+                    "      ignores: ['**/excluded.py']\n",
+                ),
+            )
+        )
+        sources = (tmp_path / "src" / "fixture.py", member / "src" / "fixture.py")
+        for path in sources:
+            tm.ok(u.Cli.atomic_write_text_file(path, "foo(9)\n"))
+        before = tuple(path.read_bytes() for path in sources)
+        tm.ok(
+            FlextInfraModGateEngine.refresh_rule_snapshots(
+                tmp_path, (rule,), apply=True
+            )
+        )
+        tm.that(
+            self._snapshots(self._snapshot(member))["foo(1)"]["fixed"],
+            eq="bar(1)",
+        )
+        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
+        tm.that(tuple(path.read_bytes() for path in sources), eq=before)
+        tm.fail(self._snapshot(tmp_path).exists())
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refresh_records_what_verification_then_accepts(
@@ -879,6 +998,9 @@ class TestsFlextInfraModRuleFixtureSnapshots:
 
         tm.that(applied, eq=preview)
         tm.ok(self._snapshot(tmp_path).exists())
+        snapshots = self._snapshots(self._snapshot(tmp_path))
+        tm.that(tuple(snapshots), eq=("foo(1)",))
+        tm.that(snapshots["foo(1)"]["fixed"], eq="bar(1)")
         tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
         tm.that(
             tm.ok(
@@ -906,7 +1028,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             ),
         )
         committed = self._snapshot(tmp_path).read_bytes()
-        _ = self._owner(tmp_path, fix="qux($A)")
+        _ = self._owner(tmp_path, fix="qux(${argument})")
 
         failure = FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,))
 
@@ -957,7 +1079,9 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             _ = self._owner(tmp_path, invalid=("foo(1)",))
             expected = f"updated {self._snapshot(tmp_path)}"
 
-        failure = FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,))
+        failure = FlextInfraModGateEngine.validate_rule_fixtures(
+            tmp_path, (rule,), rule_ids=("demo",)
+        )
 
         tm.fail(failure, has=c.Infra.CODEMOD_SNAPSHOT_REFRESH_HINT)
         changes = tm.ok(
@@ -965,10 +1089,15 @@ class TestsFlextInfraModRuleFixtureSnapshots:
                 tmp_path,
                 (rule,),
                 apply=True,
+                rule_ids=("demo",),
             ),
         )
         tm.that(changes, eq=(expected,))
-        tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
+        tm.ok(
+            FlextInfraModGateEngine.validate_rule_fixtures(
+                tmp_path, (rule,), rule_ids=("demo",)
+            )
+        )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_refresh_route_dry_run_fails_until_applied(

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import inspect
-from collections import Counter
 from collections.abc import (
     Callable,
     Iterator,
@@ -190,6 +189,8 @@ class FlextInfraUtilitiesSemanticContracts(
         method_transfers: MutableSequence[p.Infra.RopeMethodTransfer] | None = None,
         signature_removals: MutableSequence[p.Infra.RopeSignatureRemoval] | None = None,
         catalogue_inputs: MutableSequence[p.Cli.AtomicFileState] | None = None,
+        catalogue_origins: MutableMapping[str, Path] | None = None,
+        owned_paths: MutableSequence[p.Infra.RopeOwnedPathRule] | None = None,
     ) -> Sequence[p.Infra.RopeContractRule]:
         """Load universal and elected repo rules with unique IDs and known families.
 
@@ -223,14 +224,16 @@ class FlextInfraUtilitiesSemanticContracts(
         origins: MutableMapping[str, MutableSequence[Path]] = {}
         for catalogue, owner_root in catalogues:
             declared, state = (
-                FlextInfraUtilitiesSemanticContracts._extend_declared_contract_rules(
+                FlextInfraUtilitiesSemanticContracts.declared_contract_catalog(
                     catalogue,
                     owner_root,
-                    rules,
                 )
             )
+            rules.extend(declared.rules)
             if catalogue_inputs is not None:
                 catalogue_inputs.append(state)
+            if owned_paths is not None:
+                owned_paths.extend(declared.owned_paths)
             if signature_additions is not None:
                 signature_additions.extend(declared.signature_additions)
             if signature_removals is not None:
@@ -239,18 +242,15 @@ class FlextInfraUtilitiesSemanticContracts(
                 method_transfers.extend(declared.method_transfers)
             for identity in (
                 *(rule.id for rule in declared.rules),
+                *(rule.id for rule in declared.owned_paths),
                 *(item.id for item in declared.signature_additions),
                 *(item.id for item in declared.signature_removals),
                 *(item.id for item in declared.method_transfers),
             ):
                 origins.setdefault(identity, []).append(catalogue)
-        counts = Counter((
-            *(rule.id for rule in rules),
-            *(addition.id for addition in signature_additions or ()),
-            *(removal.id for removal in signature_removals or ()),
-            *(transfer.id for transfer in method_transfers or ()),
-        ))
-        duplicates = sorted(identity for identity, count in counts.items() if count > 1)
+        duplicates = sorted(
+            identity for identity, resources in origins.items() if len(resources) > 1
+        )
         if duplicates:
             message = "duplicate Rope contract rule identities: " + "; ".join(
                 f"{identity} declared by "
@@ -264,13 +264,16 @@ class FlextInfraUtilitiesSemanticContracts(
             if unknown:
                 message = f"{rule.id}: undeclared Rope contract families: {unknown}"
                 raise ValueError(message)
+        if catalogue_origins is not None:
+            catalogue_origins.update(
+                (identity, resources[0]) for identity, resources in origins.items()
+            )
         return tuple(rules)
 
     @staticmethod
-    def _extend_declared_contract_rules(
+    def declared_contract_catalog(
         catalogue: Path,
         owner_root: Path | None,
-        rules: MutableSequence[p.Infra.RopeContractRule],
     ) -> tuple[p.Infra.RopeContractRules, p.Cli.AtomicFileState]:
         """Decode one catalogue and admit only rules owned by its project.
 
@@ -299,7 +302,6 @@ class FlextInfraUtilitiesSemanticContracts(
                     f"{rule.id}: ownership transfer requires its project catalogue"
                 )
                 raise ValueError(message)
-            rules.append(rule)
         return declared, state
 
     @staticmethod

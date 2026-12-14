@@ -41,7 +41,7 @@ class TestsFlextInfraDocsSharedWrite:
             scope="root",
             items=[],
             checks=[],
-            strict=False,
+            strict=True,
             passed=True,
         )
 

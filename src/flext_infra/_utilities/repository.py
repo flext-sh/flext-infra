@@ -1001,12 +1001,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
-        repository = u.validate_value(
-            flext_infra.m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
-        )
-        if repository.failure:
-            return result_type.from_failure(repository)
-        return result_type.ok((repository.value, codegen.get("branch_policy")))
+        try:
+            repository = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen.get("repository", {})),
+                flext_infra.m.Infra.RepositoryDeltaSpec,
+            )
+        except flext_infra.m.ValidationError as exc:
+            return flext_infra.e.fail_validation(error=exc, result_type=result_type)
+        return result_type.ok((repository, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(
@@ -1074,12 +1076,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
 
         """
         if policy_branch is None:
-            policy = u.validate_value(
-                flext_infra.m.Infra.BranchPolicySpec, policy_section
-            )
-            if policy.failure:
-                return flext_infra.r[str].from_failure(policy)
-            policy_branch = policy.value.integration_branch
+            try:
+                policy = u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(policy_section),
+                    flext_infra.m.Infra.BranchPolicySpec,
+                )
+            except flext_infra.m.ValidationError as exc:
+                return flext_infra.e.fail_validation(
+                    error=exc, result_type=flext_infra.r[str]
+                )
+            policy_branch = policy.integration_branch
         baseline = cls.repository_baseline_branch(
             repository_root,
             declared_branch=policy_branch,

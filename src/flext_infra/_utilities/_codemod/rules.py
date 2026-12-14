@@ -568,6 +568,8 @@ class FlextInfraUtilitiesCodemodRules(
             "rules": (rules),
             "rulesets": (rulesets),
             "project_rule_ids": ({root: tuple(rule.id for rule in rules)}),
+            "selected_rule_ids": plan.selected_rule_ids,
+            "catalogue_inputs": plan.catalogue_inputs,
         })
 
     @classmethod

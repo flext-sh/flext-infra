@@ -259,7 +259,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         cls,
         binding: p.Infra.RopePyName,
         proposed: Mapping[t.Infra.RopeSourcePath, str],
-    ) -> tuple[p.Infra.RopePyModule, tuple[t.Infra.RopeSourcePath, str]]:
+    ) -> tuple[p.Infra.RopeSourceModule, tuple[t.Infra.RopeSourcePath, str]]:
         """Authenticate the native declaration owner of the binding.
 
         Returns:

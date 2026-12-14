@@ -309,9 +309,8 @@ class FlextInfra(
             return r[bool].ok(value=True)
         authored: set[str] = set()
         for project in u.Infra.governed_project_roots(root):
-            planned = u.Infra.codemod_compose_rule_plan(
-                project, {project: None}, catalogs={}
-            )
+            with u.Infra.codemod_workspace_snapshot(project) as snapshot:
+                planned = u.Infra.codemod_rule_plan(snapshot)
             if planned.failure:
                 return r[bool].from_failure(planned)
             authored.update(rule.id for rule in planned.value.rules)

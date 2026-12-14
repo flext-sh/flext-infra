@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
-from json import dumps
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -138,8 +137,10 @@ class FlextInfraUtilitiesDependencies(
         )
         if lock_payload is None:
             return result_type.fail(f"invalid dependency lock: {inputs.lock.path}")
-        locked = flext_infra.m.Infra.LockedEnvironment.model_validate_json(
-            dumps(lock_payload)
+        locked = u.Cli.config_decode(
+            lock_payload,
+            flext_infra.m.Infra.LockedEnvironment,
+            source_path=inputs.lock.path,
         )
         document = u.Cli.toml_mapping_from_text(
             scan.settings.content.decode(flext_infra.c.DEFAULT_ENCODING),

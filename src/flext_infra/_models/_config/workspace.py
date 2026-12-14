@@ -70,11 +70,11 @@ class FlextInfraModelsConfigWorkspace:
         """Refactor file-selection configuration."""
 
         project_scan_dirs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Relative directories scanned for candidate files"),
         ]
         file_extensions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Allowed file extensions (empty = all by pattern)"),
         ] = m.Field(default_factory=tuple)
 
@@ -115,9 +115,11 @@ class FlextInfraModelsConfigWorkspace:
         """Share candidate-source validation without changing declaration shape."""
 
         candidate_dependencies: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Candidate-only exact dependency Git sources"),
         ] = ()
@@ -170,13 +172,15 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Explicit repository integration contract"),
         ] = None
         namespace_scan_dirs: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(description="Own namespace analysis roots"),
         ] = ()
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees and recovery surfaces"),
         ] = ()
@@ -185,7 +189,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Read-only host inventory for production usage analysis"),
         ] = ()
         workspace_inventory_command: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
                 description=(
                     "Own public host inventory argv; empty leaves host discovery "
@@ -212,7 +216,7 @@ class FlextInfraModelsConfigWorkspace:
         )
 
         deferred_instances: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 deprecated=True,
                 description=(
@@ -284,7 +288,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own uv installation link-mode declaration"),
         ] = None
         duplication_trees: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Own additional duplication-analysis trees"),
         ] = ()
         examples_module: Annotated[
@@ -295,14 +299,16 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ] = None
         extra_verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own additional public Make commands"),
         ] = ()
         domain_capabilities: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Technology names this repository's domain owns as capabilities, "
@@ -315,9 +321,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own script command routing contract"),
         ] = None
         verb_groups: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbGroupSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbGroupSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own ordered `make help` sections"),
         ] = ()
@@ -372,7 +380,10 @@ class FlextInfraModelsConfigWorkspace:
         # contract base's value coercion is switched off here.
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
 
-        path: Annotated[Path, m.Field(description="Relative candidate worktree path")]
+        path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Relative candidate worktree path"),
+        ]
         what: Annotated[
             FlextInfraConstantsConfig.CodegenConformSurface,
             m.Field(description="Canonical generator surface for this target"),

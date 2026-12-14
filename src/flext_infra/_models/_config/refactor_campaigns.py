@@ -44,7 +44,7 @@ class FlextInfraModelsConfigRefactorCampaigns:
             ),
         ]
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -191,33 +191,37 @@ class FlextInfraModelsConfigRefactorCampaigns:
         """Declared CSV-driven rename campaigns for the mod verb's rename phase."""
 
         rewire_directory: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(
                 description="Repository-relative immutable native rewire artifacts"
             ),
         ]
         campaigns: Annotated[
-            tuple[
-                (FlextInfraModelsConfigRefactorCampaigns.RenameCampaignSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigRefactorCampaigns.RenameCampaignSpec),
+                    ...,
+                ]
             ],
             m.Field(default=(), description="Ordered rename campaigns"),
         ] = ()
         owners: Annotated[
-            tuple[
-                FlextInfraModelsConfigRefactorCampaigns.ModOwnerSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigRefactorCampaigns.ModOwnerSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 default=(), description="Explicit semantic and callback mod owners"
             ),
         ] = ()
         semantic_plan: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(description="Explicit workspace-relative semantic rename artifact"),
         ] = None
         semantic_decisions: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(
                 description="Workspace-relative SemanticRenameSelections JSON input"
             ),

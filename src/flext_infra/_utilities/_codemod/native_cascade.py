@@ -1,4 +1,8 @@
-"""Rule ownership checks for the Rope migration."""
+"""Rule ownership checks for the Rope migration.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
 
 from __future__ import annotations
 
@@ -13,11 +17,11 @@ class FlextInfraUtilitiesCodemodNativeCascade:
 
     @staticmethod
     def unmigrated_syntax_rules(plan: p.Infra.CodemodRulePlan) -> tuple[str, ...]:
-        """List rules that have neither a path validator nor a relocation owner."""
+        """List rules with neither an executed path validator nor a native contract."""
         return tuple(
             rule.id
             for rule in plan.rules
-            if rule.owned_path_suffix is None and rule.relocation is None
+            if rule.owned_path_suffix is None and rule.native_contract is None
         )
 
 

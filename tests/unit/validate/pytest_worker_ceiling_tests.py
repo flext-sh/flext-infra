@@ -104,12 +104,16 @@ class TestsFlextInfraPytestWorkerCeiling:
         "declared_name",
         (None, *config.Infra.tooling.tools.pytest.parallel_worker_overrides),
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "serialize", (False, True), ids=("budget", "serial")
+    )
     def test_project_budget_respects_declared_and_machine_capacity(
         cached_runner_project: Path,
         declared_name: str | None,
+        *,
+        serialize: bool,
     ) -> None:
-        """Exercise the default and every current override through native xdist."""
-        policy = config.Infra.tooling.tools.pytest
+        """Elect incremental and coverage workers from declared and machine budgets."""
         runner = (
             u.Tests.PytestRunner.runner_for(cached_runner_project)
             if declared_name is None
@@ -117,6 +121,7 @@ class TestsFlextInfraPytestWorkerCeiling:
                 cached_runner_project, declared_name
             )
         )
+        policy = runner.pytest_policy()
         declared = runner.resolve_worker_ceiling(
             policy.parallel_workers
             if declared_name is None
@@ -130,9 +135,12 @@ class TestsFlextInfraPytestWorkerCeiling:
             cached_runner_project
             / config.Infra.codegen.make.testmon_cache.reports_directory
         )
-        command = runner.build_command(report)
-        workers = command[command.index("-n") + 1]
-        tm.that(workers, eq=str(budget) if budget > 1 else "0")
+        for command in (
+            runner.build_command(report, serialize=serialize),
+            runner.build_coverage_command(report, serialize=serialize),
+        ):
+            workers = command[command.index("-n") + 1]
+            tm.that(workers, eq=str(budget) if budget > 1 and not serialize else "0")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))

@@ -252,11 +252,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             return outcome.from_failure(planned)
         self.progress.emit(f"mod: planned {len(planned.value.rules)} rule(s)")
         rules = u.Infra.codemod_fixture_resources(planned.value)
-        self.progress.emit("mod: validate ast-grep rule fixtures")
+        self.progress.emit("mod: validate native rule fixtures")
         FlextInfraModGateEngine.validate_rule_fixtures(
             self.repository_root,
             rules,
-            rule_ids=tuple(rule.id for rule in planned.value.rules),
+            rule_ids=tuple(
+                rule.id for rule in planned.value.rules
+                if rule.native_contract is not None
+            ),
         ).unwrap()
         states = tuple(source.state for source in snapshot.sources.values())
         pending = FlextInfraModGateEngine.scan(

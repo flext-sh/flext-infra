@@ -91,6 +91,30 @@ class TestsFlextInfraCiInfraMaintenance:
         tm.that(
             "infra-maintenance" in u.Cli.json_as_mapping(document["jobs"]), eq=False
         )
+        release = tm.ok(
+            u.Cli.template_render(self.ci_template.with_name("release.yml.j2"), spec)
+        )
+        release_document = tm.ok(u.Cli.yaml_parse(release))
+        release_jobs = u.Cli.json_as_mapping(release_document["jobs"])
+        candidate = u.Cli.json_as_mapping(release_jobs["candidate-ci"])
+        caller_permissions = u.Cli.json_as_mapping(candidate["permissions"])
+        tm.that(caller_permissions["contents"], eq="read")
+        tm.that("pull-requests" in caller_permissions, eq=False)
+        levels = {"none": 0, "read": 1, "write": 2}
+        for job in u.Cli.json_as_mapping(document["jobs"]).values():
+            called = u.Cli.json_as_mapping(job)
+            for capability, level in u.Cli.json_as_mapping(called["permissions"]).items():
+                tm.that(
+                    levels[str(caller_permissions.get(capability, "none"))],
+                    gte=levels[str(level)],
+                )
+        if expected:
+            maintenance = tm.ok(u.Cli.yaml_parse(rendered))
+            jobs = u.Cli.json_as_mapping(maintenance["jobs"])
+            preparation = u.Cli.json_as_mapping(jobs["prepare-maintenance-commit"])
+            permissions = u.Cli.json_as_mapping(preparation["permissions"])
+            tm.that(permissions["contents"], eq="write")
+            tm.that(permissions["pull-requests"], eq="read")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_runs_after_setup_publishes_tool_paths(self) -> None:

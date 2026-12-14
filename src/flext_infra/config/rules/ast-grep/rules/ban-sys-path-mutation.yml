@@ -1,0 +1,39 @@
+# Import resolution is owned by the installed environment. Mutating
+# `sys.path` (or adding a site directory) at runtime makes imports depend on
+# the caller's location and hides undeclared dependencies.
+id: ban-sys-path-mutation
+language: python
+severity: error
+files:
+  - "**/*.py"
+# The single declared exception: tests that verify Python's import machinery
+# must manipulate the path they are testing. They live under tests/_meta and
+# each file states the mechanism it exercises; no other test may do this.
+ignores:
+  - "**/tests/_meta/**"
+rule:
+  any:
+    - kind: call
+      has:
+        field: function
+        regex: "^(?:sys\\.path\\.(?:append|insert|extend|remove|pop|clear)|site\\.addsitedir)$"
+    - kind: assignment
+      has:
+        field: left
+        regex: "^sys\\.path(?:\\[.*\\])?$"
+    - kind: augmented_assignment
+      has:
+        field: left
+        regex: "^sys\\.path$"
+    - kind: delete_statement
+      has:
+        kind: subscript
+        has:
+          field: value
+          pattern: sys.path
+message: >-
+  Runtime `sys.path` mutation: declare the dependency in the project manifest
+  and import it from the installed environment.
+  Detection only: the dependency is declared in the project manifest by its owner.
+metadata:
+  enforce: [ENFORCE-015]

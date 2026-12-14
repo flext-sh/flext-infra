@@ -689,26 +689,24 @@ class FlextInfraUtilitiesCodemodNative:
         ) as snapshot:
             yield snapshot
 
-    @classmethod
+    @staticmethod
     def codemod_rule_plan(
-        cls,
         snapshot: p.Infra.WorkspaceSnapshot,
         *,
         rule_ids: Sequence[str] | None = None,
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Build the sole executable rule plan for check and mutation.
 
-        The caller injects its single repository snapshot. The public workspace
-        composition invokes each repository separately, so generated identities
-        and scopes never merge with a sibling's project plan. A repository is
-        identified by its ``pyproject.toml`` ``[project]`` table; a root without
-        one fails before any rendering reads it.
+        The caller injects its single repository snapshot. Native declarations
+        retain their catalog origin and exact source scope; a member's local
+        overlay never enters its parent's plan. A repository is identified by
+        its ``pyproject.toml`` ``[project]`` table.
 
         Returns:
             The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
 
         """
-        spec = flext_infra.config.Infra.codegen.ast_grep
+        outcome = flext_infra.r[p.Infra.CodemodRulePlan]
         root = snapshot.workspace_root.resolve()
         if snapshot.members != (root,):
             return flext_infra.r[p.Infra.CodemodRulePlan].fail(
@@ -726,16 +724,118 @@ class FlextInfraUtilitiesCodemodNative:
         project = _codemod.FlextInfraUtilitiesCodemodRules.project_requirements(root)
         if project.failure:
             return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(project)
-        catalogs: t.Infra.CodemodCatalogLedger = {}
-        provider = cls.codemod_generated_provider(
-            snapshot, root, spec, rule_ids=rule_ids, catalogs=catalogs
+        origins: dict[str, Path] = {}
+        inputs: list[p.Cli.AtomicFileState] = []
+        owned_paths: list[p.Infra.RopeOwnedPathRule] = []
+        try:
+            declared = (
+                _utilities.FlextInfraUtilitiesSemanticCutover.declared_contract_rules(
+                    root,
+                    catalogue_inputs=inputs,
+                    catalogue_origins=origins,
+                    owned_paths=owned_paths,
+                )
+            )
+        except (TypeError, ValueError) as exc:
+            return flext_infra.e.fail_validation(
+                error=exc, result_type=p.Infra.CodemodRulePlan
+            )
+        except OSError as exc:
+            return flext_infra.e.fail_operation(
+                error=exc, result_type=p.Infra.CodemodRulePlan
+            )
+        root_name = project.value[0]
+        packaged_provider = canonicalize_name(
+            flext_infra.c.Infra.PKG_INFRA_UNDERSCORE
         )
-        return _codemod.FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root,
-            {root: provider},
-            rule_ids=rule_ids,
-            snapshot=snapshot,
-            catalogs=catalogs,
+        elected: list[p.Infra.CodemodRule] = []
+        for rule in declared:
+            if rule.owner_root is not None and rule.owner_root.resolve() != root:
+                continue
+            if rule.scope is not None and not any(
+                target.distribution == root_name for target in rule.scope.targets
+            ):
+                continue
+            elected.append(
+                flext_infra.m.Infra.CodemodRule.model_validate({
+                    "id": rule.id,
+                    "digest": u.Cli.sha256_content(
+                        u.Cli.json_dumps(
+                            rule.model_dump(mode="json"), sort_keys=True
+                        ).unwrap()
+                    ),
+                    "provider": (
+                        packaged_provider if rule.owner_root is None else root_name
+                    ),
+                    "resource": origins[rule.id],
+                    "fixable": True,
+                    "native_contract": rule,
+                    "message": rule.id,
+                    "enforce": rule.enforce,
+                })
+            )
+        for path_rule in owned_paths:
+            if (
+                path_rule.owner_root is not None
+                and path_rule.owner_root.resolve() != root
+            ):
+                continue
+            elected.append(
+                flext_infra.m.Infra.CodemodRule.model_validate({
+                    "id": path_rule.id,
+                    "digest": u.Cli.sha256_content(
+                        u.Cli.json_dumps(
+                            path_rule.model_dump(mode="json"), sort_keys=True
+                        ).unwrap()
+                    ),
+                    "provider": (
+                        packaged_provider
+                        if path_rule.owner_root is None
+                        else root_name
+                    ),
+                    "resource": origins[path_rule.id],
+                    "fixable": False,
+                    "owned_path_suffix": path_rule.suffix,
+                    "message": path_rule.message,
+                    "enforce": path_rule.enforce,
+                })
+            )
+        if not elected:
+            return outcome.fail(
+                "no catalog rules in scope",
+                error_code=flext_infra.c.ErrorCode.NOT_FOUND,
+            )
+        grouped: dict[tuple[str, Path], list[p.Infra.CodemodRule]] = {}
+        for rule in elected:
+            grouped.setdefault((rule.provider, rule.resource), []).append(rule)
+        plan = flext_infra.m.Infra.CodemodRulePlan.model_validate({
+            "provider_order": tuple(dict.fromkeys(rule.provider for rule in elected)),
+            "rules": tuple(elected),
+            "rulesets": tuple(
+                flext_infra.m.Infra.CodemodRuleset(
+                    provider=provider,
+                    config=resource,
+                    rule_ids=tuple(rule.id for rule in rules),
+                    fixable_rule_ids=tuple(rule.id for rule in rules if rule.fixable),
+                )
+                for (provider, resource), rules in grouped.items()
+            ),
+            "project_rule_ids": {root: tuple(rule.id for rule in elected)},
+            "catalogue_inputs": tuple(inputs),
+        })
+        if rule_ids is None:
+            return outcome.ok(plan)
+        selected = frozenset(rule_ids)
+        unknown = selected.difference(rule.id for rule in elected)
+        if unknown:
+            return outcome.fail(
+                "unknown codemod rule IDs: " + ", ".join(sorted(unknown)),
+                error_code=flext_infra.c.ErrorCode.NOT_FOUND,
+            )
+        return outcome.ok(
+            _codemod.FlextInfraUtilitiesCodemodRules.codemod_plan_restricted(
+                plan, selected
+            ).model_copy(update={"selected_rule_ids": tuple(rule_ids)})
         )
 
     @classmethod
@@ -746,13 +846,9 @@ class FlextInfraUtilitiesCodemodNative:
     ) -> p.Result[t.StrTuple]:
         """Expand a theme's laws into this repository's exact planned rule ids.
 
-        The repository's authored catalogs elect their rules (owner and
-        consumer scopes applied); an elected rule belongs to the theme when
-        its ``enforce`` intersects ``laws``. Generated rules belong to it by
-        the laws their documents claim, rendered only by the renderers whose
-        declared laws, or the catalog laws of the authored rules they render
-        (partitions), intersect ``laws``. The ids feed the existing exact
-        selection, so the theme's plan is the plan those ids compose.
+        An elected native declaration belongs to the theme only when its
+        explicit ``enforce`` claims intersect ``laws``. The ids feed the same
+        exact selection used by check and mutation.
 
         Returns:
             The theme's rule ids in plan order, empty when the repository
@@ -760,44 +856,13 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         outcome = flext_infra.r[t.StrTuple]
-        root = snapshot.workspace_root.resolve()
-        owner = _codemod.FlextInfraUtilitiesCodemodRules
-        catalogs: t.Infra.CodemodCatalogLedger = {}
-        composed = owner.codemod_compose_rule_plan(
-            root, {root: None}, snapshot=snapshot, catalogs=catalogs
-        )
+        composed = cls.codemod_rule_plan(snapshot)
         if composed.failure:
             return outcome.from_failure(composed)
-        catalog = {
-            rule.id: frozenset(rule.enforce)
-            for ruleset in composed.value.rulesets
-            for rule in catalogs[ruleset.provider, ruleset.config.resolve()][0]
-        }
-        generated = cls._rendered_rules(
-            snapshot,
-            root,
-            tuple(
-                entry
-                for entry in flext_infra.config.Infra.codegen.ast_grep.renderers
-                if laws.intersection(
-                    frozenset(entry.enforce).union(
-                        *(
-                            catalog.get(shape, ())
-                            for shape in cls._renderer_shapes(snapshot, entry)
-                        )
-                    )
-                )
-            ),
-            None,
-            lambda _rule_id, claimed: bool(laws.intersection(claimed)),
-        )
-        return outcome.ok((
-            *(
-                rule.id
-                for rule in composed.value.rules
-                if laws.intersection(rule.enforce)
-            ),
-            *generated,
+        return outcome.ok(tuple(
+            rule.id
+            for rule in composed.value.rules
+            if laws.intersection(rule.enforce)
         ))
 
     @staticmethod
@@ -806,8 +871,8 @@ class FlextInfraUtilitiesCodemodNative:
     ) -> tuple[Path, ...]:
         """Return the authored rule files whose catalogs own rule fixtures.
 
-        A generated provider renders its rules from project sources of truth
-        and carries no fixtures; renderer tests own its proof.
+        Syntax fixtures belong to native contract catalogs. Unconditional
+        owned-path admission is proven through the source inventory.
 
         Returns:
             Each authored rule resource once, in plan order.
@@ -817,7 +882,7 @@ class FlextInfraUtilitiesCodemodNative:
             dict.fromkeys(
                 rule.resource
                 for rule in plan.rules
-                if rule.provider != flext_infra.c.Infra.CODEMOD_GENERATED_PROVIDER
+                if rule.native_contract is not None
             )
         )
 

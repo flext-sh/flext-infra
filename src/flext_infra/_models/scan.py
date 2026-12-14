@@ -181,7 +181,9 @@ class FlextInfraModelsScan:
             description="Severity supplied by the native rule result"
         )
         origin: Literal[
-            c.Infra.ModFindingOrigin.AST_GREP, c.Infra.ModFindingOrigin.OWNED_PATH
+            c.Infra.ModFindingOrigin.AST_GREP,
+            c.Infra.ModFindingOrigin.ROPE,
+            c.Infra.ModFindingOrigin.OWNED_PATH,
         ] = m.Field(
             default=c.Infra.ModFindingOrigin.AST_GREP,
             description="Syntax scan or owned inventory admission",

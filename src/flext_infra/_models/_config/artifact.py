@@ -136,7 +136,7 @@ class FlextInfraModelsConfigArtifact(
         """
 
         tool_state: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Non-artifact tool homes and scratch roots (agent sync "
@@ -145,7 +145,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         archive_roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Immutable archive contracts: historical evidence trees "
@@ -154,7 +154,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         docs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Docs-scanner delta: generated sites and documentation "
@@ -163,7 +163,9 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         markdown: Annotated[
-            tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...],
+            t.DocumentInput[
+                tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...]
+            ],
             m.Field(
                 description=(
                     "Positive repository-relative Markdown exclusion patterns "
@@ -172,7 +174,9 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         docs_publish: Annotated[
-            tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...],
+            t.DocumentInput[
+                tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...]
+            ],
             m.Field(
                 description=(
                     "Repository-relative page patterns excluded from site "
@@ -181,7 +185,9 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         docs_copy: Annotated[
-            tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...],
+            t.DocumentInput[
+                tuple[Annotated[t.NonEmptyStr, m.Field(pattern=r"^[^!]")], ...]
+            ],
             m.Field(
                 description=(
                     "Repository-relative documentation patterns excluded from "
@@ -190,7 +196,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         pyproject_scan: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "pyproject-discovery delta: non-productive trees whose "
@@ -199,7 +205,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         check: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Quality-check delta: editor/agent state, report "
@@ -208,7 +214,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         validation_clone: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Validation-clone delta: directories excluded when "
@@ -217,7 +223,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         worktree_transaction: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Worktree-transaction delta: cache directories excluded "
@@ -226,7 +232,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         deps_discovery: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Dependency-discovery delta: directories skipped while "
@@ -235,7 +241,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = ()
         scenario_data_roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Project-relative fixture materialization and pytest collection "
@@ -286,7 +292,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         shapes: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Rule shapes the renderer is registered to emit"),
         ] = ()
         shapes_from: Annotated[
@@ -308,7 +314,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ] = None
         enforce: Annotated[
-            FlextInfraTypesBase.EnforcementIds,
+            t.DocumentInput[FlextInfraTypesBase.EnforcementIds],
             m.Field(description="Laws every rendered document enforces (stamped)"),
         ] = ()
 
@@ -335,7 +341,7 @@ class FlextInfraModelsConfigArtifact(
         """Native ast-grep utilities and rules rendered in memory from SSOT facts."""
 
         producers: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "u.Infra producer names; each maps a project root to its "
@@ -344,9 +350,11 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         renderers: Annotated[
-            tuple[
-                (FlextInfraModelsConfigArtifact.CodegenAstGrepRendererSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigArtifact.CodegenAstGrepRendererSpec),
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -356,7 +364,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         scopes: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "u.Infra file-scope producer names; each maps a project root "
@@ -374,7 +382,7 @@ class FlextInfraModelsConfigArtifact(
             m.Field(description="Repository-relative retired projection path"),
         ]
         evidence: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -416,9 +424,11 @@ class FlextInfraModelsConfigArtifact(
         """Declared artifacts and their editor, source and generated-tree views."""
 
         artifacts: Annotated[
-            tuple[
-                FlextInfraModelsConfigArtifact.CodegenArtifactSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigArtifact.CodegenArtifactSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1,
@@ -554,7 +564,7 @@ class FlextInfraModelsConfigArtifact(
                 if project != (
                     (
                         _typings.FlextInfraTypesAdapters
-                    ).DISTRIBUTION_NAME_ADAPTER.validate_python(project)
+                    ).DISTRIBUTION.validate_python(project)
                 ):
                     msg = f"runtime module project identity is not canonical: {project}"
                     raise ValueError(msg)
@@ -582,9 +592,11 @@ class FlextInfraModelsConfigArtifact(
         ]
         version: Annotated[int, m.Field(ge=1, description="Config schema version")]
         retired_projections: Annotated[
-            tuple[
-                str | FlextInfraModelsConfigArtifact.RetiredProjectionSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    str | FlextInfraModelsConfigArtifact.RetiredProjectionSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -697,7 +709,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         ci_system_packages: Annotated[
-            Mapping[str, tuple[t.NonEmptyStr, ...]],
+            Mapping[str, t.DocumentInput[tuple[t.NonEmptyStr, ...]]],
             m.Field(
                 description=(
                     "Per-distribution runner packages (Ubuntu apt names) the "
@@ -706,7 +718,7 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         ci_package_registry_read: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Distributions whose generated CI gates resolve GitHub "
@@ -717,11 +729,11 @@ class FlextInfraModelsConfigArtifact(
             ),
         ]
         ci_infra_maintenance: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Distributions with explicit native CI maintenance"),
         ]
         docs_site_unpublished: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Distributions whose generated docs workflow never publishes "
@@ -747,9 +759,11 @@ class FlextInfraModelsConfigArtifact(
             m.Field(description="Global branch policy (CI triggers, integration line)"),
         ]
         profiles: Annotated[
-            tuple[
-                FlextInfraModelsConfigContexts.ProfileSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigContexts.ProfileSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Ordered Make profiles"),
         ]

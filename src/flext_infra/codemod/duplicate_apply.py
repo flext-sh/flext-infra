@@ -338,6 +338,48 @@ class FlextInfraCodemodDuplicateApply(
         )
         return next((reason for blocked, reason in checks if blocked), None)
 
+    @staticmethod
+    def _is_published_export(
+        item: p.Infra.Object,
+        *,
+        source_project: p.Infra.RopeProject,
+    ) -> bool:
+        """Keep package-published definitions outside automatic duplicate removal.
+
+        Returns:
+            Whether an ancestor initializer explicitly publishes the native binding.
+
+        """
+        if item.scope_path != item.name:
+            return False
+        module = u.Infra.require_source_module(
+            source_project.get_pymodule(
+                u.Infra.file_resource_at(source_project, Path(item.file_path))
+            )
+        )
+        binding = module.get_scope().get_names()[item.name]
+        package_name = item.module_name.rpartition(".")[0]
+        package_dir = Path(item.file_path).parent
+        while package_name:
+            resource = u.Infra.file_resource_at(
+                source_project, package_dir / c.Infra.INIT_PY
+            )
+            if resource.exists():
+                initializer = u.Infra.require_source_module(
+                    source_project.get_pymodule(resource)
+                )
+                if any(
+                    u.Infra.same_name(
+                        binding,
+                        u.Infra.expression_name(initializer.get_scope(), export_name),
+                    )
+                    for export_name in u.Infra.public_export_names_source(initializer)
+                ):
+                    return True
+            package_name = package_name.rpartition(".")[0]
+            package_dir = package_dir.parent
+        return False
+
     @classmethod
     def _definitions(
         cls,

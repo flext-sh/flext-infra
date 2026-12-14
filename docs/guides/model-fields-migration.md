@@ -117,7 +117,7 @@ on the fixture FIFO before interruption. It never scans unrelated process direct
 discards a disappearing-process error. The test then verifies the original lock and
 staging cleanup against the real upgrade implementation.
 
-Rule snapshot changes are projected with `make mod-snapshots`. Run `make mod`,
+Run `make mod`,
 `make check`, and the native validation lifecycle after updating the automation
 dependency. Do not repair the consumer by editing the rewritten call site.
 

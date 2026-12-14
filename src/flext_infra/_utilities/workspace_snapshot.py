@@ -791,7 +791,10 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         resource = engine.get_resource(
             path.relative_to(Path(engine.root.real_path)).as_posix()
         )
-        index = engine.get_pymodule(resource).get_source_binding_index()
+        source = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            engine.get_pymodule(resource)
+        )
+        index = source.get_source_binding_index()
         edges = index.import_dependencies(package)
         snapshot.import_edges[path] = edges
         return edges
