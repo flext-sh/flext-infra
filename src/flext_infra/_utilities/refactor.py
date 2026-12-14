@@ -38,18 +38,6 @@ class FlextInfraUtilitiesRefactor:
     )
 
     @staticmethod
-    def mod_native_report_directory(root: Path) -> Path:
-        """Keep operation staging beside the native store for atomic publication.
-
-        Returns:
-            The prepared report directory for this artifact owner.
-
-        """
-        return u.Cli.ensure_dir(
-            root / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent
-        ).unwrap()
-
-    @staticmethod
     def publish_mod_native_artifact(
         root: Path, staged_path: Path
     ) -> p.Cli.AtomicFileReceipt:
@@ -74,8 +62,7 @@ class FlextInfraUtilitiesRefactor:
         if staged.sha256 is None:
             msg = "native artifact lacks its authenticated digest"
             raise ValueError(msg)
-        reports = FlextInfraUtilitiesRefactor.mod_native_report_directory(root)
-        directory = reports / "native"
+        directory = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         u.Cli.ensure_dir(directory).unwrap()
         before = u.Cli.atomic_read_binary_file_receipt(
             directory / staged.sha256
@@ -992,9 +979,9 @@ class FlextInfraUtilitiesRefactor:
         The referenced set is the union over every declared evidence report.
         Only artifacts older than the declared retention go:
         no route that can still publish evidence for them outlives it.
+        Staging directories belong to their scan contexts and are never pruned.
         """
-        reports = root / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent
-        store = reports / "native"
+        store = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         if not store.is_dir():
             return
         referenced: set[Path] = set()
@@ -1016,7 +1003,11 @@ class FlextInfraUtilitiesRefactor:
             time.time() - config.Infra.mod_evidence.native_artifact_retention_seconds
         )
         for artifact in store.iterdir():
-            if artifact not in referenced and artifact.stat().st_mtime < horizon:
+            if (
+                artifact.is_file(follow_symlinks=False)
+                and artifact not in referenced
+                and artifact.stat().st_mtime < horizon
+            ):
                 artifact.unlink(missing_ok=True)
 
     @staticmethod

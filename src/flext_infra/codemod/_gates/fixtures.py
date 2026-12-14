@@ -60,7 +60,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
                         + f"\n{c.Infra.CODEMOD_SNAPSHOT_REFRESH_HINT}",
                     )
             with tempfile.TemporaryDirectory(
-                dir=u.Infra.mod_native_report_directory(root),
+                dir=root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH,
                 prefix="mod-rule-fixtures-",
             ) as temp_dir:
                 temp_root = Path(temp_dir) / config_root.name
@@ -114,7 +114,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
             if not owner_is_governed:
                 continue
             with tempfile.TemporaryDirectory(
-                dir=u.Infra.mod_native_report_directory(root),
+                dir=root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH,
                 prefix="mod-rule-snapshots-",
             ) as temp_dir:
                 temp_root = Path(temp_dir) / config_root.name
@@ -189,7 +189,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         for rule in rules:
             owner = FlextInfraCodemodSnapshotReconciler.config_root(rule)
             rules_by_owner.setdefault(owner, []).append(rule)
-        scratch = u.Infra.mod_native_report_directory(root)
+        scratch = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         owners: list[tuple[Path, Sequence[Path], bool]] = []
         for config_root, owner_rules in sorted(rules_by_owner.items()):
             if scratch.resolve().is_relative_to(config_root.resolve()):
@@ -203,6 +203,8 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
                     for governed_root in governed_roots
                 ),
             ))
+        if owners:
+            u.Cli.ensure_dir(scratch).unwrap()
         return tuple(owners)
 
     @staticmethod

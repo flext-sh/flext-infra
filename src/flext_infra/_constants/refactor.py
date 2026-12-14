@@ -43,6 +43,10 @@ class FlextInfraConstantsRefactor:
         / "mod-findings.json"
     )
     "Canonical single-file evidence snapshot for the latest mod scan."
+    MOD_NATIVE_ARTIFACT_RELATIVE_PATH: ClassVar[Path] = (
+        MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+    )
+    "Content-addressed native artifacts and their operation staging."
     MOD_NATIVE_STAGE_RELATIVE_PATH: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "codemod" / "native"
     )

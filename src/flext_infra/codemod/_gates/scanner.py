@@ -392,7 +392,9 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         )
         with tempfile.TemporaryDirectory(
             prefix="mod-native-",
-            dir=u.Infra.mod_native_report_directory(artifact_root),
+            dir=u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap(),
         ) as directory:
             executed = executor(
                 (root, ruleset, context, artifact_root),

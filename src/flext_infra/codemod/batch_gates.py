@@ -82,7 +82,9 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         )
         with tempfile.TemporaryDirectory(
             prefix="mod-native-catalog-",
-            dir=u.Infra.mod_native_report_directory(artifact_root),
+            dir=u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap(),
         ) as directory:
             reports: list[p.Infra.ModScanReport] = []
             for project, project_targets in u.Infra.project_targets(
