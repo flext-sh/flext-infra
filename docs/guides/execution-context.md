@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.12 supersedes 2026-12-13.11.
+Revision 2026-12-13.13 supersedes 2026-12-13.12.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -948,6 +948,10 @@ sources exist. Admit its own initial scaffold only when the authenticated worksp
 contains both the project declaration and FLEXT provenance, with the same repository
 identity. Keep existing internal projects and third-party forks outside this
 exception. Do not change the global kind classifier to bootstrap generation.
+Member input loading uses the public Result `fold` to choose its failure or
+workspace branch. Preserve the complete failure with `from_failure(captured)`;
+execute the workspace owner only on success. `fold` dispatches directly, so owner
+exceptions still propagate. An exception-capturing combinator is not equivalent.
 The first plan must contain control artifacts and managed sources together;
 metadata-only publication followed by reclassification is not convergence.
 The pre-Python control cohort retains its existing seed outcome instead of
