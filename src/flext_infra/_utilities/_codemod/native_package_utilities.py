@@ -2605,7 +2605,6 @@ class FlextInfraUtilitiesCodemodNativePackage:
                     snapshot, path
                 ),
                 parents={},
-                bindings={},
                 root_exports={},
                 sources=sources,
                 source_project=snapshot.engine,

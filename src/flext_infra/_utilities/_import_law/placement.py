@@ -201,22 +201,8 @@ class FlextInfraUtilitiesImportLawPlacement(
                         continue
                     bound = alias.asname or alias.name.partition(".")[0]
                     existing = pending.setdefault(bound, node)
-                    # Dotted imports load distinct modules but bind one root
-                    # package without an alias. Keep every module import.
-                    shared_package = (
-                        isinstance(existing, ast.Import)
-                        and isinstance(node, ast.Import)
-                        and alias.asname is None
-                        and any(
-                            other.asname is None
-                            and other.name.partition(".")[0] == bound
-                            for other in existing.names
-                        )
-                    )
-                    if (
-                        existing is not node
-                        and not shared_package
-                        and not cls._import_law_binds_same(existing, node, alias)
+                    if existing is not node and not state.index.compatible_import(
+                        node, alias, existing
                     ):
                         return r[tuple[tuple[int, int, Sequence[str]], ...]].fail(
                             f"{state.scope.file_path}: conflicting inline import "
@@ -415,11 +401,11 @@ class FlextInfraUtilitiesImportLawPlacement(
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
             return c.Infra.ImportPlacement.STAY
-        existing = state.bindings.get(bound)
-        if existing is not None and existing is not node:
+        matches = state.index.competing_import_matches(node, alias)
+        if matches is not None:
             return (
                 c.Infra.ImportPlacement.BOUND
-                if cls._import_law_binds_same(existing, node, alias)
+                if matches
                 else c.Infra.ImportPlacement.STAY
             )
         return (
@@ -465,36 +451,6 @@ class FlextInfraUtilitiesImportLawPlacement(
         if target != scope.namespace and not target.startswith(f"{scope.namespace}."):
             return False
         return cls.module_import_layer(target, namespace=scope.namespace) > scope.layer
-
-    @staticmethod
-    def _import_law_binds_same(
-        existing: ast.stmt,
-        node: ast.Import | ast.ImportFrom,
-        alias: ast.alias,
-    ) -> bool:
-        """Return whether a module-level import already binds the same object.
-
-        Returns:
-            Whether ``existing`` imports the same name from the same module.
-
-        """
-        match existing, node:
-            case ast.Import(names=names), ast.Import():
-                pass
-            case ast.ImportFrom(
-                names=names,
-                module=module,
-                level=level,
-            ), ast.ImportFrom(
-                module=node_module,
-                level=node_level,
-            ) if (module, level) == (node_module, node_level):
-                pass
-            case _:
-                return False
-        return any(
-            (other.name, other.asname) == (alias.name, alias.asname) for other in names
-        )
 
     @staticmethod
     def _import_law_sole_body_statement(
@@ -587,7 +543,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             )
         elif typing_lines:
             block = inserts.setdefault(anchor, [])
-            if "TYPE_CHECKING" not in state.bindings:
+            if "TYPE_CHECKING" not in state.index.direct_binding_names():
                 block.insert(0, "from typing import TYPE_CHECKING")
             block.extend(("", "if TYPE_CHECKING:"))
             block.extend(f"    {line}" for line in typing_lines)

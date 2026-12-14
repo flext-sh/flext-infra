@@ -1305,10 +1305,6 @@ class FlextInfraModelsRefactor(
             Mapping[int, t.Port[ast.AST]],
             m.Field(description="Child node id to parent node map"),
         ]
-        bindings: Annotated[
-            Mapping[str, t.Port[ast.stmt]],
-            m.Field(description="Module-level statement binding each top name"),
-        ]
         root_exports: Annotated[
             Mapping[str, str],
             m.Field(description="Names the namespace root publishes lazily"),

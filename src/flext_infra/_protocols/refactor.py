@@ -1303,11 +1303,6 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def bindings(self) -> Mapping[str, ast.stmt]:
-            """Module-level statement binding each top name."""
-            ...
-
-        @property
         def root_exports(self) -> Mapping[str, str]:
             """Names the namespace root publishes lazily."""
             ...

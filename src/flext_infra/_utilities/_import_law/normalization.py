@@ -589,7 +589,6 @@ class FlextInfraUtilitiesImportLawNormalization(
             index=index,
             tree=tree,
             parents=parents,
-            bindings=cls._module_bindings(tree),
             root_exports=root_exports,
             sources=sources,
             source_project=project,
@@ -631,7 +630,6 @@ class FlextInfraUtilitiesImportLawNormalization(
                 "index": index,
                 "tree": tree,
                 "parents": parents,
-                "bindings": cls._module_bindings(tree),
                 "scope": state.scope.model_copy(
                     update={"own_exports": frozenset(exports or ())},
                 ),
