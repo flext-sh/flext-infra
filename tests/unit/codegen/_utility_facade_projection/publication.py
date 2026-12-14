@@ -657,14 +657,10 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             facade,
             c.Infra.AUTOGEN_HEADER
             + "\n"
-            + ("from typing import Protocol, runtime_checkable\n" if protocol else "")
             + f"from {package.name}.{directory} import PayloadOwner\n"
             + f"from {package.name}.foreign import ForeignOwner\n"
             + "class Facade:\n"
-            + ("    @runtime_checkable\n" if protocol else "")
-            + "    class Sample(PayloadOwner"
-            + (", Protocol" if protocol else "")
-            + "):\n"
+            + "    class Sample(PayloadOwner):\n"
             + "".join(
                 f"        {published}"
                 + (

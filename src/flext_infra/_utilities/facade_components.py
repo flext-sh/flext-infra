@@ -1753,19 +1753,19 @@ class FlextInfraUtilitiesFacadeComponents:
                 and child.get_module() is module
             )
             bases = [
-                (source[start:end], binding.get_object())
+                (source[start:end], base)
                 for (start, end), binding in index.class_layout(
                     klass.get_scope()
                 ).base_bindings
                 if binding is not None
+                and types.py_class(base := binding.get_object())
+                and base.get_name() != "object"
             ]
             # An aliased import (``Protocol as Interface``) is one class.
             concrete = [
                 expression
                 for expression, base in bases
-                if types.py_class(base)
-                and base.get_name() != "object"
-                and not any(
+                if not any(
                     types.py_class(marker) and cls._same_facade_target(ancestor, marker)
                     for ancestor in base.get_mro()
                     for marker in markers
