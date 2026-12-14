@@ -1078,6 +1078,14 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         workspace_profile = target.make_profile is c.Infra.MakeProfile.WORKSPACE
+        runtime: tuple[str, ...] = ()
+        if workspace_profile and (target.root / c.PYPROJECT_FILENAME).is_file():
+            declared = self._declared_runtime_requirements(
+                target.root, manifest_source=None
+            )
+            if declared.failure:
+                return r[p.Infra.MakefileRenderSpec].from_failure(declared)
+            _, runtime = declared.value
         order = (
             u.Infra.workspace_dependency_order(target.root, workspace.subprojects)
             if workspace_profile
@@ -1143,6 +1151,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         u.Infra.dep_name(requirement)
                         for requirement in (
                             target.repository.distribution,
+                            *runtime,
                             *u.Infra.project_development_requirements(
                                 codegen.scaffold.project,
                                 distribution=target.repository.distribution,
