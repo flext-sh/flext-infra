@@ -297,7 +297,9 @@ interpreter explicitly. Verification does not rewrite locks. The new upgrade
 route remains a target until native help and execution prove it.
 
 The integration branch owns the issue-comment workflow for exact-head
-operations on an open same-repository PR. Its authored template adds projection-only
+operations on an open same-repository PR. The generated
+`infra-maintenance.yml` listens only for newly created comments. Manual CI
+cannot run either maintenance job. The template adds projection-only
 generation to native maintenance. A repository writer requests
 `/infra-maintain <full PR head SHA>` for native Makefile/package generation,
 upgrade, frozen setup and checking. Its outputs remain Makefile,

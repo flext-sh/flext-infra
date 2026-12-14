@@ -2298,6 +2298,12 @@ Infra:
           ownership:
             owner: codegen
             policy: full
+        .github/workflows/infra-maintenance.yml:
+          source: base/.github/workflows/infra-maintenance.yml.j2
+          profiles: [ workspace, standalone ]
+          ownership:
+            owner: codegen
+            policy: full
         .pre-commit-config.yaml:
           source: base/.pre-commit-config.yaml.j2
           profiles: [ workspace, standalone ]

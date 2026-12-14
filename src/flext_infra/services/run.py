@@ -43,7 +43,13 @@ class FlextInfraRunService:
         if started.failure:
             u.fatal("Cannot launch foreground command")
             return 1
-        status = started.value.wait()
+        while True:
+            try:
+                status = started.value.wait()
+                break
+            except KeyboardInterrupt:
+                # The terminal already signalled the child in our foreground group.
+                continue
         if status.failure:
             u.fatal(f"Cannot wait for command: {status.error}")
             return 1

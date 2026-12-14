@@ -107,6 +107,26 @@ class TestsFlextInfraInfraMain:
         tm.that(result.value.stdout.strip(), eq="['--help', '$HOME', 'two words', '']")
 
     @staticmethod
+    @c.Tests.MARK.slow
+    @c.Tests.MARK.skipif(sys.platform == "win32", reason="POSIX signals")
+    def test_run_preserves_handled_interrupt_status() -> None:
+        """Signal only the isolated runner while its child exits deliberately."""
+        child = (
+            "import os, signal, sys; "
+            "os.kill(int(sys.argv[1]), signal.SIGINT); sys.exit(37)"
+        )
+        runner = (
+            "import os, sys; from flext_infra import FlextInfraCli; "
+            "sys.exit(FlextInfraCli.infra_main(['run', '--', sys.executable, "
+            "'-c', sys.argv[1], str(os.getpid())]))"
+        )
+        result = u.Cli.run(
+            [sys.executable, "-c", runner, child],
+            m.Cli.RunRequest(check=False),
+        )
+        tm.that(result.value.exit_code, eq=37)
+
+    @staticmethod
     def test_run_missing_command_never_logs_arguments(
         capsys: t.Tests.CaptureFixture[str],
     ) -> None:
