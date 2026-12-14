@@ -127,9 +127,9 @@ using the [recovery runbook](recovery.md#broken-bootstrap-the-checkouts-makefile
 Once the consumed distribution is installed, seed the test facades:
 
 ```bash
-flext-infra codegen scaffold --repository-root .
-make check
-make tests
+ai-hub run -- flext-infra codegen scaffold --repository-root .
+ai-hub run -- make check
+ai-hub run -- make tests
 ```
 
 Request `make check-full` and `make tests-full` separately when complete
