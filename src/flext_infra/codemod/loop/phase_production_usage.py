@@ -154,9 +154,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                         node
                     )
                 )
-                if name and node.end_lineno:
+                if name and node.end_lineno and isinstance(
+                    node, (ast.FunctionDef, ast.AsyncFunctionDef)
+                ):
+                    first, _ = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span(node)
+                    self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
-                        self._cases[path, line] = (node.lineno, node.end_lineno, name)
+                        self._cases[path, line] = (first, node.end_lineno, name)
 
     def _derived_members(
         self, module: p.Infra.RopeSourceModule, owner: ast.ClassDef
@@ -424,6 +428,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     def _propagate(self) -> None:
         """Distinguish reachable production calls from retained typing dependencies."""
+        # A retained caller still executes its direct calls. Only the caller's
+        # own visibility is uncertain, not an independently resolved callee.
+        self._live.update(self._unknown)
         pending = list(self._live)
         while pending:
             caller = pending.pop()

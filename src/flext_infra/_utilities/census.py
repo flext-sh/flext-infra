@@ -139,11 +139,18 @@ class FlextInfraUtilitiesRefactorCensus:
         if (
             not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             or not node.name.startswith("test_")
-            or node.decorator_list
-            or len(node.body) != 1
+            or any(
+                not isinstance(item, ast.Name) or item.id != "staticmethod"
+                for item in node.decorator_list
+            )
         ):
             return ""
-        statement = node.body[0]
+        body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+        if not body:
+            return ""
+        if len(body) > 1:
+            return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
+        statement = body[0]
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
@@ -160,6 +167,64 @@ class FlextInfraUtilitiesRefactorCensus:
         if isinstance(value.func, ast.Name):
             return value.func.id
         return value.func.attr if isinstance(value.func, ast.Attribute) else ""
+
+    @staticmethod
+    def _assigned_test_target(body: list[ast.stmt]) -> str:
+        """Prove every check observes a single assigned return value.
+
+        Returns:
+            The target of the assignment, or no match for independent checks.
+
+        """
+        index = 0
+        while index < len(body) and isinstance(body[index], ast.Assign):
+            index += 1
+        if not index or index == len(body):
+            return ""
+        result = body[index - 1]
+        if not isinstance(result, ast.Assign) or len(result.targets) != 1:
+            return ""
+        target = result.targets[0]
+        call = result.value.value if isinstance(result.value, ast.Await) else result.value
+        if not isinstance(target, ast.Name) or not isinstance(call, ast.Call):
+            return ""
+        if not all(
+            FlextInfraUtilitiesRefactorCensus._checks_result(item, target.id)
+            for item in body[index:]
+        ):
+            return ""
+        if isinstance(call.func, ast.Name):
+            return call.func.id
+        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
+
+    @staticmethod
+    def _checks_result(statement: ast.stmt, name: str) -> bool:
+        """Reject unrelated assertions, nested calls and other observations.
+
+        Returns:
+            Whether the only value under observation is the assigned result.
+
+        """
+        if isinstance(statement, ast.Assert):
+            expression = statement.test
+        elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+            call = statement.value
+            if (
+                not isinstance(call.func, ast.Attribute)
+                or not isinstance(call.func.value, ast.Name)
+                or call.func.value.id != "tm"
+                or call.func.attr not in {"ok", "fail", "that"}
+                or len(call.args) != 1
+                or any(not isinstance(item.value, ast.Constant) for item in call.keywords)
+            ):
+                return False
+            expression = call.args[0]
+        else:
+            return False
+        nodes = tuple(ast.walk(expression))
+        return not any(isinstance(item, ast.Call) for item in nodes) and {
+            item.id for item in nodes if isinstance(item, ast.Name)
+        } == {name}
 
     @staticmethod
     def _supporting_reference_ranges(

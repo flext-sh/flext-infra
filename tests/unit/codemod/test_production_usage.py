@@ -91,8 +91,13 @@ main()
 def test_retired():
     assert retired()
 
-def test_old():
-    assert Service().old()
+class TestSubject:
+    @staticmethod
+    def test_old():
+        "Check one assigned result."
+        service = Service()
+        result = service.old()
+        assert result is False
 
 def test_live():
     assert Service().run() == 1
