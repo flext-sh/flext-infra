@@ -15,6 +15,7 @@ sourced from code and docstrings.
 - [Development](development.md)
 - [Engine](engine.md)
 - [Execution context](execution-context.md)
+- [Flext wip status 2026 11 30](flext-wip-status-2026-11-30.md)
 - [Getting started](getting-started.md)
 - [Git state capture](git-state-capture.md)
 - [Local config overrides](local-config-overrides.md)
