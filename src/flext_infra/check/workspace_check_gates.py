@@ -35,8 +35,8 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         target: p.Infra.CheckProjectTarget,
         resolved_gates: Sequence[str],
         ctx: p.Infra.GateContext,
-        previous: p.Infra.ProjectResult | None = None,
-    ) -> p.Infra.ProjectResult:
+        previous: m.Infra.ProjectResult | None = None,
+    ) -> m.Infra.ProjectResult:
         """Check one project after the loop has validated its target.
 
         Returns:
@@ -67,7 +67,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         projects: Sequence[p.Infra.CheckProjectTarget],
         gates: Sequence[str],
         ctx: p.Infra.GateContext,
-    ) -> p.Infra.LoopOutcome:
+    ) -> m.Infra.LoopOutcome:
         """Use the native bounded signal wave for independent read-only checks.
 
         Returns:
@@ -78,7 +78,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         contexts = {
             target.path: self._isolate_context(ctx, target) for target in projects
         }
-        results: dict[Path, p.Infra.ProjectResult] = {
+        results: dict[Path, m.Infra.ProjectResult] = {
             target.path: m.Infra.ProjectResult(project=target.name)
             for target in projects
         }
@@ -149,8 +149,8 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         ctx: p.Infra.GateContext,
         *,
         fail_fast: bool,
-        previous: p.Infra.LoopOutcome | None = None,
-    ) -> p.Infra.LoopOutcome:
+        previous: m.Infra.LoopOutcome | None = None,
+    ) -> m.Infra.LoopOutcome:
         """Execute gate checks across projects, collecting results and timing.
 
         Retain the interrupted project's result before stopping the invocation.
@@ -162,7 +162,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         """
         # Projects are keyed by exact root: equal basenames stay distinct.
         # A previous phase ran the same ordered targets to completion.
-        results: MutableMapping[Path, p.Infra.ProjectResult] = (
+        results: MutableMapping[Path, m.Infra.ProjectResult] = (
             {}
             if previous is None
             else dict(
@@ -320,8 +320,8 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         project_dir: Path,
         gates: Sequence[str],
         ctx: p.Infra.GateContext,
-        previous: p.Infra.ProjectResult | None = None,
-    ) -> p.Infra.ProjectResult:
+        previous: m.Infra.ProjectResult | None = None,
+    ) -> m.Infra.ProjectResult:
         """Run gates for one project and retain every executed gate in order.
 
         Read-only gates share no mutable state, so they run concurrently
@@ -336,7 +336,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             The resulting ``m.Infra.ProjectResult``.
 
         """
-        result: p.Infra.ProjectResult = (
+        result: m.Infra.ProjectResult = (
             m.Infra.ProjectResult(project=project_dir.name)
             if previous is None
             else previous

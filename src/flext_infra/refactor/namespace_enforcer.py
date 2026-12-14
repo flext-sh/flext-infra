@@ -133,7 +133,7 @@ class FlextInfraNamespaceEnforcer(
             if apply
             else before
         )
-        projects: list[p.Infra.ProjectEnforcementReport] = []
+        projects: list[m.Infra.ProjectEnforcementReport] = []
         for root, py_files in files_by_project.items():
             rule_ids = sorted({
                 rule.id

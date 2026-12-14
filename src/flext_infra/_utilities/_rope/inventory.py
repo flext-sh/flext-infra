@@ -56,7 +56,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             msg = f"path is outside the active rope workspace: {file_path}"
             raise ValueError(msg)
         module_entry = rope_workspace.module(file_path)
-        convention = rope_workspace.convention(file_path)
+        convention = m.Infra.RopeModuleConvention.model_validate(
+            rope_workspace.convention(file_path), from_attributes=True
+        )
         pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             rope_project,
             resource,

@@ -224,7 +224,7 @@ class FlextInfraCodemodSemanticApply(
         cls,
         root: Path,
         source_plan: p.Infra.SemanticSourcePlan,
-        intents: Sequence[p.Infra.SemanticRewireIntent],
+        intents: Sequence[m.Infra.SemanticRewireIntent],
         *,
         pre_move_sources: Mapping[Path, str],
     ) -> p.Result[p.Infra.SemanticRenamePlan]:
@@ -275,7 +275,7 @@ class FlextInfraCodemodSemanticApply(
         cls,
         root: Path,
         source_plan: p.Infra.SemanticSourcePlan,
-        intents: Sequence[p.Infra.SemanticRewireIntent],
+        intents: Sequence[m.Infra.SemanticRewireIntent],
         *,
         pre_move_sources: Mapping[Path, str],
         directory: Path,
@@ -923,7 +923,7 @@ class FlextInfraCodemodSemanticApply(
         path: Path,
         replacement: str,
         reason: str,
-    ) -> p.Infra.SemanticRenameSelection:
+    ) -> m.Infra.SemanticRenameSelection:
         """Authenticate one naming candidate against its native module identity.
 
         The candidate must be an inventoried module whose declaration resolves to
