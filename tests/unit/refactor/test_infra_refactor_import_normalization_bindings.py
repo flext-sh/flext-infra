@@ -963,6 +963,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         source = (
             f"from {package.name}.provider import (Service as Alias,)\n"
             "def make(): return Alias()\n"
+            "class Holder:\n    type Result = tuple[Alias, ...]\n"
             "def local(Alias): return Alias\n"
         )
         consumer = package / "consumer.py"
@@ -1032,6 +1033,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
             tm.ok(u.Infra.publish_codegen_plans(root, plans))
         actual = consumer.read_text(encoding="utf-8")
         tm.that(actual, has=f"return {package.name}.Service()")
+        tm.that(actual, has=f"type Result = tuple[{package.name}.Service, ...]")
         tm.that(actual, has="def local(Alias): return Alias")
         tm.that(untouched.read_text(encoding="utf-8"), eq=source)
         tm.that(eager.read_text(encoding="utf-8"), eq=original)
