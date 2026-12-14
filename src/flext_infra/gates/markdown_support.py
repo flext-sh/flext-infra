@@ -15,7 +15,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-from flext_infra import c, config, m, p, u
+import flext_infra
+from flext_infra import c, m, p, u
 from flext_infra.gates import FlextInfraGates
 
 
@@ -151,7 +152,7 @@ class FlextInfraMarkdownGateBase(FlextInfraGates):
                 left unclosed.
 
         """
-        blocks = config.Infra.tooling.tools.markdown.projected_blocks
+        blocks = flext_infra.config.Infra.tooling.tools.markdown.projected_blocks
         spans: list[tuple[int, int]] = []
         opened: tuple[p.Infra.MarkdownProjectedBlock, Mapping[str, str], int] | None
         opened = None
@@ -616,7 +617,7 @@ class FlextInfraMarkdownGateBase(FlextInfraGates):
             The findings statuses declared for rumdl in the tooling config.
 
         """
-        return config.Infra.tooling.tools.markdown.findings_exit_codes
+        return flext_infra.config.Infra.tooling.tools.markdown.findings_exit_codes
 
     @staticmethod
     def _resolve_config_args(project_dir: Path) -> Sequence[str]:

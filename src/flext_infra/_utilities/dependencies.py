@@ -16,13 +16,12 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, m, p, r, t
+from flext_infra import _utilities, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependency,
     FlextInfraUtilitiesDependencyRequirements,
-    FlextInfraUtilitiesManagedConflicts,
+    _git,
 )
-from flext_infra._utilities._git import FlextInfraUtilitiesGitMutationScope
 
 
 class FlextInfraUtilitiesDependencies(
@@ -292,7 +291,7 @@ class FlextInfraUtilitiesDependencies(
                 "runtime import requires one authored, installed, locked supplier: "
                 + ", ".join(plan.unresolved_modules),
             )
-        lease = FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
+        lease = _git.FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
             plan.before.path.parent
         )
         if lease.failure:
@@ -750,8 +749,12 @@ class FlextInfraUtilitiesDependencies(
                 raise ValueError(msg)
             content = plan.desired_content
         recovered = (
-            FlextInfraUtilitiesManagedConflicts.pyproject_managed_file().flat_map(
-                lambda spec: FlextInfraUtilitiesManagedConflicts.recover_managed_toml(
+            (_utilities.FlextInfraUtilitiesManagedConflicts)
+            .pyproject_managed_file()
+            .flat_map(
+                lambda spec: (
+                    _utilities.FlextInfraUtilitiesManagedConflicts
+                ).recover_managed_toml(
                     content.decode(c.DEFAULT_ENCODING),
                     conflict_sections=spec.conflict_sections,
                 )

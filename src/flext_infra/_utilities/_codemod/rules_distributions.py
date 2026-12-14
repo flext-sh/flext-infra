@@ -18,8 +18,8 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, m, p, r, settings
-from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
+import flext_infra
+from flext_infra import _utilities, c, m, p, r
 
 
 class FlextInfraUtilitiesCodemodRulesDistributions:
@@ -128,8 +128,9 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
 
         """
         return cls._observed_environment(
-            FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
-                root, runtime_root=settings.fetch_global().Infra.runtime_root
+            _utilities.FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
+                root,
+                runtime_root=flext_infra.settings.fetch_global().Infra.runtime_root,
             ).resolve()
         )
 
@@ -145,7 +146,9 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
 
         """
         outcome = r[p.Infra.PythonEnvironmentObservation]
-        python = FlextInfraUtilitiesProjectDiscovery.environment_python(environment)
+        python = (_utilities.FlextInfraUtilitiesProjectDiscovery).environment_python(
+            environment
+        )
         if not (environment / c.Infra.ENVIRONMENT_METADATA).is_file():
             return outcome.fail(
                 f"target repository environment is not provisioned: "

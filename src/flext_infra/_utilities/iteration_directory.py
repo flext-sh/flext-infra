@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, config
-from flext_infra._utilities import FlextInfraUtilitiesGit
-from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
+import flext_infra
+from flext_infra import c
+from flext_infra._utilities import FlextInfraUtilitiesGit, _git
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,7 +41,7 @@ class FlextInfraUtilitiesIterationDirectory(
 
         """
         relative = file_path.relative_to(root)
-        return not frozenset(config.Infra.codegen.source_scan_ignored).isdisjoint(
+        return not frozenset(flext_infra.config.Infra.codegen.source_scan_ignored).isdisjoint(
             relative.parts,
         )
 
@@ -69,7 +69,7 @@ class FlextInfraUtilitiesIterationDirectory(
         resolved_root = repository_root.resolve()
         if not resolved_directory.is_dir():
             return []
-        source_files = FlextInfraUtilitiesGitScope.git_source_scope_paths(
+        source_files = _git.FlextInfraUtilitiesGitScope.git_source_scope_paths(
             resolved_directory,
         )
         files = (

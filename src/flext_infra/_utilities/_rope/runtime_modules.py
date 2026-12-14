@@ -14,9 +14,8 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import ClassVar
 
-from rope.base import exceptions as rope_exceptions
-
 from flext_infra import c, m, p, t
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeAstBindings,
@@ -873,7 +872,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
         except TypeError as error:
             error.add_note(f"Rope identity {expression!r} in module {module!r}")
             raise
-        except rope_exceptions.ModuleSyntaxError:
+        except _rope.FlextInfraRopeNativeProject.errors.ModuleSyntaxError:
             # Conteúdo candidate inválido no overlay (staging do
             # quoted-move troca conteúdos no mesmo path): resolve pela
             # rota lazy do pacote publicador quando existe; sem rota, a
@@ -890,7 +889,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             return identity
         try:
             identity = value.get_attribute(attributes[0])
-        except rope_exceptions.AttributeNotFoundError:
+        except _rope.FlextInfraRopeNativeProject.errors.AttributeNotFoundError:
             # Fachadas lazy-init (``install_lazy_exports``) publicam o mapa
             # de rotas como argumento literal do call no __init__ (SSOT
             # estática: ``nome -> ".caminho"`` ou ``(".caminho", nome)``).

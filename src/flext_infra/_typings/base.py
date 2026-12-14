@@ -26,7 +26,8 @@ from types import (
 )
 from typing import Annotated, Literal
 
-from flext_cli import m, p, t
+import flext_cli
+from flext_cli import t
 from jinja2.environment import (
     Environment as _JinjaEnvironment,
     Template as _JinjaTemplate,
@@ -46,7 +47,7 @@ class FlextInfraTypesBase:
     "One config node's receipts per leaf field, and all receipts under it."
     type ConfigLeafValue = (
         t.JsonValue
-        | p.BaseModel
+        | flext_cli.p.BaseModel
         | Mapping[str, t.JsonValue]
         | Sequence[t.JsonValue]
         | frozenset[str]
@@ -120,11 +121,11 @@ class FlextInfraTypesBase:
                     ],
                     t.JsonValue,
                 ],
-                m.BeforeValidator(_freeze_settings_container),
+                flext_cli.m.BeforeValidator(_freeze_settings_container),
             ],
             ...,
         ],
-        m.BeforeValidator(_freeze_settings_container),
+        flext_cli.m.BeforeValidator(_freeze_settings_container),
     ]
     "Ordered JSON-compatible option pairs with last-declaration precedence."
 
@@ -190,9 +191,11 @@ class FlextInfraTypesBase:
         | WrapperDescriptorType
     )
     "Exact interpreter descriptor identities accepted by native observation."
-    type NativeOperand = p.AttributeProbe | type[p.AttributeProbe] | UnionType | None
+    type NativeOperand = (
+        flext_cli.p.AttributeProbe | type[flext_cli.p.AttributeProbe] | UnionType | None
+    )
     "A passively observed value, including native class identities and nulls."
-    type NativeType = type[p.AttributeProbe | UnionType]
+    type NativeType = type[flext_cli.p.AttributeProbe | UnionType]
     "Exact native type owners, including the interpreter's union type."
     type NativeClassDeclarations = Mapping[str, tuple[tuple[int, frozenset[str]], ...]]
     "Immutable compiler facts: class qualified names, source lines and stores."
@@ -214,18 +217,18 @@ class FlextInfraTypesBase:
     type ChangeCallback = Callable[[str], None] | None
     "Optional callback invoked on transformer changes."
     type PipelineHandler = Callable[
-        [p.Cli.PipelineStageContext],
-        p.Result[p.Cli.PipelineStageResult],
+        [flext_cli.p.Cli.PipelineStageContext],
+        flext_cli.p.Result[flext_cli.p.Cli.PipelineStageResult],
     ]
     "Stage handler contract for the flext-infra check/codegen DAG pipelines."
     type PipelineHandlerMap = Mapping[str, PipelineHandler]
     "Stage-id to handler mapping used to build DAG pipeline stage specs."
-    type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
+    type ModOperation = Callable[[], flext_cli.p.Result[t.Cli.ResultValue]]
     "One bound mod operation after the owning catalogue has been selected."
     type ModPreparation[RequestT] = tuple[
         RequestT,
         pathlib.Path,
-        tuple[tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...],
+        tuple[tuple[str | None, pathlib.Path, flext_cli.p.Result[ModOperation]], ...],
     ]
     "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
@@ -245,7 +248,7 @@ class FlextInfraTypesBase:
     "Read-only validated infra payload sequence."
     type RuleSelection[KindT] = tuple[KindT, t.JsonMapping]
     "One matched rule kind paired with its validated declarative payload."
-    type DomainResult = m.BaseModel | InfraValue
+    type DomainResult = flext_cli.m.BaseModel | InfraValue
     "Typed service result payload: model or validated JSON value."
     type DomainResultSequence = Sequence[DomainResult]
     "Read-only sequence of typed service result payloads."
@@ -287,8 +290,8 @@ class FlextInfraTypesBase:
         Path,
         Mapping[Path, str],
         Mapping[Path, str],
-        Mapping[Path, p.Cli.AtomicFileState],
-        Mapping[Path, p.Cli.AtomicFileState],
+        Mapping[Path, flext_cli.p.Cli.AtomicFileState],
+        Mapping[Path, flext_cli.p.Cli.AtomicFileState],
         Sequence[tuple[str, str, tuple[str, ...]]],
     ]
     "One declared package's prepared bootstrap protocol sources and originals."
@@ -298,7 +301,7 @@ class FlextInfraTypesBase:
     type RuffRule = Annotated[
         str,
         t.StringConstraints(min_length=1),
-        m.AfterValidator(_reject_blanket_mask),
+        flext_cli.m.AfterValidator(_reject_blanket_mask),
     ]
     """One native Ruff rule name used by repair and checking ownership.
 

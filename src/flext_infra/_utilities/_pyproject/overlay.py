@@ -15,12 +15,9 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDependencies,
-    FlextInfraUtilitiesManagedConflicts,
-)
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectRequirements
+import flext_infra
+from flext_infra import _typings, _utilities, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesDependencies, _pyproject
 
 
 class FlextInfraUtilitiesPyprojectOverlay:
@@ -59,7 +56,7 @@ class FlextInfraUtilitiesPyprojectOverlay:
 
         """
         validated_required: p.Result[Sequence[str]] = u.validate_value(
-            t.Infra.STR_SEQ_ADAPTER,
+            _typings.FlextInfraTypesAdapters.STR_SEQ,
             project.get(key, []),
             strict=True,
         )
@@ -69,7 +66,7 @@ class FlextInfraUtilitiesPyprojectOverlay:
                 validated_required.error,
             )
         validated_custom: p.Result[Sequence[str]] = u.validate_value(
-            t.Infra.STR_SEQ_ADAPTER,
+            _typings.FlextInfraTypesAdapters.STR_SEQ,
             live_project.get(key, []),
             strict=True,
         )
@@ -114,7 +111,9 @@ class FlextInfraUtilitiesPyprojectOverlay:
                         not in owned_names
                     ),
                 )),
-                key=FlextInfraUtilitiesPyprojectRequirements.dependency_order_key,
+                key=(
+                    _pyproject.FlextInfraUtilitiesPyprojectRequirements
+                ).dependency_order_key,
             ),
         ]
 
@@ -178,11 +177,15 @@ class FlextInfraUtilitiesPyprojectOverlay:
     ) -> None:
         """Tag generated additions in the existing dev group, not another registry."""
         groups = u.Cli.toml_ensure_table(document, c.Infra.DEPENDENCY_GROUPS)
-        group = FlextInfraUtilitiesPyprojectRequirements.dependency_group_name(
+        group = (
+            _pyproject.FlextInfraUtilitiesPyprojectRequirements
+        ).dependency_group_name(
             groups,
             group,
         )
-        values = FlextInfraUtilitiesPyprojectRequirements.read_dependency_group(
+        values = (
+            _pyproject.FlextInfraUtilitiesPyprojectRequirements
+        ).read_dependency_group(
             groups,
             group,
         )
@@ -235,17 +238,19 @@ class FlextInfraUtilitiesPyprojectOverlay:
             if is_root
             else {
                 canonicalize_name(Requirement(item).name)
-                for item in config.Infra.codegen.scaffold.project.required_flext_dev
+                for item in flext_infra.config.Infra.codegen.scaffold.project.required_flext_dev
             }
         )
         for name, entries in live_groups.items():
             authored_name = (
-                FlextInfraUtilitiesPyprojectRequirements.dependency_group_name(
-                    tuple(live_groups),
-                    name,
-                )
+                _pyproject.FlextInfraUtilitiesPyprojectRequirements
+            ).dependency_group_name(
+                tuple(live_groups),
+                name,
             )
-            previous = FlextInfraUtilitiesPyprojectRequirements.dependency_group_name(
+            previous = (
+                _pyproject.FlextInfraUtilitiesPyprojectRequirements
+            ).dependency_group_name(
                 tuple(groups),
                 authored_name,
             )
@@ -253,11 +258,15 @@ class FlextInfraUtilitiesPyprojectOverlay:
                 groups.pop(previous, None)
             groups[authored_name] = entries
         for group in (str(c.Infra.DEV), c.Infra.DependencyGroup.CODEGEN):
-            selected = FlextInfraUtilitiesPyprojectRequirements.dependency_group_name(
+            selected = (
+                _pyproject.FlextInfraUtilitiesPyprojectRequirements
+            ).dependency_group_name(
                 tuple(groups),
                 str(group),
             )
-            custom = FlextInfraUtilitiesPyprojectRequirements.custom_dev_additions(
+            custom = (
+                _pyproject.FlextInfraUtilitiesPyprojectRequirements
+            ).custom_dev_additions(
                 live_payload,
                 live,
                 group=group,
@@ -276,7 +285,9 @@ class FlextInfraUtilitiesPyprojectOverlay:
                 required = u.validate_value(
                     m.Infra.DependencyGroupEntries,
                     rendered_groups.get(
-                        FlextInfraUtilitiesPyprojectRequirements.dependency_group_name(
+                        (
+                            _pyproject.FlextInfraUtilitiesPyprojectRequirements
+                        ).dependency_group_name(
                             tuple(rendered_groups),
                             str(group),
                         ),
@@ -286,21 +297,21 @@ class FlextInfraUtilitiesPyprojectOverlay:
                 )
                 if required.failure:
                     return r[bool].from_failure(required)
-                requirements = FlextInfraUtilitiesPyprojectRequirements
+                requirements = _pyproject.FlextInfraUtilitiesPyprojectRequirements
                 merged_entries = requirements.merge_dependency_group_entries(
                     required.value.root,
                     custom_entries,
                 )
                 groups[selected] = (
-                    FlextInfraUtilitiesPyprojectRequirements.dependency_group_wire(
-                        merged_entries,
-                    )
+                    _pyproject.FlextInfraUtilitiesPyprojectRequirements
+                ).dependency_group_wire(
+                    merged_entries,
                 )
             else:
                 groups[selected] = (
-                    FlextInfraUtilitiesPyprojectRequirements.dependency_group_wire(
-                        custom_entries,
-                    )
+                    _pyproject.FlextInfraUtilitiesPyprojectRequirements
+                ).dependency_group_wire(
+                    custom_entries,
                 )
         validated = u.validate_value(
             m.Infra.DependencyGroupDeclarations,
@@ -417,7 +428,7 @@ class FlextInfraUtilitiesPyprojectOverlay:
         payload: t.JsonMapping,
     ) -> None:
         """Remove owned occurrences before synchronization can move their metadata."""
-        requirements = FlextInfraUtilitiesPyprojectRequirements
+        requirements = _pyproject.FlextInfraUtilitiesPyprojectRequirements
         groups = u.Cli.toml_table_child(document, c.Infra.DEPENDENCY_GROUPS)
         if groups is None:
             return
@@ -462,7 +473,7 @@ class FlextInfraUtilitiesPyprojectOverlay:
             The resulting ``p.Result[str]``.
 
         """
-        spec = FlextInfraUtilitiesManagedConflicts.pyproject_managed_file()
+        spec = _utilities.FlextInfraUtilitiesManagedConflicts.pyproject_managed_file()
         if spec.failure:
             return r[str].from_failure(spec)
         project_keys = (

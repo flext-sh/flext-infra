@@ -16,9 +16,9 @@ from pathlib import Path
 from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
-from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
+import flext_infra
+from flext_infra import FlextInfraConfig, _typings, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesNativeTooling, _project
 
 
 class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeTooling):
@@ -36,7 +36,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
 
         """
         return entry.bootstrap_distribution is None or any(
-            t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(repository.distribution)
+            _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
+                repository.distribution
+            )
             == entry.bootstrap_distribution
             for repository in (workspace.repository, *workspace.subprojects)
         )
@@ -80,7 +82,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         spec, kind = loaded.value
-        ceiling = config.Infra.execution_budget.max_parallel
+        ceiling = flext_infra.config.Infra.execution_budget.max_parallel
         admission = spec.make.admission
         workers = {
             "max_processes": admission.max_processes,
@@ -153,7 +155,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         project = project_root.resolve()
         # Containment must not parse the obsolete policy a migration replaces.
-        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(project)
+        kind = (
+            _project.FlextInfraUtilitiesProjectDiscoveryShape
+        ).detected_project_kind(project)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
             msg = f"third-party fork is never a FLEXT write target: {project}"
             raise ValueError(msg)
@@ -269,7 +273,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         repository = section.value.get("repository", {})
         detected = r[c.Infra.ProjectKind].create_from_callable(
             partial(
-                FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
+                _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
                 repository_root,
                 source_project=source_project,
             )
@@ -552,7 +556,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         spec = FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
             document, repository_root
         )
-        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
+        kind = _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
             repository_root,
             source_project=source_project,
         )

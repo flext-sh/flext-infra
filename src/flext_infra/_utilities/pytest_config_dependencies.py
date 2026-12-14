@@ -44,12 +44,7 @@ from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
-from flext_infra import FlextInfraConfig, c, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPytest,
-    FlextInfraUtilitiesPytestCollection,
-)
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, _utilities, c, p, t
 
 if TYPE_CHECKING:
     from testmon.testmon_core import TestmonData
@@ -59,7 +54,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
     """The runner's per-test config dependency recorder for pytest-testmon."""
 
     @classmethod
-    def config_dependencies_bind(cls, config: t.Infra.Pytest.Config) -> None:
+    def config_dependencies_bind(cls, config: t.Infra.TestRunner.Config) -> None:
         """Start recording per-test config dependencies for Testmon.
 
         Runs at session start, after every ``pytest_configure`` (project
@@ -145,7 +140,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
             """
             root = self.receipts.parent
-            layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
+            layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
             package_dir = None if layout is None else layout.package_dir
             for directory in (root, *(() if package_dir is None else (package_dir,))):
                 for source in sorted((directory / c.CONFIG_DIR_NAME).glob("*.yaml")):
@@ -178,7 +173,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
         def refresh_selection(
             self,
-            config: t.Infra.Pytest.Config,
+            config: t.Infra.TestRunner.Config,
             testmon_data: TestmonData,
         ) -> None:
             """Let Testmon's selection see this session's receipt refresh.
@@ -204,7 +199,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 if name.startswith(prefix):
                     del cache[name]
             testmon_data.determine_stable()
-            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
+            name = _utilities.FlextInfraUtilitiesPytestCollection.testmon_select_plugin
             if config.pluginmanager.get_plugin(name) is None:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
@@ -476,8 +471,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """End the running test's attribution after its teardown report."""
             self.current = None
 
-        @FlextInfraUtilitiesPytest.Pytest.hookimpl(tryfirst=True)
-        def pytest_runtest_logreport(self, report: t.Infra.Pytest.TestReport) -> None:
+        @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
+        def pytest_runtest_logreport(
+            self, report: t.Infra.TestRunner.TestReport
+        ) -> None:
             """Name config dependencies in the batch Testmon attaches on teardown.
 
             Testmon attaches each flushed batch to the teardown report of the

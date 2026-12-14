@@ -11,7 +11,8 @@ from typing import ClassVar
 
 from flext_cli import cli
 
-from flext_infra import c, config, infra, m, p, r, t, u
+import flext_infra
+from flext_infra import c, infra, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
 from flext_infra.codemod import (
     FlextInfraCodemodAstScan,
@@ -24,7 +25,7 @@ from flext_infra.refactor import (
     FlextInfraWrapperRootNamespaceRefactor,
 )
 from flext_infra.services import FlextInfraCliModProgress
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import _semantic
 
 
 class FlextInfraRefactorRoutes:
@@ -155,7 +156,7 @@ class FlextInfraRefactorRoutes:
                 return r[t.Cli.ResultValue].fail(
                     "module move effects escape the declared repository"
                 )
-            publication = FlextInfraTransformersSemanticPublication
+            publication = _semantic.FlextInfraTransformersSemanticPublication
             published = publication.publish_semantic_artifact_plans(
                 plans.value,
                 repository_root=root,
@@ -213,7 +214,7 @@ class FlextInfraRefactorRoutes:
                 return r[t.Cli.ResultValue].from_failure(resolved)
             prepared = resolved.value
         writes = not (request.check or request.dry_run_mode)
-        repeat = config.Infra.gate_admission.repeat
+        repeat = flext_infra.config.Infra.gate_admission.repeat
         gate = u.Infra.gate_admission_mod_gate(selection=bool(selection))
         if writes:
             u.Infra.gate_repeat_refuse(
@@ -225,7 +226,7 @@ class FlextInfraRefactorRoutes:
         with u.Infra.gate_admitted(
             gate,
             request.repository_root,
-            config.Infra.gate_admission.modification,
+            flext_infra.config.Infra.gate_admission.modification,
         ) as ticket:
             result = (
                 infra.mod(request, progress)

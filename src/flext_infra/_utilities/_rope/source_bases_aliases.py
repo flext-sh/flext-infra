@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from flext_infra import p
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesRopeSourceBasesAliases:
@@ -59,7 +59,7 @@ class FlextInfraUtilitiesRopeSourceBasesAliases:
             The absolute provider and exact attribute of every declared export.
 
         """
-        return FlextInfraUtilitiesRopeRuntimeModules.resolve_lazy_export_bindings(
+        return _rope.FlextInfraUtilitiesRopeRuntimeModules.resolve_lazy_export_bindings(
             module,
             path,
             source,

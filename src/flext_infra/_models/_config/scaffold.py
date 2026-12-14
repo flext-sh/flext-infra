@@ -10,7 +10,7 @@ from typing import Annotated
 
 from flext_cli import m
 
-from flext_infra import c, t
+from flext_infra import _typings, c, t
 from flext_infra._models._config import FlextInfraModelsConfigContract
 
 
@@ -121,7 +121,9 @@ class FlextInfraModelsConfigScaffold:
 
             """
             for requirement in requirements:
-                t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python(requirement)
+                _typings.FlextInfraTypesAdapters.REQUIREMENT.validate_python(
+                    requirement
+                )
             return requirements
 
     class ScaffoldPingExampleSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -211,7 +213,9 @@ class FlextInfraModelsConfigScaffold:
 
             """
             for requirement in requirements:
-                t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python(requirement)
+                _typings.FlextInfraTypesAdapters.REQUIREMENT.validate_python(
+                    requirement
+                )
             return requirements
 
     class ScaffoldSpec(FlextInfraModelsConfigContract.ConfigContract):

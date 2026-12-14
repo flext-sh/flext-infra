@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 
 from flext_cli import cli
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.check import FlextInfraWorkspaceCheckUnion
 
 if TYPE_CHECKING:
@@ -268,7 +269,9 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
         if gate_id == c.Infra.PYREFLY:
             return FlextInfraWorkspaceCheckGates._gate_parallelism(
                 stage_count,
-                config.Infra.codegen.make.check_prerequisite_pyrefly_workers,
+                (
+                    flext_infra.config
+                ).Infra.codegen.make.check_prerequisite_pyrefly_workers,
             )
         return FlextInfraWorkspaceCheckGates._gate_parallelism(stage_count)
 
@@ -303,7 +306,7 @@ class FlextInfraWorkspaceCheckGates(FlextInfraWorkspaceCheckUnion):
             gate_ctx = ctx or self._gate_ctx(reports_dir)
             message = f"{gate_id} gate not registered"
             receipt = gate_ctx.reports_dir / (
-                f"{gate_id}{config.Infra.tooling.raw_check_receipt_suffix}"
+                f"{gate_id}{flext_infra.config.Infra.tooling.raw_check_receipt_suffix}"
             )
             u.Cli.atomic_write_text_file(
                 receipt, message, durability=c.Cli.WriteDurability.SCRATCH

@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, cast
 
 from flext_cli import u
 
-from flext_infra import c, config, m, r, t
-from flext_infra._utilities import FlextInfraUtilitiesMiseBinary
+import flext_infra
+from flext_infra import _utilities, c, m, r, t
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -44,7 +44,7 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
 
         """
         taplo_version = (
-            taplo_version or config.Infra.codegen.toolchain.tool_versions["taplo"]
+            taplo_version or flext_infra.config.Infra.codegen.toolchain.tool_versions["taplo"]
         )
         config_path = toolchain_root / c.Infra.TAPLO_CONFIG_FILENAME
         config_content = config_path.read_bytes() if config_path.is_file() else b""
@@ -141,7 +141,7 @@ class FlextInfraUtilitiesPyprojectTomlPhases:
             The resulting ``p.Result[Path]``.
 
         """
-        return FlextInfraUtilitiesMiseBinary.managed_mise_binary(
+        return _utilities.FlextInfraUtilitiesMiseBinary.managed_mise_binary(
             c.Infra.TAPLO_MISE_TOOL_NAME,
             execution_root,
         )

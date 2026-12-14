@@ -10,17 +10,9 @@ import ast
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra import _utilities, c, m, p, t
+from flext_infra._utilities import _rope, _semantic_cutover
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticCutoverBindings,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -258,7 +250,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         scope = state.scope
         if scope.family_letter is None:
             return frozenset()
-        family = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+        family = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
             scope.family_letter
         ]
         own = {
@@ -340,7 +332,7 @@ class FlextInfraUtilitiesImportLawRoutes(
         if parts[0] != state.scope.namespace.split(".")[0]:
             return (
                 parts[0]
-                if FlextInfraUtilitiesRopeRuntime.same_name(
+                if _rope.FlextInfraUtilitiesRopeRuntime.same_name(
                     original, resolve(parts[0], name)
                 )
                 else None
@@ -351,7 +343,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             if owner != module and exports is not None and name in exports:
                 return (
                     owner
-                    if FlextInfraUtilitiesRopeRuntime.same_name(
+                    if _rope.FlextInfraUtilitiesRopeRuntime.same_name(
                         original, resolve(owner, name)
                     )
                     else None
@@ -384,26 +376,26 @@ class FlextInfraUtilitiesImportLawRoutes(
             msg = "import ancestry requires the resolved source project"
             raise ValueError(msg)
         if not (
-            FlextInfraUtilitiesRopeRuntime.py_class(original.get_object())
-            and FlextInfraUtilitiesRopeRuntime.py_class(local.get_object())
+            _rope.FlextInfraUtilitiesRopeRuntime.py_class(original.get_object())
+            and _rope.FlextInfraUtilitiesRopeRuntime.py_class(local.get_object())
         ):
             return False
         module, alias = imported
         if members is None:
             captured: dict[str, tuple[Path, str]] = {}
             for path, text in (sources or {}).items():
-                resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
+                resource = _rope.FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                     rope_project, path
                 )
                 if resource is None:
                     continue
-                provider = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                provider = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                     rope_project, resource
                 )
                 captured[provider.get_name()] = path, text
-            members = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
-                rope_project, sources=captured
-            )
+            members = (
+                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
+            ).source_member_resolver(rope_project, sources=captured)
         source = m.Infra.SourceClassReference(
             target=module,
             attributes=(alias.name,),
@@ -445,14 +437,18 @@ class FlextInfraUtilitiesImportLawRoutes(
                 suffix = ".".join(prefix)
                 before = members(f"{source.qualified_base}.{suffix}")
                 after = members(f"{target.qualified_base}.{suffix}")
-                if FlextInfraUtilitiesRopeRuntime.same_name(before, after):
+                if _rope.FlextInfraUtilitiesRopeRuntime.same_name(before, after):
                     # The same declared receiver proves every remaining
                     # attribute too, including attributes of enum instances.
                     break
                 if (
                     index < len(path)
-                    and FlextInfraUtilitiesRopeRuntime.py_class(before.get_object())
-                    and FlextInfraUtilitiesRopeRuntime.py_class(after.get_object())
+                    and (_rope.FlextInfraUtilitiesRopeRuntime).py_class(
+                        before.get_object()
+                    )
+                    and (_rope.FlextInfraUtilitiesRopeRuntime).py_class(
+                        after.get_object()
+                    )
                 ):
                     base = m.Infra.SourceClassReference(
                         target=source.target,
@@ -501,14 +497,14 @@ class FlextInfraUtilitiesImportLawRoutes(
         local = resolve(root, alias.asname or alias.name)
         if original is None or local is None:
             return None
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if runtime.semantic_module(original.get_object()) != runtime.semantic_module(
             local.get_object()
         ):
             return None
         return (
             root
-            if FlextInfraUtilitiesRopeRuntime.same_name(original, local)
+            if _rope.FlextInfraUtilitiesRopeRuntime.same_name(original, local)
             or inherited(imported, root, original, local)
             else None
         )
@@ -588,7 +584,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             bindings[key] = current
             return False
         binding = resolve(*current)
-        if binding is None or not FlextInfraUtilitiesRopeRuntime.same_name(
+        if binding is None or not _rope.FlextInfraUtilitiesRopeRuntime.same_name(
             binding, resolve(*previous)
         ):
             msg = (
@@ -753,7 +749,9 @@ class FlextInfraUtilitiesImportLawRoutes(
                 globals_.setdefault(id(owner), set()).update(node.names)
             elif not isinstance(node, ast.Nonlocal):
                 bound.setdefault(id(owner), set()).update(
-                    FlextInfraUtilitiesSemanticCutoverBindings.bound_identifiers(node)
+                    (
+                        _semantic_cutover.FlextInfraUtilitiesSemanticCutoverBindings
+                    ).bound_identifiers(node)
                 )
         return bound, globals_
 

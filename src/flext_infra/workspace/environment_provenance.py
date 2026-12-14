@@ -19,7 +19,8 @@ from sys import modules
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.workspace import (
     FlextInfraBindingService,
     FlextInfraWorkspaceDetector,
@@ -716,8 +717,10 @@ class FlextInfraWorkspaceEnvironmentProvenance(
             repository,
             context.runtime_root,
             context.resolution_root,
-            immutable=u.Infra.env_value(config.Infra.codegen.make.ci.variable)
-            == config.Infra.codegen.make.ci.value,
+            immutable=u.Infra.env_value(
+                (flext_infra.config).Infra.codegen.make.ci.variable
+            )
+            == flext_infra.config.Infra.codegen.make.ci.value,
         )
         if checkout.failure:
             return r[bool].from_failure(checkout)

@@ -18,10 +18,8 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 from flext_infra import c, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntime,
-)
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraUtilitiesPrivateImportFacades:
@@ -214,7 +212,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
                 source, filename=module
             )
-            source_module = FlextInfraUtilitiesRopeRuntime.build_string_module(
+            source_module = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
                 project, source
             )
             public_names = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(

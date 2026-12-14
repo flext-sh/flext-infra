@@ -14,21 +14,15 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import ClassVar
 
-import pytest
 from flext_cli import u
-from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import c, e, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+import flext_infra
+from flext_infra import _utilities, c, e, p, r, t
+from flext_infra._utilities import _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisExports,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
+    _analysis,
 )
 
 
@@ -155,7 +149,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             collection pattern tuples.
 
         """
-        manager = pytest.PytestPluginManager()
+        runner = flext_infra.FlextInfraTestRunner.nodes
+        manager = runner.PytestPluginManager()
         for plugin in ("main", "helpconfig", "python"):
             manager.import_plugin(plugin)
         # Blocking precedes native consider_env, which otherwise imports these
@@ -174,9 +169,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             "-o",
             "minversion=",
         ]
-        configured = pytest.Config(
+        configured = runner.Config(
             manager,
-            invocation_params=pytest.Config.InvocationParams(
+            invocation_params=runner.Config.InvocationParams(
                 args=arguments, plugins=None, dir=root
             ),
         )
@@ -457,7 +452,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             a constants, typings or models module.
 
         """
-        namespace = FlextInfraUtilitiesCodegenNamespace
+        namespace = _utilities.FlextInfraUtilitiesCodegenNamespace
         family = namespace.facade_family_of_file(
             file_path.name
         ) or namespace.facade_family_of_directory(file_path.parent.name)
@@ -778,7 +773,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             return None
         node = classes[0]
         if node.name not in (
-            FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(module)
+            (
+                _analysis.FlextInfraUtilitiesRopeAnalysisExports
+            ).public_export_names_source(module)
         ):
             return None
         owner = module.get_attribute(node.name).get_object()
@@ -851,7 +848,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             for member in node.body
         ):
             return ()
-        payloads = FlextInfraUtilitiesDeclarationPayload
+        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
         bases = tuple(payloads.direct_bases(owner))
         if len(bases) != 1:
             return ()
@@ -891,9 +888,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         if (
             len(classes) != 1
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                file_path.parent.name
-            )
+            or (
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).facade_family_of_directory(file_path.parent.name)
             != c.Infra.FacadeFamily.M
         ):
             return {}
@@ -914,21 +911,20 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             module.pycore.project is not project
             or module.get_resource() != resource
             or module.source_code
-            != file_data_to_unicode(project.source_text(file_path))[0]
+            != _rope.FlextInfraRopeNativeProject.file_data_to_unicode(
+                project.source_text(file_path)
+            )[0]
         ):
             message = (
                 "singleton model module differs from the native source view: "
                 f"{file_path}"
             )
             raise ValueError(message)
-        if (
-            name
-            not in FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
-                module
-            )
-        ):
+        if name not in (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(module):
             return {}
-        payloads = FlextInfraUtilitiesDeclarationPayload
+        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
         model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
         owner = module.get_attribute(name).get_object()
         if cls._model_namespace_payloads(project, owner):
@@ -961,7 +957,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         derived = r[str]
         policy = convention.module_policy
-        namespace = FlextInfraUtilitiesCodegenNamespace
+        namespace = _utilities.FlextInfraUtilitiesCodegenNamespace
         families = namespace.facade_families()
         directory_family = namespace.facade_family_of_directory(file_path.parent.name)
         file_family = namespace.facade_family_of_file(file_path.name)

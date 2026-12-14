@@ -16,10 +16,9 @@ from pathlib import Path
 
 from flext_infra import c, m, p, t
 from flext_infra._models import FlextInfraModelsBase
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
+from flext_infra._utilities._rope import _analysis
 from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisAstHelpers,
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
 
@@ -66,13 +65,13 @@ class FlextInfraUtilitiesRopePydantic:
             scope = scopes.pop()
             scopes.extend(scope.get_scopes())
             for name, binding in scope.get_defined_names().items():
-                if not FlextInfraUtilitiesRopeRuntime.assigned_name(binding):
+                if not _rope.FlextInfraUtilitiesRopeRuntime.assigned_name(binding):
                     continue
                 for assignment in binding.assignments:
                     hint = assignment.type_hint
                     if hint is None:
                         continue
-                    helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+                    helper = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
                     position = helper.line_col_range(hint)
                     if position is None:
                         continue
@@ -94,13 +93,13 @@ class FlextInfraUtilitiesRopePydantic:
 
         """
         module = cls._module(workspace, path)
-        for node in FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
+        for node in _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
             module.get_ast(),
         ):
             if type(node).__name__ != c.Infra.PYDANTIC_CALL_KIND:
                 continue
             function = getattr(node, "func", None)
-            helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+            helper = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
             if helper.name_of(function) != c.Infra.PYDANTIC_MODEL_REBUILD_NAME:
                 continue
             position = helper.line_col_range(node)
@@ -132,7 +131,7 @@ class FlextInfraUtilitiesRopePydantic:
 
         """
         module = cls._module(workspace, path)
-        for owner in FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
+        for owner in _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.walk_ast_nodes(
             module.get_ast(),
         ):
             if type(owner).__name__ != c.Infra.PARITY_CLASS_KIND:
@@ -161,7 +160,7 @@ class FlextInfraUtilitiesRopePydantic:
         if value is None or type(value).__name__ != c.Infra.PYDANTIC_CALL_KIND:
             return False
         if (
-            FlextInfraUtilitiesRopeAnalysisAstHelpers.name_of(
+            _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.name_of(
                 getattr(value, "func", None),
             )
             != c.Infra.PARITY_FIELD_NAME
@@ -271,7 +270,7 @@ class FlextInfraUtilitiesRopePydantic:
             The native source module.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         return runtime.require_source_module(
             workspace.rope_project.get_pymodule(
                 runtime.file_resource_at(workspace.rope_project, path)
@@ -286,7 +285,7 @@ class FlextInfraUtilitiesRopePydantic:
             The literal values, or ``None`` when the node is not a literal.
 
         """
-        helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+        helper = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
         if (
             helper.node_kind(node) != c.Infra.PYDANTIC_SUBSCRIPT_KIND
             or helper.name_of(getattr(node, "value", node))
@@ -309,7 +308,7 @@ class FlextInfraUtilitiesRopePydantic:
             Full domain, subset or discriminator.
 
         """
-        helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+        helper = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
         if hint is node:
             return c.Infra.PydanticLiteralKind.FULL_DOMAIN
         if helper.name_of(getattr(hint, "value", hint)) == (

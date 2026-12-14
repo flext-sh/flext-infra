@@ -40,12 +40,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, settings
-from flext_infra._utilities import (
-    FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesMiseBinary,
-    FlextInfraUtilitiesProjectDiscovery,
-)
+import flext_infra
+from flext_infra import _utilities, c, m, p
 
 if os.name != "nt":
     import fcntl
@@ -115,14 +111,14 @@ class FlextInfraUtilitiesGateAdmission:
                 loud, naming the snapshot path, instead of admitting blindly.
 
         """
-        load = FlextInfraUtilitiesBase.host_load_per_cpu()
-        if load > config.Infra.execution_budget.load_per_cpu_ceiling:
+        load = _utilities.FlextInfraUtilitiesBase.host_load_per_cpu()
+        if load > flext_infra.config.Infra.execution_budget.load_per_cpu_ceiling:
             return f"host load {load:.2f} per CPU"
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
             return None
         if override is None:
-            path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
+            path = cls._state_home() / flext_infra.config.Infra.codegen.make.admission.pressure_file
         else:
             path = Path(override)
             if not override.strip() or not path.is_absolute():
@@ -184,8 +180,8 @@ class FlextInfraUtilitiesGateAdmission:
             ValueError: If the variable names no declared class.
 
         """
-        marker = config.Infra.codegen.make.admission.hook_admission
-        value = FlextInfraUtilitiesBase.env_value(
+        marker = flext_infra.config.Infra.codegen.make.admission.hook_admission
+        value = _utilities.FlextInfraUtilitiesBase.env_value(
             marker.variable, c.Infra.GateAdmissionClass.BATCH
         )
         try:
@@ -264,7 +260,7 @@ class FlextInfraUtilitiesGateAdmission:
             ``converge`` budget when the check converges first.
 
         """
-        extra = config.Infra.gate_admission.converge.budget_seconds if converge else 0
+        extra = flext_infra.config.Infra.gate_admission.converge.budget_seconds if converge else 0
         return m.Infra.RouteBudgetSpec(
             budget_seconds=gates_seconds + 2 * grace_seconds + extra,
             grace_seconds=grace_seconds,
@@ -376,11 +372,17 @@ class FlextInfraUtilitiesGateAdmission:
             FileNotFoundError: At the first declared tool that does not resolve.
 
         """
-        owner_root = FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
-            Path.cwd(),
-            runtime_root=settings.fetch_global().Infra.runtime_root,
-        ).parent
-        resolved = FlextInfraUtilitiesMiseBinary.resolve_declared_tools(owner_root)
+        owner_root = (
+            (_utilities.FlextInfraUtilitiesProjectDiscovery)
+            .runtime_environment_dir(
+                Path.cwd(),
+                runtime_root=flext_infra.settings.fetch_global().Infra.runtime_root,
+            )
+            .parent
+        )
+        resolved = (_utilities.FlextInfraUtilitiesMiseBinary).resolve_declared_tools(
+            owner_root
+        )
         if resolved.failure:
             msg = (
                 "preflight: declared toolchain does not resolve before queueing: "
@@ -532,7 +534,7 @@ class FlextInfraUtilitiesGateAdmission:
             SystemExit: When the last recorded health is a failure or stale.
 
         """
-        converge = config.Infra.codegen.make.ci.converge_variable
+        converge = flext_infra.config.Infra.codegen.make.ci.converge_variable
         if cls._repeat_exempt() or u.Cli.process_env().get(converge):
             return
         makefile = repository / c.Infra.MAKEFILE_FILENAME
@@ -542,7 +544,7 @@ class FlextInfraUtilitiesGateAdmission:
             return
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
-        repeat = config.Infra.gate_admission.repeat
+        repeat = flext_infra.config.Infra.gate_admission.repeat
         windows = {
             f"health-{gate}": window
             for gate, window in (
@@ -593,7 +595,7 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         env = u.Cli.process_env()
-        ci = config.Infra.codegen.make.ci
+        ci = flext_infra.config.Infra.codegen.make.ci
         return (
             env.get(ci.variable) == ci.value
             or env.get(ci.remote_variable) == ci.remote_value
@@ -822,7 +824,7 @@ class FlextInfraUtilitiesGateAdmission:
                 raise TimeoutError(
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
-            time.sleep(config.Infra.gate_admission.poll_seconds)
+            time.sleep(flext_infra.config.Infra.gate_admission.poll_seconds)
 
     @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:
@@ -861,16 +863,16 @@ class FlextInfraUtilitiesGateAdmission:
         """
         kind = cls.gate_admission_ticket_class(gate)
         if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
-            return config.Infra.gate_admission.interactive.admission_wait_seconds
+            return flext_infra.config.Infra.gate_admission.interactive.admission_wait_seconds
         if cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE:
-            variable = config.Infra.codegen.make.admission.hook_admission.variable
+            variable = flext_infra.config.Infra.codegen.make.admission.hook_admission.variable
             msg = (
                 f"gate {gate} is batch traffic and cannot take an interactive "
                 f"admission slot; only the commit hook's commit-stage check and "
                 f"tests run under {variable}"
             )
             raise ValueError(msg)
-        return config.Infra.execution_budget.admission_wait_seconds
+        return flext_infra.config.Infra.execution_budget.admission_wait_seconds
 
     @classmethod
     def _class_queue(
@@ -907,7 +909,7 @@ class FlextInfraUtilitiesGateAdmission:
             ``interactive.capacity`` for the interactive class, else ``capacity``.
 
         """
-        spec = config.Infra.gate_admission
+        spec = flext_infra.config.Infra.gate_admission
         if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
             return spec.interactive.capacity
         return spec.capacity
@@ -1333,7 +1335,7 @@ class FlextInfraUtilitiesGateAdmission:
             The renewal interval in seconds.
 
         """
-        ceiling = config.Infra.gate_admission.heartbeat_seconds
+        ceiling = flext_infra.config.Infra.gate_admission.heartbeat_seconds
         if budget is None:
             return float(ceiling)
         return float(

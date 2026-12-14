@@ -22,11 +22,13 @@ from __future__ import annotations
 from typing import ClassVar
 
 import libcst
+import libcst.metadata
 
 
 class FlextInfraSyntaxTree:
     """Syntax-tree node module and node sets; annotations read t.Infra.SyntaxTree."""
 
+    metadata = libcst.metadata
     nodes = libcst
     "The node module: every node class is read as ``nodes.<Class>``."
 

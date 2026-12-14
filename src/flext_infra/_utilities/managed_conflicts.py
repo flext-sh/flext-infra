@@ -12,8 +12,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesBase
+import flext_infra
+from flext_infra import _utilities, c, p, r, t
 
 
 class FlextInfraUtilitiesManagedConflicts:
@@ -378,7 +378,7 @@ class FlextInfraUtilitiesManagedConflicts:
             The pyproject ManagedFileSpec. Missing declaration is a bug.
 
         """
-        for item in config.Infra.codegen.managed_file_specs:
+        for item in flext_infra.config.Infra.codegen.managed_file_specs:
             if item.path.as_posix() == c.PYPROJECT_FILENAME:
                 return r[p.Infra.ManagedFileSpec].ok(item)
         return r[p.Infra.ManagedFileSpec].fail(
@@ -466,7 +466,7 @@ class FlextInfraUtilitiesManagedConflicts:
         quote: str | None = None
         for index, line in enumerate(lines):
             control = (
-                FlextInfraUtilitiesBase.merge_conflict_control(line)
+                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(line)
                 if quote is None
                 else None
             )
@@ -528,7 +528,7 @@ class FlextInfraUtilitiesManagedConflicts:
         quote: str | None = None
         while True:
             control = (
-                FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
+                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
                 if quote is None
                 else None
             )
@@ -595,7 +595,7 @@ class FlextInfraUtilitiesManagedConflicts:
         while index < len(lines):
             line = lines[index]
             control = (
-                FlextInfraUtilitiesBase.merge_conflict_control(line)
+                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(line)
                 if quote is None
                 else None
             )

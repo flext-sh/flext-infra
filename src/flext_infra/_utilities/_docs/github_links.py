@@ -12,13 +12,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesGit,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesRepository,
-)
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRemote
+import flext_infra
+from flext_infra import FlextInfraConfig, _utilities, c, m, p, t
+from flext_infra._utilities import _git
 
 _GITHUB_REPO_PATH_SEGMENTS = 2
 """A GitHub repository path is exactly ``<organization>/<repository>``."""
@@ -30,7 +26,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
     @staticmethod
     def _config() -> FlextInfraConfig:
 
-        return config
+        return flext_infra.config
 
     @staticmethod
     def docs_github_repos(
@@ -47,29 +43,35 @@ class FlextInfraUtilitiesDocsGithubLinks:
 
         """
         root = (
-            FlextInfraUtilitiesGit
+            _utilities.FlextInfraUtilitiesGit
             .git_repository_root(
                 m.Infra.GitRepoRequest(repo_root=repository_root),
             )
             .unwrap()
             .repository_root
         )
-        identity = FlextInfraUtilitiesGit.git_identity(
+        identity = _utilities.FlextInfraUtilitiesGit.git_identity(
             m.Infra.GitRepoRequest(repo_root=root),
         ).unwrap()
         if identity.superproject_root is not None:
             root = identity.superproject_root
-            identity = FlextInfraUtilitiesGit.git_identity(
+            identity = _utilities.FlextInfraUtilitiesGit.git_identity(
                 m.Infra.GitRepoRequest(repo_root=root),
             ).unwrap()
-        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
-            root
-        ).unwrap()
-        integration = FlextInfraUtilitiesRepository.resolve_integration_branch(
-            root,
-            policy_branch=inputs.spec.branch_policy.integration_branch,
-            inputs=inputs,
-        ).unwrap()
+        inputs = (
+            (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+            .load_codegen_inputs(root)
+            .unwrap()
+        )
+        integration = (
+            (_utilities.FlextInfraUtilitiesRepository)
+            .resolve_integration_branch(
+                root,
+                policy_branch=inputs.spec.branch_policy.integration_branch,
+                inputs=inputs,
+            )
+            .unwrap()
+        )
         declarations: list[tuple[str, str, Path]] = []
         if identity.origin_remote is not None:
             declarations.append(
@@ -79,7 +81,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
                     root,
                 ),
             )
-        members = FlextInfraUtilitiesGit.git_submodule_declarations(
+        members = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
             root,
         ).unwrap()
         for member in members:
@@ -90,7 +92,7 @@ class FlextInfraUtilitiesDocsGithubLinks:
             declarations.append((member.url, branch, root / member.path))
         repositories: list[p.Infra.DocsGithubRepoSpec] = []
         for url, branch, checkout in declarations:
-            canonical = FlextInfraUtilitiesGitRemote.canonical_origin_remote(url)
+            canonical = _git.FlextInfraUtilitiesGitRemote.canonical_origin_remote(url)
             if canonical.startswith("git@github.com:"):
                 path = canonical.removeprefix("git@github.com:")
             else:

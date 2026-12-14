@@ -35,7 +35,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen import FlextInfraCodegenExecution
 
 
@@ -112,7 +113,7 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         if locked.failure:
             return r[tuple[str, str]].from_failure(locked)
         version = locked.value.get("version")
-        requested = config.Infra.codegen.toolchain.tool_version_pins.get(
+        requested = flext_infra.config.Infra.codegen.toolchain.tool_version_pins.get(
             entry.name, entry.version
         )
         if not isinstance(version, str) or not (
@@ -428,7 +429,9 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
             lock_path=str(lock_path),
             lock_sha256=u.Cli.sha256_bytes(source.encode(c.DEFAULT_ENCODING)),
             config_sha256=u.Cli.sha256_bytes(
-                config.Infra.codegen.model_dump_json().encode(c.DEFAULT_ENCODING)
+                (flext_infra.config)
+                .Infra.codegen.model_dump_json()
+                .encode(c.DEFAULT_ENCODING)
             ),
             uv_executable=str(self.uv_executable),
             python_executable=sys.executable,
@@ -438,7 +441,7 @@ class FlextInfraCodegenMiseToolchainProof(FlextInfraCodegenExecution[bool]):
         platform_name = self.current_platform()
         if platform_name.failure:
             return r[bool].from_failure(platform_name)
-        toolchain = config.Infra.codegen.toolchain
+        toolchain = flext_infra.config.Infra.codegen.toolchain
         runtime_entries = (
             m.Infra.MiseToolEntry(
                 name=c.Infra.MISE,

@@ -11,15 +11,9 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeStructure,
-)
+import flext_infra
+from flext_infra import c, m, p
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyReferences,
 )
@@ -51,12 +45,12 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
             return ()
         rule = m.Infra.FamilyFlattenRule.model_validate(
             u.Cli.yaml_safe_load(
-                config.ssot_config_dir().parent
+                flext_infra.config.ssot_config_dir().parent
                 / c.Infra.CODEMOD_ROPE_RULES_RELPATH
                 / "flatten-family-namespace-wrapper.yaml",
             ).unwrap(),
         )
-        project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project,
             sources,
         )
@@ -77,7 +71,7 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
                 resource = project.get_resource(
                     path.relative_to(Path(project.root.real_path)).as_posix(),
                 )
-                change = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                change = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                     resource,
                     sources[path],
                     changes,
@@ -111,9 +105,9 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
 
         """
         root = Path(project.root.real_path)
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
-            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 project.get_resource(path.relative_to(root).as_posix()), path
             ),
         )
@@ -163,14 +157,14 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
             ValueError: If inline namespace wrapper cannot be flattened safely.
 
         """
-        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        facts = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(source)
         header = next(item for item in facts if item.line == child.get_start())
         if header.category != c.Infra.StatementCategory.CLASS_DEF:
             return None
         preceding = source.splitlines()[: header.line - 1]
         if preceding and preceding[-1].lstrip().startswith("@"):
             return None
-        if FlextInfraUtilitiesRopeStructure.class_base_names(header) or any(
+        if _rope.FlextInfraUtilitiesRopeStructure.class_base_names(header) or any(
             item.get_kind() == "Function" for item in child.get_scopes()
         ):
             return None
@@ -214,16 +208,16 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
         """
         wrapper_name = child.pyobject.get_name()
         owner_name = owner_scope.pyobject.get_name()
-        facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        facts = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(source)
         owner_header = next(
             item for item in facts if item.line == owner_scope.get_start()
         )
         if len(
-            FlextInfraUtilitiesRopeRuntimeTypes.require_class_object(
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_class_object(
                 owner_scope.pyobject, "family facade owner"
             ).get_superclasses()
         ) != len(
-            FlextInfraUtilitiesRopeStructure.class_base_names(owner_header),
+            _rope.FlextInfraUtilitiesRopeStructure.class_base_names(owner_header),
         ):
             msg = f"family owner inheritance is unresolved: {path}:{owner_name}"
             raise ValueError(msg)
@@ -320,7 +314,7 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
             # name, so the wrapper stays a real namespace.
             return 0
         candidate_rewrites.setdefault(path, []).extend(
-            FlextInfraUtilitiesRopeRuntimeRefactors.unwrap_class_rewrites(
+            _rope.FlextInfraUtilitiesRopeRuntimeRefactors.unwrap_class_rewrites(
                 sources[path],
                 m.Infra.ClassBlockLayout(
                     header_start=header.line,
@@ -349,13 +343,15 @@ class FlextInfraUtilitiesSemanticFamilyFlatten(
             Whether a resolved wrapper member has no planned rewrite.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         root = Path(project.root.real_path)
         for path, source in sources.items():
             if source.startswith(c.Infra.AUTOGEN_MARKER):
                 continue
             resource = project.get_resource(path.relative_to(root).as_posix())
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+            module = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
+                project, resource
+            )
             covered = rewrites.get(path, ())
             for start, end in cls.reference_regions(source):
                 prefix, separator, name = source[start:end].rpartition(".")

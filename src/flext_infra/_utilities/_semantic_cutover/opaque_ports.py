@@ -12,13 +12,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+from flext_infra import _utilities, c, m, p
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
 )
@@ -29,7 +24,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
 
     @staticmethod
     def _identity(scope: p.Infra.RopeScope, node: ast.expr) -> str:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         if not isinstance(node, c.Infra.AST_NAME_REFERENCE_TYPES):
             return ""
         binding = runtime.expression_name(scope, ast.unparse(node))
@@ -43,13 +38,13 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
     def _twins(
         cls, project: p.Infra.RopeProject, routes: Mapping[str, str]
     ) -> dict[str, tuple[p.Infra.RopeSourceClass, str]]:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         twins: dict[str, tuple[p.Infra.RopeSourceClass, str]] = {}
         for model, protocol in routes.items():
             if model.startswith("m."):
                 continue
             concrete = runtime.qualified_name(project, model).get_object()
-            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(concrete):
+            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(concrete):
                 continue
             projected = runtime.qualified_name(
                 project, f"{model.partition('.')[0]}.{protocol}"
@@ -64,11 +59,11 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         issue: p.Infra.Issue,
         twins: Mapping[str, tuple[p.Infra.RopeSourceClass, str]],
     ) -> tuple[p.Infra.RopeSourceClass, str, str] | None:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         scope = runtime.scope_at(
             module, module.lines.get_line_start(issue.line) + issue.column - 1
         )
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject):
             return None
         function = scope.pyobject.get_ast()
         if not isinstance(function, ast.FunctionDef) or function.returns is None:
@@ -116,7 +111,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         function: ast.FunctionDef,
         value: ast.Name,
     ) -> bool:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         expected = runtime.expression_name(scope, value.id)
         return expected is not None and any(
             isinstance(returned, ast.Return)
@@ -156,7 +151,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
 
     @staticmethod
     def _mutables(project: p.Infra.RopeProject) -> frozenset[str]:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         return frozenset(
             runtime.native_object_identity(
                 runtime.qualified_name(project, name).get_object()
@@ -224,10 +219,10 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
             position is not inside a function declaration.
 
         """
-        scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
+        scope = _rope.FlextInfraUtilitiesRopeRuntimeModules.scope_at(
             module, module.lines.get_line_start(issue.line) + issue.column - 1
         )
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(scope.pyobject):
             return None
         function = scope.pyobject.get_ast()
         if not isinstance(function, ast.FunctionDef):
@@ -261,10 +256,10 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         parameter: str,
         twins: Mapping[str, tuple[p.Infra.RopeSourceClass, str]],
     ) -> str | None:
-        binding = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+        binding = _rope.FlextInfraUtilitiesRopeRuntimeModules.expression_name(
             scope, ast.unparse(called)
         )
-        if binding is None or not FlextInfraUtilitiesRopeRuntimeTypes.py_function(
+        if binding is None or not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(
             function := binding.get_object()
         ):
             return None
@@ -296,7 +291,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         proof: tuple[p.Infra.RopeSourceClass, str, str],
         twins: Mapping[str, tuple[p.Infra.RopeSourceClass, str]],
     ) -> tuple[p.Infra.RopeSourceModule, tuple[int, ...]] | None:
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         owner, field, element = proof
         module = owner.get_module()
         declaration = owner.get_ast()
@@ -382,7 +377,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
             ValueError: If ``resource is None``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         twins = cls._twins(project, routes)
         admitted = {
             Path(resource.real_path).resolve(): resource for resource in resources
@@ -400,7 +395,7 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
                         f"mod: opaque-port diagnostic outside source scope: {path}"
                     )
                 continue
-            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
                 project.get_pymodule(admitted[path])
             )
             proof = (
@@ -446,7 +441,9 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
         for (path, offset), (model, protocol) in sorted(
             candidates.items(), reverse=True
         ):
-            plans = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+            plans = (
+                _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+            ).workspace_declared_sources(
                 Path(project.root.real_path),
                 (),
                 {origin: change.new_contents for origin, change in changes.items()},
@@ -455,7 +452,9 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
             with project.source_view(
                 declared_files=plans, additional_source_folders=None
             ):
-                native = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
+                native = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+                ).restructure_changes(
                     project,
                     m.Infra.RopeRestructureRequest(
                         pattern=rule.pattern,
@@ -467,9 +466,13 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
                         ),
                     ),
                 )
-                members = FlextInfraUtilitiesRopeRuntimeRefactors.change_set_members(
-                    native.changes, f"{rule.id}: invalid native opaque-port changes"
-                ).unwrap()
+                members = (
+                    (_rope.FlextInfraUtilitiesRopeRuntimeRefactors)
+                    .change_set_members(
+                        native.changes, f"{rule.id}: invalid native opaque-port changes"
+                    )
+                    .unwrap()
+                )
                 if len(members) != 1:
                     message = (
                         f"{rule.id}: native change lost its admitted source: {path}"

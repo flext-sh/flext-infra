@@ -13,11 +13,9 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, settings, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesProtectedEditPreview,
-)
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesProtectedEditPreview
 
 
 class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPreview):
@@ -163,9 +161,9 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
                 )
             return r[bool].ok(value=True)
         arguments = (str(py_file), "-x", "--tb=short", "-q")
-        profile_root = settings.env_lookup(c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV)
+        profile_root = flext_infra.settings.env_lookup(c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV)
         if profile_root is not None:
-            if not profile_root or not settings.env_lookup(
+            if not profile_root or not flext_infra.settings.env_lookup(
                 c.Infra.PYTEST_PROFILE_PROCESS_DIRECTORY_ENV,
             ):
                 msg = "protected pytest profile has no canonical process directory"
@@ -320,7 +318,7 @@ class FlextInfraUtilitiesProtectedEditApply(FlextInfraUtilitiesProtectedEditPrev
         normalized_updates = (
             FlextInfraUtilitiesProtectedEditApply._normalized_source_updates(updates)
         )
-        FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+        _utilities.FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
             request.workspace, tuple(updates)
         )
         expected_sources = {

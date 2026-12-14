@@ -9,7 +9,17 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, Annotated
 
-from flext_infra import FlextInfraProjectSelectionServiceBase, c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import (
+    FlextInfraProjectSelectionServiceBase,
+    _typings,
+    c,
+    m,
+    p,
+    r,
+    t,
+    u,
+)
 from flext_infra._models.deps import (
     GitSourceRefFromField,
     GitSourceRefToField,
@@ -44,7 +54,7 @@ class FlextInfraPyprojectModernizerDocument(
 
         """
         return u.Infra.native_tool_strings(
-            config.Infra.tooling,
+            flext_infra.config.Infra.tooling,
             "tomlsort",
             "sort_first",
         )
@@ -143,7 +153,7 @@ class FlextInfraPyprojectModernizerDocument(
             return result_type.fail(f"invalid TOML: {path}")
         payload_source = u.normalize_to_json_value(document.unwrap())
         validated: p.Result[t.MutableJsonMapping] = u.validate_value(
-            t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER,
+            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING,
             payload_source,
         )
         if validated.failure:
@@ -497,9 +507,13 @@ class FlextInfraPyprojectModernizerDocument(
                 rendered,
                 path=path,
                 toolchain_root=self.root,
-                taplo_version=config.Infra.codegen.toolchain.tool_versions["taplo"],
+                taplo_version=(
+                    flext_infra.config
+                ).Infra.codegen.toolchain.tool_versions["taplo"],
                 process_timeout_seconds=(
-                    config.Infra.tooling.tools.tomlsort.process_timeout_seconds
+                    (
+                        flext_infra.config
+                    ).Infra.tooling.tools.tomlsort.process_timeout_seconds
                 ),
             )
             if formatted.failure:

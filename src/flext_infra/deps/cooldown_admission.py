@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, s, u
+import flext_infra
+from flext_infra import c, m, p, r, s, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -335,7 +336,7 @@ class FlextInfraCooldownAdmission(s[bool]):
                 str(uv),
                 *c.Infra.UV_COOLDOWN_COMPILE_ARGUMENTS,
                 "--python-version",
-                config.Infra.codegen.toolchain.python_version,
+                flext_infra.config.Infra.codegen.toolchain.python_version,
                 "-",
             ),
             m.Cli.RunRequest(
@@ -361,7 +362,7 @@ class FlextInfraCooldownAdmission(s[bool]):
             One violation per pinned managed tool.
 
         """
-        managed = tuple(config.Infra.codegen.scaffold.project.dev)
+        managed = tuple(flext_infra.config.Infra.codegen.scaffold.project.dev)
         names = {u.Infra.dep_name(line): line for line in managed}
         dev = f"{c.Infra.DEPENDENCY_GROUPS}.{c.Infra.DEV}"
         return tuple(
@@ -383,7 +384,7 @@ class FlextInfraCooldownAdmission(s[bool]):
             The FLEXT SSOT key that projects the line, or its authored location.
 
         """
-        codegen = config.Infra.codegen
+        codegen = flext_infra.config.Infra.codegen
         if line in codegen.scaffold.project.dev:
             return "flext-infra config Infra.codegen.scaffold.project.dev"
         if line in codegen.toolchain.uv_constraint_dependencies:

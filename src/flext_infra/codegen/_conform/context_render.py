@@ -10,7 +10,8 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import _typings, c, m, p, r, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.codegen._conform import FlextInfraCodegenConformPyprojectPolicy
 from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
@@ -301,7 +302,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
                 "tooling_runtime": (tooling_runtime),
                 "dist": (repository.distribution),
-                "infra_cli": (config.Infra.name),
+                "infra_cli": (flext_infra.config.Infra.name),
                 "examples_module": (repository.examples_module),
                 "python_version": (codegen.toolchain.python_version),
                 "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
@@ -419,7 +420,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         if state.failure:
             return r[str].from_failure(state)
         if state.value.content is None:
-            return r[str].ok(config.Infra.initial_project_version)
+            return r[str].ok(flext_infra.config.Infra.initial_project_version)
         return (
             u.Infra
             .recover_live_pyproject_text(state.value.content.decode(c.DEFAULT_ENCODING))
@@ -576,7 +577,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             standalone=standalone,
         )
         development_dependencies = r[tuple[t.NonEmptyStr, ...]].create_from_callable(
-            partial(t.Infra.NON_EMPTY_STR_SEQ_ADAPTER.validate_python, composed_dev),
+            partial(
+                _typings.FlextInfraTypesAdapters.NON_EMPTY_STR_SEQ.validate_python,
+                composed_dev,
+            ),
         )
         if development_dependencies.failure:
             return result_type.from_failure(development_dependencies)
@@ -808,9 +812,9 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
         groups = u.Cli.toml_mapping_child(payload, c.Infra.DEPENDENCY_GROUPS) or {}
         declared_dev = r[tuple[t.NonEmptyStr, ...]].create_from_callable(
             partial(
-                t.Infra.NON_EMPTY_STR_SEQ_ADAPTER.validate_python,
+                _typings.FlextInfraTypesAdapters.NON_EMPTY_STR_SEQ.validate_python,
                 (
-                    *t.Infra.STR_SEQ_ADAPTER.validate_python(
+                    *_typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(
                         groups.get(c.Infra.DEV, ()),
                     ),
                     *u.Infra.canonical_dev_dependencies_from_payload(payload),
@@ -872,7 +876,10 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
             requirements = declared.value.dependencies
             payload = parsed
         runtime = r[tuple[t.NonEmptyStr, ...]].create_from_callable(
-            partial(t.Infra.NON_EMPTY_STR_SEQ_ADAPTER.validate_python, requirements),
+            partial(
+                _typings.FlextInfraTypesAdapters.NON_EMPTY_STR_SEQ.validate_python,
+                requirements,
+            ),
         )
         if runtime.failure:
             return result_type.from_failure(runtime)

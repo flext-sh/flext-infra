@@ -9,18 +9,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, override
 
-import libcst as cst
-from libcst.metadata import (
-    MetadataWrapper,
-    QualifiedName,
-    QualifiedNameProvider,
-    QualifiedNameSource,
-)
-
-from flext_infra import FlextInfraSyntaxTree, p, t
+import flext_infra
+from flext_infra import p, t
 
 if TYPE_CHECKING:
     from collections.abc import Container
+
+    from libcst.metadata import QualifiedName
 
 
 class FlextInfraUtilitiesQualifiedNames:
@@ -34,7 +29,7 @@ class FlextInfraUtilitiesQualifiedNames:
             The leftmost receiver node.
 
         """
-        while isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
+        while isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.Attribute):
             node = node.value
         return node
 
@@ -54,7 +49,7 @@ class FlextInfraUtilitiesQualifiedNames:
         """
         proven: set[QualifiedName] = set()
         for name in names:
-            if name.source is not QualifiedNameSource.IMPORT:
+            if name.source is not flext_infra.FlextInfraSyntaxTree.metadata.QualifiedNameSource.IMPORT:
                 proven.add(name)
                 continue
             if not roots:
@@ -63,7 +58,7 @@ class FlextInfraUtilitiesQualifiedNames:
             compatible = [
                 root
                 for root in roots
-                if root.source is QualifiedNameSource.IMPORT
+                if root.source is flext_infra.FlextInfraSyntaxTree.metadata.QualifiedNameSource.IMPORT
                 and (name.name == root.name or name.name.startswith(f"{root.name}."))
             ]
             if not compatible:
@@ -82,9 +77,9 @@ class FlextInfraUtilitiesQualifiedNames:
             A static dotted name, or ``None`` for a dynamic expression.
 
         """
-        if isinstance(node, FlextInfraSyntaxTree.nodes.Name):
+        if isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.Name):
             return node.value
-        if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute):
+        if isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.Attribute):
             parent = FlextInfraUtilitiesQualifiedNames.dotted_name(node.value)
             return f"{parent}.{node.attr.value}" if parent else None
         return None
@@ -101,7 +96,7 @@ class FlextInfraUtilitiesQualifiedNames:
 
         """
         if not isinstance(
-            value, FlextInfraSyntaxTree.nodes.List | FlextInfraSyntaxTree.nodes.Tuple
+            value, flext_infra.FlextInfraSyntaxTree.nodes.List | flext_infra.FlextInfraSyntaxTree.nodes.Tuple
         ):
             return value
         return value.with_changes(
@@ -109,7 +104,7 @@ class FlextInfraUtilitiesQualifiedNames:
                 element
                 for element in value.elements
                 if not isinstance(
-                    element.value, FlextInfraSyntaxTree.nodes.SimpleString
+                    element.value, flext_infra.FlextInfraSyntaxTree.nodes.SimpleString
                 )
                 or not isinstance(element.value.evaluated_value, str)
                 or element.value.evaluated_value not in names
@@ -129,12 +124,12 @@ class FlextInfraUtilitiesQualifiedNames:
         """
         targets = (
             tuple(target.target for target in node.targets)
-            if isinstance(node, FlextInfraSyntaxTree.nodes.Assign)
+            if isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.Assign)
             else (node.target,)
         )
         if (
             len(targets) != 1
-            or not isinstance(targets[0], FlextInfraSyntaxTree.nodes.Name)
+            or not isinstance(targets[0], flext_infra.FlextInfraSyntaxTree.nodes.Name)
             or targets[0].value != "__all__"
             or node.value is None
         ):
@@ -157,13 +152,13 @@ class FlextInfraUtilitiesQualifiedNames:
         """
         last_index = len(aliases) - 1
         return tuple(
-            alias.with_changes(comma=cst.MaybeSentinel.DEFAULT)
+            alias.with_changes(comma=flext_infra.FlextInfraSyntaxTree.nodes.MaybeSentinel.DEFAULT)
             if index == last_index and not parenthesized
             else alias.with_changes(
-                comma=cst.Comma(whitespace_after=cst.SimpleWhitespace(" ")),
+                comma=flext_infra.FlextInfraSyntaxTree.nodes.Comma(whitespace_after=flext_infra.FlextInfraSyntaxTree.nodes.SimpleWhitespace(" ")),
             )
             if index < last_index
-            and not isinstance(alias.comma, FlextInfraSyntaxTree.nodes.Comma)
+            and not isinstance(alias.comma, flext_infra.FlextInfraSyntaxTree.nodes.Comma)
             else alias
             for index, alias in enumerate(aliases)
         )
@@ -182,15 +177,15 @@ class FlextInfraUtilitiesQualifiedNames:
             Whether ``parent`` spells ``node`` as a binding, not a reference.
 
         """
-        if isinstance(parent, FlextInfraSyntaxTree.nodes.ImportAlias):
+        if isinstance(parent, flext_infra.FlextInfraSyntaxTree.nodes.ImportAlias):
             return True
         if (
-            isinstance(parent, FlextInfraSyntaxTree.nodes.Attribute)
+            isinstance(parent, flext_infra.FlextInfraSyntaxTree.nodes.Attribute)
             and parent.attr is node
         ):
             return True
         return (
-            isinstance(parent, FlextInfraSyntaxTree.nodes.Arg)
+            isinstance(parent, flext_infra.FlextInfraSyntaxTree.nodes.Arg)
             and parent.keyword is node
         )
 
@@ -207,8 +202,11 @@ class FlextInfraUtilitiesQualifiedNames:
 
         """
 
+        cst = flext_infra.FlextInfraSyntaxTree.nodes
+        metadata = flext_infra.FlextInfraSyntaxTree.metadata
+
         class _ResidueCollector(cst.CSTVisitor):
-            METADATA_DEPENDENCIES = (QualifiedNameProvider,)
+            METADATA_DEPENDENCIES = (metadata.QualifiedNameProvider,)
 
             def __init__(self, candidates: Container[str]) -> None:
                 self.candidates = candidates
@@ -216,8 +214,8 @@ class FlextInfraUtilitiesQualifiedNames:
 
             @override
             def on_visit(self, node: t.Infra.SyntaxTree.CSTNode) -> bool:
-                names = tuple(self.get_metadata(QualifiedNameProvider, node, ()))
-                if isinstance(node, FlextInfraSyntaxTree.nodes.Attribute) and any(
+                names = tuple(self.get_metadata(metadata.QualifiedNameProvider, node, ()))
+                if isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.Attribute) and any(
                     name.name in self.candidates for name in names
                 ):
                     names = tuple(
@@ -225,7 +223,7 @@ class FlextInfraUtilitiesQualifiedNames:
                             names,
                             tuple(
                                 self.get_metadata(
-                                    QualifiedNameProvider,
+                                    metadata.QualifiedNameProvider,
                                     cls.lexical_root(node),
                                     (),
                                 ),
@@ -240,7 +238,7 @@ class FlextInfraUtilitiesQualifiedNames:
                 return True
 
         collector = _ResidueCollector(candidates)
-        MetadataWrapper(cst.parse_module(source)).visit(collector)
+        metadata.MetadataWrapper(cst.parse_module(source)).visit(collector)
         return frozenset(collector.residue)
 
 

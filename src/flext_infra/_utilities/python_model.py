@@ -17,11 +17,7 @@ from collections.abc import Hashable, Iterator, Mapping, MutableMapping, Sequenc
 from pathlib import Path
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeSourceBindingCollector,
-)
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesPythonModel:
@@ -65,7 +61,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         project = run.source_project
         parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
         )
         facts = run.modules.get(parsed)
         if facts is None:
@@ -359,7 +355,7 @@ class FlextInfraUtilitiesPythonModel:
             Each runtime import statement.
 
         """
-        guard = FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test
+        guard = _rope.FlextInfraUtilitiesRopeSourceBindingCollector.type_checking_test
         for statement in body:
             match statement:
                 case ast.Import() | ast.ImportFrom():
@@ -535,7 +531,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         project = run.source_project
         parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 project, run.module_files[name]
             )
         )
@@ -699,9 +695,9 @@ class FlextInfraUtilitiesPythonModel:
         path = run.module_files.get(module_name)
         if path is None:
             return dotted
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 run.source_project, path
             ),
         )
@@ -729,9 +725,9 @@ class FlextInfraUtilitiesPythonModel:
         path = run.module_files.get(module_name)
         if path is None:
             return frozenset()
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+            _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                 run.source_project, path
             ),
         )

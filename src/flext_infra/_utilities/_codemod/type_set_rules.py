@@ -39,8 +39,7 @@ from pathlib import Path
 from typing import TypeGuard, TypeIs
 
 from flext_infra import c, p, t
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodNativePackage
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities import _codemod, _pyproject
 
 
 class FlextInfraUtilitiesCodemodTypeSetRules:
@@ -61,7 +60,9 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
 
         """
         del snapshot
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            project
+        )
         if not package or package == ".":
             return {}
         # A package that is not installed has no runtime facade (typed
@@ -258,7 +259,9 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
 
         """
         del snapshot
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            project
+        )
         if not package or package == ".":
             return {}
         # A package that is not installed has no runtime facade (typed
@@ -300,7 +303,9 @@ class FlextInfraUtilitiesCodemodTypeSetRules:
             f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         )
         names = {old: f"to-{index}" for index, old in enumerate(sorted(moves))}
-        exact = FlextInfraUtilitiesCodemodNativePackage.codemod_exact_names_rule
+        exact = (
+            _codemod.FlextInfraUtilitiesCodemodNativePackage
+        ).codemod_exact_names_rule
         return {
             rule_id: {
                 "id": rule_id,

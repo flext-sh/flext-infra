@@ -11,11 +11,9 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p
-from flext_infra._utilities._docs import (
-    FlextInfraUtilitiesDocsBase,
-    FlextInfraUtilitiesDocsScopePaths,
-)
+import flext_infra
+from flext_infra import c, m, p
+from flext_infra._utilities import _docs
 
 
 class FlextInfraUtilitiesDocsBuild:
@@ -29,7 +27,9 @@ class FlextInfraUtilitiesDocsBuild:
             Primary mkdocs.yml then optional product mkdocs.yaml.
 
         """
-        return FlextInfraUtilitiesDocsScopePaths.docs_mkdocs_config_paths(scope.path)
+        return (_docs.FlextInfraUtilitiesDocsScopePaths).docs_mkdocs_config_paths(
+            scope.path
+        )
 
     @staticmethod
     def docs_run_mkdocs(scope: p.Infra.DocScope) -> p.Infra.DocsPhaseReport:
@@ -119,13 +119,13 @@ class FlextInfraUtilitiesDocsBuild:
     ) -> None:
         """Run the docs engine's native strict build as a child process."""
         with u.Cli.file_changes_lock(
-            FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
+            _docs.FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
         ):
             plan = u.Cli.atomic_plan_directory_chain(site_dir).unwrap()
             created: list[p.Cli.AtomicDirectoryState] = []
             _ = u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=config.Infra.codegen.modes.directory_generated,
+                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
                 created=created,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
@@ -260,7 +260,7 @@ class FlextInfraUtilitiesDocsBuild:
             payload["process"] = m.Cli.ProcessOutcome.model_validate(
                 process, from_attributes=True
             ).model_dump(mode="json")
-        _ = FlextInfraUtilitiesDocsBase.write_json_report(
+        _ = _docs.FlextInfraUtilitiesDocsBase.write_json_report(
             scope.report_dir / c.Infra.DOCS_BUILD_SUMMARY_FILENAME,
             payload,
         ).unwrap()
@@ -278,7 +278,7 @@ class FlextInfraUtilitiesDocsBuild:
                 f"Timed out: {process.timed_out}",
                 f"Forwarded signal: {process.forwarded_signal}",
             ))
-        _ = FlextInfraUtilitiesDocsBase.write_markdown(
+        _ = _docs.FlextInfraUtilitiesDocsBase.write_markdown(
             scope.report_dir / c.Infra.DOCS_BUILD_REPORT_FILENAME,
             lines,
         ).unwrap()

@@ -8,13 +8,8 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence, Sequence
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesPythonModel
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisAstHelpers,
-    FlextInfraUtilitiesRopeAnalysisSourceScan,
-)
+from flext_infra import _utilities, c, m, p, t
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime, _analysis
 
 
 class FlextInfraUtilitiesRopeAnalysisExports:
@@ -114,7 +109,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         declared = source_module.get_source_binding_index().assignment_string_sequence(
             c.Infra.DUNDER_ALL, class_metadata=True
         )
-        model = FlextInfraUtilitiesPythonModel
+        model = _utilities.FlextInfraUtilitiesPythonModel
         derived = declared or model.python_model_exports_source(
             source_module.source_code
         )
@@ -186,9 +181,9 @@ class FlextInfraUtilitiesRopeAnalysisExports:
                 or any(begin <= fragment.start < end for begin, end in guards)
             ):
                 continue
-            for (
-                name
-            ) in FlextInfraUtilitiesRopeAnalysisSourceScan.statement_declaration_names(
+            for name in (
+                _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
+            ).statement_declaration_names(
                 source_module, (fragment.start, fragment.end), include_augmented=True
             ):
                 if name == c.Infra.DUNDER_ALL:
@@ -272,7 +267,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         guards = cls._native_main_guards(module)
         if not guards:
             return frozenset()
-        helper = FlextInfraUtilitiesRopeAnalysisAstHelpers
+        helper = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
         names: set[str] = set()
         for node in helper.walk_ast_nodes(module.get_ast()):
             span = helper.node_span_offsets(module.source_code, node)
@@ -294,10 +289,10 @@ class FlextInfraUtilitiesRopeAnalysisExports:
 
         """
         return (
-            FlextInfraUtilitiesRopeAnalysisSourceScan.module_assignment_strings_source(
-                source_module,
-                c.Infra.DUNDER_ALL,
-            )
+            _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
+        ).module_assignment_strings_source(
+            source_module,
+            c.Infra.DUNDER_ALL,
         )
 
     @staticmethod
@@ -318,17 +313,15 @@ class FlextInfraUtilitiesRopeAnalysisExports:
                 continue
             region = (statement.start, statement.end)
             if previous_targets and (
-                FlextInfraUtilitiesRopeAnalysisSourceScan.literal_string_region(
-                    source_module, region
-                )
+                (
+                    _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
+                ).literal_string_region(source_module, region)
                 is not None
             ):
                 names.extend(previous_targets)
             previous_targets = (
-                FlextInfraUtilitiesRopeAnalysisSourceScan.statement_declaration_names(
-                    source_module, region, unpack_targets=False
-                )
-            )
+                _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
+            ).statement_declaration_names(source_module, region, unpack_targets=False)
         return tuple(dict.fromkeys(names))
 
 

@@ -12,13 +12,13 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
+import flext_infra
 from flext_infra import (
     c,
     deps as dependency_services,
     m,
     p,
     r,
-    settings,
     u,
     workspace as workspace_services,
 )
@@ -898,7 +898,8 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             # superproject root for a submodule and the checkout's own root
             # otherwise.
             "environment_dir": u.Infra.runtime_environment_dir(
-                root, runtime_root=settings.fetch_global().Infra.runtime_root
+                root,
+                runtime_root=(flext_infra.settings).fetch_global().Infra.runtime_root,
             ),
             "planned_sources": {
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
@@ -1205,7 +1206,10 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ).resolve_tooling_context(
             m.Infra.ToolingContextRequest(
                 environment_dir=u.Infra.runtime_environment_dir(
-                    root, runtime_root=settings.fetch_global().Infra.runtime_root
+                    root,
+                    runtime_root=(flext_infra.settings)
+                    .fetch_global()
+                    .Infra.runtime_root,
                 ),
                 planned_sources={},
                 project_name=target.repository.distribution,

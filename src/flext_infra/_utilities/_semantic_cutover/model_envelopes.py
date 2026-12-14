@@ -13,20 +13,8 @@ from typing import NamedTuple
 
 from flext_cli import u
 
-from flext_infra import c, m, p
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
-)
+from flext_infra import _utilities, c, m, p
+from flext_infra._utilities import _rope, _semantic_cutover
 
 
 class FlextInfraUtilitiesSemanticModelEnvelopes:
@@ -51,11 +39,11 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             The source identity, retaining its complete native class scope.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         if isinstance(value, p.Infra.RopeSourceClass):
-            module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                value.get_module(), source_project=project
-            )
+            module = (
+                _utilities.FlextInfraUtilitiesProjectDiscovery
+            ).module_name_for_provider(value.get_module(), source_project=project)
             return (
                 f"{module}.{runtime.native_object_identity(value).partition('::')[2]}"
             )
@@ -99,7 +87,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Whether the types differ only by an authenticated projected model.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         field = bindings[0].get_attributes().get(bindings[2])
         if field is None:
             return False
@@ -137,7 +125,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Its original native outer type, or None without declaration proof.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         origin = None
         if isinstance(expression, c.Infra.AST_NAME_REFERENCE_TYPES):
             binding = runtime.resolve_symbol(scope, expression)
@@ -150,9 +138,9 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
         elif isinstance(expression, ast.Call):
             binding = runtime.resolve_symbol(scope, expression.func)
             function = None if binding is None else binding.get_object()
-            if function is not None and FlextInfraUtilitiesRopeRuntimeTypes.py_function(
-                function
-            ):
+            if function is not None and (
+                _rope.FlextInfraUtilitiesRopeRuntimeTypes
+            ).py_function(function):
                 returns = function.get_ast().returns
                 if returns is not None:
                     origin = runtime.annotation_origin(
@@ -177,7 +165,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             The original source identity, or empty without a native binding.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         text = ast.unparse(expression)
         if text in twins or text in twins.values():
             return text
@@ -228,10 +216,10 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             return False, False
         expected = cls._atom_identity(project, requested, scopes[1], twins)
         actual = cls._atom_identity(project, supplied, scopes[0], twins)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         if not actual and expected in twins:
             origin = runtime.qualified_name(project, twins[expected]).get_object()
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(origin):
+            if _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(origin):
                 actual = cls._atom_identity(
                     project, supplied, origin.get_scope(), twins
                 )
@@ -254,7 +242,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Whether the collection is accepted and carries a protocol twin.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         supplied, requested = expressions
         origins = {
             name: runtime.native_object_identity(
@@ -411,7 +399,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Whether the checker spelling reaches the actual constructor binding.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         scope = model.get_scope().parent
         if scope is None:
             return False
@@ -445,7 +433,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Whether this exact call is a native model-envelope boundary.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         located = tuple(
             finding
             for finding in findings
@@ -483,7 +471,9 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             binding is None
             or not isinstance(model := binding.get_object(), p.Infra.RopeSourceClass)
             or context[1]
-            not in FlextInfraUtilitiesDeclarationPayload.class_ancestry(model)
+            not in (
+                _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
+            ).class_ancestry(model)
         ):
             return False
         constructor = f"{cls._source_identity(context[0], model)}.__init__"
@@ -547,12 +537,14 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             for index, keyword in enumerate(invocation.keywords)
         )
         with project.source_view(
-            declared_files=FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+            declared_files=(
+                _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+            ).workspace_declared_sources(
                 Path(project.root.real_path), (), updates, source_project=project
             ),
             additional_source_folders=None,
         ) as candidate:
-            changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
+            changes = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
                 candidate,
                 m.Infra.RopeRestructureRequest(
                     pattern=rule.pattern.replace("${arguments}", captures),
@@ -562,7 +554,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
                     match_filter=lambda _module, match: match.get_region()[0] == offset,
                 ),
             )
-            members = FlextInfraUtilitiesRopeRuntimeRefactors.change_set_members(
+            members = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.change_set_members(
                 changes.changes, f"{rule.id}: invalid native envelope changes"
             ).unwrap()
             if len(members) != 1:
@@ -591,7 +583,7 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             Native content plans; no source is written by this operation.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         model_base = runtime.qualified_name(project, "pydantic.BaseModel").get_object()
         admitted = cls._model_envelope_issues(project, issues)
 
@@ -601,9 +593,9 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
             path = Path(resource.real_path)
             if path not in admitted or not admitted[path][0]:
                 continue
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
-                FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                     resource, path
                 ),
             )

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import _typings, c, m, p, r, t, u
 from flext_infra.deps._modernizer import FlextInfraPyprojectModernizerDocument
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 
@@ -206,7 +206,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
             or {}
         )
         group_dev = u.validate_value(
-            t.Infra.STR_SEQ_ADAPTER,
+            _typings.FlextInfraTypesAdapters.STR_SEQ,
             groups.get(c.Infra.DEV, []),
             strict=True,
         )

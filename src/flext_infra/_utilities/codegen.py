@@ -11,7 +11,8 @@ from typing import NoReturn
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p
+import flext_infra
+from flext_infra import FlextInfraConfigMakeContract, c, e, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesCodegenFacades,
@@ -36,7 +37,6 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 class FlextInfraUtilitiesCodegen(
@@ -123,12 +123,12 @@ class FlextInfraUtilitiesCodegen(
 
         """
         return m.Infra.EnvrcRenderSpec(
-            native_environment_unset=config.Infra.codegen.make.native_environment_unset,
-            toolchain=config.Infra.codegen.toolchain,
+            native_environment_unset=flext_infra.config.Infra.codegen.make.native_environment_unset,
+            toolchain=flext_infra.config.Infra.codegen.toolchain,
             environment_path_prepends=(
-                config.Infra.codegen.toolchain.environment_path_prepends
+                flext_infra.config.Infra.codegen.toolchain.environment_path_prepends
             ),
-            bootstrap_bin_dir=config.Infra.codegen.make.bootstrap_bin_dir,
+            bootstrap_bin_dir=flext_infra.config.Infra.codegen.make.bootstrap_bin_dir,
         )
 
     @staticmethod

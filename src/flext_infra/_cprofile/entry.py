@@ -9,7 +9,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flext_infra import c, config, u
+import flext_infra
+from flext_infra import c, u
 from flext_infra.validate import FlextInfraCProfileReport
 
 
@@ -39,7 +40,7 @@ class FlextInfraCprofileEntry:
             msg = f"cProfile manifest owner is unresolved: {profile_path}"
             raise ValueError(msg)
         output_path = profile_path.with_suffix(".txt")
-        policy = config.Infra.tooling.tools.pytest
+        policy = flext_infra.config.Infra.tooling.tools.pytest
         FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,

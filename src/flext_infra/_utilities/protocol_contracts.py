@@ -18,20 +18,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesFacadeComponents,
-    FlextInfraUtilitiesLintRecipes,
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntime,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticDeclarationRelocation,
-)
+from flext_infra import _utilities, c, m, p, t
+from flext_infra._utilities import _rope, _semantic_cutover
 
 
 class FlextInfraUtilitiesModelsProtocolContracts:
@@ -54,9 +42,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             if scope.parent is None:
                 break
             scope = scope.parent
-        module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            value.get_module(), source_project=project
-        )
+        module = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(value.get_module(), source_project=project)
         return f"{module}.{'.'.join(reversed(names))}"
 
     @classmethod
@@ -69,7 +57,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             The resulting ``tuple[p.Infra.RopeSourceClass, ...]``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         found: list[p.Infra.RopeSourceClass] = []
         pending = list(module.get_scope().get_scopes())
         while pending:
@@ -115,7 +103,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             The resulting ``Mapping[str, tuple[str, ...]]``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         guards = tuple(
             runtime.qualified_name(project, name, module_name="typing")
             for name in ("TypeGuard", "TypeIs")
@@ -157,7 +145,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         node: ast.FunctionDef | ast.AsyncFunctionDef,
         guards: Sequence[p.Infra.RopePyName],
     ) -> tuple[p.Infra.RopeSourceClass, p.Infra.RopeScope] | None:
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if not isinstance(node.returns, ast.Subscript):
             return None
         binding_line = module.get_source_binding_index().lines[node][0]
@@ -184,7 +172,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
     def _isinstance_operands(
         project: p.Infra.RopeProject, call: ast.Call, scope: p.Infra.RopeScope
     ) -> Sequence[ast.expr]:
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         expected = runtime.qualified_name(project, "isinstance", module_name="builtins")
         if not runtime.same_name(
             expected, runtime.expression_name(scope, ast.unparse(call.func))
@@ -202,7 +190,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
     def _narrowing_operand(
         cls, project: p.Infra.RopeProject, operand: ast.expr, scope: p.Infra.RopeScope
     ) -> p.Infra.RopeSourceClass | None:
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         supplier = runtime.annotation_origin(project, operand, scope)
         match operand:
             case ast.Call(args=[provider_node, name_node]):
@@ -238,7 +226,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             Each ``tuple[ast.Call, p.Infra.RopeScope]``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         pending = [(node, scope)]
         seen: set[int] = set()
         while pending:
@@ -273,7 +261,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             The resulting ``str | None``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             return node.value
         binding = runtime.expression_name(scope, ast.unparse(node))
@@ -340,7 +328,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
     def _declared_protocols(
         cls, workspace: p.Infra.RopeWorkspaceDsl, sources: Mapping[Path, str]
     ) -> Iterator[p.Infra.RopeSourceClass]:
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         protocol = runtime.qualified_name(
             workspace.rope_project, "Protocol", module_name="typing"
         ).get_object()
@@ -402,7 +390,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
     def _protocol_public_routes(
         cls, project: p.Infra.RopeProject, contract: p.Infra.RopeSourceClass
     ) -> tuple[str, ...]:
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         resource = contract.get_module().get_resource()
         if resource is None:
             message = "native protocol has no source resource"
@@ -454,9 +442,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             raise ValueError(message)
         path = Path(resource.real_path).resolve()
         family = next(parent for parent in path.parents if parent.name == "_protocols")
-        module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            contract.get_module(), source_project=project
-        )
+        module = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(contract.get_module(), source_project=project)
         name = cls._contract_identity(contract, project=project).removeprefix(
             module + "."
         )
@@ -471,10 +459,10 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             else ("_external", "External")
         )
         facade = (
-            FlextInfraUtilitiesRopeRuntime
+            _rope.FlextInfraUtilitiesRopeRuntime
             .require_source_module(
                 project.get_pymodule(
-                    FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                    _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(
                         project, family.parent / "protocols.py"
                     )
                 )
@@ -488,7 +476,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             facade_object.get_name()
             if (
                 isinstance(facade_object, p.Infra.RopeNamedObject)
-                and FlextInfraUtilitiesRopeRuntime.py_class(facade_object)
+                and _rope.FlextInfraUtilitiesRopeRuntime.py_class(facade_object)
             )
             else holder
         )
@@ -515,9 +503,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         if resource is None:
             message = "native protocol has no source resource"
             raise ValueError(message)
-        module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            contract.get_module(), source_project=project
-        )
+        module = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(contract.get_module(), source_project=project)
         native = contract.get_ast()
         if not isinstance(native, ast.ClassDef):
             message = "protocol has no native class declaration"
@@ -600,7 +588,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             The resulting ``bool``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = runtime.require_source_module(
             project.get_pymodule(runtime.file_resource_at(project, path))
         )
@@ -636,7 +624,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
 
         """
         module = source_module.partition("._protocols")[0] + ".protocols"
-        return FlextInfraUtilitiesRopeRuntime.preserved_receiver_reference_filter(
+        return _rope.FlextInfraUtilitiesRopeRuntime.preserved_receiver_reference_filter(
             project, tuple((module, route) for route in public_routes)
         )
 
@@ -656,7 +644,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             ValueError: If protocol facade has no source resource.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         provider, name = dependency
         module = runtime.require_source_module(namespace.get_module())
         resource = module.get_resource()
@@ -711,7 +699,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         """
         root, _separator, tail = name.partition(".")
         source, imported = u.type_adapter(tuple[str, str]).validate_python(
-            FlextInfraUtilitiesRopeRuntime.runtime_callable(
+            _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
                 "rope.refactor.importutils", "add_import"
             )(project, module, provider, root),
             strict=True,
@@ -737,16 +725,16 @@ class FlextInfraUtilitiesModelsProtocolContracts:
 
         """
         identity = cls._contract_identity(namespace, project=project)
-        declaring_module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            module, source_project=project
-        )
-        refreshed = FlextInfraUtilitiesRopeRuntime.build_string_module(
+        declaring_module = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(module, source_project=project)
+        refreshed = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
             project, source, resource=resource
         )
         current = refreshed
         for part in identity.removeprefix(declaring_module + ".").split("."):
             current = current.get_attribute(part).get_object()
-        if not FlextInfraUtilitiesRopeRuntime.py_class(current):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.py_class(current):
             msg = f"protocol namespace lost its native class identity: {identity}"
             raise TypeError(msg)
         return refreshed.get_source_binding_index().class_layout(current.get_scope())
@@ -786,7 +774,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 namespace destination is occupied.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = runtime.require_source_module(owner.get_module())
         resource = module.get_resource()
         if resource is None:
@@ -802,20 +790,24 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         if resolved is None:
             return module.source_code
         source, bases = resolved
-        snippet = FlextInfraUtilitiesFacadeComponents.generate_module_skeleton(
-            context=m.Infra.ModuleSkeletonRenderContext(
-                class_name=name,
-                base_class=None,
-                base_module=None,
-                docstring="Compose structural capability namespaces.",
-                module_prefix="",
-                class_bases=bases,
+        snippet = (
+            (_utilities.FlextInfraUtilitiesFacadeComponents)
+            .generate_module_skeleton(
+                context=m.Infra.ModuleSkeletonRenderContext(
+                    class_name=name,
+                    base_class=None,
+                    base_module=None,
+                    docstring="Compose structural capability namespaces.",
+                    module_prefix="",
+                    class_bases=bases,
+                )
             )
-        ).unwrap()
-        current = runtime.build_string_module(project, source, resource=resource)
-        declaring_module = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            module, source_project=project
+            .unwrap()
         )
+        current = runtime.build_string_module(project, source, resource=resource)
+        declaring_module = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(module, source_project=project)
         path = cls._contract_identity(owner, project=project).removeprefix(
             declaring_module + "."
         )
@@ -854,20 +846,20 @@ class FlextInfraUtilitiesModelsProtocolContracts:
         if inherited is None:
             return source, ()
         value = inherited.get_object()
-        if not FlextInfraUtilitiesRopeRuntime.py_class(value):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.py_class(value):
             msg = f"protocol namespace destination is occupied: {name}"
             raise ValueError(msg)
         if value.get_module().get_resource() == resource:
             return None
-        provider = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-            value.get_module(), source_project=project
-        )
+        provider = (
+            _utilities.FlextInfraUtilitiesProjectDiscovery
+        ).module_name_for_provider(value.get_module(), source_project=project)
         identity = cls._contract_identity(value, project=project).removeprefix(
             provider + "."
         )
         root, _separator, tail = identity.partition(".")
         source, imported = u.type_adapter(tuple[str, str]).validate_python(
-            FlextInfraUtilitiesRopeRuntime.runtime_callable(
+            _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
                 "rope.refactor.importutils", "add_import"
             )(project, module, provider, root),
             strict=True,
@@ -890,7 +882,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             TypeError: If protocol destination parent is not a source class.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         working = dict(sources)
         for path, module_name, parent in targets:
             parents = parent.split(".")
@@ -939,19 +931,23 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             )
             if target not in working:
                 working[target] = (
-                    FlextInfraUtilitiesFacadeComponents.generate_module_skeleton(
+                    (_utilities.FlextInfraUtilitiesFacadeComponents)
+                    .generate_module_skeleton(
                         context=m.Infra.ModuleSkeletonRenderContext(
                             class_name=holder,
                             base_class=None,
                             base_module=None,
                             docstring=(
                                 f"Own {row.category.value} capability contracts.\n\n"
-                                + FlextInfraUtilitiesLintRecipes.copyright_notice(
+                                + (
+                                    _utilities.FlextInfraUtilitiesLintRecipes
+                                ).copyright_notice(
                                     family.parent, module=target, source_project=project
                                 )
                             ),
                         )
-                    ).unwrap()
+                    )
+                    .unwrap()
                 )
             category = target.relative_to(family).parts[0]
             for directory in target.parents:
@@ -967,10 +963,10 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 continue
             family = aggregate.parent
             facade = (
-                FlextInfraUtilitiesRopeRuntime
+                _rope.FlextInfraUtilitiesRopeRuntime
                 .require_source_module(
                     project.get_pymodule(
-                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                        _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(
                             project, family.parent / "protocols.py"
                         )
                     )
@@ -983,7 +979,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 raise TypeError(msg)
             owner = facade.get_name() + u.derive_class_stem(aggregate.stem)
             working[aggregate] = (
-                FlextInfraUtilitiesFacadeComponents.generate_module_skeleton(
+                _utilities.FlextInfraUtilitiesFacadeComponents.generate_module_skeleton(
                     context=m.Infra.ModuleSkeletonRenderContext(
                         class_name=owner,
                         base_class=None,
@@ -991,7 +987,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                         docstring=(
                             "Compose structural capability owners without another "
                             "public namespace.\n\n"
-                            + FlextInfraUtilitiesLintRecipes.copyright_notice(
+                            + (
+                                _utilities.FlextInfraUtilitiesLintRecipes
+                            ).copyright_notice(
                                 family.parent, module=aggregate, source_project=project
                             )
                         ),
@@ -1060,7 +1058,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             The declared aggregate class name.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         project = runtime.snapshot_project(workspace.rope_project, working)
         try:
             module = runtime.require_source_module(project.get_module(provider))
@@ -1128,7 +1126,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 namespace has no native class.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         provider, aggregate_parent, route = target
         planned = dict(working)
         project = runtime.snapshot_project(workspace.rope_project, planned)
@@ -1168,7 +1166,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             TypeError: If public namespace has no native class.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         route, provider = target
         planned = dict(working)
         project = runtime.snapshot_project(workspace.rope_project, planned)
@@ -1218,7 +1216,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 tuple({root / row.destination_path for row in placements}),
             ),
         }
-        plans = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+        plans = (
+            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+        ).workspace_declared_sources(
             root,
             (),
             {
@@ -1311,7 +1311,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             ValueError: If native protocol rewire escaped its source inventory.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         root, base = workspace.repository_root, workspace.rope_project
         moved = dict(working)
         for row in placements:
@@ -1372,9 +1372,9 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                         )
                         raise ValueError(msg)
                     moved[path] = (
-                        FlextInfraUtilitiesSemanticDeclarationRelocation.remove_orphaned_imports(
-                            project, change.resource, moved[path], change.new_contents
-                        )
+                        _semantic_cutover.FlextInfraUtilitiesSemanticDeclarationRelocation
+                    ).remove_orphaned_imports(
+                        project, change.resource, moved[path], change.new_contents
                     )
             finally:
                 project.close()
@@ -1392,7 +1392,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             Self-import rewrites preserving every other import and source use.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         with closing(runtime.snapshot_project(base, sources)) as project:
             tools = runtime.import_organizer(project).import_tools
             return {
@@ -1421,7 +1421,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             ValueError: If protocol placement changed public binding.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         moves = sorted(
             (
                 (
@@ -1478,7 +1478,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             TypeError: A declaring Protocol has no authenticated source AST.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         protocol_base = runtime.qualified_name(
             project, "Protocol", module_name="typing"
         ).get_object()
@@ -1522,7 +1522,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             ``TypeAlias`` shadows on facade classes, or ``None``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if not runtime.py_class(holder):
             return None
         for base in holder.get_mro():
@@ -1559,8 +1559,8 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             ValueError: No upstream published facade exposes ``port``.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
-        analysis = FlextInfraUtilitiesRopeAnalysis
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        analysis = _rope.FlextInfraUtilitiesRopeAnalysis
         for ancestor in chain:
             if not runtime.py_class(ancestor):
                 continue
@@ -1580,7 +1580,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
             # The declared source identity, not Rope's source-folder-relative
             # name: a repository namespace package keeps its namespace prefix.
             provider = analysis.package_name_for_module(
-                FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+                _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
                     module, source_project=source_project
                 ),
                 resource,

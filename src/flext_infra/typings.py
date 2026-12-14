@@ -17,7 +17,6 @@ from __future__ import annotations
 from flext_cli import FlextCliTypes
 
 from flext_infra._typings import (
-    FlextInfraTypesAdapters,
     FlextInfraTypesBase,
     FlextInfraTypesCollections,
     FlextInfraTypesCst,
@@ -36,7 +35,6 @@ class FlextInfraTypes(FlextCliTypes):
     """
 
     class Infra(
-        FlextInfraTypesAdapters,
         FlextInfraTypesBase,
         FlextInfraTypesCollections,
         FlextInfraTypesCst,

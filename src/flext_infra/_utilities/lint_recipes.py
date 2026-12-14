@@ -28,13 +28,13 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+import flext_infra
+from flext_infra import FlextInfraConfig, _utilities, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesLintSourcePositions,
-    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesScriptMetadata,
+    _pyproject,
 )
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
@@ -84,7 +84,9 @@ class FlextInfraUtilitiesLintRecipes(
         if declared is not None:
             identity = (declared.author_name, declared.license, declared.year)
         else:
-            metadata = FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
+            metadata = (
+                _pyproject.FlextInfraUtilitiesPyprojectConform
+            ).read_project_metadata_result(
                 project_root,
                 source_project=source_project,
             )
@@ -97,7 +99,7 @@ class FlextInfraUtilitiesLintRecipes(
                     f"project manifest declares no author name: {project_root}",
                 )
             license_id = u.Cli.json_walk_path(
-                FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+                _pyproject.FlextInfraUtilitiesPyprojectConform.pyproject_payload(
                     project_root / c.PYPROJECT_FILENAME,
                     source_project=source_project,
                 ),
@@ -135,7 +137,7 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         result_type = r[tuple[str, str, int]]
-        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
         declaration = artifacts.load_repository_declaration_inputs(project_root)
         if declaration.failure:
             return result_type.from_failure(declaration)
@@ -147,7 +149,7 @@ class FlextInfraUtilitiesLintRecipes(
         return FlextInfraUtilitiesLintRecipes.project_notice_identity(
             project_root,
             declaration.value.spec.project,
-            config.Infra.codegen.scaffold.project,
+            flext_infra.config.Infra.codegen.scaffold.project,
         )
 
     @staticmethod
@@ -229,7 +231,7 @@ class FlextInfraUtilitiesLintRecipes(
             else:
                 declaration = declaration_inputs
                 if declaration is None:
-                    artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+                    artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
                     declaration = artifacts.load_repository_declaration_inputs(
                         root,
                         source_project=source_project,
@@ -237,7 +239,7 @@ class FlextInfraUtilitiesLintRecipes(
                 notice = cls.project_notice_identity(
                     root,
                     declaration.spec.project,
-                    config.Infra.codegen.scaffold.project,
+                    flext_infra.config.Infra.codegen.scaffold.project,
                     source_project=source_project,
                 )
             if notice.failure:
@@ -254,8 +256,10 @@ class FlextInfraUtilitiesLintRecipes(
                 not marker
                 or marker == "."
                 or len(marker)
-                > FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                    FlextInfraUtilitiesProjectManagedArtifacts
+                > (
+                    _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+                ).native_tool_setting(
+                    _utilities.FlextInfraUtilitiesProjectManagedArtifacts
                     .load_tooling_inputs(root, source_project=source_project)
                     .unwrap()
                     .document,
@@ -542,8 +546,10 @@ class FlextInfraUtilitiesLintRecipes(
             The span to replace and the summary text that replaces it.
 
         """
-        width = FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-            config.Infra.tooling, "ruff", "line-length", int
+        width = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).native_tool_setting(
+            flext_infra.config.Infra.tooling, "ruff", "line-length", int
         )
 
         def literal(indent: str) -> str:
@@ -1251,8 +1257,10 @@ class FlextInfraUtilitiesLintRecipes(
             The docstring literal with the wanted sections appended.
 
         """
-        width = FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-            config.Infra.tooling, "ruff", "line-length", int
+        width = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).native_tool_setting(
+            flext_infra.config.Infra.tooling, "ruff", "line-length", int
         )
         prefix, inner = cls._split_literal(raw)
         inner = inner.rstrip()
@@ -1308,8 +1316,11 @@ class FlextInfraUtilitiesLintRecipes(
 
         """
         found = re.search(
-            FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
-                config.Infra.tooling, "ruff.lint.flake8-copyright", "notice-rgx", str
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
+                flext_infra.config.Infra.tooling,
+                "ruff.lint.flake8-copyright",
+                "notice-rgx",
+                str,
             ),
             inner,
         )

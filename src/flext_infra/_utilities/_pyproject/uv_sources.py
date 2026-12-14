@@ -12,12 +12,8 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDependencies,
-    FlextInfraUtilitiesDependencyRequirements,
-)
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRequirementSource
+from flext_infra import _utilities, c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesDependencies, _git
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectRequirements
 
 
@@ -234,7 +230,9 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             )
             if name is None or not cls._declares_direct_source(line):
                 continue
-            declared = FlextInfraUtilitiesGitRequirementSource.declared_git_source(line)
+            declared = (
+                _git.FlextInfraUtilitiesGitRequirementSource
+            ).declared_git_source(line)
             if declared.failure:
                 return result_type.from_failure(declared)
             if declared.value[0]:
@@ -278,9 +276,9 @@ class FlextInfraUtilitiesPyprojectUvSources(FlextInfraUtilitiesPyprojectRequirem
             resolution.override_dependencies
         )
         for name, source in sorted(candidate_sources.items()):
-            extras = FlextInfraUtilitiesDependencyRequirements.dependency_extras(
-                requirements, name
-            )
+            extras = (
+                _utilities.FlextInfraUtilitiesDependencyRequirements
+            ).dependency_extras(requirements, name)
             overrides.append(f"{name}{extras} @ {source}")
         wire = cls._uv_override_wire(overrides) if overrides else []
         if wire:

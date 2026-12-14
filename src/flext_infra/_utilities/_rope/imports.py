@@ -13,22 +13,12 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r, t
+from flext_infra import _utilities, c, m, p, r, t
 from flext_infra._models import FlextInfraModelsTransformers
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesProtectedEditLinting,
-)
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities import _pyproject, _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -136,7 +126,7 @@ class FlextInfraUtilitiesRopeImports:
             The import nodes of every lexical scope, in source order.
 
         """
-        tree = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+        tree = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             project,
             source,
             resource=resource,
@@ -226,7 +216,7 @@ class FlextInfraUtilitiesRopeImports:
             module_name = cls.import_statement_module_name(import_statement)
             names_and_aliases = cls.import_statement_names_and_aliases(import_statement)
             if current_package and level > 0:
-                resolved = FlextInfraUtilitiesRopeAnalysis.resolve_import_module(
+                resolved = _rope.FlextInfraUtilitiesRopeAnalysis.resolve_import_module(
                     current_package=current_package,
                     module_name=declared_name,
                     level=level,
@@ -458,7 +448,9 @@ class FlextInfraUtilitiesRopeImports:
             return r[bool].ok(value=False)
         changed = any(change.new_contents != original_source for change in change_list)
         if changed and apply:
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+            (
+                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            ).contained_write_targets(
                 Path(rope_project.root.real_path),
                 tuple(Path(change.resource.real_path) for change in change_list),
             )
@@ -485,10 +477,10 @@ class FlextInfraUtilitiesRopeImports:
 
         """
         existing_paths = (
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
-                Path(rope_project.root.real_path),
-                tuple(path for path in file_paths if path.is_file()),
-            )
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).contained_write_targets(
+            Path(rope_project.root.real_path),
+            tuple(path for path in file_paths if path.is_file()),
         )
         if not existing_paths:
             return r[bool].ok(value=False)
@@ -505,7 +497,7 @@ class FlextInfraUtilitiesRopeImports:
             except ValueError as exc:
                 return r[bool].fail(str(exc), exception=exc)
         before = {path: path.read_bytes() for path in existing_paths}
-        check_result = FlextInfraUtilitiesProtectedEditLinting.ruff_files(
+        check_result = _utilities.FlextInfraUtilitiesProtectedEditLinting.ruff_files(
             (c.Infra.CHECK, "--fix", "--select", "I,F401"), existing_paths
         )
         if check_result.failure:
@@ -517,7 +509,7 @@ class FlextInfraUtilitiesRopeImports:
             )
             if restore_result.failure:
                 return r[bool].from_failure(restore_result)
-        format_result = FlextInfraUtilitiesProtectedEditLinting.ruff_files(
+        format_result = _utilities.FlextInfraUtilitiesProtectedEditLinting.ruff_files(
             (c.Infra.FORMAT,), existing_paths
         )
         if format_result.failure:
@@ -717,7 +709,7 @@ class FlextInfraUtilitiesRopeImports:
         updated_source = module_imports.get_changed_source()
         if updated_source == resource.read():
             return r[bool].ok(value=False)
-        FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+        _utilities.FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
             Path(rope_project.root.real_path), (Path(resource.real_path),)
         )
         resource.write(updated_source)
@@ -811,7 +803,9 @@ class FlextInfraUtilitiesRopeImports:
         if updated.failure:
             return r[str].from_failure(updated)
         if updated.value != resource.read():
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+            (
+                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            ).contained_write_targets(
                 Path(rope_project.root.real_path), (Path(resource.real_path),)
             )
             resource.write(updated.value)
@@ -827,7 +821,9 @@ class FlextInfraUtilitiesRopeImports:
             The declared project package or no owned relocation target.
 
         """
-        own = FlextInfraUtilitiesPyprojectConform.project_package_name(project_root)
+        own = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            project_root
+        )
         return own if source_module.split(".", maxsplit=1)[0] == own else None
 
     @classmethod
@@ -899,7 +895,7 @@ class FlextInfraUtilitiesRopeImports:
             Candidate source, or an admission refusal before any resource write.
 
         """
-        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
         )
         original = module.source_code
@@ -1048,9 +1044,9 @@ class FlextInfraUtilitiesRopeImports:
         """
         if rope_project.find_module(provider) is None:
             return r[bool].fail(f"unresolved Rope star-import provider: {provider}")
-        imported = FlextInfraUtilitiesRopeRuntimeTypes.require_declared_source_module(
-            rope_project, provider
-        )
+        imported = (
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        ).require_declared_source_module(rope_project, provider)
         index = imported.get_source_binding_index()
         attributes = imported.get_attributes()
         exported = index.assignment_string_sequence(c.Infra.DUNDER_ALL)
@@ -1146,19 +1142,21 @@ class FlextInfraUtilitiesRopeImports:
             if source_resource is not None
             else ()
         )
-        pymodule = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        pymodule = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
         )
         source = "".join(lines)
         protected = (
-            FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_payload_ranges(
-                source, rope_project, pymodule.get_scope(), module=pymodule
-            )
+            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        ).expression_payload_ranges(
+            source, rope_project, pymodule.get_scope(), module=pymodule
         )
         for (
             begin,
             end,
-        ) in FlextInfraUtilitiesSemanticFamilyTypeReferences.reference_regions(source):
+        ) in (
+            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        ).reference_regions(source):
             expression = source[begin:end]
             if "." not in expression or any(
                 start <= begin < end <= stop for start, stop in protected
@@ -1177,7 +1175,7 @@ class FlextInfraUtilitiesRopeImports:
                     f"{resource.path}:{pymodule.lines.get_line_number(begin)}"
                 )
                 return r[tuple[p.Infra.RopePyName, ...]].fail(msg)
-        type_sources = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        type_sources = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         for expression, scope, line in type_sources.scoped_quoted_type_references(
             "".join(lines),
             rope_project,
@@ -1291,7 +1289,9 @@ class FlextInfraUtilitiesRopeImports:
         if updated == resource.read():
             return None
         if apply:
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+            (
+                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            ).contained_write_targets(
                 Path(rope_project.root.real_path), (Path(resource.real_path),)
             )
             resource.write(updated)

@@ -30,16 +30,13 @@ from flext_cli import u
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 
-from flext_infra import c, config, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
 from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDependencyRequirements,
-    FlextInfraUtilitiesDerivationCache,
-    FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesWorkspaceSnapshot,
+    _codemod,
+    _pyproject,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesCodemodNative:
@@ -54,7 +51,7 @@ class FlextInfraUtilitiesCodemodNative:
             Control while the producer runs; failures escape unchanged.
 
         """
-        FlextInfraUtilitiesImportLaw.codemod_progress(
+        _utilities.FlextInfraUtilitiesImportLaw.codemod_progress(
             f"producer start name={name} project={project.name}"
         )
         started = time.monotonic()
@@ -63,7 +60,7 @@ class FlextInfraUtilitiesCodemodNative:
             yield
             completed = True
         finally:
-            FlextInfraUtilitiesImportLaw.codemod_progress(
+            _utilities.FlextInfraUtilitiesImportLaw.codemod_progress(
                 f"producer stop name={name} completed={completed} "
                 f"duration={time.monotonic() - started:.2f}s"
             )
@@ -127,9 +124,13 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         return (
-            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
+            (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+                project
+            ),
             *c.Infra.NON_PUBLIC_LAZY_ROOTS,
-            *FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(project),
+            *(
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).repository_namespace_packages(project),
         )
 
     @classmethod
@@ -143,7 +144,7 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         del snapshot, project
-        backports = config.Infra.tooling.lazy_init.stdlib_backports
+        backports = flext_infra.config.Infra.tooling.lazy_init.stdlib_backports
         return {
             c.Infra.CODEMOD_STDLIB_MODULE_UTILITY: (
                 cls.codemod_module_names_rule(
@@ -215,10 +216,14 @@ class FlextInfraUtilitiesCodemodNative:
         del cls
         if not (root / c.PYPROJECT_FILENAME).is_file():
             return MappingProxyType({})
-        if not FlextInfraUtilitiesCodemodRules.project_requirements(root).unwrap()[1]:
+        if (
+            not (_codemod.FlextInfraUtilitiesCodemodRules)
+            .project_requirements(root)
+            .unwrap()[1]
+        ):
             return MappingProxyType({})
         return (
-            FlextInfraUtilitiesCodemodRules
+            _codemod.FlextInfraUtilitiesCodemodRules
             .codemod_target_environment(root.resolve())
             .unwrap()
             .package_distributions
@@ -234,7 +239,7 @@ class FlextInfraUtilitiesCodemodNative:
         """
         if not (root / c.PYPROJECT_FILENAME).is_file():
             return frozenset()
-        project = FlextInfraUtilitiesCodemodRules.project_requirements(
+        project = _codemod.FlextInfraUtilitiesCodemodRules.project_requirements(
             root,
         ).unwrap()
         if not project[1]:
@@ -257,8 +262,8 @@ class FlextInfraUtilitiesCodemodNative:
             The import packages whose distributions the closure contains.
 
         """
-        progress = FlextInfraUtilitiesImportLaw.codemod_progress
-        owner = FlextInfraUtilitiesCodemodRules
+        progress = _utilities.FlextInfraUtilitiesImportLaw.codemod_progress
+        owner = _codemod.FlextInfraUtilitiesCodemodRules
         progress(f"runtime distributions start requirements={len(requirements)}")
         environment = owner.codemod_target_environment(root).unwrap()
         distributions = owner.codemod_target_distributions(root).unwrap()
@@ -324,7 +329,9 @@ class FlextInfraUtilitiesCodemodNative:
         rendered = snapshot.codemod_renderings.get(key)
         if rendered is None:
             cache = c.Infra.DerivationCache.CODEMOD_RENDERING
-            stored = FlextInfraUtilitiesDerivationCache.derivation_cache_lookup(
+            stored = (
+                _utilities.FlextInfraUtilitiesDerivationCache
+            ).derivation_cache_lookup(
                 cache, key[1], c.Infra.DERIVATION_CACHE_MODEL_SUFFIX
             )
             if stored is not None:
@@ -338,7 +345,7 @@ class FlextInfraUtilitiesCodemodNative:
                     u.Cli.warning(f"{cache.value}: invalid cache entry: {error}")
                     rendered = None
             if rendered is not None:
-                FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+                _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_report(
                     cache, hits=1, misses=0
                 )
                 snapshot.codemod_renderings[key] = rendered
@@ -375,13 +382,13 @@ class FlextInfraUtilitiesCodemodNative:
             rendered = m.Infra.CodemodNativeGenerated(
                 utilities=utilities, rules=rules, scopes=scopes
             )
-            FlextInfraUtilitiesDerivationCache.derivation_cache_store(
+            _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_store(
                 cache,
                 key[1],
                 c.Infra.DERIVATION_CACHE_MODEL_SUFFIX,
                 rendered.model_dump_json(),
             ).unwrap()
-            FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+            _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_report(
                 cache, hits=0, misses=1
             )
             snapshot.codemod_renderings[key] = rendered
@@ -406,7 +413,7 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         selected = frozenset(rule_ids)
-        owner = FlextInfraUtilitiesCodemodRules
+        owner = _codemod.FlextInfraUtilitiesCodemodRules
         plan = owner.codemod_compose_rule_plan(
             root, {root: None}, catalogs=catalogs, snapshot=snapshot
         ).unwrap()
@@ -518,14 +525,16 @@ class FlextInfraUtilitiesCodemodNative:
             The digest of the spec, the manifest and every member source.
 
         """
-        snapshots = FlextInfraUtilitiesWorkspaceSnapshot
+        snapshots = _utilities.FlextInfraUtilitiesWorkspaceSnapshot
         digest = hashlib.sha256(
-            FlextInfraUtilitiesDerivationCache.derivation_release_identity().encode()
+            (_utilities.FlextInfraUtilitiesDerivationCache)
+            .derivation_release_identity()
+            .encode()
         )
         digest.update(b"\0")
         digest.update(spec.model_dump_json().encode(c.DEFAULT_ENCODING))
         digest.update(b"\0")
-        digest.update(config.Infra.tooling.model_dump_json().encode(c.DEFAULT_ENCODING))
+        digest.update(flext_infra.config.Infra.tooling.model_dump_json().encode(c.DEFAULT_ENCODING))
         digest.update(b"\0")
         digest.update((root / c.PYPROJECT_FILENAME).read_bytes())
         digest.update(b"\0")
@@ -552,7 +561,7 @@ class FlextInfraUtilitiesCodemodNative:
         workspace = (
             root.parent if (root.parent / c.Infra.GITMODULES).is_file() else root
         )
-        requirements = FlextInfraUtilitiesCodemodRules.project_requirements(
+        requirements = _codemod.FlextInfraUtilitiesCodemodRules.project_requirements(
             root
         ).unwrap()[1]
         identities = (
@@ -602,7 +611,7 @@ class FlextInfraUtilitiesCodemodNative:
         """
         return m.Infra.CodemodScopeFacts(
             scopes=cls.codemod_native_scopes(
-                snapshot, project.resolve(), config.Infra.codegen.ast_grep.scopes
+                snapshot, project.resolve(), flext_infra.config.Infra.codegen.ast_grep.scopes
             )
         )
 
@@ -657,7 +666,7 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         resolved = root.resolve()
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_snapshot(
             resolved,
             (resolved,),
         ) as snapshot:
@@ -682,7 +691,7 @@ class FlextInfraUtilitiesCodemodNative:
             The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
 
         """
-        spec = config.Infra.codegen.ast_grep
+        spec = flext_infra.config.Infra.codegen.ast_grep
         root = snapshot.workspace_root.resolve()
         if snapshot.members != (root,):
             return r[p.Infra.CodemodRulePlan].fail(
@@ -697,14 +706,14 @@ class FlextInfraUtilitiesCodemodNative:
                 return r[p.Infra.CodemodRulePlan].fail(
                     "duplicate codemod rule IDs in selection",
                 )
-        project = FlextInfraUtilitiesCodemodRules.project_requirements(root)
+        project = _codemod.FlextInfraUtilitiesCodemodRules.project_requirements(root)
         if project.failure:
             return r[p.Infra.CodemodRulePlan].from_failure(project)
         catalogs: t.Infra.CodemodCatalogLedger = {}
         provider = cls.codemod_generated_provider(
             snapshot, root, spec, rule_ids=rule_ids, catalogs=catalogs
         )
-        return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
+        return _codemod.FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
             root,
             {root: provider},
             rule_ids=rule_ids,
@@ -735,7 +744,7 @@ class FlextInfraUtilitiesCodemodNative:
         """
         outcome = r[t.StrTuple]
         root = snapshot.workspace_root.resolve()
-        owner = FlextInfraUtilitiesCodemodRules
+        owner = _codemod.FlextInfraUtilitiesCodemodRules
         catalogs: t.Infra.CodemodCatalogLedger = {}
         composed = owner.codemod_compose_rule_plan(
             root, {root: None}, snapshot=snapshot, catalogs=catalogs
@@ -752,7 +761,7 @@ class FlextInfraUtilitiesCodemodNative:
             root,
             tuple(
                 entry
-                for entry in config.Infra.codegen.ast_grep.renderers
+                for entry in flext_infra.config.Infra.codegen.ast_grep.renderers
                 if laws.intersection(
                     frozenset(entry.enforce).union(
                         *(
@@ -848,7 +857,7 @@ class FlextInfraUtilitiesCodemodNative:
                 for identity, document in rendered.rules.items()
             },
         }
-        rules = FlextInfraUtilitiesCodemodRules
+        rules = _codemod.FlextInfraUtilitiesCodemodRules
         texts = {
             path: rules.codemod_native_documents_text((document,))
             for path, document in files.items()

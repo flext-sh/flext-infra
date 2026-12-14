@@ -22,22 +22,18 @@ from pathlib import Path
 
 from flext_cli import cli
 
-from flext_infra import c, e, m, p, r, t
+from flext_infra import _utilities, c, e, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesWorkspaceSnapshot,
+    _rope,
+    _semantic_cutover,
 )
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticConstantSources,
-    FlextInfraUtilitiesSemanticContracts,
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
 
@@ -87,7 +83,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 return result
             collect_edits(result.value)
             with closing(
-                FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+                _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                     source_project, working
                 )
             ) as project:
@@ -127,10 +123,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Authenticated declaration retirements for the shared candidate.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
-            project, sources
-        ):
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        with (
+            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+        ).workspace_planned_source_view(project, sources):
 
             def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
                 convention = workspace.convention(path)
@@ -188,7 +184,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     path.relative_to(Path(project.root.real_path)).as_posix()
                 )
                 return (
-                    FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                    _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                         resource, source, edits
                     ).new_contents,
                     ("retired equivalent flat constants into explicit class owners",)
@@ -211,7 +207,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Whether both declarations preserve the complete value and type.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         signatures: list[tuple[str, p.Infra.RopePyName]] = []
         for binding in (original, target):
             if (
@@ -264,7 +260,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Declaration edits produced by the existing Rope ChangeSet owner.
 
         """
-        contracts = FlextInfraUtilitiesSemanticContracts
+        contracts = _semantic_cutover.FlextInfraUtilitiesSemanticContracts
         return contracts.plan_contract_rules(
             workspace,
             sources,
@@ -293,9 +289,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         paths: MutableMapping[str, Mapping[str, p.Infra.RopePyName]] = {}
         codegen_inputs: MutableMapping[Path, p.Infra.CodegenInputs] = {}
         source_context = (rope_workspace, codegen_inputs)
-        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
-            project, sources
-        ):
+        with (
+            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+        ).workspace_planned_source_view(project, sources):
 
             def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
                 if cls._constant_definition_source(
@@ -310,7 +306,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
                 return reused, (*changes, *literal_changes)
 
-            with FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context():
+            with (
+                _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+            ).semantic_matching_context():
                 return cls._semantic_edits(cls._editable_sources(sources), rewrite)
 
     @classmethod
@@ -333,8 +331,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         layout = source_context[0].convention(path).project_layout
         if layout is None:
             return source, ()
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         resource = project.get_resource(
             path.relative_to(Path(project.root.real_path)).as_posix()
         )
@@ -441,8 +439,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Native source regions mapped to unique constant publications.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         scope = f"literal return has ambiguous public constant owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type, returns in returns_by_type.items():
@@ -485,7 +483,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 binding; its context names the module.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         existing = runtime.scope_at(module, offset).lookup("c")
         if existing is not None and not runtime.same_name(facade, existing):
             message = f"literal constant facade c is shadowed in {path}"
@@ -541,7 +539,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Frozen-predicate regions mapped to unique constant publications.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         scope = f"frozenset predicate has ambiguous public owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type in ("__builtin__.str", "__builtin__.int"):
@@ -590,7 +588,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Annotation regions mapped to their native enum members.
 
         """
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         scope = f"literal annotation has ambiguous enum owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
@@ -647,15 +645,15 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Proposed source and descriptions of its native reference edits.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
         layout = source_context[0].convention(path).project_layout
         if layout is None:
             return source, ()
         resource = project.get_resource(
             path.relative_to(Path(project.root.real_path)).as_posix()
         )
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(resource, path),
         )
@@ -700,8 +698,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Proposed source with one canonical facade import binding.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        changed = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, source, plan[0]
         )
         proposed = runtime.build_string_module(
@@ -734,7 +732,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 module.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         facade = public.get("c")
         if facade is None:
             return ()
@@ -752,7 +750,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             if flat in public:
                 continue
             _root, namespace, member = flat.split(".")
-            regions = FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
+            regions = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
                 module,
                 f"${{facade}}.{namespace}.{member}",
                 arguments={"facade": f"name={qualified_facade}"},
@@ -839,7 +837,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         """
         workspace = source_context[0]
-        bindings = FlextInfraUtilitiesRopeRuntimeModules.scope_at(module, 0).get_names()
+        bindings = (
+            (_rope.FlextInfraUtilitiesRopeRuntimeModules)
+            .scope_at(module, 0)
+            .get_names()
+        )
         for info, _statement in statements:
             for name, alias in info.names_and_aliases:
                 binding = bindings.get(alias or name)
@@ -879,9 +881,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         if layout is not None and path.parent == layout.package_dir:
             if layout.project_root not in codegen_inputs:
                 codegen_inputs[layout.project_root] = (
-                    FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+                    (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+                    .load_codegen_inputs(
                         layout.project_root, source_project=workspace.rope_project
-                    ).unwrap()
+                    )
+                    .unwrap()
                 )
             runtime_owner = path.stem in (
                 FlextInfraUtilitiesCodegenNamespace.runtime_module_names(
@@ -913,7 +917,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Native from-import declarations participating in constant ownership.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         found: list[tuple[p.Infra.RopeFromImport, p.Infra.LogicalStatement]] = []
         for statement in FlextInfraUtilitiesRopeStructure.logical_statements(
             module.source_code
@@ -976,7 +980,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Source edits and the imported bindings they retire.
 
         """
-        bindings = FlextInfraUtilitiesRopeRuntimeModules.scope_at(module, 0).get_names()
+        bindings = (
+            (_rope.FlextInfraUtilitiesRopeRuntimeModules)
+            .scope_at(module, 0)
+            .get_names()
+        )
         rewrites: list[p.Infra.SourceRewrite] = []
         removals: MutableMapping[int, set[str]] = {}
         for info, statement in statements:
@@ -988,9 +996,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 binding = cls._constant_terminal(
                     project, binding, f"{info.module_name}.{imported}"
                 )
-                if imported == "c" and FlextInfraUtilitiesRopeRuntimeModules.same_name(
-                    paths["c"], binding
-                ):
+                if imported == "c" and (
+                    _rope.FlextInfraUtilitiesRopeRuntimeModules
+                ).same_name(paths["c"], binding):
                     continue
                 reference = cls._constant_reference(paths, binding, path)
                 if reference is None:
@@ -1031,13 +1039,13 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         if resource is None:
             message = "constant consumer module has no source resource"
             raise ValueError(message)
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+        finder = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project, name, binding, imports=False, in_hierarchy=False
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
             scope = runtime.scope_at(module, occurrence.offset)
@@ -1070,7 +1078,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             ValueError: The consumer has no native source resource.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         resource = module.get_resource()
         if resource is None:
             message = "constant imports have no source resource"
@@ -1109,7 +1117,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
             )
         edits = cls._empty_type_checking_suites(module.source_code, edits, emptied)
-        changed = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        changed = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, module.source_code, edits
         ).new_contents
         return cls._unused_type_checking_import(project, resource, changed)
@@ -1166,7 +1174,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Proposed source without unused TYPE_CHECKING imports.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         module = runtime.build_string_module(project, source, resource=resource)
         imports = runtime.module_imports_for_pymodule(project, module)
         for statement in imports.imports:
@@ -1181,7 +1189,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 if name != "TYPE_CHECKING":
                     kept.append((name, alias))
                     continue
-                if FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
+                if _rope.FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
                     module,
                     "${guard}",
                     arguments={"guard": "name=typing.TYPE_CHECKING"},
@@ -1203,7 +1211,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             Whether the reference belongs to a class's composition header.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         for scope in runtime.scope_at(module, 0).get_scopes():
             if scope.get_kind() != c.Infra.RopeScopeKind.CLASS:
                 continue

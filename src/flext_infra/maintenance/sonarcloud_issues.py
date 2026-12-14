@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import override
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.maintenance import FlextInfraMaintenanceSonarcloudClient
 
 
@@ -89,7 +90,9 @@ class FlextInfraMaintenanceSonarcloudIssues(
         token, key = credentials.value
         branch = u.Infra.resolve_integration_branch(
             self.repository_root,
-            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
+            policy_branch=(
+                flext_infra.config
+            ).Infra.codegen.branch_policy.integration_branch,
         )
         if branch.failure:
             return result_type.from_failure(branch)
@@ -107,7 +110,7 @@ class FlextInfraMaintenanceSonarcloudIssues(
             The resulting deduplicated issue sequence.
 
         """
-        sonarcloud = config.Infra.codegen.sonarcloud
+        sonarcloud = flext_infra.config.Infra.codegen.sonarcloud
         findings: list[p.Infra.SonarcloudIssue] = []
         seen: set[str] = set()
         page = 1

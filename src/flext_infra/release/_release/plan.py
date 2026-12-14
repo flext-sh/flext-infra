@@ -11,7 +11,8 @@ from itertools import batched
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.release._release import FlextInfraReleaseReleasePublish
 
 
@@ -424,7 +425,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         """
         return u.Infra.resolve_integration_branch(
             root,
-            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
+            policy_branch=(
+                flext_infra.config
+            ).Infra.codegen.branch_policy.integration_branch,
         )
 
     @classmethod

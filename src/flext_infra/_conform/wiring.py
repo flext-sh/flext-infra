@@ -10,11 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesProtectedEditLinting,
-    FlextInfraUtilitiesRepository,
-)
+from flext_infra import _utilities, c, m, r
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.docs import FlextInfraDocGenerator
 from flext_infra.gates import FlextInfraGatesMarkdownFormat
@@ -65,7 +61,7 @@ class FlextInfraConformWiring:
         """
         return m.Infra.CodegenConformPorts(
             docs_planner=self.docs_artifact_planner,
-            file_publisher=FlextInfraUtilitiesProtectedEditLinting,
+            file_publisher=_utilities.FlextInfraUtilitiesProtectedEditLinting,
             source_preview=FlextInfraStagedPackage(),
             candidate_validator=self.validate_codegen_candidate,
             component_planner=self.facade_component_planner,
@@ -104,7 +100,7 @@ class FlextInfraConformWiring:
         workspace = FlextInfraStagedPackage.workspace_root(root)
         if workspace.failure:
             return r[bool].from_failure(workspace)
-        runtime = FlextInfraUtilitiesRepository.invocation_runtime_root(root)
+        runtime = _utilities.FlextInfraUtilitiesRepository.invocation_runtime_root(root)
         if runtime.failure:
             return r[bool].from_failure(runtime)
         runtime_root = runtime.value

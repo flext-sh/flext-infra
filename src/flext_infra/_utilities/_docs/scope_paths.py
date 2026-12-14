@@ -11,8 +11,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesGit
+from flext_infra import _utilities, c, p, r
 
 
 class FlextInfraUtilitiesDocsScopePaths:
@@ -171,7 +170,7 @@ class FlextInfraUtilitiesDocsScopePaths:
         )
         if manifest_before.failure:
             return r[tuple[Path, ...]].from_failure(manifest_before)
-        declared = FlextInfraUtilitiesGit.git_submodule_declarations(root)
+        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(root)
         if declared.failure:
             return r[tuple[Path, ...]].from_failure(declared)
         manifest_after = u.Cli.atomic_read_binary_file_state(

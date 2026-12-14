@@ -9,8 +9,8 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from flext_infra import c, settings, validate
-from flext_infra._pytest import FlextInfraPytestClock
+import flext_infra
+from flext_infra import _pytest, c, validate
 from flext_infra.services import FlextInfraCliDispatchService
 
 
@@ -40,13 +40,13 @@ class FlextInfraCli(FlextInfraCliDispatchService):
 
         """
         cli_args = list(args) if args is not None else sys.argv[1:]
-        if not settings.Infra.profile:
+        if not flext_infra.settings.Infra.profile:
             return FlextInfraCli().main(cli_args)
-        output = settings.Infra.profile_output
+        output = flext_infra.settings.Infra.profile_output
         if output is None:
             msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
             raise ValueError(msg)
-        return FlextInfraPytestClock.profile_command(
+        return _pytest.FlextInfraPytestClock.profile_command(
             lambda: FlextInfraCli().main(cli_args),
             output,
             prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,

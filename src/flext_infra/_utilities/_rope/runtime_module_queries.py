@@ -13,11 +13,10 @@ from pathlib import Path
 from flext_cli import u
 from typing_extensions import TypeForm
 
-from flext_infra import config, m, p, t
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntimeBase,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+import flext_infra
+from flext_infra import m, p, t
+from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
 
 
 class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntimeBase):
@@ -39,8 +38,8 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         module, line = binding.get_definition_location()
         if (
             line is not None
-            or not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
-            or not FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
+            or not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
+            or not _rope.FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
             or not binding.assignments
         ):
             return module, line
@@ -62,7 +61,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
 
         """
         if not (
-            FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(candidate)
+            _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(candidate)
             and isinstance(candidate, p.Infra.RopeBuiltinClass)
         ):
             return False
@@ -217,7 +216,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             msg = "rope Project does not satisfy p.Infra.RopeProject"
             raise TypeError(msg)
         project.get_prefs().imports.preferred_import_style = (
-            config.Infra.rope.preferred_import_style.value
+            flext_infra.config.Infra.rope.preferred_import_style.value
         )
         return project
 
@@ -263,7 +262,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             source_folders=tuple(
                 folder.path for folder in project.get_source_folders()
             ),
-            ignored_resources=tuple(sorted(config.Infra.codegen.source_scan_ignored)),
+            ignored_resources=tuple(sorted(flext_infra.config.Infra.codegen.source_scan_ignored)),
             extension_modules=FlextInfraUtilitiesRopeRuntimeModuleQueries.extension_module_names(
                 project
             ),
@@ -369,7 +368,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             native,
             {},
         )
-        if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(wrapped):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(wrapped):
             msg = "Rope native class factory did not return a class"
             raise TypeError(msg)
         if (
@@ -460,7 +459,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
                 desired_mode=(
                     before.mode
                     if before.mode is not None
-                    else config.Infra.codegen.modes.file_default
+                    else flext_infra.config.Infra.codegen.modes.file_default
                 ),
             )
         return cls.planned_project(

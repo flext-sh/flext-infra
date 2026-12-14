@@ -19,13 +19,10 @@ from typing import override
 import libcst as cst
 from flext_cli import u
 from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
-from rope.base.fscommands import file_data_to_unicode
 
 from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPrivateImportFacades,
-)
+from flext_infra import _utilities
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -33,11 +30,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisExports,
-)
+from flext_infra._utilities._rope import _analysis
+from flext_infra._utilities import _semantic_cutover
 from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverNestingCst,
@@ -210,14 +205,16 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         attributes = module.get_attributes()
-        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
+        exports = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(
             FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module),
         )
         aliases: set[str] = set()
         for node in tree.body:
             target, value = (
-                FlextInfraUtilitiesPrivateImportFacades.assigned_target_value(node)
-            )
+                _utilities.FlextInfraUtilitiesPrivateImportFacades
+            ).assigned_target_value(node)
             if not isinstance(target, ast.Name) or value is None:
                 continue
             if target.id == "__all__":
@@ -236,7 +233,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 continue
             if target.id not in {policy.expected_alias, singleton}:
                 continue
-            declared = FlextInfraUtilitiesPrivateImportFacades.facade_class_name(value)
+            declared = (
+                _utilities.FlextInfraUtilitiesPrivateImportFacades
+            ).facade_class_name(value)
             name = attributes.get(declared) if declared is not None else None
             binding = attributes.get(target.id)
             if (
@@ -429,7 +428,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             The module's declared payload and protocol entity names.
 
         """
-        payloads = FlextInfraUtilitiesDeclarationPayload
+        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(
@@ -473,9 +472,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             Whether the statement is a canonical provenance rebind.
 
         """
-        target, value = FlextInfraUtilitiesPrivateImportFacades.assigned_target_value(
-            node
-        )
+        target, value = (
+            _utilities.FlextInfraUtilitiesPrivateImportFacades
+        ).assigned_target_value(node)
         if not isinstance(target, ast.Attribute) or target.attr != "__module__":
             return False
         if not (
@@ -560,12 +559,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if len(classes) <= 1 and not loose and not composition:
             if (
                 len(classes) == 1
-                and FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    file_path.parent.name
-                )
+                and (
+                    _utilities.FlextInfraUtilitiesCodegenNamespace
+                ).facade_family_of_directory(file_path.parent.name)
                 == c.Infra.FacadeFamily.M
-                and file_data_to_unicode(project.source_text(file_path))[0]
-                != file_data_to_unicode(source)[0]
+                and _rope.FlextInfraRopeNativeProject.file_data_to_unicode(
+                    project.source_text(file_path)
+                )[0]
+                != _rope.FlextInfraRopeNativeProject.file_data_to_unicode(source)[0]
             ):
                 message = (
                     "class nesting candidate differs from the native source view: "
@@ -638,7 +639,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             file_path,
             tree,
             convention.module_policy,
-            singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+            singleton=(
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).runtime_singleton_export(
                 file_path.name,
                 project_name=(
                     convention.project_layout.project_name
@@ -714,14 +717,14 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 f"{', '.join(sorted(entities))}; data/protocol entities "
                 "cannot own utility behavior"
             )
-        family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+        family = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             file_path.name,
-        ) or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+        ) or _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
             file_path.parent.name,
         )
-        utility_family = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
-            c.Infra.UTILITIES_PY
-        )
+        utility_family = (
+            _utilities.FlextInfraUtilitiesCodegenNamespace
+        ).facade_family_of_file(c.Infra.UTILITIES_PY)
         # Constants, typings and models functions are relocated to `u` by
         # ban-behavior-in-declaration-layer (rule ``family-declaration``); the
         # protocols family has no such relocation, so its functions still stop
@@ -729,7 +732,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         if (
             family is not None
             and family
-            == FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+            == _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
                 c.Infra.PROTOCOLS_PY
             )
             and family != utility_family
@@ -1499,7 +1502,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     path,
                     final_tree,
                     convention.module_policy,
-                    singleton=FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+                    singleton=(
+                        _utilities.FlextInfraUtilitiesCodegenNamespace
+                    ).runtime_singleton_export(
                         path.name,
                         project_name=(
                             convention.project_layout.project_name
@@ -1953,9 +1958,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         if (
             not path.is_relative_to(model_root)
-            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                path.parent.name
-            )
+            or (
+                _utilities.FlextInfraUtilitiesCodegenNamespace
+            ).facade_family_of_directory(path.parent.name)
             != c.Infra.FacadeFamily.M
         ):
             return {}
@@ -2022,9 +2027,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         """
         for path, _source in cls._editable_sources(sources):
             if not path.is_relative_to(model_root) or (
-                FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
-                    path.parent.name
-                )
+                (
+                    _utilities.FlextInfraUtilitiesCodegenNamespace
+                ).facade_family_of_directory(path.parent.name)
                 != c.Infra.FacadeFamily.M
             ):
                 continue
@@ -2135,7 +2140,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner) or (
                     owner is target
                     or target
-                    not in FlextInfraUtilitiesDeclarationPayload.class_ancestry(owner)
+                    not in (
+                        _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
+                    ).class_ancestry(owner)
                 ):
                     continue
                 parent = scope.parent

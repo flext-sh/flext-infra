@@ -11,12 +11,7 @@ from collections.abc import Callable, Mapping, MutableMapping
 from pathlib import Path
 
 from flext_infra import c, m, p
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodBindingChain
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeRuntimeModules,
-    FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-)
+from flext_infra._utilities import _codemod, _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
@@ -41,12 +36,12 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         # A caller that already parsed ``source`` passes its module, so the
         # scopes handed to ``replacement`` are the caller's own objects.
         if module is None:
-            module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                 project,
                 source,
-                resource=FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
-                    resource, resource.path
-                ),
+                resource=(
+                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                ).require_file_resource(resource, resource.path),
             )
         edits: list[p.Infra.SourceRewrite] = []
         tree = ast.parse(source)
@@ -119,7 +114,7 @@ class FlextInfraUtilitiesTypesSemanticNesting(
                 lines[node.end_lineno - 1].encode()[: node.end_col_offset].decode()
             )
             constants.append((
-                FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node),
+                _rope.FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node),
                 sum(map(len, lines[: node.end_lineno - 1])) + len(end_prefix),
                 node.value,
             ))
@@ -142,7 +137,7 @@ class FlextInfraUtilitiesTypesSemanticNesting(
             protected=protected,
             module=module,
         )
-        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        return _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             native[1],
             source,
             edits,
@@ -162,8 +157,8 @@ class FlextInfraUtilitiesTypesSemanticNesting(
 
         """
         project, module, scope = native
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        proof = FlextInfraUtilitiesCodemodBindingChain
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        proof = _codemod.FlextInfraUtilitiesCodemodBindingChain
         actual = runtime.expression_name(scope, expression)
         if isinstance(actual, p.Infra.RopeImportedName) and not (
             proof.single_reaching_declarations(module, scope, expression)
@@ -202,10 +197,10 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         if not all(part.isidentifier() for part in expression.split(".")):
             msg = f"quoted type destination is not an identifier chain: {expression}"
             raise TypeError(msg)
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
         root = expression.partition(".")[0]
         module = scope.pyobject.get_module()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
             msg = "quoted type scope has no declaring module"
             raise ValueError(msg)
         local = runtime.expression_name(scope, root)

@@ -18,8 +18,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra import _utilities, c, p, t
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
@@ -107,7 +106,7 @@ class FlextInfraUtilitiesSemanticCutoverTestNamespaceImports(
 
         """
         declaration = (
-            FlextInfraUtilitiesProjectManagedArtifacts
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
             .load_repository_declaration_inputs(root, source_project=project)
             .unwrap()
             .spec.project

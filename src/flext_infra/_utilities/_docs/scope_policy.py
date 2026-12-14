@@ -11,8 +11,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra import _typings, _utilities, c, p, t
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 
 
@@ -76,7 +75,7 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
         if not isinstance(value, dict):
             msg = f"docs config root must be a mapping: {path}"
             raise TypeError(msg)
-        validated = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(value)
+        validated = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(value)
         return dict(validated)
 
     @staticmethod
@@ -150,9 +149,11 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
 
         """
         if policy is None:
-            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
-                project_root
-            ).unwrap()
+            policy = (
+                (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+                .load_codegen_policy(project_root)
+                .unwrap()
+            )
         return frozenset(
             relative_path
             for relative_path in relative_paths

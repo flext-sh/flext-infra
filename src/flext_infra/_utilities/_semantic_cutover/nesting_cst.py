@@ -20,17 +20,15 @@ from libcst.metadata import (
 )
 
 from flext_infra import FlextInfraSyntaxTree, c, m, p, t
+from flext_infra._utilities import _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
-    FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
     FlextInfraUtilitiesSemanticCutoverNestingReferences,
-    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -229,9 +227,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             return body
         annotation = cls._member_annotation(item, *native)
         if annotation is not None:
-            parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
-                item.text, 0, len(item.text), "="
-            )
+            parts = (
+                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+            ).expression_segments(item.text, 0, len(item.text), "=")
             value = item.text[parts[-1][0] : parts[-1][1]]
             return (
                 f"{cls._native_member_name(item)}: "
@@ -410,10 +408,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         last = min(module.lines.get_line_end(owner.get_end()) + 1, len(source))
         if owner.get_body_start() == owner.get_start():
             regions = (
-                FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
-                    header.text, 0, len(header.text), ":"
-                )
-            )
+                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+            ).expression_segments(header.text, 0, len(header.text), ":")
             match regions:
                 case [_, body_region]:
                     first = header.start_offset + body_region[0]
@@ -554,9 +550,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                     )
                 )
                 continue
-            parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
-                item.text, 0, len(item.text), "="
-            )
+            parts = (
+                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+            ).expression_segments(item.text, 0, len(item.text), "=")
             begin, end = parts[-1]
             edits.append(
                 m.Infra.SourceRewrite(
@@ -592,7 +588,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             project, source, resource=resource
         )
         facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        typing = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+        typing = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
             project.get_module("typing")
         )
         selection = cls._nesting_selection(module, facts, definitions)
@@ -760,7 +756,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         metadata: list[str] = []
         registrations = False
         patterns = cls._pytest_collection_patterns(Path(project.root.real_path))
-        original = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        original = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         for node in owner.body:
             if isinstance(node, ast.ClassDef):
                 if (
@@ -955,9 +951,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             c.Infra.StatementCategory.TYPE_ALIAS,
         }:
             return (statement,)
-        regions = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
-            statement.text, 0, len(statement.text), ";"
-        )
+        regions = (
+            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        ).expression_segments(statement.text, 0, len(statement.text), ";")
         if len(regions) <= 1:
             return (statement,)
         return tuple(
@@ -991,7 +987,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         module: p.Infra.RopePyModule,
         typing: p.Infra.RopeSemanticModule,
     ) -> str | None:
-        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
         if (
             statement.category
             not in {

@@ -16,25 +16,20 @@ from collections.abc import (
     Sequence,
 )
 from pathlib import Path
-from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProtectedEdit
+import flext_infra
+from flext_infra import _typings, _utilities, c, m, p, r, t
+from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeHelpers,
     FlextInfraUtilitiesRopeImports,
-    FlextInfraUtilitiesRopeRuntime,
 )
 
 
 class FlextInfraUtilitiesRefactorCensus:
     """Census and source introspection helpers for refactor tools."""
-
-    _census_log: ClassVar[p.Logger] = u.fetch_logger(__name__)
 
     @staticmethod
     def export_pydantic_json(model_payload: p.BaseModel, export_path: Path) -> None:
@@ -177,7 +172,7 @@ class FlextInfraUtilitiesRefactorCensus:
 
         """
         if sites and all(site.surface == c.Infra.DIR_TESTS for site in sites):
-            tree = FlextInfraUtilitiesRopeRuntime.build_string_module(
+            tree = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
                 rope.rope_project, source
             ).get_ast()
             ranges = tuple(
@@ -255,7 +250,7 @@ class FlextInfraUtilitiesRefactorCensus:
         if resource is None:
             return ()
         declared_imports = (
-            FlextInfraUtilitiesRopeAnalysis.resolve_declared_module_imports(
+            _rope.FlextInfraUtilitiesRopeAnalysis.resolve_declared_module_imports(
                 rope.rope_project,
                 resource,
             )
@@ -274,7 +269,7 @@ class FlextInfraUtilitiesRefactorCensus:
             alias_offset = None
             for line_number in range(1, len(lines) + 1):
                 alias_offset = (
-                    FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
+                    _rope.FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
                         lines,
                         line=line_number,
                         symbol=alias_name,
@@ -386,9 +381,9 @@ class FlextInfraUtilitiesRefactorCensus:
                     source,
                     candidate.object_name,
                 )
-            source = FlextInfraUtilitiesProtectedEdit.remove_orphaned_text_imports(
-                original_source, source
-            )
+            source = (
+                _utilities.FlextInfraUtilitiesProtectedEdit
+            ).remove_orphaned_text_imports(original_source, source)
             updates[file_path] = (
                 FlextInfraUtilitiesRefactorCensus.normalize_top_level_spacing(source)
             )
@@ -444,19 +439,21 @@ class FlextInfraUtilitiesRefactorCensus:
         resource = rope.resource(file_path)
         if resource is None:
             return ()
-        attributes = FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        attributes = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
             rope.rope_project,
             resource,
         ).get_attributes()
         target_pyname = attributes.get(target_name)
-        if target_pyname is None or FlextInfraUtilitiesRopeRuntime.imported_name(
+        if target_pyname is None or _rope.FlextInfraUtilitiesRopeRuntime.imported_name(
             target_pyname,
         ):
             return ()
         target_object = target_pyname.get_object()
         alias_names: set[str] = set()
         for name, pyname in attributes.items():
-            if name == target_name or FlextInfraUtilitiesRopeRuntime.imported_name(
+            if name == target_name or (
+                _rope.FlextInfraUtilitiesRopeRuntime
+            ).imported_name(
                 pyname,
             ):
                 continue
@@ -531,7 +528,7 @@ class FlextInfraUtilitiesRefactorCensus:
         definition_resource = rope.resource(definition_path)
         if definition_resource is None:
             return None
-        offset = FlextInfraUtilitiesRopeAnalysis.find_definition_offset(
+        offset = _rope.FlextInfraUtilitiesRopeAnalysis.find_definition_offset(
             rope.rope_project,
             definition_resource,
             target_name,
@@ -709,15 +706,21 @@ class FlextInfraUtilitiesRefactorCensus:
                 The resulting ``str``.
 
             """
-            body: str = t.Infra.STR_ADAPTER.validate_python(match.group("body"))
+            body: str = _typings.FlextInfraTypesAdapters.STR.validate_python(
+                match.group("body")
+            )
             entries = [entry.strip() for entry in body.split(",") if entry.strip()]
             remaining = [entry for entry in entries if entry not in quoted_target]
             result: str
             if len(remaining) == len(entries):
-                original_text: str = t.Infra.STR_ADAPTER.validate_python(match.group(0))
+                original_text: str = (
+                    _typings.FlextInfraTypesAdapters.STR.validate_python(match.group(0))
+                )
                 result = original_text
             else:
-                prefix: str = t.Infra.STR_ADAPTER.validate_python(match.group("prefix"))
+                prefix: str = _typings.FlextInfraTypesAdapters.STR.validate_python(
+                    match.group("prefix")
+                )
                 result = f"{prefix}[{', '.join(remaining)}]"
             return result
 
@@ -728,18 +731,26 @@ class FlextInfraUtilitiesRefactorCensus:
                 The resulting ``str``.
 
             """
-            body: str = t.Infra.STR_ADAPTER.validate_python(match.group("body"))
+            body: str = _typings.FlextInfraTypesAdapters.STR.validate_python(
+                match.group("body")
+            )
             if "\n" not in body:
-                original_text: str = t.Infra.STR_ADAPTER.validate_python(match.group(0))
+                original_text: str = (
+                    _typings.FlextInfraTypesAdapters.STR.validate_python(match.group(0))
+                )
                 result = original_text
             else:
                 entries = [entry.strip() for entry in body.split(",") if entry.strip()]
                 remaining = [entry for entry in entries if entry not in quoted_target]
                 if len(remaining) == len(entries):
-                    original_text = t.Infra.STR_ADAPTER.validate_python(match.group(0))
+                    original_text = (
+                        _typings.FlextInfraTypesAdapters.STR.validate_python(
+                            match.group(0)
+                        )
+                    )
                     result = original_text
                 else:
-                    prefix: str = t.Infra.STR_ADAPTER.validate_python(
+                    prefix: str = _typings.FlextInfraTypesAdapters.STR.validate_python(
                         match.group("prefix"),
                     )
                     if not remaining:
@@ -771,7 +782,7 @@ class FlextInfraUtilitiesRefactorCensus:
         try:
             rope.rope_project.validate()
         except RecursionError as exc:
-            FlextInfraUtilitiesRefactorCensus._census_log.warning(
+            u.warning(
                 "rope_validate_recursion_limit",
                 candidate=candidate.file_path,
                 error=str(exc),
@@ -866,14 +877,16 @@ class FlextInfraUtilitiesRefactorCensus:
             return r[bool].from_failure(planned)
         updates = planned.unwrap()[0]
         try:
-            applied, reports = FlextInfraUtilitiesProtectedEdit.preview_source_writes(
+            applied, reports = (
+                _utilities.FlextInfraUtilitiesProtectedEdit
+            ).preview_source_writes(
                 updates,
                 workspace=workspace,
                 source_preview=source_preview,
                 gates=options.gates,
             )
         except RuntimeError as exc:
-            FlextInfraUtilitiesRefactorCensus._census_log.warning(
+            u.warning(
                 "census_preview_candidate_rejected",
                 candidate=candidate.file_path,
                 object_name=candidate.object_name,
@@ -929,7 +942,9 @@ class FlextInfraUtilitiesRefactorCensus:
             if post_apply_hook is not None:
                 post_apply_hook(workspace)
 
-        applied, reports = FlextInfraUtilitiesProtectedEdit.protected_source_writes(
+        applied, reports = (
+            _utilities.FlextInfraUtilitiesProtectedEdit
+        ).protected_source_writes(
             updates,
             request=m.Infra.ProtectedSourceWritesRequest(
                 workspace=workspace,
@@ -1006,7 +1021,7 @@ class FlextInfraUtilitiesRefactorCensus:
             resolved_source,
             resolved_destination,
             ignore=shutil.ignore_patterns(
-                *config.Infra.codegen.validation_clone_excluded_dirs,
+                *flext_infra.config.Infra.codegen.validation_clone_excluded_dirs,
             ),
             symlinks=False,
         )

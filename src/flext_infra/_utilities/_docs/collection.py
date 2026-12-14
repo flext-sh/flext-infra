@@ -14,12 +14,11 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra import _utilities, c, m
+from flext_infra._utilities import _docs
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsCollectionSources,
     FlextInfraUtilitiesDocsContract,
-    FlextInfraUtilitiesDocsRender,
 )
 
 if TYPE_CHECKING:
@@ -491,16 +490,20 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             ValueError: If an influential tooling input changed after capture.
 
         """
-        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
-            root,
-        ).unwrap()
+        tooling = (
+            (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
+            .load_tooling_inputs(
+                root,
+            )
+            .unwrap()
+        )
         for state in tooling.sources:
             previous = states.get(state.path)
             if previous is not None and previous != state:
                 msg = f"collection tooling changed after capture: {state.path}"
                 raise ValueError(msg)
             states[state.path] = state
-        return FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
+        return _docs.FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
             tooling.document,
         )
 

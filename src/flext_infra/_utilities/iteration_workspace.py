@@ -13,12 +13,9 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-)
+import flext_infra
+from flext_infra import _utilities, c, m, p, r
+from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
 
 
 class FlextInfraUtilitiesIterationWorkspace:
@@ -55,7 +52,9 @@ class FlextInfraUtilitiesIterationWorkspace:
                     reason="Repository declares no pyproject manifest",
                 ),
             )
-        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+        loaded = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).load_codegen_inputs(
             target.root,
         )
         if loaded.failure:
@@ -354,9 +353,9 @@ class FlextInfraUtilitiesIterationWorkspace:
                 smaller, cannot hold one worker.
 
         """
-        budget = config.Infra.execution_budget
+        budget = flext_infra.config.Infra.execution_budget
         memory_gib = min(
-            budget.memory_gib, FlextInfraUtilitiesBase.physical_memory_gib()
+            budget.memory_gib, _utilities.FlextInfraUtilitiesBase.physical_memory_gib()
         )
         if memory_gib < worker_memory_gb:
             msg = (
@@ -364,7 +363,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                 f"physical memory) cannot hold one {worker_memory_gb} GiB worker"
             )
             raise ValueError(msg)
-        return FlextInfraUtilitiesBase.pool_width(
+        return _utilities.FlextInfraUtilitiesBase.pool_width(
             budget.max_parallel, per_worker_gib=worker_memory_gb
         )
 

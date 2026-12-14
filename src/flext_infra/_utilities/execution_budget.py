@@ -24,7 +24,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config
+import flext_infra
+from flext_infra import c
 
 
 class FlextInfraUtilitiesExecutionBudget:
@@ -38,7 +39,7 @@ class FlextInfraUtilitiesExecutionBudget:
             Environment overrides for the current process or its children.
 
         """
-        budget = config.Infra.execution_budget
+        budget = flext_infra.config.Infra.execution_budget
         jobs = budget.max_parallel
         flags, marker, assignments = env.get("MAKEFLAGS", "").partition(" -- ")
         pattern = r"(?<!\S)(?:-?j|--jobs)(?:[= ]?(\d+))?(?!\S)"
@@ -74,7 +75,7 @@ class FlextInfraUtilitiesExecutionBudget:
         if os.name == "posix":
             try:
                 current = os.getpriority(os.PRIO_PROCESS, 0)
-                floor = config.Infra.execution_budget.nice_floor
+                floor = flext_infra.config.Infra.execution_budget.nice_floor
                 if current < floor:
                     os.setpriority(os.PRIO_PROCESS, 0, floor)
             except OSError as exc:
@@ -161,7 +162,7 @@ class FlextInfraUtilitiesExecutionBudget:
             The 1-minute load average divided by the host CPU count.
 
         """
-        source = Path(config.Infra.execution_budget.load_source)
+        source = Path(flext_infra.config.Infra.execution_budget.load_source)
         load = float(source.read_text(encoding=c.DEFAULT_ENCODING).split()[0])
         return load / cls.host_cpus()
 
@@ -197,7 +198,7 @@ class FlextInfraUtilitiesExecutionBudget:
 
         """
         physical_gib = cls.physical_memory_gib()
-        budget = config.Infra.execution_budget
+        budget = flext_infra.config.Infra.execution_budget
         width = min(
             requested,
             budget.max_parallel if remaining is None else remaining,
@@ -218,7 +219,7 @@ class FlextInfraUtilitiesExecutionBudget:
             The width one worker may spend, at least one.
 
         """
-        budget = config.Infra.execution_budget
+        budget = flext_infra.config.Infra.execution_budget
         total = budget.max_parallel if remaining is None else remaining
         return max(1, min(total, cls.process_cpus()) // max(1, width))
 

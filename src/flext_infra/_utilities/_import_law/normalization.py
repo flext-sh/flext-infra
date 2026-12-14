@@ -16,28 +16,18 @@ from typing import ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r, t
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenFilePlan,
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
+    _rope,
+    _semantic_cutover,
 )
 from flext_infra._utilities._import_law import (
     FlextInfraUtilitiesImportLawGraph,
     FlextInfraUtilitiesImportLawPlacement,
     FlextInfraUtilitiesImportLawRoutes,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeModulePatch,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeSourceBasesAliases,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesSemanticCutoverOwnMro,
 )
 
 
@@ -153,7 +143,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             if FlextInfraUtilitiesCodegenFilePlan.codegen_file_requires_effect(plan)
         }
         with ExitStack() as stack:
-            source_project = FlextInfraUtilitiesRopeRuntime.snapshot_project(
+            source_project = _rope.FlextInfraUtilitiesRopeRuntime.snapshot_project(
                 snapshot.engine,
                 {
                     path: text
@@ -184,7 +174,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 source_project, resources=resources
             )
             member_resolver = (
-                FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
+                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
                     source_project,
                     sources={
                         module: (path, sources[path])
@@ -203,21 +193,31 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             if plans.failure:
                 return plans
-            candidate = dict(sources)
-            candidate.update(
-                (
-                    plan.path,
-                    plan.desired_content.decode(c.DEFAULT_ENCODING),
+            # The immutable graph already includes every initializer effect.
+            # Only rewritten imports can change the graph we must validate.
+            verified = source_project
+            if plans.value:
+                candidate = dict(sources)
+                candidate.update(
+                    (
+                        plan.path,
+                        plan.desired_content.decode(c.DEFAULT_ENCODING),
+                    )
+                    for plan in plans.value
+                    if plan.desired_content is not None
                 )
-                for plan in plans.value
-                if plan.desired_content is not None
-            )
-            verified = FlextInfraUtilitiesRopeRuntime.snapshot_project(
-                snapshot.engine, candidate, declared_files=declared_files
-            )
-            stack.callback(verified.close)
+                verified = _rope.FlextInfraUtilitiesRopeRuntime.snapshot_project(
+                    snapshot.engine, candidate, declared_files=declared_files
+                )
+                stack.callback(verified.close)
+                import_graph, modules = cls.snapshot_import_graph(
+                    verified,
+                    resources=cls._import_law_import_resources(
+                        verified, tuple(sorted(owned))
+                    ),
+                )
             if message := cls._import_law_cycle_message(
-                root, verified, tuple(sorted(owned)), runtime_diagnostics
+                root, verified, import_graph, modules, runtime_diagnostics
             ):
                 return result_type.fail(message)
             return result_type.ok((*initializer_effects.values(), *plans.value))
@@ -227,7 +227,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls,
         root: Path,
         project: p.Infra.RopeProject,
-        paths: Sequence[Path],
+        graph: Mapping[str, frozenset[str]],
+        modules: Mapping[Path, str],
         runtime_diagnostics: Mapping[str, t.StrTuple],
     ) -> str | None:
         """Describe retained cycles using the verified candidate's native graph.
@@ -236,9 +237,6 @@ class FlextInfraUtilitiesImportLawNormalization(
             The cycle diagnostic, or None when the candidate has no cycles.
 
         """
-        graph, modules = cls.snapshot_import_graph(
-            project, resources=cls._import_law_import_resources(project, paths)
-        )
         cycles = cls.project_import_cycles(graph)
         if not cycles:
             return None
@@ -277,7 +275,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         """
         resources: list[t.Infra.RopeFile] = []
         for path in paths:
-            resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
+            resource = _rope.FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                 project, path
             )
             if resource is None:
@@ -350,7 +348,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                     desired_content=normalized_source.encode(c.DEFAULT_ENCODING),
                     desired_mode=before.value.mode
                     if before.value.content is not None
-                    else config.Infra.codegen.modes.file_default,
+                    else flext_infra.config.Infra.codegen.modes.file_default,
                     owner="import-normalization",
                 )
             )
@@ -378,15 +376,19 @@ class FlextInfraUtilitiesImportLawNormalization(
         """
         with ExitStack() as stack:
             origin = stack.enter_context(
-                FlextInfraUtilitiesRopeCore.open_import_project(project_root)
+                _rope.FlextInfraUtilitiesRopeCore.open_import_project(project_root)
             )
             candidate = dict(sources or {})
             candidate[file_path] = source
-            project = FlextInfraUtilitiesRopeRuntime.snapshot_project(origin, candidate)
+            project = (_rope.FlextInfraUtilitiesRopeRuntime).snapshot_project(
+                origin, candidate
+            )
             stack.callback(project.close)
             observed_graph, modules = cls.snapshot_import_graph(project)
             working_sources = {path: project.source_text(path) for path in modules}
-            members = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
+            members = (
+                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
+            ).source_member_resolver(
                 project,
                 sources={
                     module: (path, working_sources[path])
@@ -408,7 +410,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             if normalized.failure:
                 return normalized
             candidate[file_path] = normalized.value
-            verified = FlextInfraUtilitiesRopeRuntime.snapshot_project(
+            verified = _rope.FlextInfraUtilitiesRopeRuntime.snapshot_project(
                 origin, candidate
             )
             stack.callback(verified.close)
@@ -532,7 +534,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 value=(None, source),
             )
         namespace_dir, module = located
-        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+        namespace = _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
             namespace_dir, project_root=project_root, source_project=inputs[2]
         )
         root_exports = cls.import_lazy_exports(
@@ -555,7 +557,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             return r[tuple[p.Infra.ImportLawPass | None, str]].from_failure(candidate)
         current = candidate.value
         tree = ast.parse(current, filename=str(file_path))
-        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         state = m.Infra.ImportLawPass(
             scope=m.Infra.ImportLawScope(
                 project_root=project_root.resolve(),
@@ -613,7 +615,7 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         tree = ast.parse(current, filename=str(state.scope.file_path))
-        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         return state.model_copy(
             update={
                 "tree": tree,
@@ -644,15 +646,17 @@ class FlextInfraUtilitiesImportLawNormalization(
             failure.
 
         """
-        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(project, file_path)
-        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        resource = (_rope.FlextInfraUtilitiesRopeRuntime).file_resource_at(
+            project, file_path
+        )
+        native = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         if native.source_code != source:
             return r[str].fail(
                 f"Import normalization source differs from its candidate: {file_path}",
             )
-        unaliased = FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
-            native, package=namespace
-        )
+        unaliased = (
+            _rope.FlextInfraUtilitiesRopeModulePatch
+        ).unalias_own_package_imports(native, package=namespace)
         if unaliased.failure:
             return unaliased
         return cls._clean_typing_scaffold(project, file_path, unaliased.value)
@@ -667,14 +671,16 @@ class FlextInfraUtilitiesImportLawNormalization(
             The candidate text after native typing cleanup or its failure.
 
         """
-        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(project, file_path)
-        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        with FlextInfraUtilitiesRopeModulePatch.candidate_module(
+        resource = (_rope.FlextInfraUtilitiesRopeRuntime).file_resource_at(
+            project, file_path
+        )
+        native = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
             native, source
         ) as candidate:
-            return FlextInfraUtilitiesRopeModulePatch.strip_type_checking_scaffold(
-                candidate
-            )
+            return (
+                _rope.FlextInfraUtilitiesRopeModulePatch
+            ).strip_type_checking_scaffold(candidate)
 
     @classmethod
     def _import_law_deferred_class_lines(
@@ -952,7 +958,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             source_project=state.source_project,
         ) as (project, _sources):
             return r[str].ok(
-                value=FlextInfraUtilitiesSemanticCutoverOwnMro.rewrite_own_family_members(
+                value=(
+                    _semantic_cutover.FlextInfraUtilitiesSemanticCutoverOwnMro
+                ).rewrite_own_family_members(
                     (project, scope.file_path, source),
                     routes,
                     {bound: route[0] for bound, route in elected.items()},
@@ -1044,7 +1052,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         scope = state.scope
         if scope.family_letter is None:
             return {}
-        family = FlextInfraUtilitiesCodegenNamespace.facade_families()[
+        family = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
             scope.family_letter
         ]
         definitions = cls._import_law_local_definitions(state.tree)
@@ -1109,7 +1117,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         suffix = ".".join((*owners[1:], member))
         if declaring == state.scope.module:
             after = member_resolver(f"{declaring}.{owners[0]}.{suffix}")
-            if not FlextInfraUtilitiesRopeRuntime.same_name(before, after):
+            if not _rope.FlextInfraUtilitiesRopeRuntime.same_name(before, after):
                 message = "Own-family local spelling changes native identity"
                 raise ValueError(message)
             return declaring, owners[0], suffix
@@ -1122,8 +1130,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         after = member_resolver(f"{module}.{owners[0]}.{suffix}")
         if (
             declared is None
-            or not FlextInfraUtilitiesRopeRuntime.same_name(exported, declared)
-            or not FlextInfraUtilitiesRopeRuntime.same_name(before, after)
+            or not _rope.FlextInfraUtilitiesRopeRuntime.same_name(exported, declared)
+            or not _rope.FlextInfraUtilitiesRopeRuntime.same_name(before, after)
         ):
             message = (
                 "Own-family replacement changes native identity: "
@@ -1299,7 +1307,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             ValueError: No non-self lazy export publishes the declaring owner.
 
         """
-        published = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+        published = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
             project.get_module(module)
         )
         resource = published.get_resource()
@@ -1311,9 +1319,11 @@ class FlextInfraUtilitiesImportLawNormalization(
         source = (
             state.sources[path]
             if state.sources is not None and path in state.sources
-            else FlextInfraUtilitiesRopeRuntime.require_file_resource(init, path).read()
+            else (_rope.FlextInfraUtilitiesRopeRuntime)
+            .require_file_resource(init, path)
+            .read()
         )
-        routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
+        routes = _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
             module, path, source, project=project, pymodule=published
         )
         if owner not in routes or module == state.scope.module:
@@ -1469,9 +1479,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                     if isinstance(node, ast.ImportFrom) and target == scope.namespace
                     else target
                 )
-                family = FlextInfraUtilitiesCodegenNamespace.facade_families()[
-                    scope.family_letter
-                ]
+                family = (
+                    _utilities.FlextInfraUtilitiesCodegenNamespace
+                ).facade_families()[scope.family_letter]
                 if provider not in {
                     f"{scope.namespace}.{family.module}",
                     f"{scope.namespace}.{scope.family_letter}",
@@ -1600,7 +1610,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         """
         if module == state.scope.namespace or state.source_project is None:
             return None
-        parsed = FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+        parsed = _rope.FlextInfraUtilitiesRopeRuntime.require_parsed_module(
             state.source_project.get_module(module)
         )
         resource = parsed.get_resource()
@@ -1610,7 +1620,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             # A package's source is its initializer, read through Rope's
             # public resource and module API.
             resource = resource.get_child(c.Infra.INIT_PY)
-            parsed = FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+            parsed = _rope.FlextInfraUtilitiesRopeRuntime.require_parsed_module(
                 state.source_project.get_pymodule(resource)
             )
         sources = state.sources
@@ -1687,22 +1697,22 @@ class FlextInfraUtilitiesImportLawNormalization(
                     # module for their variables, so they are never resolved.
                     continue
                 native = (
-                    FlextInfraUtilitiesRopeRuntime
+                    _rope.FlextInfraUtilitiesRopeRuntime
                     .qualified_name(
                         state.source_project, alias.name, module_name=dependency
                     )
                     .get_object()
                     .get_module()
                     if isinstance(node, ast.ImportFrom)
-                    else FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+                    else _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
                         state.source_project.get_module(dependency)
                     )
                 )
                 if native is None:
                     return None
-                identity = FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
-                    native, source_project=state.source_project
-                )
+                identity = (
+                    _utilities.FlextInfraUtilitiesProjectDiscovery
+                ).module_name_for_provider(native, source_project=state.source_project)
                 if (
                     identity == state.scope.namespace
                     or identity.startswith(f"{state.scope.namespace}.")

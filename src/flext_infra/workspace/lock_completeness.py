@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, u
+import flext_infra
+from flext_infra import c, m, p, r, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -65,7 +66,9 @@ class FlextInfraWorkspaceLockCompleteness:
                 check=False,
                 cwd=selected.runtime_root,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
+                remove_env_keys=(
+                    flext_infra.config
+                ).Infra.codegen.make.native_environment_unset,
                 timeout=c.Infra.TIMEOUT_LONG,
             ),
         )

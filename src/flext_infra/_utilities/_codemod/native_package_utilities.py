@@ -23,28 +23,18 @@ from typing import is_protocol
 
 from flext_cli import u
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
+import flext_infra
+from flext_infra import FlextInfraConfig, _utilities, c, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesFacadeMembers,
-    FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesPythonModel,
     FlextInfraUtilitiesWorkspaceSnapshot,
+    _codemod,
+    _pyproject,
+    _rope,
 )
-from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNative,
-    FlextInfraUtilitiesCodemodRules,
-)
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeSourceBasesAliases,
-)
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisWorkspace,
-)
+from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodNative
+from flext_infra._utilities._rope import _analysis
 
 
 class FlextInfraUtilitiesCodemodNativePackage:
@@ -82,7 +72,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         root = project.resolve()
-        index = FlextInfraUtilitiesRopeAnalysisWorkspace.index_rope_workspace(
+        index = _analysis.FlextInfraUtilitiesRopeAnalysisWorkspace.index_rope_workspace(
             snapshot, root
         )
         project_files = frozenset(
@@ -180,7 +170,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The metadata candidates, excluding the already-owned package.
 
         """
-        own = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
+        own = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            project
+        )
         return tuple(
             sorted(
                 module
@@ -209,7 +201,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         observed = snapshot.provider_aliases.get(package)
         if observed is not None:
             return observed
-        module = FlextInfraUtilitiesRopeCore.package_initializer(
+        module = _rope.FlextInfraUtilitiesRopeCore.package_initializer(
             snapshot.engine, package
         )
         if module is None:
@@ -218,7 +210,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         if resource is None:
             message = f"installed package initializer has no resource: {package}"
             raise ValueError(message)
-        routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
+        routes = _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
             package,
             Path(resource.real_path),
             module.source_code,
@@ -254,7 +246,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         """
         if not cls.codemod_provider_aliases(snapshot, package):
             return None
-        declaring = FlextInfraUtilitiesRopeCore.package_initializer(
+        declaring = _rope.FlextInfraUtilitiesRopeCore.package_initializer(
             snapshot.engine, package
         )
         if declaring is None:
@@ -316,7 +308,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         """
         del snapshot
         roots = sorted({
-            FlextInfraUtilitiesPyprojectConform.project_package_name(
+            _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
                 project.absolute()
             ),
             *c.Infra.NON_PUBLIC_LAZY_ROOTS,
@@ -347,7 +339,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The ``utils`` mapping every generated name shape carries.
 
         """
-        binding = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
+        binding = (
+            _codemod.FlextInfraUtilitiesCodemodRules
+        ).codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             c.Infra.CODEMOD_NAME_BINDING_UTILITY,
             snapshot=snapshot,
@@ -519,7 +513,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         resolvable = cls.codemod_header_resolvable_names(facts)
         tier_letters = frozenset(
             letter
-            for letter in config.Infra.tooling.lazy_init.import_layer_order
+            for letter in flext_infra.config.Infra.tooling.lazy_init.import_layer_order
             if len(letter) == 1
         )
         for name, packages in cls._codemod_declaring_packages(facts).items():
@@ -617,11 +611,11 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The letter's layer rank.
 
         """
-        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
         return order.index(
             letter
             if letter in order
-            else config.Infra.tooling.lazy_init.layer_aliases.get(
+            else flext_infra.config.Infra.tooling.lazy_init.layer_aliases.get(
                 letter, c.Infra.IMPORT_LAW_BASE_LAYER
             )
         )
@@ -711,7 +705,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 for package in relative.parents
                 if package.name.startswith("_") and not package.name.startswith("__")
             )
-            parts = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+            parts = _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                 path, project_root=root
             ).split(".")
             owner = FlextInfraUtilitiesCodemodNativePackage._codemod_namespace_owner(
@@ -746,7 +740,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         snapshot, root = context
-        public = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        public = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
         namespaces = frozenset(
             FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(root)
         )
@@ -806,9 +802,13 @@ class FlextInfraUtilitiesCodemodNativePackage:
             if not reads:
                 return True
             if upstream not in exposed:
-                facade = FlextInfraUtilitiesFacadeMembers.facade_source_classes(
-                    upstream, (letter,), source_project=snapshot.engine
-                ).get(letter)
+                facade = (
+                    (_utilities.FlextInfraUtilitiesFacadeMembers)
+                    .facade_source_classes(
+                        upstream, (letter,), source_project=snapshot.engine
+                    )
+                    .get(letter)
+                )
                 exposed[upstream] = (
                     frozenset()
                     if facade is None
@@ -863,7 +863,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
             module = FlextInfraUtilitiesPythonModel.python_model_module_at(
                 run,
                 root / relative,
-                FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                     root / relative, project_root=root
                 ),
             )
@@ -2166,8 +2166,10 @@ class FlextInfraUtilitiesCodemodNativePackage:
         if not files:
             return ()
 
-        law = FlextInfraUtilitiesImportLaw
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        law = _utilities.FlextInfraUtilitiesImportLaw
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
         bootstrap = law.snapshot_bootstrap_dependencies(snapshot, root, package)
         namespaces = frozenset(
             FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(root)
@@ -2233,10 +2235,12 @@ class FlextInfraUtilitiesCodemodNativePackage:
 
         """
         FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(snapshot, path)
-        return FlextInfraUtilitiesRopeRuntime.require_source_module(
-            FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        return _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
+            _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 snapshot.engine,
-                FlextInfraUtilitiesRopeRuntime.file_resource_at(snapshot.engine, path),
+                (_rope.FlextInfraUtilitiesRopeRuntime).file_resource_at(
+                    snapshot.engine, path
+                ),
             )
         ).get_source_binding_index()
 
@@ -2326,7 +2330,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The sorted facade package names the project reaches.
 
         """
-        own = FlextInfraUtilitiesPyprojectConform.project_package_name(
+        own = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
             project.absolute()
         )
         return tuple(
@@ -2359,7 +2363,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
             ValueError: If the provider does not declare a required utility.
 
         """
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(
+        package = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
             project.absolute()
         )
         catalog = (
@@ -2370,9 +2374,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
         shape = c.Infra.CODEMOD_EXTERNAL_IMPORT_SHAPE
         rule_id = f"{shape}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
         roles = (c.Infra.IMPORT_LAW_LAYER_ZERO_ROLE, c.Infra.IMPORT_LAW_FAMILY_ROLE)
-        utility_rules = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rules(
-            catalog, snapshot=snapshot
-        )
+        utility_rules = (
+            _codemod.FlextInfraUtilitiesCodemodRules
+        ).codemod_provider_utility_rules(catalog, snapshot=snapshot)
         try:
             utilities: dict[str, t.JsonValue] = {
                 name: dict(utility_rules[name])
@@ -2409,7 +2413,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
         ]
         if ignores:
             document["ignores"] = ignores
-        return FlextInfraUtilitiesCodemodRules.tests_tier_documents(document, ignores)
+        return (_codemod.FlextInfraUtilitiesCodemodRules).tests_tier_documents(
+            document, ignores
+        )
 
     @classmethod
     def codemod_library_type_rules(
@@ -2427,7 +2433,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
             The library-type rule document keyed by id.
 
         """
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(
+        package = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
             project.absolute()
         )
         facade = c.Infra.CODEMOD_FACADE_PACKAGE_UTILITY
@@ -2551,7 +2557,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         # The tests-tier delta names pytest types directly (pytest fixtures
         # and hooks); every other library type there still belongs to `t`.
         return {
-            **FlextInfraUtilitiesCodemodRules.tests_tier_documents(
+            **_codemod.FlextInfraUtilitiesCodemodRules.tests_tier_documents(
                 document, layer_zero
             ),
             protocol_id: {
@@ -2585,7 +2591,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         helpers: set[str] = set()
         for relative in cls.codemod_layer_zero_files(snapshot, project):
             path = project.resolve() / relative
-            located = FlextInfraUtilitiesImportLaw.snapshot_import_namespace(
+            located = _utilities.FlextInfraUtilitiesImportLaw.snapshot_import_namespace(
                 snapshot, project.resolve(), path
             )
             if located is None:
@@ -2597,7 +2603,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
                     file_path=path,
                     namespace_dir=located[0],
                     module=located[1],
-                    layer=FlextInfraUtilitiesImportLaw.module_import_layer(located[1]),
+                    layer=(_utilities.FlextInfraUtilitiesImportLaw).module_import_layer(
+                        located[1]
+                    ),
                     own_exports=frozenset(),
                 ),
                 tree=FlextInfraUtilitiesWorkspaceSnapshot.workspace_module_tree(
@@ -2613,9 +2621,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 for name, _alias, _region in layout.aliases:
                     target = layout.module_name or name
                     if target.startswith(f"{state.scope.namespace}.") and (
-                        FlextInfraUtilitiesImportLaw.import_law_layer_zero_helper(
-                            state, target
-                        )
+                        (
+                            _utilities.FlextInfraUtilitiesImportLaw
+                        ).import_law_layer_zero_helper(state, target)
                     ):
                         helpers.add(target)
         return helpers
@@ -2647,13 +2655,15 @@ class FlextInfraUtilitiesCodemodNativePackage:
         ]
         if not files:
             return {}
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(
+        package = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
             project.absolute()
         )
         helpers = cls._layer_zero_helpers(snapshot, project)
         separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
         root_name = c.Infra.CODEMOD_ROOT_IMPORTED_NAME_UTILITY
-        root_rule = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
+        root_rule = (
+            _codemod.FlextInfraUtilitiesCodemodRules
+        ).codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             root_name,
             snapshot=snapshot,

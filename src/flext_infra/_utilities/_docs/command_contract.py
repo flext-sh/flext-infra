@@ -11,9 +11,9 @@ from collections.abc import Mapping, MutableSequence, Sequence
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
+import flext_infra
+from flext_infra import _utilities, c, m, p
+from flext_infra._utilities import _docs
 
 
 class FlextInfraUtilitiesDocsCommandContract:
@@ -82,8 +82,8 @@ class FlextInfraUtilitiesDocsCommandContract:
 
         """
         allowed = frozenset((
-            *config.Infra.codegen.make.common_arguments,
-            config.Infra.codegen.make.ci.variable,
+            *flext_infra.config.Infra.codegen.make.common_arguments,
+            flext_infra.config.Infra.codegen.make.ci.variable,
             *verb.arguments,
         ))
         for token in shlex.split(arguments, comments=True):
@@ -223,7 +223,9 @@ class FlextInfraUtilitiesDocsCommandContract:
             ValueError: If configuration loading fails without an original exception.
 
         """
-        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+        loaded = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+        ).load_codegen_inputs(
             scope.path,
         )
         if loaded.failure:
@@ -240,7 +242,7 @@ class FlextInfraUtilitiesDocsCommandContract:
         )
         issues: MutableSequence[p.Infra.AuditIssue] = []
         docs_root = scope.path / c.Infra.DIR_DOCS
-        for path in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
+        for path in _docs.FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             if not path.is_relative_to(docs_root):
                 continue
             relative_docs_path = path.relative_to(docs_root)

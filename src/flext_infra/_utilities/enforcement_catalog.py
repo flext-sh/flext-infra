@@ -11,9 +11,9 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
+from flext_infra._utilities import _codemod
 
 
 class FlextInfraUtilitiesEnforcementCatalog:
@@ -33,7 +33,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
             The ``accessor-forbidden-prefix`` util keyed by its id.
 
         """
-        prefixes = config.Infra.tooling.accessor_policy.forbidden_prefixes
+        prefixes = flext_infra.config.Infra.tooling.accessor_policy.forbidden_prefixes
         alternation = "|".join(re.escape(prefix) for prefix in prefixes)
         return {
             c.Infra.ACCESSOR_PREFIX_UTIL_ID: {"regex": f"^(?:{alternation})"},
@@ -70,8 +70,8 @@ class FlextInfraUtilitiesEnforcementCatalog:
 
         """
         result = r[p.Infra.EnforcementCatalog]
-        package_root = config.ssot_config_dir().parent
-        rules = FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
+        package_root = flext_infra.config.ssot_config_dir().parent
+        rules = _codemod.FlextInfraUtilitiesCodemodRules.codemod_catalog_rules(
             c.Infra.PACKAGE_IMPORT_NAME,
             package_root / c.Infra.CODEMOD_CONFIG_RELPATH
             if codemod_config is None
@@ -116,7 +116,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
             One claim per law id an owner declares.
 
         """
-        tooling = config.Infra.tooling
+        tooling = flext_infra.config.Infra.tooling
         enabled_ruff = FlextInfraUtilitiesEnforcementCatalog._enabled_ruff_rules()
         smells_active = c.Infra.SMELLS in c.Infra.ALLOWED_GATES
         engine = c.Infra.EnforcementEngine
@@ -131,7 +131,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 ),
                 *(
                     (engine.AST_GREP, entry.name, None, True, entry.enforce)
-                    for entry in config.Infra.codegen.ast_grep.renderers
+                    for entry in flext_infra.config.Infra.codegen.ast_grep.renderers
                 ),
                 *(
                     (engine.RUFF, rule, None, rule in enabled_ruff, laws)
@@ -153,7 +153,7 @@ class FlextInfraUtilitiesEnforcementCatalog:
                 ),
                 *(
                     (engine.CODEGEN, entry.destination, None, True, entry.enforce)
-                    for entry in config.Infra.codegen.templates.entries
+                    for entry in flext_infra.config.Infra.codegen.templates.entries
                 ),
             )
             for law in laws
@@ -198,18 +198,18 @@ class FlextInfraUtilitiesEnforcementCatalog:
             The enabled Ruff rule names among the claiming rules.
 
         """
-        tooling = config.Infra.tooling
+        tooling = flext_infra.config.Infra.tooling
         lint = tooling.tools.ruff.lint
         selected = frozenset((
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "select"
             ),
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "extend-select"
             ),
         ))
         excluded = frozenset((
-            *FlextInfraUtilitiesNativeTooling.native_tool_strings(
+            *_utilities.FlextInfraUtilitiesNativeTooling.native_tool_strings(
                 tooling, "ruff.lint", "ignore"
             ),
             *lint.ruling_disabled_rules,

@@ -10,7 +10,8 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, p, settings, u
+import flext_infra
+from flext_infra import c, p, u
 from flext_infra._promoted import FlextInfraPromotedDiscovery
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ class FlextInfraPromotedDispatch(FlextInfraPromotedDiscovery):
         args = tuple(sys.argv[1:] if argv is None else argv)
         try:
             return cls._run(args, script_roots=script_roots, spec=spec)
-        except c.Infra.PromotedRegistryError as exc:
+        except u.Infra.PromotedRegistryError as exc:
             u.Cli.error(exc.message)
             return c.Infra.ScriptExitCode.USAGE
 
@@ -63,7 +64,7 @@ class FlextInfraPromotedDispatch(FlextInfraPromotedDiscovery):
         registry = cls.discover(script_roots=script_roots, spec=workspace)
         if args[:1] == (c.Infra.PromotedSelector.VALIDATE,):
             return c.Infra.ScriptExitCode.PASS
-        requested_what = (settings.Infra.dispatch_what or "").strip()
+        requested_what = (flext_infra.settings.Infra.dispatch_what or "").strip()
         if args and args[0] not in c.Infra.PROMOTED_HELP_ARGS:
             return cls.dispatch(registry, args[0], requested_what)
         sys.stdout.write(

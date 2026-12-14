@@ -11,9 +11,8 @@ from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
+from flext_infra import _utilities, m, p, t
+from flext_infra._utilities import _rope
 
 
 class FlextInfraUtilitiesSemanticCutoverOwnMro:
@@ -100,7 +99,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             The native candidate and actual methods whose dispatch changed.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         module = cls._module(source_project, file_path, source)
         targets = tuple(
             (cls._scope_path(scope), scope.pyobject.get_name(), name)
@@ -159,7 +158,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         def admit(
             native: p.Infra.RopePyModule, match: p.Infra.RopeContractMatch
         ) -> bool:
-            if not FlextInfraUtilitiesRopeRuntime.source_module(native):
+            if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(native):
                 msg = "Own-family matching requires native source"
                 raise TypeError(msg)
             scope = (
@@ -197,7 +196,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         receivers: set[str] = set()
         for method in owner.get_scopes():
             function = method.pyobject
-            if FlextInfraUtilitiesRopeRuntime.py_function(function):
+            if _rope.FlextInfraUtilitiesRopeRuntime.py_function(function):
                 parameters = tuple(function.get_param_names(special_args=True))
                 receivers.add(
                     "cls"
@@ -220,7 +219,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         """
         _owner_path, owner_name, _target_name, receiver = route
         changed, promotions = effects
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
 
         def admit(
             native: p.Infra.RopePyModule, match: p.Infra.RopeContractMatch
@@ -275,7 +274,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         if method is None:
             return None
         target = owner.get_defined_names()[target_name].get_object()
-        if not FlextInfraUtilitiesRopeRuntime.py_function(target):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.py_function(target):
             msg = "Own MRO requires native source functions"
             raise TypeError(msg)
         parent = target.get_scope().parent
@@ -319,7 +318,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         receiver = parameters[0]
         expected = function.get_parameters().get(receiver)
         actual = context.environment.lookup(receiver)
-        same = FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        same = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.refactor.occurrences", "same_pyname"
         )
         if expected is None or actual is None or not same(expected, actual):
@@ -341,7 +340,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ValueError: If Own MRO source differs from its bound view.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if project.source_text(path) != source:
             msg = f"Own MRO source differs from its bound view: {path}"
             raise ValueError(msg)
@@ -364,7 +363,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             Each ``p.Infra.RopeProject``.
 
         """
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(project.root.real_path),
             planned_sources={path: source},
             source_project=project,
@@ -389,7 +388,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ValueError: If Own MRO native change escaped its source.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         project, path, source = context
         with cls._candidate(project, path, source):
             changes = runtime.restructure_changes(
@@ -471,7 +470,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                 msg = f"Own MRO scope has no declared binding: {path}"
                 raise ValueError(msg)
             definition = binding.get_object()
-            runtime = FlextInfraUtilitiesRopeRuntime
+            runtime = _rope.FlextInfraUtilitiesRopeRuntime
             if not runtime.py_function(definition) and not runtime.py_class(definition):
                 msg = f"Own MRO binding has no source scope: {path}"
                 raise TypeError(msg)
@@ -520,7 +519,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ValueError: If Own MRO static decorator is not uniquely bound.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         with cls._candidate(project, path, source):
             module = cls._module(project, path, source)
             source, decorator_name = runtime.import_binding(
@@ -594,7 +593,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
 
         """
         function = scope.pyobject
-        if not FlextInfraUtilitiesRopeRuntime.py_function(function):
+        if not _rope.FlextInfraUtilitiesRopeRuntime.py_function(function):
             msg = "Own MRO promotion requires a native function"
             raise TypeError(msg)
         name_offset = finder.find_function_offset(
@@ -626,7 +625,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ValueError: A unique direct builtin static decorator cannot be proven.
 
         """
-        decorators = FlextInfraUtilitiesRopeRuntime.semantic_regions(
+        decorators = _rope.FlextInfraUtilitiesRopeRuntime.semantic_regions(
             module,
             "${own_staticmethod}",
             arguments={"own_staticmethod": "name=__builtin__.staticmethod"},
@@ -669,7 +668,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         if owner is None:
             msg = "Own MRO promotion has no declaring owner"
             raise ValueError(msg)
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         declarations: list[p.Infra.RopeScope] = []
         siblings = sorted(
             (
@@ -706,7 +705,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
         """
         start = scope.get_region()[0]
         end = module.lines.get_line_start(scope.get_start())
-        decorators = FlextInfraUtilitiesRopeRuntime.semantic_regions(
+        decorators = _rope.FlextInfraUtilitiesRopeRuntime.semantic_regions(
             module,
             "${own_overload}",
             arguments={"own_overload": "name=typing.overload"},
@@ -751,7 +750,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                 prove the whole declaration.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         finder = runtime.runtime_callable("rope.base.worder", "Worder")(
             module.source_code
         )
@@ -871,7 +870,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             The native import statements required by the elected routes.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         elected = {
             alias or imported
             for imported, alias in aliases
@@ -921,7 +920,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
 
         """
         line = module.lines.get_line_number(statement.start)
-        indentation = FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        indentation = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.refactor.sourceutils", "get_indents"
         )(module.lines, line)
         if not isinstance(indentation, int):

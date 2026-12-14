@@ -18,8 +18,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesIterationDirectory
+from flext_infra import _utilities, c, p, r
 
 
 @dataclass(frozen=True)
@@ -75,9 +74,9 @@ class FlextInfraUtilitiesGenerationInventory:
             for candidate in sorted(member.rglob(c.Infra.EXT_PYTHON_GLOB)):
                 path = candidate.resolve()
                 if any(path.is_relative_to(other) for other in nested) or (
-                    FlextInfraUtilitiesIterationDirectory.source_scan_ignored_path(
-                        member, path
-                    )
+                    (
+                        _utilities.FlextInfraUtilitiesIterationDirectory
+                    ).source_scan_ignored_path(member, path)
                 ):
                     continue
                 observed = u.Cli.atomic_read_binary_file_state(path, required=True)

@@ -11,13 +11,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-)
+from flext_infra import _typings, c, m, p, t
+from flext_infra._utilities import _pyproject, _rope
 
 
 class FlextInfraUtilitiesDocsApi:
@@ -47,7 +42,7 @@ class FlextInfraUtilitiesDocsApi:
         """
         if value is None:
             return []
-        items = t.Infra.INFRA_SEQ_ADAPTER.validate_python(value)
+        items = _typings.FlextInfraTypesAdapters.SEQ.validate_python(value)
         return [str(item) for item in items]
 
     @staticmethod
@@ -60,7 +55,7 @@ class FlextInfraUtilitiesDocsApi:
         """
         if value is None:
             return {}
-        items = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(value)
+        items = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(value)
         return {key: str(entry) for key, entry in items.items()}
 
     @staticmethod
@@ -120,7 +115,7 @@ class FlextInfraUtilitiesDocsApi:
         source = cls._source_text(module_file)
         if source is None:
             return []
-        source_module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     module_file.relative_to(
@@ -129,7 +124,7 @@ class FlextInfraUtilitiesDocsApi:
                 )
             )
         )
-        values = FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
+        values = _rope.FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
             source_module,
             symbol_name,
         )
@@ -140,7 +135,7 @@ class FlextInfraUtilitiesDocsApi:
         # _PUBLIC_EXPORTS; resolving the alias in the target module yielded
         # an empty contract (root cause of the flext-infra validate FAIL).
         imported_module, original_name = (
-            FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+            _rope.FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
                 source,
                 current_module=module_name,
                 symbol_name=symbol_name,
@@ -226,17 +221,19 @@ class FlextInfraUtilitiesDocsApi:
         if source is None:
             return {}
         entries, refs = (
-            FlextInfraUtilitiesRopeAnalysis.module_mapping_assignment_source(
+            _rope.FlextInfraUtilitiesRopeAnalysis.module_mapping_assignment_source(
                 source,
                 symbol_name,
             )
             if symbol_name
-            else FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(source)
+            else (_rope.FlextInfraUtilitiesRopeAnalysis).lazy_import_mapping_source(
+                source
+            )
         )
         next_visited = visited | frozenset({key})
         if not entries and not refs:
             imported_module, imported_symbol = (
-                FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+                _rope.FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
                     source,
                     current_module=module_name,
                     symbol_name=symbol_name,
@@ -267,7 +264,7 @@ class FlextInfraUtilitiesDocsApi:
                 targets.update(local_targets)
                 continue
             imported_module, imported_symbol = (
-                FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+                _rope.FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
                     source,
                     current_module=module_name,
                     symbol_name=ref_name,
@@ -327,7 +324,7 @@ class FlextInfraUtilitiesDocsApi:
             Runtime public exports from lazy-loader or ``__all__`` contracts.
 
         """
-        source_module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     cls
@@ -337,17 +334,19 @@ class FlextInfraUtilitiesDocsApi:
                 )
             )
         )
-        lazy_names = FlextInfraUtilitiesRopeAnalysis.lazy_export_names_source(source)
+        lazy_names = (_rope.FlextInfraUtilitiesRopeAnalysis).lazy_export_names_source(
+            source
+        )
         if lazy_names:
             return lazy_names
         literal_values, export_name = (
-            FlextInfraUtilitiesRopeAnalysis.lazy_public_exports_source(source)
+            _rope.FlextInfraUtilitiesRopeAnalysis.lazy_public_exports_source(source)
         )
         if literal_values:
             return literal_values
         if export_name:
             local_values = (
-                FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
+                _rope.FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
                     source_module,
                     export_name,
                 )
@@ -357,7 +356,7 @@ class FlextInfraUtilitiesDocsApi:
             # Alias-aware binding — see
             # _resolve_assignment_strings for the root-cause note.
             imported_module, original_name = (
-                FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+                _rope.FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
                     source,
                     current_module=package_name,
                     symbol_name=export_name,
@@ -371,7 +370,7 @@ class FlextInfraUtilitiesDocsApi:
                     symbol_name=original_name,
                     rope_project=rope_project,
                 )
-        return FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
+        return _rope.FlextInfraUtilitiesRopeAnalysis.module_assignment_strings_source(
             source_module,
             "__all__",
         )
@@ -385,7 +384,9 @@ class FlextInfraUtilitiesDocsApi:
 
         """
         return set(
-            FlextInfraUtilitiesRopeAnalysis.assignment_docstrings_source(source_module)
+            (_rope.FlextInfraUtilitiesRopeAnalysis).assignment_docstrings_source(
+                source_module
+            )
         )
 
     @staticmethod
@@ -399,11 +400,13 @@ class FlextInfraUtilitiesDocsApi:
 
         """
         binding = source_module.get_attributes().get(symbol_name)
-        if binding is not None and FlextInfraUtilitiesRopeRuntime.defined_name(binding):
+        if binding is not None and (_rope.FlextInfraUtilitiesRopeRuntime).defined_name(
+            binding
+        ):
             owner = binding.get_object()
             if (
-                FlextInfraUtilitiesRopeRuntime.py_class(owner)
-                or FlextInfraUtilitiesRopeRuntime.py_function(owner)
+                _rope.FlextInfraUtilitiesRopeRuntime.py_class(owner)
+                or _rope.FlextInfraUtilitiesRopeRuntime.py_function(owner)
             ) and owner.get_doc():
                 return True
         return symbol_name in FlextInfraUtilitiesDocsApi._assignment_docstrings(
@@ -426,7 +429,7 @@ class FlextInfraUtilitiesDocsApi:
 
         """
         project_root, rope_project = binding
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         declared = source_module.get_attributes().get(symbol_name)
         if declared is None or not runtime.defined_name(declared):
             return False
@@ -525,7 +528,7 @@ class FlextInfraUtilitiesDocsApi:
         if not module_file.exists():
             return False
         source = module_file.read_text(encoding=c.DEFAULT_ENCODING)
-        source_module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     module_file.relative_to(
@@ -544,7 +547,7 @@ class FlextInfraUtilitiesDocsApi:
         if directly is not None:
             return directly
         imported_module, imported_symbol = (
-            FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
+            _rope.FlextInfraUtilitiesRopeAnalysis.imported_symbol_binding_source(
                 source,
                 current_module=module_name,
                 symbol_name=symbol_name,
@@ -583,7 +586,7 @@ class FlextInfraUtilitiesDocsApi:
             source = FlextInfraUtilitiesDocsApi._source_text(module_file)
             if source is None:
                 continue
-            pymodule = FlextInfraUtilitiesRopeRuntime.require_source_module(
+            pymodule = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
                 rope_project.get_pymodule(
                     rope_project.get_resource(
                         module_file.relative_to(
@@ -606,7 +609,7 @@ class FlextInfraUtilitiesDocsApi:
         """
         project = metadata.project
         docs = metadata.flext.docs
-        return t.Infra.INFRA_MAPPING_ADAPTER.validate_python({
+        return _typings.FlextInfraTypesAdapters.MAPPING.validate_python({
             "package_name": "",
             "description": project.description,
             "doc_summary": "",
@@ -646,7 +649,7 @@ class FlextInfraUtilitiesDocsApi:
             ),
         )
         target_map = dict(
-            FlextInfraUtilitiesRopeAnalysis.export_target_modules_source(
+            _rope.FlextInfraUtilitiesRopeAnalysis.export_target_modules_source(
                 source,
                 package_name,
                 all_exports,
@@ -701,7 +704,7 @@ class FlextInfraUtilitiesDocsApi:
             The resulting ``t.JsonMapping``.
 
         """
-        source_module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     FlextInfraUtilitiesDocsApi
@@ -743,7 +746,7 @@ class FlextInfraUtilitiesDocsApi:
         facades = [
             name for name in public_symbols if name.startswith(metadata.class_stem)
         ]
-        return t.Infra.INFRA_MAPPING_ADAPTER.validate_python({
+        return _typings.FlextInfraTypesAdapters.MAPPING.validate_python({
             "package_name": package_name,
             "description": project.description,
             "doc_summary": " ".join(summary.split()),
@@ -781,7 +784,7 @@ class FlextInfraUtilitiesDocsApi:
         # Retain flext-core's validated metadata object; no shadow DTO.
 
         metadata_result = (
-            FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
+            _pyproject.FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
                 project_root,
             )
         )
@@ -802,7 +805,7 @@ class FlextInfraUtilitiesDocsApi:
         with ExitStack() as stack:
             if rope_project is None:
                 rope_project = stack.enter_context(
-                    FlextInfraUtilitiesRopeCore.open_project(project_root)
+                    _rope.FlextInfraUtilitiesRopeCore.open_project(project_root)
                 )
             return FlextInfraUtilitiesDocsApi._resolved_contract(
                 project_root,
@@ -910,7 +913,7 @@ class FlextInfraUtilitiesDocsApi:
             )
             if not module_file.exists():
                 continue
-            module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+            module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
                 rope_project.get_pymodule(
                     rope_project.get_resource(
                         module_file.relative_to(

@@ -12,6 +12,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import io
 import re
 import sys
@@ -23,26 +24,21 @@ from typing import ClassVar
 from weakref import WeakKeyDictionary
 
 from flext_cli import u
-from rope.base import ast, pyobjects
 
-from flext_infra import c, config, m, p, r, t
+import flext_infra
+from flext_infra import c, m, p, r, t
+from flext_infra import _utilities
 from flext_infra._utilities import (
-    FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesCodegenFilePlan,
+    _rope,
+    _semantic_cutover,
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesFacadeMembers,
-    FlextInfraUtilitiesFacadeNamespace,
     FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
-    FlextInfraUtilitiesProtectedEditLinting,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNative,
-    FlextInfraUtilitiesCodemodNativePackage,
-)
-from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities import _codemod
+from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodNative
+from flext_infra._utilities import _git
+from flext_infra._utilities import _pyproject
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntime,
@@ -52,13 +48,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesRuntime,
     FlextInfraUtilitiesRopeSourceBindingCollector,
 )
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisExports,
-    FlextInfraUtilitiesRopeAnalysisImportState,
-)
+from flext_infra._utilities._rope import _analysis
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
-    FlextInfraUtilitiesSemanticCutoverFacadeBases,
 )
 
 
@@ -156,10 +148,8 @@ class FlextInfraUtilitiesFacadeComponents:
                 project.get_pymodule(runtime.file_resource_at(project, path))
             )
             exported = (
-                FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
-                    module
-                )
-            )
+                _analysis.FlextInfraUtilitiesRopeAnalysisExports
+            ).public_export_names_source(module)
             for scope in module.get_scope().get_scopes():
                 owner = scope.pyobject
                 if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
@@ -203,7 +193,7 @@ class FlextInfraUtilitiesFacadeComponents:
         for path, owner in declarations:
             by_path.setdefault(path, []).append(owner)
         for path, owners in by_path.items():
-            tree = ast.parse(project.source_text(path))
+            tree = _rope.FlextInfraRopeNativeProject.parse_source(project.source_text(path))
             nodes = {
                 node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
             }
@@ -661,7 +651,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 Path(project.root.real_path)
                 if project is not None
                 else Path(
-                    FlextInfraUtilitiesGitScope.git_repo_root(str(pkg_dir))
+                    _git.FlextInfraUtilitiesGitScope.git_repo_root(str(pkg_dir))
                     or pkg_dir.parent
                 ),
                 planned_sources=sources,
@@ -761,7 +751,9 @@ class FlextInfraUtilitiesFacadeComponents:
                 step,
             )
         rendered = rendered.flat_map(
-            lambda text: FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+            lambda text: (
+                _utilities.FlextInfraUtilitiesProtectedEditLinting
+            ).normalize_source(
                 Path(project.root.real_path),
                 path,
                 text,
@@ -790,7 +782,7 @@ class FlextInfraUtilitiesFacadeComponents:
 
         """
         headers = (
-            FlextInfraUtilitiesSemanticCutoverFacadeBases.facade_import_base_edits(
+            _semantic_cutover.FlextInfraUtilitiesSemanticCutoverFacadeBases.facade_import_base_edits(
                 Path(project.root.real_path),
                 {path: project.source_text(path)},
                 (path,),
@@ -810,7 +802,9 @@ class FlextInfraUtilitiesFacadeComponents:
         )
         if unpublished is not None:
             return r[Mapping[Path, str]].ok({path: unpublished})
-        nested = FlextInfraUtilitiesFacadeNamespace.facade_nested_domain_source(
+        nested = (
+            _utilities.FlextInfraUtilitiesFacadeNamespace
+        ).facade_nested_domain_source(
             project,
             path,
             declares_parts=bool(cls.facade_component_declarations(project, directory)),
@@ -841,9 +835,9 @@ class FlextInfraUtilitiesFacadeComponents:
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             project.get_pymodule(resource)
         )
-        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
-            module
-        )
+        exports = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        ).public_export_names_source(module)
         names = module.get_scope().get_names()
         foreign = {
             name
@@ -924,7 +918,7 @@ class FlextInfraUtilitiesFacadeComponents:
         )):
             if not project.source_query(initializer, "isfile"):
                 continue
-            marker = FlextInfraUtilitiesBase.first_merge_conflict_marker(
+            marker = _utilities.FlextInfraUtilitiesBase.first_merge_conflict_marker(
                 project.source_text(initializer)
             )
             if marker is not None:
@@ -1331,7 +1325,9 @@ class FlextInfraUtilitiesFacadeComponents:
             The owner, namespace, family declarations and their member resolver.
 
         """
-        published = FlextInfraUtilitiesRopeAnalysisImportState.published_facade_owner(
+        published = (
+            _analysis.FlextInfraUtilitiesRopeAnalysisImportState
+        ).published_facade_owner(
             project,
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
         )
@@ -1404,7 +1400,7 @@ class FlextInfraUtilitiesFacadeComponents:
         if len(namespaces) > 1:
             message = f"Competing inherited facade namespaces: {path}"
             return result_type.fail(message)
-        domain = FlextInfraUtilitiesFacadeNamespace.facade_domain_name(path)
+        domain = _utilities.FlextInfraUtilitiesFacadeNamespace.facade_domain_name(path)
         nested = (
             owner.get_attributes()[domain].get_object()
             if domain is not None and domain in owner.get_scope().get_defined_names()
@@ -1685,7 +1681,7 @@ class FlextInfraUtilitiesFacadeComponents:
             if not types.py_class(child):
                 continue
             classified = (
-                FlextInfraUtilitiesFacadeMembers.class_kind(
+                _utilities.FlextInfraUtilitiesFacadeMembers.class_kind(
                     child,
                     resolver_factory=resolver_factory,
                     source_project=project,
@@ -2079,7 +2075,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 cls._same_facade_target(base, provider) for _expression, base in bases
             ):
                 continue
-            kind = FlextInfraUtilitiesFacadeMembers.class_kind(
+            kind = _utilities.FlextInfraUtilitiesFacadeMembers.class_kind(
                 provider,
                 resolver_factory=resolver_factory,
                 source_project=project,
@@ -2510,7 +2506,7 @@ class FlextInfraUtilitiesFacadeComponents:
             resource = provider.get_module().get_resource()
             source_root = (
                 Path(project.root.real_path)
-                / config.Infra.tooling.tools.pyrefly.path_rules.source_dir
+                / flext_infra.config.Infra.tooling.tools.pyrefly.path_rules.source_dir
             )
             if resource is not None and not Path(resource.real_path).is_relative_to(
                 source_root
@@ -3096,7 +3092,7 @@ class FlextInfraUtilitiesFacadeComponents:
             ValueError: If Rope supplies no order for a strict linearization.
 
         """
-        order = pyobjects.linearize(
+        order = _rope.FlextInfraRopeNativeProject.linearize(
             namespace, [base for _, base in retained], strict=True
         )
         if order is None:
@@ -3238,7 +3234,9 @@ class FlextInfraUtilitiesFacadeComponents:
             ).new_contents
             if updated != source:
                 plans.append(
-                    FlextInfraUtilitiesCodegenFilePlan.source_file_plan_from_edit(
+                    (
+                        _utilities.FlextInfraUtilitiesCodegenFilePlan
+                    ).source_file_plan_from_edit(
                         root,
                         m.Infra.SemanticMigrationEdit(
                             file_path=path,
@@ -3265,9 +3263,11 @@ class FlextInfraUtilitiesFacadeComponents:
 
         """
         holders: list[tuple[p.Infra.RopeClassObject, str]] = []
-        for letter, facade in FlextInfraUtilitiesFacadeMembers.facade_source_classes(
-            root, letters, source_project=source_project
-        ).items():
+        for letter, facade in (
+            (_utilities.FlextInfraUtilitiesFacadeMembers)
+            .facade_source_classes(root, letters, source_project=source_project)
+            .items()
+        ):
             pending = [(facade, letter)]
             while pending:
                 holder, target = pending.pop()
@@ -3322,7 +3322,7 @@ class FlextInfraUtilitiesFacadeComponents:
             The resulting ``Sequence[tuple[p.Infra.RopeClassObject, str]]``.
 
         """
-        members = FlextInfraUtilitiesFacadeMembers
+        members = _utilities.FlextInfraUtilitiesFacadeMembers
         target, referenced_paths = selection
         facades = tuple(
             members.facade_source_classes(
@@ -3380,13 +3380,15 @@ class FlextInfraUtilitiesFacadeComponents:
             Each claimed component method with its composing facade targets.
 
         """
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
-        letters = sorted(set(config.Infra.tooling.facade_members.owners.values()))
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            project
+        )
+        letters = sorted(set(flext_infra.config.Infra.tooling.facade_members.owners.values()))
         claims: dict[
             tuple[p.Infra.RopeClassObject, str],
             list[tuple[str, str, p.Infra.RopeClassObject]],
         ] = {}
-        for root in FlextInfraUtilitiesFacadeMembers.facade_member_lineage(
+        for root in _utilities.FlextInfraUtilitiesFacadeMembers.facade_member_lineage(
             package, letters, source_project=source_project
         ):
             for holder, target in cls._facade_namespace_holders(
@@ -3783,7 +3785,7 @@ class FlextInfraUtilitiesFacadeComponents:
 
         """
         root = project.absolute()
-        members = FlextInfraUtilitiesFacadeMembers
+        members = _utilities.FlextInfraUtilitiesFacadeMembers
         engine = snapshot.engine
         resolver_factory = (
             FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
@@ -3815,7 +3817,9 @@ class FlextInfraUtilitiesFacadeComponents:
             references=references,
             exposed=exposed,
             missing=members.facade_misplaced_members(
-                FlextInfraUtilitiesPyprojectConform.project_package_name(root),
+                (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+                    root
+                ),
                 source_project=engine,
                 resolver_factory=resolver_factory,
                 cache=cache,
@@ -3846,7 +3850,7 @@ class FlextInfraUtilitiesFacadeComponents:
             Rules for the identity-proven calls in the captured project sources.
 
         """
-        root = FlextInfraUtilitiesFacadeMembers.facade_census_root(
+        root = _utilities.FlextInfraUtilitiesFacadeMembers.facade_census_root(
             census, snapshot, project
         )
         claims = census.claims
@@ -3856,7 +3860,11 @@ class FlextInfraUtilitiesFacadeComponents:
         prefix = (
             f"{c.Infra.FACADE_COMPONENT_RELOCATE_SHAPE}"
             f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
-            f"{FlextInfraUtilitiesPyprojectConform.project_package_name(root)}"
+            f"{
+                (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+                    root
+                )
+            }"
         )
         rules: dict[str, t.JsonMapping] = {}
         for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
@@ -3901,7 +3909,7 @@ class FlextInfraUtilitiesFacadeComponents:
 
         """
         root = project.absolute()
-        native = FlextInfraUtilitiesCodemodNativePackage
+        native = _codemod.FlextInfraUtilitiesCodemodNativePackage
         imported = native.codemod_imported_top_modules(snapshot, root)
         if not imported:
             return ()
@@ -3911,7 +3919,7 @@ class FlextInfraUtilitiesFacadeComponents:
             *FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root),
         }
         providers = FlextInfraUtilitiesCodemodNative.codemod_runtime_distributions(root)
-        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
         declared = artifacts.load_repository_declaration_inputs(
             root, source_project=snapshot.engine
         ).unwrap()
@@ -3923,7 +3931,7 @@ class FlextInfraUtilitiesFacadeComponents:
             normalized(name)
             for name in (
                 *declared.spec.domain_capabilities,
-                *config.Infra.tooling.lazy_init.stdlib_backports,
+                *flext_infra.config.Infra.tooling.lazy_init.stdlib_backports,
             )
         }
         resolved = root.resolve()
@@ -3986,10 +3994,12 @@ class FlextInfraUtilitiesFacadeComponents:
         letters = "|".join(
             re.escape(letter)
             for letter in sorted(
-                set(config.Infra.tooling.facade_members.owners.values())
+                set(flext_infra.config.Infra.tooling.facade_members.owners.values())
             )
         )
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
         rule_id = (
             f"{c.Infra.FACADE_LIBRARY_MEMBER_SHAPE}"
             f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{package}"
@@ -4038,7 +4048,9 @@ class FlextInfraUtilitiesFacadeComponents:
             return {}
         engine = snapshot.engine
         module = cls._consumer_module(engine, api)
-        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
+            root
+        )
         rules: dict[str, t.JsonMapping] = {}
         for name, binding in sorted(module.get_scope().get_defined_names().items()):
             klass = binding.get_object()

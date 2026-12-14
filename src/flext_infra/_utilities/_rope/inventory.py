@@ -14,18 +14,12 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import c, m, p, t
+from flext_infra._utilities import _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeInventorySites,
-    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeStructure,
-)
-from flext_infra._utilities._semantic_cutover import (
-    FlextInfraUtilitiesDeclarationPayload,
-    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -265,7 +259,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         """
         candidates: list[tuple[int, str, t.Infra.RopePyName]] = []
         for name, pyname in names.items():
-            if FlextInfraUtilitiesRopeRuntime.imported_name(pyname):
+            if _rope.FlextInfraUtilitiesRopeRuntime.imported_name(pyname):
                 continue
             line = FlextInfraUtilitiesRopeInventory._definition_line(pyname, resource)
             if line is None:
@@ -389,7 +383,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             ValueError: If native payload declaration has no class identifier.
 
         """
-        payloads = FlextInfraUtilitiesDeclarationPayload
+        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
         binding = payloads.payload_declaration(
             options.rope_project,
             Path(options.resource.real_path),
@@ -406,7 +400,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         scope = options.child_scope
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             options.rope_project,
-            FlextInfraUtilitiesRopeRuntime.require_file_resource(
+            _rope.FlextInfraUtilitiesRopeRuntime.require_file_resource(
                 options.resource, options.resource.path
             ),
         )
@@ -461,9 +455,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             for (
                 begin,
                 end,
-            ) in FlextInfraUtilitiesSemanticFamilyTypeReferences.reference_regions(
-                statement.text
-            ):
+            ) in (
+                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+            ).reference_regions(statement.text):
                 start = statement.start_offset + begin
                 stop = statement.start_offset + end
                 lexical = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
@@ -537,7 +531,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 cursor = end
         pieces: list[str] = []
         previous = 0
-        literals = FlextInfraUtilitiesRopeRuntime.ignored_regions(source)
+        literals = _rope.FlextInfraUtilitiesRopeRuntime.ignored_regions(source)
         spans = [
             (begin, end, dumps(("literal", source[begin:end]), ensure_ascii=True))
             for begin, end, _metadata in literals
@@ -566,12 +560,12 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             "${constant}: ${immutable}[${contract}] = ${value}",
             "${constant}: ${immutable} = ${value}",
         ):
-            for start, _ in FlextInfraUtilitiesRopeRuntime.semantic_regions(
+            for start, _ in _rope.FlextInfraUtilitiesRopeRuntime.semantic_regions(
                 pymodule,
                 pattern,
                 arguments={"immutable": "name=typing.Final"},
             ):
-                first, last = FlextInfraUtilitiesRopeRuntime.word_primary_range(
+                first, last = _rope.FlextInfraUtilitiesRopeRuntime.word_primary_range(
                     pymodule.source_code,
                     start,
                 )
@@ -592,7 +586,6 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
         Raises:
             ValueError: If a declared parameter has no native source occurrence.
-            TypeError: If Rope returns an invalid identifier index.
 
         """
         positions: MutableMapping[tuple[int, str], int] = {}
@@ -606,16 +599,11 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             scope = scopes.pop()
             scopes.extend(scope.get_scopes())
             for name, pyname in scope.get_names().items():
-                if not FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
+                if not _rope.FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
                     continue
-                offsets = FlextInfraUtilitiesRopeAst.name_offsets(
+                offsets = _rope.FlextInfraUtilitiesRopeRuntime.name_offsets(
                     pymodule.source_code, name
                 )
-                if not isinstance(offsets, tuple) or not all(
-                    isinstance(offset, int) for offset in offsets
-                ):
-                    message = "Rope name index contains invalid offsets"
-                    raise TypeError(message)
                 declaration = next(
                     (
                         offset
@@ -676,9 +664,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         if scope is not None:
             validated_existing_scope: p.Infra.RopeScopeDsl = scope
             return validated_existing_scope
-        if FlextInfraUtilitiesRopeRuntime.assigned_name(
+        if _rope.FlextInfraUtilitiesRopeRuntime.assigned_name(
             pyname,
-        ) or FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
+        ) or _rope.FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
             return None
         getter = getattr(pyname.get_object(), "get_scope", None)
         candidate = getter() if callable(getter) else None
@@ -746,9 +734,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
         """
         obj = pyname.get_object()
-        if FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
+        if _rope.FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
             return "class"
-        if FlextInfraUtilitiesRopeRuntime.py_function(obj):
+        if _rope.FlextInfraUtilitiesRopeRuntime.py_function(obj):
             member = FlextInfraUtilitiesRopeInventory._in_class_scope(
                 class_chain,
                 scope_chain,
@@ -758,7 +746,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             return "constant" if name.isupper() else "attribute"
         if scope_chain:
             return FlextInfraUtilitiesRopeInventory._scoped_binding_kind(name)
-        if FlextInfraUtilitiesRopeRuntime.defined_name(pyname) and name.isupper():
+        if _rope.FlextInfraUtilitiesRopeRuntime.defined_name(pyname) and name.isupper():
             return "constant"
         return "assignment"
 
@@ -776,9 +764,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             The resulting ``str``.
 
         """
-        if FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
+        if _rope.FlextInfraUtilitiesRopeRuntime.parameter_name(pyname):
             return "parameter"
-        if FlextInfraUtilitiesRopeRuntime.assigned_name(pyname):
+        if _rope.FlextInfraUtilitiesRopeRuntime.assigned_name(pyname):
             return FlextInfraUtilitiesRopeInventory._assigned_kind(
                 class_chain=class_chain,
                 scope_chain=scope_chain,
@@ -806,7 +794,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
         """
         if all_surfaces:
-            return FlextInfraUtilitiesRopeImports.indexed_surface_search_resources(
+            return (
+                _rope.FlextInfraUtilitiesRopeImports
+            ).indexed_surface_search_resources(
                 options.rope_workspace,
                 resource=options.resource,
                 name=name,
@@ -820,7 +810,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             != c.Infra.DEFAULT_SRC_DIR
             else ()
         )
-        return FlextInfraUtilitiesRopeImports.indexed_search_resources(
+        return _rope.FlextInfraUtilitiesRopeImports.indexed_search_resources(
             options.rope_workspace,
             resource=options.resource,
             name=name,
@@ -1040,7 +1030,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             )
         )
         try:
-            hits = FlextInfraUtilitiesRopeImports.find_occurrences(
+            hits = _rope.FlextInfraUtilitiesRopeImports.find_occurrences(
                 options.rope_project,
                 options.resource,
                 offset,

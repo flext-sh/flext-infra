@@ -9,16 +9,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesWorkspaceManifest,
-)
+from flext_infra import _utilities, c, m, p, r
+from flext_infra._utilities import _pyproject
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsScope,
     FlextInfraUtilitiesDocsScopeSelection,
 )
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,7 +41,9 @@ class FlextInfraUtilitiesDocsScopeBuild(
         """
         if projects is None:
             return []
-        selected = FlextInfraUtilitiesBase.normalize_sequence_values(projects)
+        selected = (_utilities.FlextInfraUtilitiesBase).normalize_sequence_values(
+            projects
+        )
         if not selected:
             msg = f"docs project selection is empty for {repository_root}"
             raise ValueError(msg)
@@ -115,14 +113,18 @@ class FlextInfraUtilitiesDocsScopeBuild(
             resolved_root,
         )
         has_declared_members = bool(
-            FlextInfraUtilitiesPyprojectConform.workspace_project_paths(resolved_root),
+            (_pyproject.FlextInfraUtilitiesPyprojectConform).workspace_project_paths(
+                resolved_root
+            ),
         )
         has_child_projects = any(
             project.path.resolve() != resolved_root for project in discovered
         )
         # Git declarations own workspace composition. A standalone project's
         # configuration cannot turn its documentation into an aggregate scope.
-        has_workspace_topology = FlextInfraUtilitiesWorkspaceManifest.fleet_umbrella(
+        has_workspace_topology = (
+            _utilities.FlextInfraUtilitiesWorkspaceManifest
+        ).fleet_umbrella(
             resolved_root,
         )
         if (

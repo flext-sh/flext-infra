@@ -19,7 +19,8 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
 
-from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import FlextInfraConfig, c, m, p, r, t, u
 
 
 class FlextInfraModTextGateEngine:
@@ -850,7 +851,7 @@ class FlextInfraModTextGateEngine:
                     desired_content=updated.encode(c.DEFAULT_ENCODING),
                     desired_mode=before.value.mode
                     if before.value.content is not None
-                    else config.Infra.codegen.modes.file_default,
+                    else flext_infra.config.Infra.codegen.modes.file_default,
                     owner="mod-text",
                 )
             )

@@ -15,7 +15,8 @@ from typing import Self, override
 
 from typing_extensions import TypeForm
 
-from flext_infra import c, m, p, r, settings, t, u, workspace as workspace_services
+import flext_infra
+from flext_infra import _typings, c, m, p, r, t, u, workspace as workspace_services
 from flext_infra.codegen._conform import FlextInfraCodegenConformPlan
 
 
@@ -165,8 +166,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             f"operation=generate root={request.root} scope={request.scope} "
             # Bind diagnostics to the selected process settings, never an old report.
             f"surface={request.what} pid={os.getpid()} "
-            f"profile={settings.Infra.profile} "
-            f"profile_output={settings.Infra.profile_output}"
+            f"profile={flext_infra.settings.Infra.profile} "
+            f"profile_output={flext_infra.settings.Infra.profile_output}"
         )
         root = request.root.expanduser().resolve()
         lock = u.Infra.mutation_lock_path(root)
@@ -393,7 +394,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         """
         result_type = r[dict[str, p.Infra.RepositoryRef]]
         by_name = {
-            t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(
+            _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
                 repository.distribution
             ): repository
             for repository in selected
@@ -455,7 +456,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             )
         )
         executor = inputs.spec.templates.bootstrap_entry.bootstrap_distribution
-        owner = t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(
+        owner = _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
             workspace.repository.distribution
         )
         if (

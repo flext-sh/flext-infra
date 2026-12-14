@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraConfig, c
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra import FlextInfraConfig, _utilities, c
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -66,7 +65,7 @@ class FlextInfraUtilitiesProjectRoot:
                     else source_project.source_query(declaration_path, "isfile")
                 ):
                     return None
-                artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+                artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
                 declaration = artifacts.load_repository_declaration_inputs(
                     boundary, source_project=source_project
                 ).unwrap()

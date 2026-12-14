@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-import tempfile
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from contextlib import closing
 from functools import cache, partial
@@ -17,11 +16,9 @@ from flext_cli import u
 from packaging.utils import canonicalize_name
 
 import flext_infra
-from flext_infra import FlextInfraConfig, c, config, m, p, r, t
-from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodRulesDistributions,
-    FlextInfraUtilitiesCodemodScopes,
-)
+from flext_infra import FlextInfraConfig, c, m, p, r, t
+from flext_infra._utilities import _codemod
+from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRulesDistributions
 
 
 class FlextInfraUtilitiesCodemodRules(
@@ -53,7 +50,7 @@ class FlextInfraUtilitiesCodemodRules(
             c.Infra.CODEMOD_CONFTEST_GLOB,
             *(
                 f"**/{PurePosixPath(root).as_posix()}/*{c.Infra.EXT_PYTHON}"
-                for root in config.Infra.codegen.exclusions.scenario_data_roots
+                for root in flext_infra.config.Infra.codegen.exclusions.scenario_data_roots
             ),
         ]
         rule_id = str(document["id"])
@@ -416,12 +413,12 @@ class FlextInfraUtilitiesCodemodRules(
             msg = f"projected codemod rule is not a mapping: {path}:{rule.id}"
             raise TypeError(msg)
         scopes, (bodies, sensitive) = context
-        projected = FlextInfraUtilitiesCodemodScopes.codemod_bound_document(
+        projected = _codemod.FlextInfraUtilitiesCodemodScopes.codemod_bound_document(
             projected, bodies, sensitive
         )
         return {
             c.Infra.CODEMOD_RULE_LABELS_KEY: {},
-            **FlextInfraUtilitiesCodemodScopes.codemod_scoped_document(
+            **_codemod.FlextInfraUtilitiesCodemodScopes.codemod_scoped_document(
                 projected, scopes, rule.id
             ),
         }
@@ -477,150 +474,13 @@ class FlextInfraUtilitiesCodemodRules(
         """
         scopes: dict[str, list[str]] = {}
         for ruleset in generated:
-            for key, values in FlextInfraUtilitiesCodemodScopes.codemod_stage_scopes(
-                ruleset.config
-            ).items():
+            for key, values in (
+                (_codemod.FlextInfraUtilitiesCodemodScopes)
+                .codemod_stage_scopes(ruleset.config)
+                .items()
+            ):
                 scopes.setdefault(key, []).extend(values)
         return scopes
-
-    @classmethod
-    def codemod_stage_scan_ruleset(
-        cls, plan: p.Infra.CodemodRulePlan, destination: Path
-    ) -> p.Infra.CodemodRuleset:
-        """Project elected documents and scoped utilities into one native scan.
-
-        Absent inputs, conflicting native configuration, ambiguous utility
-        identities, and rule drift fail through the validation helpers with
-        ``ValueError``.
-
-        ``destination`` is the caller's private staging directory: every
-        caller creates it fresh and either reads it back in place or exposes
-        it through one directory rename, the atomic commit point. Its
-        documents are therefore written plainly, never one atomic replace
-        (and fsync) per document.
-
-        Returns:
-            The staged native scan ruleset and its projected configuration.
-
-        Raises:
-            ValueError: If native rule IDs collide across the elected providers.
-
-        """
-        if len({rule.id for rule in plan.rules}) != len(plan.rules):
-            msg = "native codemod rule IDs must be unique across providers"
-            raise ValueError(msg)
-        rule_directory = destination / c.Infra.CODEMOD_RULE_DIRS_KEY
-        utility_directory = destination / c.Infra.CODEMOD_UTIL_DIRS_KEY
-        u.Cli.ensure_dir(rule_directory).unwrap()
-        u.Cli.ensure_dir(utility_directory).unwrap()
-        native_config: t.JsonDict = {}
-        aliases: MutableMapping[Path, t.MutableStrMapping] = {}
-        documents: MutableMapping[Path, Sequence[t.JsonMapping]] = {}
-        utilities: MutableMapping[str, t.JsonMapping] = {}
-        generated = [
-            ruleset
-            for ruleset in plan.rulesets
-            if ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER
-        ]
-        scopes = cls._merge_generated_scopes(generated)
-        for ruleset in plan.rulesets:
-            cls._project_provider_utilities(
-                ruleset.config.resolve(),
-                native_config,
-                aliases,
-                utilities,
-                stable=ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER,
-            )
-        for digest, document in utilities.items():
-            cls.codemod_write_native_documents(
-                utility_directory / f"{digest}{c.Infra.CODEMOD_RULE_SUFFIX}",
-                (document,),
-                atomic=False,
-            )
-        for ruleset in plan.rulesets:
-            cls.codemod_catalog_rules(
-                ruleset.provider, ruleset.config, documents=documents
-            ).unwrap()
-        bodies: Mapping[str, t.JsonMapping] = {
-            str(document["id"]): rule_body
-            for document in utilities.values()
-            if not document.get("arguments")
-            if isinstance(rule_body := document.get("rule"), Mapping)
-        }
-        sensitive = FlextInfraUtilitiesCodemodScopes.codemod_binding_sensitive(bodies)
-        if plan.rules:
-            cls.codemod_write_native_documents(
-                rule_directory / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME,
-                tuple(
-                    cls._project_rule_document(
-                        rule, documents, aliases, (scopes, (bodies, sensitive))
-                    )
-                    for rule in plan.rules
-                ),
-                atomic=False,
-            )
-        native_config[c.Infra.CODEMOD_RULE_DIRS_KEY] = [rule_directory.name]
-        native_config[c.Infra.CODEMOD_UTIL_DIRS_KEY] = [utility_directory.name]
-        config_path = destination / c.Infra.CODEMOD_CONFIG_FILENAME
-        cls.codemod_write_native_documents(config_path, (native_config,), atomic=False)
-        cls.codemod_validate_native_ruleset(
-            destination, rule_ids=tuple(rule.id for rule in plan.rules)
-        )
-        return m.Infra.CodemodRuleset(
-            provider=",".join(plan.provider_order),
-            config=config_path,
-            rule_ids=tuple(rule.id for rule in plan.rules),
-            fixable_rule_ids=tuple(rule.id for rule in plan.rules if rule.fixable),
-        )
-
-    @classmethod
-    def codemod_validate_native_ruleset(
-        cls, destination: Path, *, rule_ids: Sequence[str] = ()
-    ) -> None:
-        """Fail at staging when ast-grep cannot parse the projected ruleset.
-
-        The projection shapes catalog documents into native rules; a shape
-        ast-grep refuses must fail here, naming the staged ruleset, instead of
-        failing a consumer's scan with no rule attribution. The staged ids are
-        passed through so the validation never re-parses the bundle it wrote.
-
-        Raises:
-            ValueError: If ast-grep refuses to parse the projected ruleset.
-
-        """
-        bundle = (
-            destination
-            / c.Infra.CODEMOD_RULE_DIRS_KEY
-            / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME
-        )
-        if not bundle.is_file():
-            return
-        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
-        command = flext_infra.u.Infra.ast_grep_scan_command(
-            bundle, rule_ids=rule_ids, targets=(".",)
-        )
-        config_path = bundle.parent.parent
-        prefix = "projected codemod ruleset cannot be parsed by ast-grep"
-        # The parse probe is scratch, not a derivation: it lives only for
-        # this validation and never under the Infra work directory.
-        try:
-            with tempfile.TemporaryDirectory() as scratch:
-                probe = Path(scratch) / f"probe{c.Infra.EXT_PYTHON}"
-                u.Cli.atomic_write_text_file(probe, "").unwrap()
-                executed = u.Cli.run(
-                    (str(binary), *command[1:-1], str(probe)),
-                    m.Cli.RunRequest(check=False, cwd=probe.parent),
-                )
-        except ValueError as exc:
-            msg = f"{prefix}: {config_path}: {exc}"
-            raise ValueError(msg) from exc
-        if executed.failure:
-            msg = f"{prefix}: {config_path}: {(executed.error or '').strip()}"
-            raise ValueError(msg)
-        output = (executed.value.stderr or executed.value.stdout).strip()
-        if any(marker in output for marker in c.Infra.CODEMOD_RULESET_PARSE_ERRORS):
-            msg = f"{prefix}: {config_path}: {output}"
-            raise ValueError(msg)
 
     @staticmethod
     def project_targets(

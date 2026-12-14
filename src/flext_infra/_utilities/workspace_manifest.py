@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities import _pyproject
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -148,7 +148,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
 
         """
         return bool(
-            FlextInfraUtilitiesPyprojectConform.workspace_project_paths(
+            _pyproject.FlextInfraUtilitiesPyprojectConform.workspace_project_paths(
                 repository_root
             ),
         )

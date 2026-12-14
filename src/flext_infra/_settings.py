@@ -10,12 +10,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os as _os
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
-from flext_core import FlextSettings
+from flext_core import FlextSettings, m
 from pydantic_settings import SettingsConfigDict as PydanticSettingsConfigDict
 
-from flext_infra import m
 from flext_infra._models import FlextInfraModelsSettings
 
 
@@ -62,8 +61,23 @@ class FlextInfraSettings(FlextSettings):
         return _os.environ[name]
 
 
-settings: FlextInfraSettings = FlextInfraSettings.fetch_global()
-"""Process-wide infra settings singleton — ``from flext_infra import settings``."""
+if TYPE_CHECKING:
+    settings: FlextInfraSettings
+
+
+def __getattr__(name: str) -> FlextInfraSettings:
+    """Resolve the settings singleton only when it is read.
+
+    Returns:
+        The validated process-wide singleton.
+
+    Raises:
+        AttributeError: For any other name.
+
+    """
+    if name == "settings":
+        return FlextInfraSettings.fetch_global()
+    raise AttributeError(name)
 
 
 __all__: list[str] = ["FlextInfraSettings", "settings"]

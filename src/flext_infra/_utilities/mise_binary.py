@@ -13,8 +13,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProcess
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
 
 
 class FlextInfraUtilitiesMiseBinary:
@@ -37,7 +37,7 @@ class FlextInfraUtilitiesMiseBinary:
         tool = next(
             (
                 item
-                for item in config.Infra.codegen.toolchain.tools
+                for item in flext_infra.config.Infra.codegen.toolchain.tools
                 if item.name == name
             ),
             None,
@@ -114,7 +114,7 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         resolved: list[Path] = []
-        tools = config.Infra.codegen.toolchain.tools
+        tools = flext_infra.config.Infra.codegen.toolchain.tools
         dormant = FlextInfraUtilitiesMiseBinary.mise_dormant_credentials(
             tools, os.environ
         )
@@ -248,7 +248,7 @@ class FlextInfraUtilitiesMiseBinary:
             return r[Path].ok(reader.resolve(strict=True))
         return FlextInfraUtilitiesMiseBinary.locked_mise_version(
             owner_root,
-            config.Infra.codegen.toolchain.mise_selector,
+            flext_infra.config.Infra.codegen.toolchain.mise_selector,
             declared[0],
         ).flat_map(
             lambda pinned: FlextInfraUtilitiesMiseBinary._managed_mise_path(
@@ -287,7 +287,7 @@ class FlextInfraUtilitiesMiseBinary:
             return r[tuple[str] | tuple[()]].ok(())
         return FlextInfraUtilitiesMiseBinary._committed_mise_tool_request(
             manifest.parent,
-            config.Infra.codegen.toolchain.mise_selector,
+            flext_infra.config.Infra.codegen.toolchain.mise_selector,
         )
 
     @staticmethod
@@ -337,7 +337,7 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = FlextInfraUtilitiesProcess.native_probe(
+        identity = _utilities.FlextInfraUtilitiesProcess.native_probe(
             (str(binary), "--version"),
             m.Cli.RunRequest(
                 check=False,
@@ -371,7 +371,7 @@ class FlextInfraUtilitiesMiseBinary:
                 env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
             )
         )
-        located = FlextInfraUtilitiesProcess.native_probe(
+        located = _utilities.FlextInfraUtilitiesProcess.native_probe(
             (str(reader), "-C", str(owner_root), "which", name),
             m.Cli.RunRequest.model_validate({
                 **dict(launch),

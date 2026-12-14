@@ -14,7 +14,7 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from flext_cli import m, t
 
-from flext_infra import c, p
+from flext_infra import _typings, c, p
 from flext_infra._models import (
     FlextInfraModelsDepsToolConfig,
     FlextInfraModelsLayout,
@@ -34,7 +34,7 @@ from flext_infra._models._config import (
     FlextInfraModelsConfigWorkspace,
 )
 from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenPipeline
-from flext_infra._typings import FlextInfraTypesAdapters, FlextInfraTypesBase
+from flext_infra._typings import FlextInfraTypesBase
 
 
 class FlextInfraModelsConfigArtifact(
@@ -552,9 +552,9 @@ class FlextInfraModelsConfigArtifact(
             """
             for project, roles in value.items():
                 if project != (
-                    FlextInfraTypesAdapters.DISTRIBUTION_NAME_ADAPTER.validate_python(
-                        project
-                    )
+                    (
+                        _typings.FlextInfraTypesAdapters
+                    ).DISTRIBUTION_NAME_ADAPTER.validate_python(project)
                 ):
                     msg = f"runtime module project identity is not canonical: {project}"
                     raise ValueError(msg)

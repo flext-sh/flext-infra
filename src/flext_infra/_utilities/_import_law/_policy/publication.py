@@ -13,23 +13,13 @@ from pathlib import Path
 from time import monotonic
 from typing import ClassVar
 
-from flext_cli import settings, u
+import flext_cli
+from flext_cli import u
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesProjectDiscovery,
-    FlextInfraUtilitiesWorkspaceSnapshot,
-)
+from flext_infra import _utilities, c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
 from flext_infra._utilities._import_law._policy import (
     FlextInfraUtilitiesImportLawPolicyNamespace,
-)
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeCore,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeTypes,
-    FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
 
@@ -60,7 +50,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if now < due:
             return due
         u.Cli.info(f"mod: {message}")
-        return now + settings.cli_process_heartbeat_seconds
+        return now + flext_cli.settings.cli_process_heartbeat_seconds
 
     @classmethod
     def _publication_scan_summary(cls) -> None:
@@ -158,7 +148,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             return None
         candidates: MutableMapping[str, str] = {}
         declared_sources = (
-            FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources
+            _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources
         )
         cls._scan_lookups += 1
         cls._scan_consumers.add(scope.file_path)
@@ -179,7 +169,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 f"lookups={cls._scan_lookups} "
                 f"files-scanned={cls._scan_files} "
                 f"providers-found={cls._scan_providers} "
-                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
+                f"(heartbeat {flext_cli.settings.cli_process_heartbeat_seconds:g}s)",
                 cls._scan_due,
             )
             if source_path.name == c.Infra.INIT_PY:
@@ -203,17 +193,19 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                     additional_source_folders=None,
                 )
             ) as bound_project:
-                native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                native = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
+                ).require_source_module(
                     bound_project.get_pymodule(
-                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                        _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(
                             bound_project, source_path
                         ),
                         force_errors=True,
                     )
                 )
-                exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                    native
-                )
+                exports = (
+                    _rope.FlextInfraUtilitiesRopeAnalysis
+                ).public_export_names_source(native)
             if name not in exports:
                 continue
             declaration = cls._module_bindings(native.get_ast()).get(name)
@@ -413,12 +405,12 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             ValueError: If the method needs facade dispatch or is not published.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         if binding is None:
-            binding = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_binding(
-                project, qualified
-            )
-        if not FlextInfraUtilitiesRopeRuntime.py_function(binding.get_object()):
+            binding = (
+                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
+            ).source_member_binding(project, qualified)
+        if not _rope.FlextInfraUtilitiesRopeRuntime.py_function(binding.get_object()):
             return None
         holder, line = binding.get_definition_location()
         if holder is None or line is None:
@@ -517,7 +509,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
 
         """
         path = Path(resource.real_path).resolve()
-        root = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+        root = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             Path(project.root.real_path), path, source_project=project
         )
         located = (
@@ -531,8 +523,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         letter = cls.family_letter(namespace, path)
         if letter is None:
             return rule
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        if not FlextInfraUtilitiesRopeRuntime.source_module(module):
+        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(module):
             message = f"family contract consumer is not a source module: {path}"
             raise TypeError(message)
         context = m.Infra.ImportLawScope(
@@ -542,7 +534,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             module=module_name,
             layer=cls.module_import_layer(module_name),
             own_exports=frozenset(
-                FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
+                _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
             ),
             family_letter=letter,
         )
@@ -603,7 +595,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
 
         """
         context, module = frame
-        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(project, identity)
+        binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(project, identity)
         provider = binding.get_object().get_module()
         resource = provider.get_resource() if provider is not None else None
         if provider is None or resource is None:
@@ -615,12 +607,14 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             f"{provider.get_name()}."
         ).partition(".")
         if not separator or owner not in (
-            FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(provider)
+            _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                (_rope.FlextInfraUtilitiesRopeRuntimeTypes).require_source_module(
+                    provider
+                )
             )
         ):
             return None
-        owner_binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
+        owner_binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(
             project, f"{provider.get_name()}.{owner}"
         )
         package = cls.lazy_source(
@@ -631,7 +625,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             sources=sources,
         )
         local = cls._family_owner_spelling(module.get_scope(), owner_binding, owner)
-        if package is None and not FlextInfraUtilitiesRopeRuntime.same_name(
+        if package is None and not _rope.FlextInfraUtilitiesRopeRuntime.same_name(
             owner_binding, module.get_scope().get_names().get(local)
         ):
             message = (
@@ -689,7 +683,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             The existing local spelling, or the declared owner name.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         local = next(
             (
                 name
@@ -729,7 +723,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             ValueError: If a destination is shadowed or lacks its preceding import.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntime
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
         for expression, expected in rule.bindings.items():
             identity = runtime.republished_name(
                 runtime.qualified_name(project, expected)

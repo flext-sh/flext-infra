@@ -8,17 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesMiseBinary,
-    FlextInfraUtilitiesProcess,
-    FlextInfraUtilitiesProjectRoot,
-)
-from flext_infra._utilities._git import (
-    FlextInfraUtilitiesGitMutationScope,
-    FlextInfraUtilitiesGitSemanticRefs,
-    FlextInfraUtilitiesGitWorktreeRoots,
-)
+import flext_infra
+from flext_infra import _utilities, c, m, p, r
+from flext_infra._utilities import FlextInfraUtilitiesProjectRoot, _git
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
@@ -32,7 +24,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The elected physical root or the original discovery failure.
 
         """
-        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
             m.Infra.GitRepoRequest(repo_root=project_root),
         )
         if identity.failure:
@@ -50,7 +42,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The declared runtime owner or the original discovery failure.
 
         """
-        runtime = FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
+        runtime = _git.FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
             m.Infra.GitRepoRequest(repo_root=project_root)
         )
         if runtime.failure:
@@ -58,8 +50,8 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         attached = runtime.value.repository_root.resolve()
         if attached != git_root and (attached / c.PYPROJECT_FILENAME).is_file():
             declarations = (
-                FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(attached)
-            )
+                _git.FlextInfraUtilitiesGitWorktreeRoots
+            ).git_submodule_declarations(attached)
             if declarations.failure:
                 return r[Path].from_failure(declarations)
             if not any(
@@ -111,14 +103,14 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
 
         """
         result_type = r[Path]
-        ownership = FlextInfraUtilitiesGitMutationScope.git_mutation_scope(
+        ownership = _git.FlextInfraUtilitiesGitMutationScope.git_mutation_scope(
             m.Infra.GitRepoRequest(repo_root=enclosing),
         )
         if ownership.failure:
             return result_type.from_failure(ownership)
         if ownership.value.git_dir is None:
             return result_type.ok(project_root)
-        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
             m.Infra.GitRepoRequest(repo_root=enclosing),
         )
         if identity.failure:
@@ -147,25 +139,25 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
 
         """
         result_type = r[Path]
-        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
             m.Infra.GitRepoRequest(repo_root=reader_root),
         )
         if identity.failure:
             return result_type.from_failure(identity)
         git_root = identity.value.repository_root.resolve()
-        binary = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
+        binary = _utilities.FlextInfraUtilitiesMiseBinary.managed_mise_binary(
             c.Infra.UV, project_root
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = FlextInfraUtilitiesProcess.native_probe(
+        discovered = _utilities.FlextInfraUtilitiesProcess.native_probe(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
             m.Cli.RunRequest(
                 check=False,
                 cwd=project_root,
                 timeout=c.Infra.TIMEOUT_SHORT,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
+                remove_env_keys=flext_infra.config.Infra.codegen.make.native_environment_unset,
             ),
         )
         if discovered.failure:

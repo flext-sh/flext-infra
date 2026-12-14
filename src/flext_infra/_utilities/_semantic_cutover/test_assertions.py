@@ -25,13 +25,8 @@ from contextlib import closing
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import c, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting
-from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAnalysis,
-    FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeStructure,
-)
+from flext_infra import _utilities, c, p, r, t
+from flext_infra._utilities import _rope
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
@@ -125,7 +120,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
         if not items:
             return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
         with closing(
-            FlextInfraUtilitiesRopeRuntime.snapshot_project(project, sources)
+            _rope.FlextInfraUtilitiesRopeRuntime.snapshot_project(project, sources)
         ) as snapshot:
             return cls._semantic_checked_edits(
                 items,
@@ -142,7 +137,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The rewritten source and the applied changes.
 
         """
-        module = FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
+        module = _rope.FlextInfraUtilitiesRopeAnalysis.parse_string_module(source)
         return cls._assert_rewrites_applied(source, cls._assert_replacements(module))
 
     @classmethod
@@ -169,9 +164,9 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The admitted rewrite, or the failure naming the unfittable assert.
 
         """
-        module = FlextInfraUtilitiesRopeRuntime.require_source_module(
+        module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
             project.get_pymodule(
-                FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
+                _rope.FlextInfraUtilitiesRopeRuntime.file_resource_at(project, path),
                 force_errors=True,
             )
         )
@@ -313,7 +308,9 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
 
         """
         candidate, _changes = cls._assert_rewrites_applied(source, replacements)
-        normalized = FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+        normalized = (
+            _utilities.FlextInfraUtilitiesProtectedEditLinting
+        ).normalize_source(
             root,
             path,
             candidate,
@@ -336,7 +333,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             One replacement per rewritable logical assert statement.
 
         """
-        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+        statements = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(
             module.source_code
         )
         return [
@@ -776,7 +773,7 @@ class FlextInfraUtilitiesSemanticCutoverTestAssertions(
             The lines with ``tm`` imported.
 
         """
-        statements = FlextInfraUtilitiesRopeStructure.logical_statements(
+        statements = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(
             "".join(lines),
         )
         position = 0

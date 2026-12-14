@@ -17,11 +17,8 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, r, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesDerivationCache,
-    FlextInfraUtilitiesProtectedEditLinting,
-)
+import flext_infra
+from flext_infra import _utilities, c, m, p, r, t
 
 
 class FlextInfraUtilitiesModelsProtocolProjectionCache:
@@ -37,18 +34,22 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
             The hex key, or the Ruff normalizer identity's failure.
 
         """
-        return FlextInfraUtilitiesProtectedEditLinting.normalize_python_identity(
-            repository_root / c.PYPROJECT_FILENAME
-        ).map(
-            lambda normalizer: hashlib.sha256(
-                "\x00".join((
-                    FlextInfraUtilitiesDerivationCache.derivation_release_identity(),
-                    config.Infra.model_dump_json(),
-                    normalizer,
-                    str(repository_root),
-                    package_name or "",
-                )).encode()
-            ).hexdigest()
+        return (
+            (_utilities.FlextInfraUtilitiesProtectedEditLinting)
+            .normalize_python_identity(repository_root / c.PYPROJECT_FILENAME)
+            .map(
+                lambda normalizer: hashlib.sha256(
+                    "\x00".join((
+                        (
+                            _utilities.FlextInfraUtilitiesDerivationCache
+                        ).derivation_release_identity(),
+                        flext_infra.config.Infra.model_dump_json(),
+                        normalizer,
+                        str(repository_root),
+                        package_name or "",
+                    )).encode()
+                ).hexdigest()
+            )
         )
 
     @classmethod
@@ -78,7 +79,7 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
             return result_type.from_failure(key)
         stored = cls._served_entry(cache, key.value, source_project)
         if stored is not None:
-            FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+            _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_report(
                 cache, hits=1, misses=0
             )
             for diagnostic in stored.diagnostics:
@@ -105,7 +106,9 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
             retired=tuple(sorted(relative.as_posix() for relative in retired)),
             diagnostics=diagnostics,
         )
-        published = FlextInfraUtilitiesDerivationCache.derivation_cache_store(
+        published = (
+            _utilities.FlextInfraUtilitiesDerivationCache
+        ).derivation_cache_store(
             cache,
             key.value,
             c.Infra.DERIVATION_CACHE_MODEL_SUFFIX,
@@ -113,7 +116,7 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
         )
         if published.failure:
             return result_type.from_failure(published)
-        FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+        _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_report(
             cache, hits=0, misses=1
         )
         return result_type.ok((sources, retired))
@@ -131,7 +134,7 @@ class FlextInfraUtilitiesModelsProtocolProjectionCache:
             The valid, current entry, or None for an absent, invalid or stale one.
 
         """
-        text = FlextInfraUtilitiesDerivationCache.derivation_cache_lookup(
+        text = _utilities.FlextInfraUtilitiesDerivationCache.derivation_cache_lookup(
             cache, key, c.Infra.DERIVATION_CACHE_MODEL_SUFFIX
         )
         if text is None:

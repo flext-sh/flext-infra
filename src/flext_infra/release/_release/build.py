@@ -10,7 +10,8 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from json import dumps
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, t, u
+import flext_infra
+from flext_infra import c, m, p, r, t, u
 from flext_infra.release._release import FlextInfraReleaseReleaseProject
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
@@ -88,7 +89,7 @@ class FlextInfraReleaseReleaseBuild(FlextInfraReleaseReleaseProject):
         selected = u.Infra.resolve_projects(root, project_names)
         if selected.failure:
             return r[MutableMapping[str, Path]].from_failure(selected)
-        prefixes = tuple(config.Infra.release.publishable_prefixes)
+        prefixes = tuple(flext_infra.config.Infra.release.publishable_prefixes)
         targets: MutableMapping[str, Path] = {}
         for project in selected.value:
             if project.path.exists() and project.name.startswith(prefixes or ("",)):
@@ -241,7 +242,7 @@ class FlextInfraReleaseReleaseBuild(FlextInfraReleaseReleaseProject):
         try:
             snapshots = {
                 constraints: cls.render_build_constraints(
-                    config.Infra.release.build_constraints,
+                    flext_infra.config.Infra.release.build_constraints,
                 ).encode("utf-8"),
                 gitleaks: (root / c.Infra.RELEASE_GITLEAKS_CONFIG_PATH).read_bytes(),
             }
