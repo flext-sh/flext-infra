@@ -112,18 +112,26 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
                 qualified_base=f"{spec.module}.{scope}{node.name}",
             )
             return
-        visible = {**spec.lexical, **bindings}
-        bases = tuple(cls._base_reference(base, visible, spec) for base in node.bases)
-        if node.type_params:
-            bases = (
-                *bases,
-                m.Infra.SourceClassReference(
-                    target="typing",
-                    attributes=("Generic",),
-                    qualified_base="typing.Generic",
-                ),
-            )
         identity = f"{spec.module}:{scope}{node.name}:{node.lineno}"
+        previous = spec.definitions.get(identity)
+        bases = previous.bases if previous is not None else None
+        if (
+            not (spec.allow_conditional and not spec.source_owned)
+            or spec.required_base_line == node.lineno
+        ):
+            visible = {**spec.lexical, **bindings}
+            bases = tuple(
+                cls._base_reference(base, visible, spec) for base in node.bases
+            )
+            if node.type_params:
+                bases = (
+                    *bases,
+                    m.Infra.SourceClassReference(
+                        target="typing",
+                        attributes=("Generic",),
+                        qualified_base="typing.Generic",
+                    ),
+                )
         members: MutableMapping[str, p.Infra.SourceClassReference | None] = {}
         # Nested bases see class locals; bodies keep module lexical scope.
         cls.collect(spec, node.body, members, f"{scope}{node.name}.")
@@ -877,6 +885,7 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             "provider": spec.provider,
             "package": spec.package,
             "required_line": spec.required_line,
+            "required_base_line": spec.required_base_line,
             "allow_conditional": spec.allow_conditional,
             "source_owned": spec.source_owned,
             "definitions": spec.definitions,

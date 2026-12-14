@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, tm, u
+import flext_infra
+from tests import tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,7 +19,7 @@ class TestsFlextInfraOrphanImport:
     """Strip the guard import only when no read of the name survives."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_imports_remain_untouched(tmp_path: Path) -> None:
         """A module without typing imports retains its exact source."""
         source = "import os\n\nvalue = 1\n"
@@ -46,8 +47,10 @@ class TestsFlextInfraOrphanImport:
         return stripped
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("guard", ["TYPE_CHECKING", "typing.TYPE_CHECKING"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "guard", ["TYPE_CHECKING", "typing.TYPE_CHECKING"]
+    )
     def test_guarded_import_survives_a_populated_block(
         tmp_path: Path, guard: str
     ) -> None:
@@ -68,7 +71,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(TestsFlextInfraOrphanImport._strip(tmp_path, source), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_multi_name_import_keeps_the_surviving_names(tmp_path: Path) -> None:
         """A populated guard block retains its whole multi-name import line."""
         source = (
@@ -83,7 +86,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(TestsFlextInfraOrphanImport._strip(tmp_path, source), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_orphan_import_drops_after_the_block_is_gone(tmp_path: Path) -> None:
         """An orphan import with no surviving guard block is stripped."""
         source = (
@@ -95,7 +98,7 @@ class TestsFlextInfraOrphanImport:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_guard_block_and_its_import_disappear_together(
         tmp_path: Path,
     ) -> None:
@@ -114,7 +117,7 @@ class TestsFlextInfraOrphanImport:
         tm.that(stripped, has="from typing import ClassVar")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ellipsis_guard_disappears_without_removing_other_guards(
         tmp_path: Path,
     ) -> None:

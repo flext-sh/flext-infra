@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenAdmissionWitnesses:
     """Exercise native verification and publication with authenticated file reads."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("destination", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "destination", [False, True]
+    )
     def test_identical_replacement_preserves_read_only_input_semantics(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -50,8 +53,8 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(files[1].path.read_bytes(), eq=files[1].desired_content)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "change", ["content", "mode", "absence", "parent", "symlink"]
     )
     def test_read_only_input_changes_reject_publication(
@@ -94,7 +97,7 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(file.path.read_bytes(), eq=file.before.content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_input_alias_cannot_weaken_destination_identity(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -122,9 +125,9 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(file.path.read_bytes(), eq=file.before.content)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("reverse", [False, True])
-    @c.Tests.MARK.parametrize("drift", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reverse", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("drift", [False, True])
     def test_noop_carrier_and_complete_reordering_keep_publication_guard(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -154,7 +157,7 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
                 tm.that(file.path.read_bytes(), eq=file.desired_content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_later_conflicting_observation_rejects_all_effects(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -185,7 +188,7 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(file.path.read_bytes(), eq=file.before.content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_read_only_verification_preserves_files_on_observation_drift(
         codegen_admission_cohort: tuple[
             tuple[p.Infra.CodegenFilePlan, ...], p.Cli.AtomicFileState
@@ -204,8 +207,8 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(file.path.read_bytes(), eq=file.before.content)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("drift", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("drift", [False, True])
     def test_deleted_carrier_preserves_survivor_and_shared_input_guard(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -243,7 +246,7 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(survivor.path.read_bytes(), eq=survivor.desired_content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_independent_cohorts_each_reject_their_shared_input_drift(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[
@@ -275,7 +278,7 @@ class TestsFlextInfraCodegenAdmissionWitnesses:
             tm.that(file.path.read_bytes(), eq=file.before.content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_input_appearing_rejects_all_effects(
         infra_git_repo: Path,
         codegen_admission_cohort: tuple[

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -21,7 +22,7 @@ class TestsFlextInfraLazyInitDeterminism:
     """
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_lazy_map_keys_are_canonically_ordered(
         tmp_path: Path,
     ) -> None:

@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
 from tests import FlextInfraMaintenanceSonarcloud, c, config, m, tm
 
 
@@ -13,7 +14,7 @@ class TestsFlextInfraSonarcloudSyncIdentity:
     """Equivalent values converge while different multiplicities require a write."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("planned", "observed", "expected"),
         [
             ((0, 1), (1, 0), True),
@@ -26,7 +27,9 @@ class TestsFlextInfraSonarcloudSyncIdentity:
             ((0, 0, 1), (1, 0, 0), True),
         ],
     )
-    @c.Tests.MARK.parametrize("native_subtype", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "native_subtype", [False, True]
+    )
     def test_sync_compares_rule_resource_multiplicities(
         planned: tuple[int, ...],
         observed: tuple[int, ...],

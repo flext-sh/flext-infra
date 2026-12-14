@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraFreshImport:
     """Fresh-process import smoke test suite."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def v() -> FlextInfraValidateFreshImport:
         """Shared validator instance.
@@ -132,7 +133,7 @@ class TestsFlextInfraFreshImport:
         tm.that(report.summary, has="import")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "body", "passed"),
         [
             ("", "VALUE = 1\n", True),
@@ -187,7 +188,9 @@ class TestsFlextInfraFreshImport:
         tm.that(report.passed, eq=True, msg=report.summary)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("case", ["missing-map", "mapped", "shadow", "extra"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["missing-map", "mapped", "shadow", "extra"]
+    )
     def test_bootstrap_does_not_hide_eager_exports(
         tmp_path: Path, suite_runtime_root: Path, case: str
     ) -> None:

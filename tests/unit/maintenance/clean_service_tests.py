@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from flext_infra.maintenance import FlextInfraMaintenanceClean
 from tests import c, tm, u
@@ -50,7 +51,7 @@ class TestsFlextInfraCleanService:
         tm.ok(broken.is_symlink())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_removes_member_disposables(tmp_path: Path) -> None:
         """The selector-free verb covers every declared member, not only the root."""
         member = u.Tests.WorktreeFixture.governed_workspace_with_member(tmp_path)

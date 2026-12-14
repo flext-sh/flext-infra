@@ -24,6 +24,19 @@ class FlextInfraConstantsGit:
     GITMODULES_FILENAME: ClassVar[str] = ".gitmodules"
     """Git-specific constants for the GitPython-backed facet."""
 
+    GIT_NOT_A_REPOSITORY_EXIT_CODE: ClassVar[int] = 128
+    # Repository selectors that redirect Git away from the directory under
+    # inspection. A root-scoped selection removes them; ceiling, global config
+    # and credential helpers remain the caller's controls.
+    GIT_REPOSITORY_ENV_KEYS: ClassVar[tuple[str, ...]] = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    )
+
     GIT_COMMIT_OID_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
     )

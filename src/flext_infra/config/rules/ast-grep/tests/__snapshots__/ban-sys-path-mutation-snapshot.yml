@@ -1,5 +1,33 @@
 id: ban-sys-path-mutation
 snapshots:
+  "del sys.path[0]":
+    labels:
+    - source: del sys.path[0]
+      style: primary
+      start: 0
+      end: 15
+    - source: sys.path
+      style: secondary
+      start: 4
+      end: 12
+    - source: sys.path[0]
+      style: secondary
+      start: 4
+      end: 15
+  "del sys.path[:]":
+    labels:
+    - source: del sys.path[:]
+      style: primary
+      start: 0
+      end: 15
+    - source: sys.path
+      style: secondary
+      start: 4
+      end: 12
+    - source: sys.path[:]
+      style: secondary
+      start: 4
+      end: 15
   site.addsitedir(path):
     labels:
     - source: site.addsitedir(path)
