@@ -54,7 +54,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         self._exports: dict[Path, set[str]] = defaultdict(set)
         self._workspace = rope_workspace
         self._sources = sources
-        self._index = rope_workspace.name_index(all_members=True)
         self._registrations: set[str] = set()
         self._contracts: set[str] = set()
         self._entrypoints: set[Path] = set()
@@ -98,6 +97,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             member = u.Infra.workspace_source(rope_workspace.snapshot, path).member
             if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
                 self._collect_production(path)
+        self._index = rope_workspace.reference_files(
+            frozenset(name for name, _, _ in self._definitions.values())
+        )
         for key in self._definitions:
             self._classify(key)
         self._resolve(started)
@@ -450,7 +452,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if resource is None:
             return ()
         resources: list[p.Infra.RopeResource] = []
-        for file, _, _ in self._index.get(name, ()):
+        for file in self._index.get(name, ()):
             if file not in self._sources:
                 return ()
             candidate = self._workspace.resource(file)

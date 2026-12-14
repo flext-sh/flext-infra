@@ -321,10 +321,29 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             self._import_dependents_index = index
         return index.get(import_target, ())
 
+    def reference_files(self, names: frozenset[str]) -> Mapping[str, list[Path]]:
+        """Bound native occurrence queries to files that mention a candidate.
+
+        Returns:
+            Candidate paths across every member in the active Rope view.
+
+        """
+        project = self.rope_project
+        snapshot = self.snapshot
+        found: dict[str, list[Path]] = defaultdict(list)
+        if not names:
+            return found
+        for member in snapshot.members:
+            for path in u.Infra.workspace_python_files(
+                snapshot, member, project=None if project is snapshot.engine else project
+            ):
+                text = project.source_text(path)
+                for name in names.intersection(c.Infra.IDENTIFIER_PATTERN.findall(text)):
+                    found[name].append(path)
+        return found
+
     def name_index(
         self,
-        *,
-        all_members: bool = False,
     ) -> Mapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]]:
         """Return a cached ``{name: ((path, surface, lines), ...)}`` workspace index.
 
@@ -332,24 +351,11 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             A cached ``{name: ((path, surface, lines), ...)}`` workspace index.
 
         """
-        if not all_members and self._name_index is not None:
+        if self._name_index is not None:
             return self._name_index
         index: MutableMapping[str, list[tuple[Path, str, list[int]]]] = {}
-        paths = (
-            (
-                path
-                for member in self.snapshot.members
-                for path in u.Infra.workspace_python_files(
-                    self.snapshot, member, project=self.rope_project
-                )
-            )
-            if all_members
-            else (
-                entry.file_path
-                for entry in self.workspace_index.modules_by_path.values()
-            )
-        )
-        for py_file in paths:
+        for entry in self.workspace_index.modules_by_path.values():
+            py_file = entry.file_path
             source_text = self._resource_for(py_file).read()
             surface = self._reference_surface_for(py_file)
             lines_by_name: MutableMapping[str, list[int]] = {}
@@ -363,8 +369,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             name: tuple((path, surface, tuple(lines)) for path, surface, lines in refs)
             for name, refs in index.items()
         }
-        if not all_members:
-            self._name_index = result
+        self._name_index = result
         return result
 
     def _resource_for(self, file_path: Path) -> t.Infra.RopeFile:
