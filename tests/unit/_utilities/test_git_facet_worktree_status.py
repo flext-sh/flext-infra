@@ -9,8 +9,9 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraGitService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 # Real Git subprocesses dominate every case: the removal receipt measured
 # 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
@@ -901,3 +902,68 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
                 regenerable_cache=0,
                 preserved=("a.local", "a.local"),
             )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "inside_git", [True, False], ids=["git", "plain"]
+    )
+    def test_files_matching_selects_visible_files_by_pattern(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        inside_git: bool,
+    ) -> None:
+        """Git-ignored files are never selected; patterns filter the rest."""
+        # The redirected make-test TMPDIR can sit inside the superproject
+        # worktree; ceiling the discovery at the case root so the plain case
+        # exercises the documented outside-a-worktree path.
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+        for name in c.Infra.GIT_REPOSITORY_ENV_KEYS:
+            monkeypatch.delenv(name, raising=False)
+        if inside_git:
+            tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=tmp_path)))
+        for relative in ("pkg/mod.py", "pkg/notes.txt", "build/gen.py", "tests/t.py"):
+            tm.ok(u.Cli.ensure_dir((tmp_path / relative).parent))
+            tm.ok(u.Cli.files_write_text(tmp_path / relative, ""))
+        tm.ok(u.Cli.files_write_text(tmp_path / ".gitignore", "build/\n"))
+
+        result = u.Infra.git_files_matching(
+            tmp_path, includes=["*.py"], excludes=["tests/*"]
+        )
+
+        tm.ok(result)
+        visible = ["pkg/mod.py"] if inside_git else ["build/gen.py", "pkg/mod.py"]
+        tm.that(
+            [path.relative_to(tmp_path.resolve()).as_posix() for path in result.value],
+            eq=visible,
+        )
+
+    @staticmethod
+    def test_files_matching_root_ignores_a_foreign_repository(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A foreign GIT_DIR cannot redirect a root-scoped selection."""
+        foreign = tmp_path / "foreign"
+        tm.ok(u.Cli.ensure_dir(foreign))
+        tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=foreign)))
+        tm.ok(u.Cli.files_write_text(foreign / "only.py", ""))
+        root = tmp_path / "root"
+        tm.ok(u.Cli.ensure_dir(root / "pkg"))
+        tm.ok(u.Cli.files_write_text(root / "pkg" / "mod.py", ""))
+        monkeypatch.setenv("GIT_DIR", str(foreign / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(foreign))
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(root.parent))
+
+        result = u.Infra.git_files_matching(root, includes=["*.py"])
+
+        tm.ok(result)
+        tm.that(
+            [path.relative_to(root.resolve()).as_posix() for path in result.value],
+            eq=["pkg/mod.py"],
+        )
+
+    @staticmethod
+    def test_files_matching_fails_for_missing_root(tmp_path: Path) -> None:
+        """A root that is not a directory fails instead of selecting nothing."""
+        tm.fail(u.Infra.git_files_matching(tmp_path / "missing", includes=["*.py"]))

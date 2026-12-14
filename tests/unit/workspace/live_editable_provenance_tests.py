@@ -11,7 +11,10 @@ import sys
 from pathlib import Path
 
 from flext_infra import FlextInfraCli, config
-from flext_infra.workspace import FlextInfraBindingService
+from flext_infra.workspace import (
+    FlextInfraBindingService,
+    FlextInfraWorkspaceFlextEditable,
+)
 from tests import c, m, p, t, tm, u
 from tests.unit.codegen.test_make_bootstrap_publication import (
     TestsMakeBootstrapPublication as _BootstrapWorkspace,
@@ -212,6 +215,11 @@ class TestsLiveEditableProvenance:
         member = members[0]
         package = u.Infra.project_package_name(member)
         tm.that(self._select(root), eq=0)
+        tm.ok(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )
         module = member / "src" / package / "live_probe.py"
         value = "strict-membership-source"
         module.write_text(f"LIVE_VALUE = {value!r}\n", encoding=c.DEFAULT_ENCODING)
@@ -344,6 +352,12 @@ class TestsLiveEditableProvenance:
         member = members[0]
         baseline = self._verify(root)
         tm.that(u.Cli.process_succeeded(baseline.outcome), eq=True, msg=baseline.stderr)
+        tm.that(self._select(root), eq=0)
+        tm.ok(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )
         if defect == "origin":
             u.Tests.git_run(
                 member,
@@ -389,3 +403,8 @@ class TestsLiveEditableProvenance:
         result = self._verify(root)
         tm.ok(result.outcome.raw_return_code != 0)
         tm.ok(bool(result.stderr.strip() or result.stdout.strip()))
+        tm.fail(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )
