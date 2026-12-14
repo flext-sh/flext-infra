@@ -13,10 +13,11 @@ import signal
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraFlextInfraPytest
-from tests import c, tm, u
+from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileInterruption:
@@ -61,12 +62,15 @@ class TestsFlextInfraCProfileInterruption:
             "assert output.read_bytes() == before\n"
         )
         result = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", script, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("status", [0, 7])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("status", [0, 7])
     def test_public_command_retains_status_and_profile(
         tmp_path: Path, status: int
     ) -> None:
@@ -92,7 +96,7 @@ class TestsFlextInfraCProfileInterruption:
         def command() -> int:
             raise failure
 
-        with u.Tests.raises(RuntimeError) as raised:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
             FlextInfraFlextInfraPytest.profile_command(
                 command, tmp_path / "missing" / "command.pstats"
             )
@@ -101,8 +105,10 @@ class TestsFlextInfraCProfileInterruption:
         tm.fail((tmp_path / "missing").exists())
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
-    @c.Tests.MARK.parametrize("handler", ["default", "raise", "return", "ignore"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "handler", ["default", "raise", "return", "ignore"]
+    )
     def test_cli_termination_replaces_stale_report_and_preserves_previous_run(
         tmp_path: Path,
         handler: str,
@@ -139,7 +145,10 @@ class TestsFlextInfraCProfileInterruption:
             "runpy.run_module('flext_infra', run_name='__main__')\n"
         )
         terminated = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", consumer, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", consumer, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.that(
             terminated.outcome.raw_return_code,

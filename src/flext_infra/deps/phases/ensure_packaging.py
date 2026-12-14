@@ -53,6 +53,7 @@ class FlextInfraEnsurePackagingPhase:
         uv rebuilds a local project only when a cache key changes, and its
         defaults cover the project manifests alone, so a non-editable install
         (the ``upg`` executor) would keep a wheel built from older sources.
+        Trees are keyed without their bytecode, which imports rewrite.
 
         Returns:
             The ordered cache-key files, empty for a non-package project.
@@ -62,9 +63,16 @@ class FlextInfraEnsurePackagingPhase:
             return ()
         return (
             *c.Infra.UV_PROJECT_CACHE_KEY_FILES,
-            f"{c.Infra.DEFAULT_SRC_DIR}/**",
             *data.files,
-            *(f"{path}/**" for path in (*data.directories, *namespaces)),
+            *(
+                f"{tree}/{pattern}"
+                for tree in (
+                    c.Infra.DEFAULT_SRC_DIR,
+                    *data.directories,
+                    *namespaces,
+                )
+                for pattern in c.Infra.UV_TREE_CACHE_KEY_GLOBS
+            ),
             *(
                 ()
                 if hatch_build_hook_path is None
@@ -102,6 +110,29 @@ class FlextInfraEnsurePackagingPhase:
         elif not source.is_file():
             msg = f"packaged data path is not a file or directory: {source}"
             raise ValueError(msg)
+
+    @staticmethod
+    def data_source_prefixes(data: p.Infra.PackagedDataSelection) -> t.StrTuple:
+        """Return the wheel ``sources`` prefixes that remap the selected data.
+
+        Hatch treats every ``sources`` key as a directory prefix, so a key
+        naming a file never matches it and the file would ship at the wheel
+        root. A nested file is remapped through its parent directory instead;
+        ``only-include`` still selects that exact file, so its siblings stay
+        out. A repository-root file has no parent prefix and keeps its own key.
+
+        Returns:
+            Each distinct directory prefix, in selection order.
+
+        """
+        prefixes = (
+            *(
+                parent if (parent := Path(file).parent.as_posix()) != "." else file
+                for file in data.files
+            ),
+            *data.directories,
+        )
+        return tuple(dict.fromkeys(prefixes))
 
     @staticmethod
     def resolve_data_paths(
@@ -351,7 +382,11 @@ class FlextInfraEnsurePackagingPhase:
                             ),
                             *(
                                 (data_path, f"{package_name}/{data_path}")
-                                for data_path in data_paths
+                                for data_path in (
+                                    FlextInfraEnsurePackagingPhase.data_source_prefixes(
+                                        data
+                                    )
+                                )
                             ),
                             *(
                                 (namespace, namespace)

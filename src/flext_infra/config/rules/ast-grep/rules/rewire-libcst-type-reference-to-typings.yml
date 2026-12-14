@@ -2,9 +2,13 @@
 # library's types are named only through the facades. flext-infra owns libcst
 # and follows the fleet convention for library classes (flext-core
 # ValidationError): annotation positions read the typings alias
-# `t.Infra.Cst.<Name>` (a PEP 695 `type`), and runtime operands
-# (isinstance/issubclass) read the runtime class held by the constants family,
-# `c.Infra.Cst.<Name>`. Constructor and function calls (`cst.Name("x")`,
+# `t.Infra.SyntaxTree.<Name>` (a PEP 695 `type`), and runtime operands
+# (isinstance/issubclass) read the runtime class held by the syntax-tree lazy
+# entry, `FlextInfraSyntaxTree.nodes.<Name>`: the syntax tree is a heavy capability,
+# so its runtime classes are a separate lazy export that no facade composes
+# (FLEXT ADR-018, no pre-discovery), named by capability (ADR-028 Decision 15)
+# and imported only by c/t/p/m/u implementation modules. Constructor and
+# function calls (`cst.Name("x")`,
 # `cst.parse_module(...)`) stay with the owning utility and never match.
 #
 # The contexts mirror ban-library-type-reference-outside-typings, whose
@@ -49,10 +53,10 @@ rule:
 constraints:
   NAME:
     regex: "^[A-Z][A-Za-z0-9]*$"
-fix: t.Infra.Cst.$NAME
+fix: t.Infra.SyntaxTree.$NAME
 message: >-
   libcst type `cst.$NAME` in an annotation: read the typings alias
-  t.Infra.Cst.$NAME.
+  t.Infra.SyntaxTree.$NAME.
 ---
 id: rewire-libcst-runtime-operand-to-constants
 language: python
@@ -111,10 +115,10 @@ rule:
 constraints:
   NAME:
     regex: "^[A-Z][A-Za-z0-9]*$"
-fix: c.Infra.Cst.$NAME
+fix: FlextInfraSyntaxTree.nodes.$NAME
 message: >-
   libcst class `cst.$NAME` as a runtime operand: read the runtime class
-  c.Infra.Cst.$NAME.
+  FlextInfraSyntaxTree.nodes.$NAME.
 ---
 id: rewire-typings-cst-runtime-operand-to-constants
 language: python
@@ -134,7 +138,7 @@ utils:
       regex: "^(?:isinstance|issubclass)$"
 rule:
   kind: attribute
-  pattern: t.Infra.Cst.$NAME
+  pattern: t.Infra.SyntaxTree.$NAME
   any:
     - all:
         - nthChild: 2
@@ -156,7 +160,7 @@ rule:
 constraints:
   NAME:
     regex: "^[A-Z][A-Za-z0-9]*$"
-fix: c.Infra.Cst.$NAME
+fix: FlextInfraSyntaxTree.nodes.$NAME
 message: >-
-  Typings alias `t.Infra.Cst.$NAME` as a runtime operand: a `type` alias is not
-  a class; read the runtime class c.Infra.Cst.$NAME.
+  Typings alias `t.Infra.SyntaxTree.$NAME` as a runtime operand: a `type` alias
+  is not a class; read the runtime class FlextInfraSyntaxTree.nodes.$NAME.

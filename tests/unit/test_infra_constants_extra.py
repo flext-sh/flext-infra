@@ -11,10 +11,11 @@ import inspect
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConstantsInfraExtra:
@@ -37,7 +38,7 @@ class TestsFlextInfraConstantsInfraExtra:
         tm.ok(u.Cli.atomic_write_text_file(staged / "constants.py", projected))
         digest = hashlib.sha256(projected.encode()).hexdigest()
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -55,8 +56,9 @@ class TestsFlextInfraConstantsInfraExtra:
                         "print(hashlib.sha256(artifact.read_bytes()).hexdigest())\n"
                     ),
                 ),
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(tmp_path)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=tmp_path, env={"PYTHONPATH": str(tmp_path)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -116,7 +118,7 @@ class TestsFlextInfraConstantsInfraExtra:
             )
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -132,8 +134,9 @@ class TestsFlextInfraConstantsInfraExtra:
                         "print(c.__module__)\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)

@@ -11,16 +11,18 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleaseDag:
     """Behavior contract for fail-closed release build policy."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_plan_selects_member_version_from_workspace_cwd(
         tmp_path: Path,
     ) -> None:
@@ -39,7 +41,7 @@ class TestsFlextInfraReleaseDag:
         )
         for selected in (workspace, workspace / member_name):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "flext-infra",
                         "release",
@@ -49,8 +51,8 @@ class TestsFlextInfraReleaseDag:
                         "--phase",
                         "plan",
                     ],
-                    cwd=workspace,
-                ),
+                    m.Cli.RunRequest(cwd=workspace),
+                ).map(lambda _: True),
             )
             plan = m.Infra.ReleasePlan.model_validate_json(
                 (
@@ -71,6 +73,7 @@ class TestsFlextInfraReleaseDag:
         """Metadata-only build behavior."""
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_release_succeeds_in_dry_run_mode(tmp_path: Path) -> None:
             """Create strict reports without persisting package artifacts."""
             project_name = "flext-a"
@@ -102,6 +105,7 @@ class TestsFlextInfraReleaseDag:
             ).read_bytes()
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_complete_hashed_constraints_build_and_are_attested(
             tmp_path: Path,
         ) -> None:
@@ -128,6 +132,7 @@ class TestsFlextInfraReleaseDag:
             tm.that(report.records[0].exit_code, eq=0)
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_policy_snapshot_pins_every_configured_backend(tmp_path: Path) -> None:
             """The snapshot carries each configured pin with exactly its digests.
 
@@ -160,6 +165,7 @@ class TestsFlextInfraReleaseDag:
             )
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_only_the_gitleaks_policy_is_projected_into_repositories() -> None:
             """Codegen owns the Gitleaks policy everywhere and no constraints file.
 
@@ -179,6 +185,7 @@ class TestsFlextInfraReleaseDag:
         """Publishable archive content policy."""
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_package_data_may_carry_an_operational_looking_tree(
             tmp_path: Path,
         ) -> None:
@@ -213,6 +220,7 @@ class TestsFlextInfraReleaseDag:
         """Publishable metadata policy behavior."""
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_unavailable_sibling_manifest_fails_release(tmp_path: Path) -> None:
             """Never substitute installed versions for an unavailable release source."""
             project_name = "flext-a"
@@ -229,6 +237,7 @@ class TestsFlextInfraReleaseDag:
             )
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_missing_hatch_config_fails_before_artifact_build(
             tmp_path: Path,
         ) -> None:
@@ -259,7 +268,10 @@ class TestsFlextInfraReleaseDag:
             )
 
         @staticmethod
-        @c.Tests.MARK.parametrize("target", ["build", "wheel", "sdist"])
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+            "target", ["build", "wheel", "sdist"]
+        )
         def test_hatch_exclusion_cannot_cancel_declared_source(
             tmp_path: Path,
             target: str,
@@ -293,6 +305,7 @@ class TestsFlextInfraReleaseDag:
             )
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_hatch_force_include_rejects_absolute_host_source(
             tmp_path: Path,
         ) -> None:
@@ -324,6 +337,7 @@ class TestsFlextInfraReleaseDag:
             )
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_hatch_extra_metadata_source_must_ride_in_sdist(
             tmp_path: Path,
         ) -> None:
@@ -356,6 +370,7 @@ class TestsFlextInfraReleaseDag:
         """Trusted secret-scanning policy behavior."""
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_ambient_gitleaks_override_cannot_replace_trusted_policy(
             tmp_path: Path,
         ) -> None:
@@ -385,6 +400,7 @@ class TestsFlextInfraReleaseDag:
             tm.that(build_log, has="gitleaks detected a secret")
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_committed_gitleaks_policy_file_is_rejected(tmp_path: Path) -> None:
             """Reject project-owned scanner policy from the committed source set."""
             project_name = "flext-a"
@@ -403,6 +419,7 @@ class TestsFlextInfraReleaseDag:
             tm.that(build_log, has="sensitive staged source path: .gitleaks.toml")
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_codegen_owned_env_example_is_accepted(tmp_path: Path) -> None:
             """A file codegen owns is a projection, never a secret, whatever its name.
 
@@ -427,6 +444,7 @@ class TestsFlextInfraReleaseDag:
         """Immutable committed-source behavior."""
 
         @staticmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_shared_wip_is_preserved_and_only_committed_bytes_ship(
             tmp_path: Path,
         ) -> None:

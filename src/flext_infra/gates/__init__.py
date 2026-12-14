@@ -36,7 +36,6 @@ if TYPE_CHECKING:
     from flext_infra.gates.project_module import FlextInfraGatesProjectModule
     from flext_infra.gates.pydantic_census import FlextInfraGatesPydanticCensus
     from flext_infra.gates.pyrefly import FlextInfraGatesPyrefly
-    from flext_infra.gates.ruff_base import FlextInfraGatesRuffGate
     from flext_infra.gates.ruff_format import FlextInfraGatesRuffFormat
     from flext_infra.gates.ruff_lint import FlextInfraGatesRuffLint
     from flext_infra.gates.runtime_integrity import FlextInfraGatesRuntimeIntegrity
@@ -67,7 +66,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraGatesPydanticCensus": ".pydantic_census",
     "FlextInfraGatesPyrefly": ".pyrefly",
     "FlextInfraGatesRuffFormat": ".ruff_format",
-    "FlextInfraGatesRuffGate": ".ruff_base",
     "FlextInfraGatesRuffLint": ".ruff_lint",
     "FlextInfraGatesRuntimeIntegrity": ".runtime_integrity",
     "FlextInfraGatesScanner": ".scanner_gate",
@@ -99,7 +97,6 @@ __all__ = (
     "FlextInfraGatesPydanticCensus",
     "FlextInfraGatesPyrefly",
     "FlextInfraGatesRuffFormat",
-    "FlextInfraGatesRuffGate",
     "FlextInfraGatesRuffLint",
     "FlextInfraGatesRuntimeIntegrity",
     "FlextInfraGatesScanner",

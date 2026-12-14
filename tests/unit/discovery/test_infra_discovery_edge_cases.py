@@ -10,20 +10,21 @@ import ast
 import os
 from pathlib import Path
 
+import flext_infra
 from tests import c, t, tm, u
 
 
 class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
     """Edge-case tests for project discovery."""
 
-    @u.Tests.fixture(autouse=True)
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
     @staticmethod
     def _git_checkout(tmp_path: Path) -> None:
         """Every discovery scenario is a real checkout, like every project."""
         u.Tests.git_bootstrap(tmp_path, ("init", "--quiet"))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             ("class Alpha: ...\n__all__ = ['Alpha']\n", ("Alpha",)),
@@ -122,7 +123,9 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_source_files_discover_their_authenticated_project_root(
         tmp_path: Path, suffix: str
     ) -> None:
@@ -135,8 +138,12 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             tm.that(u.Infra.project_root(source, source_project=project), eq=tmp_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("nested_manifest", [False, True])
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "nested_manifest", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_nearest_manifest_owns_nestedsource_layout(
         tmp_path: Path, suffix: str, *, nested_manifest: bool
     ) -> None:
@@ -161,7 +168,9 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             tm.that(u.Infra.project_root(source, source_project=project), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_publication_policy_preserves_explicit_project_layout(
         tmp_path: Path, suffix: str
     ) -> None:
@@ -216,10 +225,10 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
         )
 
     @staticmethod
-    def test_find_all_pyproject_files_with_nonexistent_path() -> None:
+    def test_find_all_pyproject_files_with_nonexistent_path(tmp_path: Path) -> None:
         """Test find all pyproject files with nonexistent path."""
         service = u.Infra()
-        nonexistent = Path("/nonexistent/path/to/workspace")
+        nonexistent = tmp_path / "nonexistent" / "path" / "to" / "workspace"
         result = service.find_all_pyproject_files(nonexistent)
         tm.ok(result, eq=[])
 
@@ -275,17 +284,37 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
     def test_find_all_pyproject_files_skips_unreadable_subdir(
         tmp_path: Path,
     ) -> None:
-        """Test find all pyproject files skips unreadable subdir."""
+        """A subdirectory discovery cannot list is skipped, not fatal.
+
+        The subdirectory lies beyond ``PATH_MAX`` (``ENAMETOOLONG`` for every
+        user, root included).
+        """
         service = u.Infra()
-        blocked_dir = tmp_path / "blocked"
-        blocked_dir.mkdir()
-        (blocked_dir / c.PYPROJECT_FILENAME).write_text(
-            "[project]\nname='blocked'\n",
-            encoding="utf-8",
+        u.Tests.write_beyond_path_max(
+            tmp_path, c.PYPROJECT_FILENAME, b"[project]\nname='blocked'\n"
         )
-        blocked_dir.chmod(0)
-        try:
-            result = service.find_all_pyproject_files(tmp_path)
-        finally:
-            blocked_dir.chmod(0o755)
+
+        result = service.find_all_pyproject_files(tmp_path)
+
         tm.ok(result, eq=[])
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("file_name", "expected"),
+        [
+            ("test_feature.py", True),
+            ("feature_test.py", True),
+            ("feature_tests.py", True),
+            ("conftest.py", True),
+            ("helper.py", False),
+            ("plain.py", False),
+        ],
+    )
+    def test_pytest_module_admission_names_the_pytest_conventions(
+        file_name: str, *, expected: bool
+    ) -> None:
+        """Test modules, their suffix forms and conftest.py are pytest modules."""
+        tm.that(
+            u.Infra.pytest_test_module(Path("/repo/tests") / file_name),
+            eq=expected,
+        )

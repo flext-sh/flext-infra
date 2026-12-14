@@ -38,19 +38,22 @@ done; \
 if [ -e "{{ d }}{git_parent}/.git" ] || [ -L "{{ d }}{git_parent}/.git" ]; then git -C {{ directory }} rev-parse --resolve-git-dir "{{ d }}{git_parent}/.git" >/dev/null; fi;
 {%- endmacro %}
 
-{% macro git_environment_context(make_syntax=false) -%}
+{% macro git_local_env_names() -%}
+unset GIT_CEILING_DIRECTORIES && git rev-parse --local-env-vars
+{%- endmacro %}
+
+{% macro git_environment_context(git_local_keys, make_syntax=false) -%}
 {% set d = "$$" if make_syntax else "$" -%}
 set -eu; \
 unset GIT_CEILING_DIRECTORIES; \
-git_local_keys="{{ d }}(git rev-parse --local-env-vars)"; \
-for git_local_key in {{ d }}{git_local_keys}; do \
+for git_local_key in {{ git_local_keys }}; do \
 	case "{{ d }}{git_local_key}" in (GIT_CONFIG|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;; (*) unset "{{ d }}{git_local_key}" ;; esac; \
 done;
 {%- endmacro %}
 
-{% macro git_discovery_context(project_root, make_syntax=false) -%}
+{% macro git_discovery_context(project_root, git_local_keys, make_syntax=false) -%}
 {% set d = "$$" if make_syntax else "$" -%}
-{{ git_environment_context(make_syntax) }} \
+{{ git_environment_context(git_local_keys, make_syntax) }} \
 project_root={{ project_root }}; \
 case "{{ d }}{project_root}" in (/*) ;; (*) printf 'ERROR: workspace discovery requires an absolute project directory: %s\n' "{{ d }}{project_root}" >&2; exit 2 ;; esac; \
 project_root="{{ d }}(cd "{{ d }}{project_root}" && pwd -P)"; \
@@ -60,28 +63,37 @@ git_root="{{ d }}(cd "{{ d }}{git_root}" && pwd -P)"; \
 case "{{ d }}{project_root}/" in ("{{ d }}{git_root}/"*) ;; (*) printf 'ERROR: physical Git root does not contain this project: %s\n' "{{ d }}{git_root}" >&2; exit 2 ;; esac;
 {%- endmacro %}
 
-{% macro git_root_reader(project_root, make_syntax=false) -%}
+{% macro git_root_reader(project_root, git_local_keys, make_syntax=false) -%}
 {% set d = "$$" if make_syntax else "$" -%}
-{{ git_discovery_context(project_root, make_syntax) }} \
+{{ git_discovery_context(project_root, git_local_keys, make_syntax) }} \
 printf '%s\n' "{{ d }}{git_root}"
 {%- endmacro %}
 
 {# The caller supplies the physical project and Git root already authenticated
    by git_root_reader in this same evaluation; Git environment isolation remains
    local to this reader's subshell. #}
-{% macro bootstrap_root_reader(project_root, git_root, make_syntax=false) -%}
+{% macro bootstrap_root_reader(project_root, git_root, git_local_keys, make_syntax=false) -%}
 {% set d = "$$" if make_syntax else "$" -%}
-{{ git_environment_context(make_syntax) }} \
+{{ git_environment_context(git_local_keys, make_syntax) }} \
 project_root={{ project_root }}; \
 git_root={{ git_root }}; \
 attached="{{ d }}(git -C "{{ d }}{git_root}" rev-parse --show-superproject-working-tree)"; \
 if [ -n "{{ d }}{attached}" ] && [ -f "{{ d }}{attached}/pyproject.toml" ]; then \
 	attached="{{ d }}(cd "{{ d }}{attached}" && pwd -P)"; \
-	member_keys="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --name-only --get-regexp '^submodule\..*\.path{{ d }}')"; \
-	for member_key in {{ d }}{member_keys}; do \
-		member_path="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --get "{{ d }}{member_key}")"; \
-		if [ "{{ d }}{attached}/{{ d }}{member_path}" -ef "{{ d }}{git_root}" ]; then printf '%s\n' "{{ d }}{attached}"; exit 0; fi; \
+	member_entries="{{ d }}(git -C "{{ d }}{attached}" config --file .gitmodules --get-regexp '^submodule\..*\.path{{ d }}')"; \
+	set -f; nl={{ d }}(printf '\n_'); IFS={{ d }}{nl%_}; \
+	member_keys=""; matched=""; \
+	for entry in {{ d }}{member_entries}; do \
+		key={{ d }}{entry%%.path *}; member_path={{ d }}{entry#*.path }; \
+		case "{{ d }}{key}" in (submodule.*) ;; (*) printf 'ERROR: malformed submodule entry\n' >&2; exit 2 ;; esac; \
+		case "{{ d }}{IFS}{{ d }}{member_keys}{{ d }}{IFS}" in (*"{{ d }}{IFS}{{ d }}{key}{{ d }}{IFS}"*) printf 'ERROR: duplicate submodule path key: %s\n' "{{ d }}{key}" >&2; exit 2 ;; esac; \
+		member_keys="{{ d }}{member_keys}{{ d }}{IFS}{{ d }}{key}"; \
+		if [ "{{ d }}{attached}/{{ d }}{member_path}" -ef "{{ d }}{git_root}" ]; then \
+			if [ -n "{{ d }}{matched}" ]; then printf 'ERROR: ambiguous attached member: %s\n' "{{ d }}{git_root}" >&2; exit 2; fi; \
+			matched={{ d }}{attached}; \
+		fi; \
 	done; \
+	if [ -n "{{ d }}{matched}" ]; then printf '%s\n' "{{ d }}{matched}"; exit 0; fi; \
 	printf 'ERROR: attached runtime has no original member declaration: %s\n' "{{ d }}{git_root}" >&2; exit 2; \
 fi; \
 printf '%s\n' "{{ d }}{project_root}"
@@ -89,9 +101,9 @@ printf '%s\n' "{{ d }}{project_root}"
 
 {# The bootstrap root is the prior reader's admitted result, which can differ
    from both the project's Git root and the native UV workspace elected below. #}
-{% macro runtime_root_reader(project_root, bootstrap_root, uv_tool, native_environment_unset, mise_config_filename, make_syntax=false, reader_mise=none) -%}
+{% macro runtime_root_reader(project_root, bootstrap_root, git_local_keys, uv_tool, native_environment_unset, mise_config_filename, make_syntax=false, reader_mise=none) -%}
 {% set d = "$$" if make_syntax else "$" -%}
-{{ git_environment_context(make_syntax) }} \
+{{ git_environment_context(git_local_keys, make_syntax) }} \
 project_root={{ project_root }}; \
 reader_root={{ bootstrap_root }}; \
 scope="{{ d }}(git -C "{{ d }}{reader_root}" rev-parse --show-toplevel)"; \

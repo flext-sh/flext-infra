@@ -9,16 +9,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUvNativeResolution:
     """Resolve real local Git packages without external-service prerequisites."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_override_layers_elect_local_source_without_losing_inherited_policy(
         tmp_path: Path,
     ) -> None:
@@ -168,6 +170,7 @@ class TestsFlextInfraUvNativeResolution:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conformed_group_aliases_resolve_without_merging_dependency_tiers(
         tmp_path: Path,
     ) -> None:
@@ -278,7 +281,10 @@ class TestsFlextInfraUvNativeResolution:
         return u.Tests.toml_mapping(resolved["source"])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("source_kind", ["path", "git"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source_kind", ["path", "git"]
+    )
     def test_package_owned_runtime_source_is_resolved_natively(
         tmp_path: Path,
         source_kind: str,
@@ -292,10 +298,10 @@ class TestsFlextInfraUvNativeResolution:
         if source_kind == "git":
             u.Tests.initialize_git_repo(provider)
             revision = tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                    cwd=provider,
-                ),
+                    m.Cli.RunRequest(cwd=provider),
+                ).map(lambda output: output.stdout.strip()),
             ).strip()
             source = (
                 f"{{git = {json.dumps(provider.as_uri())},"
@@ -330,7 +336,8 @@ class TestsFlextInfraUvNativeResolution:
         tm.that((directory / c.PYPROJECT_FILENAME).read_bytes(), eq=declared)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("identity", "expected_error"),
         [
             (
@@ -434,7 +441,10 @@ class TestsFlextInfraUvNativeResolution:
         u.Tests.write_native_resolution_project(remote, root_name)
         u.Tests.initialize_git_repo(remote)
         revision = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=remote),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
+                m.Cli.RunRequest(cwd=remote),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         u.Tests.write_native_resolution_project(
             provider,
@@ -443,10 +453,10 @@ class TestsFlextInfraUvNativeResolution:
         )
         u.Tests.initialize_git_repo(provider)
         provider_revision = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD],
-                cwd=provider,
-            ),
+                m.Cli.RunRequest(cwd=provider),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         development = (
             f"{provider_name} @ git+{provider.as_uri()}@{provider_revision}",

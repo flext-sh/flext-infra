@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, r, tm, u
+import flext_infra
+from tests import c, m, p, r, tm, u
 
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+]
 
 
 class TestsFlextInfraCodegenUpgWorkspace:
@@ -71,10 +75,10 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.git_bootstrap(root, ("add", c.Infra.GITMODULES, member.path.as_posix()))
         u.Tests.git_bootstrap(root, ("commit", "-m", "Declare real workspace member"))
         gitlink = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "rev-parse", f"HEAD:{member.path.as_posix()}"],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         return gitlink, root / member.path, member
 
@@ -129,6 +133,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.commit_git_changes(root, "Declare additional governed member")
         return root / added.path
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_upg_materializes_member_before_resolving_workspace_lock(
         self,
         tmp_path: Path,
@@ -190,7 +195,9 @@ class TestsFlextInfraCodegenUpgWorkspace:
         tm.ok((checkout / c.PYPROJECT_FILENAME).is_file())
         tm.that(
             tm.ok(
-                u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=checkout),
+                u.Cli.run(
+                    [c.Infra.GIT, "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=checkout)
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
             eq=gitlink,
         )

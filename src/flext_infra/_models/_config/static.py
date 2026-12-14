@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Annotated, Self
 
 from flext_cli import m
@@ -36,13 +36,19 @@ class FlextInfraModelsConfigStatic:
     class ExecutionBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Resources every agent-run command fits (operator order 2026-12-10)."""
 
+        cpu_count: Annotated[t.PositiveInt, m.Field(description="CPU quota in cores")]
+        nice_floor: Annotated[
+            int, m.Field(ge=10, le=19, description="Minimum niceness")
+        ]
         memory_gib: Annotated[
             t.PositiveInt,
             m.Field(description="Physical memory one run may use, in GiB"),
         ]
         max_parallel: Annotated[
             t.PositiveInt,
-            m.Field(description="Ceiling of every worker pool and xdist worker count"),
+            m.Field(
+                le=4, description="Ceiling of every worker pool and xdist worker count"
+            ),
         ]
         load_per_cpu_ceiling: Annotated[
             t.PositiveFloat,
@@ -70,7 +76,7 @@ class FlextInfraModelsConfigStatic:
         @m.field_validator("load_source")
         @classmethod
         def _validate_absolute_load_source(cls, value: str) -> str:
-            if not Path(value).is_absolute():
+            if not PurePosixPath(value).is_absolute():
                 msg = f"execution_budget.load_source must be absolute: {value}"
                 raise ValueError(msg)
             return value
@@ -152,12 +158,28 @@ class FlextInfraModelsConfigStatic:
             ),
         ]
 
+    class GateAdmissionInteractiveSpec(FlextInfraModelsConfigContract.ConfigContract):
+        """Interactive admission class of the commit hook (ADR-032, 2026-12-11)."""
+
+        capacity: Annotated[
+            t.PositiveInt,
+            m.Field(description="Concurrent commit-hook gates admitted on the host"),
+        ]
+        admission_wait_seconds: Annotated[
+            t.PositiveInt,
+            m.Field(description="Wait of a queued commit-hook gate before it fails"),
+        ]
+
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Host-wide FIFO admission for heavy gates (FLEXT ADR-032)."""
 
         capacity: Annotated[
             t.PositiveInt,
-            m.Field(description="Concurrent heavy gates admitted on the host"),
+            m.Field(description="Concurrent batch heavy gates admitted on the host"),
+        ]
+        interactive: Annotated[
+            FlextInfraModelsConfigStatic.GateAdmissionInteractiveSpec,
+            m.Field(description="Separate class and FIFO of the commit hook's gates"),
         ]
         heartbeat_seconds: Annotated[
             t.PositiveInt,

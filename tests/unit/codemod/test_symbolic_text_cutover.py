@@ -11,20 +11,22 @@ import json
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import (
     FlextInfraModGateEngine,
     FlextInfraModReplacements,
     FlextInfraModTextGateEngine,
 )
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSymbolicTextCutover:
     """Exercise native findings, binding snapshots, and public publication."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_imports_do_not_share_symbol_identity(tmp_path: Path) -> None:
         """Distinct unresolved imports cannot authorize a semantic rewrite."""
         consumer = tmp_path / "consumer.py"
@@ -56,7 +58,7 @@ class TestsFlextInfraSymbolicTextCutover:
         consumer = root / "scope_consumer.py"
         consumer.write_text(source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-I",
@@ -68,6 +70,7 @@ class TestsFlextInfraSymbolicTextCutover:
                     str(root),
                     str(consumer),
                 ),
+                m.Cli.RunRequest(check=False),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
@@ -104,7 +107,8 @@ class TestsFlextInfraSymbolicTextCutover:
                 tm.ok(u.Infra.same_name(provider, actual))
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("binding", "body", "runtime_output", "proven"),
         [
             (
@@ -183,7 +187,10 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("module_import", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "module_import", [False, True]
+    )
     def test_prior_class_import_preserves_provider_identity(
         cls,
         mod_workspace: Path,
@@ -213,7 +220,10 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("outer_function", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "outer_function", [False, True]
+    )
     def test_nested_class_refuses_future_function_local(
         cls,
         mod_workspace: Path,
@@ -251,7 +261,10 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("annotation_only", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "annotation_only", [False, True]
+    )
     def test_uninitialized_class_name_selects_module_global(
         cls,
         mod_workspace: Path,
@@ -279,6 +292,7 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conditional_class_prior_remains_unproven(
         cls,
         mod_workspace: Path,
@@ -298,6 +312,7 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_initialized_outer_local_preserves_class_identity(
         cls,
         mod_workspace: Path,
@@ -321,8 +336,10 @@ class TestsFlextInfraSymbolicTextCutover:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("binding", ["same", "absent", "independent"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "binding", ["same", "absent", "independent"]
+    )
     def test_packaged_cutover_preserves_json_and_same_spelling_owners(
         mod_workspace: Path,
         binding: str,
@@ -399,7 +416,7 @@ class TestsFlextInfraSymbolicTextCutover:
         output = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                cwd=mod_workspace,
+                m.Cli.RunRequest(cwd=mod_workspace),
             )
         )
         observed = json.loads(output.stdout)
@@ -415,6 +432,7 @@ class TestsFlextInfraSymbolicTextCutover:
         tm.that(consumer.read_bytes(), eq=published)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_packaged_text_phase_preserves_the_json_counterexample(
         mod_workspace: Path,
     ) -> None:
@@ -440,5 +458,10 @@ class TestsFlextInfraSymbolicTextCutover:
         original = consumer.read_bytes()
         tm.ok(FlextInfraModTextGateEngine.scan(mod_workspace, fix=True))
         tm.that(consumer.read_bytes(), eq=original)
-        result = tm.ok(u.Cli.run((sys.executable, str(consumer)), cwd=mod_workspace))
+        result = tm.ok(
+            u.Cli.run(
+                (sys.executable, str(consumer)),
+                m.Cli.RunRequest(cwd=mod_workspace),
+            ),
+        )
         tm.that(result.stdout.strip(), eq="TOOL_ERROR")

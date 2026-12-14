@@ -10,6 +10,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.codemod import FlextInfraCodemodSemanticApply, FlextInfraModGateEngine
@@ -19,14 +20,17 @@ from tests.unit.codemod.declaration_relocation_support import (
     TestsFlextInfraDeclarationRelocationSupport,
 )
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDeclarationRelocationGroups:
     """Exercise guarded, grouped, and composed declaration relocation cutovers."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("guard", ["TYPE_CHECKING", "Checking"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "guard", ["TYPE_CHECKING", "Checking"]
+    )
     def test_unrelated_type_checking_guard_refuses_without_mutation(
         tmp_path: Path,
         guard: str,
@@ -44,7 +48,9 @@ class TestsFlextInfraDeclarationRelocationGroups:
         origin.write_text(sources[origin], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=r"unresolved/outer dependency.*Amount"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"unresolved/outer dependency.*Amount"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -55,7 +61,10 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("refused", ["destination", "exposure"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "refused", ["destination", "exposure"]
+    )
     def test_concurrent_destination_edit_refuses_the_whole_batch(
         tmp_path: Path,
         refused: str,
@@ -144,16 +153,17 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "assert build().count == 3; assert VALUE == 'before'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent) + ":" + str(root)}
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={"PYTHONPATH": str(package.parent) + ":" + str(root)},
                 ),
             )
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("accepted", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("accepted", [False, True])
     def test_public_group_cutover_is_accepted_or_recovers_on_consumer_rejection(
         tmp_path: Path,
         *,
@@ -209,8 +219,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'count': 4}"
                     ),
                 ),
-                cwd=candidate_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=candidate_root,
                     env={
                         "PYTHONPATH": str(
                             candidate_root / package.parent.relative_to(root)
@@ -262,15 +272,16 @@ class TestsFlextInfraDeclarationRelocationGroups:
                             "assert build().count == 3"
                         ),
                     ),
-                    cwd=root,
-                    options=m.Cli.ProcessOptions(
-                        env={"PYTHONPATH": str(package.parent)}
+                    m.Cli.RunRequest(
+                        cwd=root,
+                        env={"PYTHONPATH": str(package.parent)},
                     ),
                 )
             )
             tm.ok(u.Cli.process_succeeded(original.outcome))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_scan_selects_the_immutable_declaration_phase(tmp_path: Path) -> None:
         """Test real scan selects the immutable declaration phase."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -294,7 +305,10 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("nested_local", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "nested_local", [False, True]
+    )
     def test_validator_and_computed_field_runtime_preserved(
         tmp_path: Path,
         *,
@@ -363,6 +377,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_sources_refuse_the_whole_plan(tmp_path: Path) -> None:
         """Test unsafe sources refuse the whole plan."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -372,7 +387,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
         path.write_text(sources[path], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=expected),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=expected),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -383,6 +398,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_source_owner_is_a_finding_not_a_crash(
         tmp_path: Path,
     ) -> None:
@@ -419,7 +435,7 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_uncomposed_model_owner_preserves_findings_and_failed_publication(
         tmp_path: Path,
     ) -> None:
@@ -476,7 +492,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("split", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("split", [False, True])
     def test_public_preset_dependency_moves_without_self_facade_cycle(
         tmp_path: Path,
         *,
@@ -551,16 +568,17 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "{'value': 'consumer'}).value == 'consumer'"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(target.parent.parent.parent)}
+                m.Cli.RunRequest(
+                    cwd=root,
+                    env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),
             ),
         )
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("competing", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("competing", [False, True])
     def test_composed_preset_identity_resolves_local_model_owner(
         tmp_path: Path,
         *,
@@ -641,8 +659,8 @@ class TestsFlextInfraDeclarationRelocationGroups:
                         "else:\n    tm.reject('invalid payload accepted')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=root,
                     env={"PYTHONPATH": str(target.parent.parent.parent)},
                 ),
             ),

@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, ClassVar, Literal, Self
+from warnings import warn
 
 from flext_cli import m
 
@@ -204,14 +205,50 @@ class FlextInfraModelsConfigWorkspace:
             use_enum_values=False, extra="forbid"
         )
 
+        deferred_instances: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                deprecated=True,
+                description=(
+                    "Deprecated for at most one week from 2026-12-13: the "
+                    "removed stand-in declaration is accepted so older "
+                    "checkouts validate; it has no effect"
+                ),
+            ),
+        ] = ()
+
+        @m.field_validator("deferred_instances")
+        @classmethod
+        def _warn_deferred_instances(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+            """Report the removed key once per declaration.
+
+            Returns:
+                The accepted values, unchanged and inert.
+
+            """
+            if values:
+                warn(
+                    "deferred_instances is removed and ignored; delete it from "
+                    "the configuration (compat window ends one week after "
+                    "2026-12-13)",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+            return values
+
         beads_enabled: Annotated[
             bool,
             m.Field(description="Repository participates in the Beads contract"),
         ] = True
         gascity_enabled: Annotated[
             bool,
-            m.Field(description="Repository consumes the Gas City runtime contract"),
-        ] = True
+            m.Field(
+                description=(
+                    "Repository consumes the Gas City runtime contract; opt-in "
+                    "only, never a default or a prerequisite"
+                ),
+            ),
+        ] = False
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -353,8 +390,6 @@ class FlextInfraModelsConfigWorkspace:
     class DependencyGroupInclude(m.ContractModel):
         """One native PEP 735 inclusion at its original array position."""
 
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
         include_group: t.NonEmptyStr = m.Field(
             alias="include-group", description="Referenced dependency group"
         )
@@ -481,7 +516,7 @@ class FlextInfraModelsConfigWorkspace:
             description="PEP 621 distribution name",
         )
         dependencies: Sequence[str] = m.Field(
-            (),
+            default=(),
             validation_alias=m.AliasPath("project", "dependencies"),
             description="PEP 621 runtime requirements",
         )
@@ -579,7 +614,7 @@ class FlextInfraModelsConfigWorkspace:
                     "shape: repository-local Dolt server owned by Beads."
                 ),
             ),
-        ] = True
+        ] = False
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One explicitly excluded workspace-relative path."""
@@ -851,11 +886,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; True when the checkout "
-                    "declares no manifest or no overlay."
+                    "repository declaration; opt-in only, False when the "
+                    "checkout declares no explicit participation."
                 ),
             ),
-        ] = True
+        ] = False
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),

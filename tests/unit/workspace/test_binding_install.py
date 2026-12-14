@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -17,9 +18,11 @@ class TestsFlextInfraBindingInstall:
     """Exercise the generator checkout against the provisioned public SDK."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("attached", [False, True])
-    @c.Tests.MARK.parametrize("origin_case", ["compiler", "nested", "valid"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "origin_case", ["compiler", "nested", "valid"]
+    )
     def test_checkout_generator_consumes_the_provisioned_public_sdk(
         *,
         attached: bool,
@@ -153,10 +156,11 @@ class TestsFlextInfraBindingInstall:
                 print("rejected", provenance.error, flush=True)
             """)
         outcome = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, str(root), origin_case),
-                cwd=context,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=context,
                     env={"PYTHONPATH": str(checkout / c.Infra.DEFAULT_SRC_DIR)},
                     remove_env_keys=(
                         "VIRTUAL_ENV",

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
@@ -34,7 +35,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_selection_replaces_the_suite_root_and_includes_slow_items(
         cached_runner_project: Path,
     ) -> None:
@@ -67,7 +68,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_without_a_selection_the_run_is_unchanged(
         cached_runner_project: Path,
     ) -> None:
@@ -90,7 +91,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_entries_outside_the_test_root_fail_loudly(
         cached_runner_project: Path,
     ) -> None:
@@ -112,7 +113,7 @@ class TestsFlextInfraPytestRunnerSelection:
             f"{target}::test_case",
         )
         for entry in refused:
-            with u.Tests.raises(
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"target_selection|test (target|node)"
             ):
                 u.Tests.PytestRunner.runner_for(
@@ -120,7 +121,7 @@ class TestsFlextInfraPytestRunnerSelection:
                 )
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_symlinked_entries_and_directories_are_refused(
         cached_runner_project: Path, tmp_path: Path
     ) -> None:
@@ -142,13 +143,15 @@ class TestsFlextInfraPytestRunnerSelection:
             f"{target}/link_probe.py",
             f"{target}/escape_probe/foreign_probe.py",
         ):
-            with u.Tests.raises(ValueError, match=r"test target"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"test target"
+            ):
                 u.Tests.PytestRunner.runner_for(
                     cached_runner_project, target_selection=(entry,)
                 )
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_entries_of_two_projects_are_refused(cached_runner_project: Path) -> None:
         """One run has one declared owner: a nested project cannot be mixed in."""
         target = config.Infra.codegen.make.testmon_cache.target_directory
@@ -165,14 +168,16 @@ class TestsFlextInfraPytestRunnerSelection:
             "def test_case() -> None:\n    assert True\n",
             encoding=c.Infra.ENCODING_DEFAULT,
         )
-        with u.Tests.raises(ValueError, match=r"single declared project owner"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"single declared project owner"
+        ):
             u.Tests.PytestRunner.runner_for(
                 cached_runner_project,
                 target_selection=(own, f"{target}/nested_owner_probe/nested_probe.py"),
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_the_rendered_recipe_passes_entries_as_literal_data(
         tmp_path: Path,
     ) -> None:
@@ -200,18 +205,24 @@ class TestsFlextInfraPytestRunnerSelection:
         work.mkdir()
         declared = "plain.py quote'd;touch pwned glob*"
         output = tm.ok(
-            u.Cli.run_raw(("sh", "-c", stub), cwd=work, env={"TESTS": declared})
+            u.Cli.run(
+                ("sh", "-c", stub),
+                m.Cli.RunRequest(check=False, cwd=work, env={"TESTS": declared}),
+            )
         ).stdout.splitlines()
         expected = [token for entry in declared.split() for token in ("--tests", entry)]
         tm.that(output, eq=expected)
         tm.that((work / "pwned").exists(), truth=False)
         unselected = tm.ok(
-            u.Cli.run_raw(("sh", "-c", stub), cwd=work, env={"TESTS": ""})
+            u.Cli.run(
+                ("sh", "-c", stub),
+                m.Cli.RunRequest(check=False, cwd=work, env={"TESTS": ""}),
+            )
         ).stdout
         tm.that(unselected.strip(), eq="")
 
     @staticmethod
-    @c.Tests.MARK.unit
+    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
     def test_the_request_boundary_carries_the_selection(
         cached_runner_project: Path,
     ) -> None:

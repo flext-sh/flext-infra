@@ -413,7 +413,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             if manifest.is_file():
                 command.extend(("--config", manifest.as_posix()))
             command.append(scratch)
-            outcome = u.Cli.run_raw(command, cwd=scope.path)
+            outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=scope.path))
             if outcome.failure:
                 return FlextInfraUtilitiesDocsAuditDetectors._codeblock_failure(
                     documents,
@@ -437,19 +437,16 @@ class FlextInfraUtilitiesDocsAuditDetectors:
                             message=f"block #{index}: " + "\n".join(lines),
                         ),
                     )
-            if outcome.value.stderr and not found:
+            if not found and not u.Cli.process_succeeded(outcome.value.outcome):
                 return FlextInfraUtilitiesDocsAuditDetectors._codeblock_failure(
                     documents,
-                    outcome.value.stderr.strip(),
+                    outcome.value.stderr.strip()
+                    or f"ruff exit {outcome.value.outcome.raw_return_code}",
                 )
-            if (
-                not found
-                and not u.Cli.process_succeeded(outcome.value.outcome)
-                and not outcome.value.stderr
-            ):
-                return FlextInfraUtilitiesDocsAuditDetectors._codeblock_failure(
-                    documents,
-                    f"ruff exit {outcome.value.outcome.raw_return_code}",
+            if outcome.value.stderr.strip():
+                u.warning(
+                    "ruff reported diagnostics",
+                    stderr=outcome.value.stderr.strip(),
                 )
             return found
 

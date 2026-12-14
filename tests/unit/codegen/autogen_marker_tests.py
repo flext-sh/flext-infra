@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, tm, u
 
 if TYPE_CHECKING:
@@ -18,12 +19,14 @@ class TestsFlextInfraAutogenMarker:
     """A header rewritten by ADR-037 keeps every earlier projection generated."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_header_names_make_check() -> None:
         """The header the generator writes tells the reader to run make check."""
         tm.that(c.Infra.AUTOGEN_HEADER.startswith(c.Infra.AUTOGEN_MARKER), eq=True)
         tm.that(c.Infra.AUTOGEN_HEADER.endswith("make check"), eq=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_earlier_header_stays_a_generated_projection(tmp_path: Path) -> None:
         """A file still carrying the pre-ADR-037 header is generated, not authored."""
         anterior = f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make check\n"
@@ -38,6 +41,7 @@ class TestsFlextInfraAutogenMarker:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_file_is_not_generated(tmp_path: Path) -> None:
         """A file without the marker belongs to its author."""
         arquivo = tmp_path / "__init__.py"

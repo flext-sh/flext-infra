@@ -10,7 +10,7 @@ from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import c, config, m, r, t, u
-from flext_infra.gates import FlextInfraGatesRuffGate
+from flext_infra.gates import FlextInfraGates
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from flext_infra import p
 
 
-class FlextInfraGatesRuffFormat(FlextInfraGatesRuffGate):
+class FlextInfraGatesRuffFormat(FlextInfraGates):
     """Gate for Ruff formatter checks and fixes."""
 
     gate_id: ClassVar[str] = c.Infra.FORMAT
@@ -167,7 +167,7 @@ class FlextInfraGatesRuffFormat(FlextInfraGatesRuffGate):
             *config.Infra.codegen.make.ruff.format_apply,
             *(str(path) for path in paths),
         )
-        run = u.Cli.run_raw(command, cwd=repository_root)
+        run = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=repository_root))
         if run.failure:
             return r[bool].from_failure(run)
         if not u.Cli.process_succeeded(run.value.outcome) or run.value.stderr.strip():

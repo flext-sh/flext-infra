@@ -8,8 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from tests import c, tm, u
+
+# Real check-pipeline work dominates this module; measured up to 2.74 s at
+# load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,7 +24,8 @@ class TestsFlextInfraGateOperationIsolation:
     """Observe actual Ruff failures and Markdown repair effects through the CLI."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("fail_fast", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("fail_fast", [False, True])
     def test_project_findings_preserve_declared_execution_policy(
         tmp_path: Path, *, fail_fast: bool
     ) -> None:

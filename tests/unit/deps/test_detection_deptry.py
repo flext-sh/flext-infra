@@ -9,17 +9,21 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.deps import FlextInfraDependencyDetectionService
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsDetectionDeptry:
     """Exercise native deptry against real project declarations and sources."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("namespace", ["infra", "deployment_support"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "namespace", ["infra", "deployment_support"]
+    )
     def test_shipped_namespace_imports_establish_runtime_usage(
         tmp_path: Path,
         namespace: str,
@@ -78,6 +82,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_shipped_namespace_is_a_failure(tmp_path: Path) -> None:
         """An absent declared production root cannot yield a partial green scan."""
         name = "missing-namespace"
@@ -110,6 +115,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unused_requirement_remains_a_finding(tmp_path: Path) -> None:
         """No policy profile may discard an unused runtime requirement."""
         project = u.Tests.mk_project(
@@ -135,6 +141,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         tm.that(report.deptry.raw_count, eq=len(issues))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_source_usage_changes_the_native_verdict(tmp_path: Path) -> None:
         """Adding and removing actual imports changes dependency evidence."""
         project = u.Tests.mk_project(
@@ -168,6 +175,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_test_only_import_does_not_justify_runtime_dependency(
         tmp_path: Path,
     ) -> None:
@@ -202,6 +210,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dev_import_in_source_remains_a_finding(tmp_path: Path) -> None:
         """A dev declaration does not authorize its use in production."""
         project = u.Tests.mk_project(
@@ -228,7 +237,8 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("with_src", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("with_src", [False, True])
     def test_missing_configuration_is_a_failure(
         tmp_path: Path, *, with_src: bool
     ) -> None:
@@ -245,6 +255,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_native_tool_is_a_failure(tmp_path: Path) -> None:
         """An unavailable tool cannot prove dependency correctness."""
         project = u.Tests.mk_project(
@@ -267,6 +278,7 @@ class TestsFlextInfraDepsDetectionDeptry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_report_cannot_be_reused(tmp_path: Path) -> None:
         """A stale artifact cannot become evidence for a new invocation."""
         project = u.Tests.mk_project(

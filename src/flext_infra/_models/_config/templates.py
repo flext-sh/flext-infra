@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from functools import cached_property
 from keyword import iskeyword
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from flext_cli import m, u
 
@@ -27,7 +27,7 @@ class FlextInfraModelsConfigTemplates:
     class CodegenVscodeSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed editor declarations shared by target and artifact planning."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         settings: Annotated[
             t.Infra.SettingsPairs,
@@ -149,7 +149,7 @@ class FlextInfraModelsConfigTemplates:
     class ManagedFileOwnership(FlextInfraModelsConfigContract.ConfigContract):
         """Path-independent ownership shared by declarations and planned views."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         owner: Annotated[t.NonEmptyStr, m.Field(description="Canonical owner")]
         tracking: Annotated[
@@ -229,7 +229,7 @@ class FlextInfraModelsConfigTemplates:
     class TemplateDeclarationSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Path-independent template body stored under one destination key."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         source: Annotated[
             Path | None,
@@ -438,7 +438,7 @@ class FlextInfraModelsConfigTemplates:
     class TemplatesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """The single ordered catalog of generated artifacts and authored seeds."""
 
-        model_config = m.ConfigDict(
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
             extra="forbid",
             serialize_by_alias=True,
             validate_by_alias=True,

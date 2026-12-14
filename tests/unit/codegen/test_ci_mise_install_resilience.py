@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -55,9 +56,11 @@ class TestsFlextInfraCiMiseInstallResilience:
             text = f"<<<<<<< ours\n{text}=======\n>>>>>>> theirs\n"
         lock.write_text(text, encoding="utf-8")
 
-    @c.Tests.MARK.remote
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("shape", ["pinned", "without-self-pin", "merge-markers"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "shape", ["pinned", "without-self-pin", "merge-markers"]
+    )
     def test_step_provisions_mise_without_reading_a_broken_lock(
         self,
         tmp_path: Path,
@@ -75,10 +78,11 @@ class TestsFlextInfraCiMiseInstallResilience:
         home.mkdir()
         runner.mkdir()
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["bash", "-c", self._rendered_step()],
-                cwd=project,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=project,
                     env={
                         "PATH": "/usr/bin:/bin",
                         "HOME": str(home),

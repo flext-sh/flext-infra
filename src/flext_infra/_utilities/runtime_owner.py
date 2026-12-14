@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_cli import u
-
 from flext_infra import c, config, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProcess,
+    FlextInfraUtilitiesProjectRoot,
+)
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitSemanticRefs,
     FlextInfraUtilitiesGitWorktreeRoots,
 )
-from flext_infra._utilities.mise_binary import FlextInfraUtilitiesMiseBinary
-from flext_infra._utilities.project_root import FlextInfraUtilitiesProjectRoot
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
@@ -135,7 +136,11 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
     def _native_resolution_owner(
         project_root: Path, reader_root: Path
     ) -> p.Result[Path]:
-        """Let managed UV resolve membership, including native exclusions.
+        """Let project-declared UV resolve membership and native exclusions.
+
+        The enclosing Git scope bounds the native answer before it owns any
+        runtime. The project's nearest manifest supplies the reader, including
+        workspace members whose only manifest belongs to the root.
 
         Returns:
             The authenticated native owner or the original discovery failure.
@@ -149,25 +154,23 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             return result_type.from_failure(identity)
         git_root = identity.value.repository_root.resolve()
         binary = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
-            c.Infra.UV, reader_root
+            c.Infra.UV, project_root
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = u.Cli.run_raw(
+        discovered = FlextInfraUtilitiesProcess.native_probe(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
-            cwd=project_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=project_root,
+                timeout=c.Infra.TIMEOUT_SHORT,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
                 remove_env_keys=config.Infra.codegen.make.native_environment_unset,
             ),
         )
         if discovered.failure:
             return result_type.from_failure(discovered)
-        process = discovered.value
-        if not u.Cli.process_succeeded(process.outcome) or process.stderr.strip():
-            return result_type.fail(process.stderr or process.stdout)
-        owner = Path(process.stdout.strip())
+        owner = Path(discovered.value.stdout.strip())
         if (
             not owner.is_absolute()
             or not owner.is_dir()

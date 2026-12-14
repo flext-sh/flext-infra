@@ -9,19 +9,21 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import tm
 from tests.unit.codemod.private_import_cutover_support import (
     TestsFlextInfraFacadeNaming,
     TestsFlextInfraPrivateImportCutoverSupport,
 )
 
 
-@c.Tests.MARK.usefixtures("semantic_cutover_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("semantic_cutover_runtime")
 class TestsFlextInfraPrivateImportCutover(
     TestsFlextInfraPrivateImportCutoverSupport,
 ):
     """Exercise installed and declared re-export cutovers only through ``u.Infra``."""
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_earlier_semantic_move_retires_stale_preflight_import(
         self,
         tmp_path: Path,
@@ -89,7 +91,8 @@ class TestsFlextInfraPrivateImportCutover(
             path.write_text(source, encoding="utf-8")
         return dependency_sources
 
-    @c.Tests.MARK.parametrize("depth", [0, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("depth", [0, 2])
     def test_installed_facades_are_never_discovery_inputs(
         self,
         tmp_path: Path,
@@ -121,13 +124,16 @@ class TestsFlextInfraPrivateImportCutover(
         sources = {
             consumer: f"{statement}\nprofile = FlextSampleConstantsProfile.Value\n",
         }
-        with u.Tests.raises(ValueError, match="no public facade exposes"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="no public facade exposes"
+        ):
             self._plan(tmp_path, sources, consumer, statement)
         for path, source in dependency_sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=source)
         tm.that(tuple(sources), eq=(consumer,))
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "expected"),
         [
             (
@@ -220,7 +226,7 @@ class TestsFlextInfraPrivateImportCutover(
             tm.that(edits[0].updated_source, has=f"value = {expected}.Value")
             tm.that(edits[0].updated_source, lacks=statement)
         else:
-            with u.Tests.raises(
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=expected or "no public facade exposes",
             ):
@@ -265,9 +271,14 @@ class TestsFlextInfraPrivateImportCutover(
         )
         return consumer, statement, sources
 
-    @c.Tests.MARK.parametrize("package_import", [False, True])
-    @c.Tests.MARK.parametrize("root_export", [False, True])
-    @c.Tests.MARK.parametrize("renamed", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "package_import", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "root_export", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("renamed", [False, True])
     def test_declared_reexports_preserve_identity_binding_and_shadowing(
         self,
         tmp_path: Path,
@@ -296,6 +307,7 @@ class TestsFlextInfraPrivateImportCutover(
         )
         tm.that(updated, lacks=statement)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_reexport_rename_keeps_an_unaliased_consumer_binding(
         self,
         tmp_path: Path,
@@ -313,6 +325,7 @@ class TestsFlextInfraPrivateImportCutover(
         tm.that(updated, has="from sample.api import PublicClient as Client")
         tm.that(updated, has="instance = Client()")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_reexport_retains_type_checking_boundary(
         self,
         tmp_path: Path,
@@ -332,6 +345,7 @@ class TestsFlextInfraPrivateImportCutover(
         )
         tm.that(updated, has="value: BoundClient")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_export_cycle_does_not_block_a_proven_public_import(
         self,
         tmp_path: Path,
@@ -346,7 +360,10 @@ class TestsFlextInfraPrivateImportCutover(
 
         tm.that(updated, has="from sample.api import Client as BoundClient")
 
-    @c.Tests.MARK.parametrize("case", ["unexposed", "homonym", "ambiguous", "shadowed"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["unexposed", "homonym", "ambiguous", "shadowed"]
+    )
     def test_declared_export_resolution_rejects_unproven_or_ambiguous_targets(
         self,
         tmp_path: Path,
@@ -373,5 +390,5 @@ class TestsFlextInfraPrivateImportCutover(
             else "ambiguous"
         )
 
-        with u.Tests.raises(ValueError, match=expected):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=expected):
             self._plan(tmp_path, sources, consumer, statement)

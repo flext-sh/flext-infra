@@ -18,6 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, tm, u
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceMemberPropagation:
@@ -212,6 +213,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         status = u.Tests.git_capture(member, "status", "--porcelain").strip()
         return current == u.Tests.integration_branch(member) and not status
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_member_gets_one_lane_and_settled_member_nothing(
         self,
         tmp_path: Path,
@@ -247,7 +249,9 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(settled))
             help_output = tm.ok(
-                u.Cli.run_raw([c.Infra.MAKE, "help"], cwd=settled),
+                u.Cli.run(
+                    [c.Infra.MAKE, "help"], m.Cli.RunRequest(check=False, cwd=settled)
+                ),
             )
             tm.ok(u.Cli.process_succeeded(help_output.outcome))
             tm.that(help_output.stdout, lacks="propagate")
@@ -261,6 +265,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 ),
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_commits_nothing_new(
         self,
         tmp_path: Path,
@@ -284,6 +289,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(root / self.CHANGED))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failing_member_stops_the_run(
         self,
         tmp_path: Path,
@@ -310,6 +316,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 tm.that(self._published(tmp_path, name), eq="")
             tm.fail(gh_log.exists())
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_consumer_lane_runs_its_own_verbs(
         self,
         tmp_path: Path,

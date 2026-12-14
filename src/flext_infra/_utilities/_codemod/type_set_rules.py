@@ -11,8 +11,11 @@ structurally and linearly in the set size.
 A member is matched by every spelling the facade law admits outside the
 constants family: a builtin by its bare name, a stdlib class as its top-level
 module exposes it (``ast.Name``), and any class through each constants-facade
-alias that binds it (``c.Infra.Cst.ClassDef``). A set with a member that has no
-admitted spelling is not rewired. Two constants holding the same set are an
+alias that binds it (``c.Infra.Pytest.UsageError``). A heavy capability's
+runtime classes and sets live on its own lazy entry (``FlextInfraSyntaxTree``), never
+on the constants facade (FLEXT ADR-018), so they are not elected. A set with a
+member that has no admitted spelling is not rewired. Two constants holding the
+same set are an
 SSOT defect, and rendering fails with both paths; a constant annotated with the
 stdlib ``warnings.deprecated`` compat marker is the intended second owner during
 its rewiring window and is not elected.

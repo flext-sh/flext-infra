@@ -993,9 +993,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             bindings = self._provider_source_bindings(module_name, provider, resource)
             # A lexical collector may shadow an initializer export with None;
             # the installer literal remains the declaration SSOT for that name.
-            reference = bindings.get(attributes[0]) or self._lazy_declared_reference(
-                module_name, resource, attributes[0]
-            )
+            reference = bindings.get(attributes[0]) or self._provider_lazy_bindings(
+                self._providers[module_name]
+            ).get(attributes[0])
             if reference is None:
                 return self._unresolved_declared_reference(
                     provider,
@@ -1074,44 +1074,30 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 self._modules[module_name] = bindings
             return bindings
 
-        def _lazy_declared_reference(
-            self,
-            module_name: str,
-            resource: p.Infra.RopeResource,
-            name: str,
-        ) -> p.Infra.SourceClassReference | None:
-            """Read the core installer's declared route when inventory shadows it.
-
-            The literal ``install_lazy_exports`` mapping is the declaration
-            SSOT for initializers; a lexical collector that shadows an exported
-            name with ``None`` must not erase the publisher route.
+        def _initializer_declarations(
+            self, module_name: str, source_path: Path
+        ) -> Mapping[str, p.Infra.SourceClassReference | None]:
+            """Inventory one initializer's declarations once per run snapshot.
 
             Returns:
-                The declared reference, or None when nothing is declared.
+                The existing or newly authenticated declaration bindings.
 
             """
-            if module_name in self._lazy_declarations:
-                return self._lazy_declarations[module_name].get(name)
-            captured = self._sources.get(module_name)
-            if captured is not None:
-                source_path = captured[0]
-            else:
-                source_path = Path(resource.real_path)
-                if resource.is_folder():
-                    source_path /= c.Infra.INIT_PY
-            request = m.Infra.SourceBindingInventoryRequest(
-                project=self._project,
-                module=module_name,
-                path=source_path,
-                source=self._project.source_text(source_path),
-                required_line=None,
-                allow_conditional=False,
-            )
-            inventory = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
-                request, self._definitions, provider=None
-            )
-            self._lazy_declarations[module_name] = inventory
-            return inventory.get(name)
+            declared = self._lazy_declarations.get(module_name)
+            if declared is None:
+                request = m.Infra.SourceBindingInventoryRequest(
+                    project=self._project,
+                    module=module_name,
+                    path=source_path,
+                    source=self._project.source_text(source_path),
+                    required_line=None,
+                    allow_conditional=False,
+                )
+                declared = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+                    request, self._definitions, provider=None
+                )
+                self._lazy_declarations[module_name] = declared
+            return declared
 
         def _provider_reference(
             self,
@@ -1375,6 +1361,129 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 return self._provider_reference(
                     reexporter, attributes, visiting | {target}, depth + 1
                 )
+            declared = self._pep562_declared_import(module, name)
+            if declared is not None:
+                return self._resolve(declared, visiting | {target}, depth + 1)
+            return None
+
+        def _pep562_declared_import(
+            self,
+            module: t.Infra.RopeSemanticModule,
+            name: str,
+        ) -> p.Infra.SourceClassReference | None:
+            """Read a module-level ``__getattr__`` import for a declared name.
+
+            A stdlib package may publish a name only through the PEP 562
+            module hook (``__all__`` plus ``__getattr__`` importing it on
+            demand, as ``concurrent.futures`` does). The hook's own
+            from-import is the declaration: it is followed without executing
+            any code.
+
+            Returns:
+                The declared reference, or None when no hook declares it.
+
+            """
+            captured = self._pep562_source(module)
+            if captured is None:
+                return None
+            module_name, source_path, tree = captured
+            if name not in self._declared_all(tree):
+                return None
+            imported = self._getattr_hook_import(tree, name)
+            if imported is None:
+                return None
+            base_module, level, imported_name = imported
+            package = (
+                module_name
+                if source_path.name == c.Infra.INIT_PY
+                else module_name.rpartition(".")[0]
+            )
+            parts = package.split(".")
+            if level > len(parts):
+                return None
+            base = ".".join(parts[: len(parts) - level + 1])
+            return m.Infra.SourceClassReference(
+                target=f"{base}.{base_module}",
+                attributes=(imported_name,),
+                qualified_base=f"{module_name}.{name}",
+            )
+
+        def _pep562_source(
+            self,
+            module: t.Infra.RopeSemanticModule,
+        ) -> tuple[str, Path, ast.Module] | None:
+            """Return the provider's name, source path and parsed tree.
+
+            Returns:
+                The parsed source, or None when the provider has no file.
+
+            """
+            resource = module.get_resource()
+            if resource is None:
+                return None
+            source_path = Path(resource.real_path)
+            if resource.is_folder():
+                source_path /= c.Infra.INIT_PY
+            if not source_path.is_file():
+                return None
+            return (
+                self._provider_name(module),
+                source_path,
+                ast.parse(self._project.source_text(source_path)),
+            )
+
+        @staticmethod
+        def _declared_all(tree: ast.Module) -> tuple[str, ...]:
+            """Return the module's literal ``__all__`` names.
+
+            Returns:
+                The declared names, empty when absent or not literal.
+
+            """
+            for node in tree.body:
+                if not isinstance(node, ast.Assign):
+                    continue
+                if not any(
+                    isinstance(target, ast.Name) and target.id == "__all__"
+                    for target in node.targets
+                ):
+                    continue
+                try:
+                    literal = ast.literal_eval(node.value)
+                except ValueError:
+                    return ()
+                if isinstance(literal, c.SEQUENCE_PAIR_TYPES):
+                    return tuple(str(item) for item in literal)
+            return ()
+
+        @staticmethod
+        def _getattr_hook_import(
+            tree: ast.Module,
+            name: str,
+        ) -> tuple[str, int, str] | None:
+            """Return ``(module, level, bound)`` of a hook's from-import of ``name``.
+
+            Returns:
+                The imported route, or None when no ``__getattr__`` imports it.
+
+            """
+            hooks = (
+                node
+                for node in tree.body
+                if isinstance(node, ast.FunctionDef) and node.name == "__getattr__"
+            )
+            for hook in hooks:
+                for inner in ast.walk(hook):
+                    if not isinstance(inner, ast.ImportFrom):
+                        continue
+                    if inner.module is None:
+                        continue
+                    imported = next(
+                        (alias for alias in inner.names if alias.name == name),
+                        None,
+                    )
+                    if imported is not None:
+                        return (inner.module, inner.level, imported.name)
             return None
 
         def _provider_name(
@@ -2103,18 +2212,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     source_path /= c.Infra.INIT_PY
                 if not self._project.source_query(source_path, "isfile"):
                     return None
-            request = m.Infra.SourceBindingInventoryRequest(
-                project=self._project,
-                module=module,
-                path=source_path,
-                source=self._project.source_text(source_path),
-                required_line=None,
-                allow_conditional=False,
-            )
-            bindings = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
-                request, self._definitions, provider=None
-            )
-            declared = bindings.get(name)
+            declared = self._initializer_declarations(module, source_path).get(name)
             if declared is not None:
                 return declared
             # A part this run projects is planned for the initializer's lazy
@@ -2144,12 +2242,51 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 return (self._object_id,)
             if identity in self._definitions:
                 declared = self._definitions[identity].bases
+                if declared is None:
+                    declared = self._declared_source_bases(identity)
                 return (
                     tuple(self._resolve(base) for base in declared)
                     if declared
                     else (self._object_id,)
                 )
             return self._external_bases(identity)
+
+        def _declared_source_bases(
+            self, identity: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Materialize the requested declaration through the existing collector.
+
+            Returns:
+                Base references from the declaration's original lexical bindings.
+
+            Raises:
+                ValueError: The native provider cannot identify the declaration.
+
+            """
+            module_name, _class_name, line = identity.rsplit(":", 2)
+            provider = self._providers[module_name]
+            resource = provider.get_resource()
+            if resource is None:
+                message = f"Source class has no declared resource: {identity}"
+                raise ValueError(message)
+            request = m.Infra.SourceBindingInventoryRequest(
+                project=self._project,
+                module=module_name,
+                path=Path(resource.real_path),
+                source=provider.source_code,
+                required_base_line=int(line),
+                allow_conditional=True,
+            )
+            FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+                request,
+                self._definitions,
+                provider=provider,
+            )
+            declared = self._definitions[identity].bases
+            if declared is None:
+                message = f"Requested source bases were not declared: {identity}"
+                raise ValueError(message)
+            return declared
 
         def _external_bases(self, identity: str) -> t.StrTuple:
             """Return the native base identities of one external builtin class.

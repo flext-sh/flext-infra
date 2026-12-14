@@ -9,7 +9,7 @@
 <!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 - Package: `flext_infra`
-- Version: `0.12.3`
+- Version: `0.12.7`
 - Description: FLEXT Infrastructure Tooling - Build automation, code generation, and
   workspace management
 - Doc summary: Flext Infra package.
@@ -22,14 +22,14 @@
 - Keywords: `automation`, `codegen`, `flext`, `infrastructure`, `tooling`
 - Main facades: `FlextInfraConfig`, `FlextInfraSettings`, `FlextInfra`,
   `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`,
-  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+13 more)
+  `FlextInfraFlextInfraConfig`, `FlextInfraFlextInfraConform` (+16 more)
 - Alias exports: `s`, `c`, `m`, `p`, `t`, `u`, `d`, `e`, `h`, `r`, `x`
 - Public symbol exports: `FlextInfraConfig`, `config`, `FlextInfraSettings`, `settings`,
   `FlextInfra`, `infra`, `FlextInfraServiceBase`,
   `FlextInfraProjectSelectionServiceBase`, `FlextInfraCli`, `FlextInfraFlextInfraConfig`
-  (+14 more)
+  (+17 more)
 - Exported module shortcuts: *none*
-- Generated module pages: `22`
+- Generated module pages: `24`
 
 ## Next Pages
 

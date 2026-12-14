@@ -28,7 +28,7 @@ class FlextInfraUtilitiesPydanticCensus:
         workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
         duplicates: Sequence[p.Infra.DuplicateGroup] = (),
-    ) -> m.Infra.PydanticCensus:
+    ) -> p.Infra.PydanticCensus:
         """Build the Pydantic census from the authenticated source inventory.
 
         Returns:
@@ -89,6 +89,21 @@ class FlextInfraUtilitiesPydanticCensus:
                     kind,
                     line,
                 ) in FlextInfraUtilitiesRopePydantic.literals(workspace, path)
+            ),
+            fields=tuple(
+                m.Infra.PydanticFieldCensus(
+                    package=cls._package(path),
+                    owner=owner,
+                    name=name,
+                    annotation=annotation,
+                    described=described,
+                    file_path=path,
+                    generated=cls._generated(sources[path]),
+                )
+                for path in sorted(sources)
+                for owner, name, annotation, described in (
+                    FlextInfraUtilitiesRopePydantic.field_facts(workspace, path)
+                )
             ),
             rebuilds=tuple(
                 m.Infra.PydanticRebuildCensus(

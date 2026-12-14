@@ -83,10 +83,13 @@ class FlextInfraWorkspaceSetupIntegration:
         if selected.failure:
             return r[int].from_failure(selected)
         for root in roots:
-            authorized = u.Cli.run_live(
+            authorized = u.Cli.run(
                 (str(selected.value), "allow", str(root)),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_SHORT,
+                ),
             )
             if authorized.failure:
                 return r[int].from_failure(authorized)
@@ -124,43 +127,53 @@ class FlextInfraWorkspaceSetupIntegration:
             if (checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH).is_file()
             and os.access(checkout / c.Infra.GIT_HOOK_VALIDATOR_RELPATH, os.X_OK)
         )
-        prek: Path | None = None
+        reader: Path | None = None
         if validator_roots:
-            context = FlextInfraWorkspaceDetector.resolution_context(root)
-            selected: p.Result[Path] = (
-                r[Path].from_failure(context)
-                if context.failure
-                else u.Infra.managed_mise_binary(
-                    c.Infra.SETUP_PREK_TOOL, context.value.runtime_root
-                )
-            )
-            if selected.success and not os.access(selected.value, os.X_OK):
-                selected = r[Path].fail(
-                    f"setup: Mise-resolved prek is not executable: {selected.value}"
-                )
-            if selected.failure:
-                return r[int].from_failure(selected)
-            prek = selected.value
+            qualified = cls._hook_reader(root)
+            if qualified.failure:
+                return r[int].from_failure(qualified)
+            reader = qualified.value
         changed = 0
         for checkout in checkouts.value:
             installed = cls._install_checkout(
-                checkout, prek, enabled, available=checkout in validator_roots
+                checkout, reader, enabled, available=checkout in validator_roots
             )
             if installed.failure:
                 return r[int].from_failure(installed)
             changed += installed.value
         return r[int].ok(changed)
 
+    @staticmethod
+    def _hook_reader(root: Path) -> p.Result[Path]:
+        """Qualify the pinned Mise reader the hooks record, after proving prek.
+
+        Returns:
+            The pinned Mise reader, or the first provisioning failure.
+
+        """
+        context = FlextInfraWorkspaceDetector.resolution_context(root)
+        if context.failure:
+            return r[Path].from_failure(context)
+        runtime = context.value.runtime_root
+        selected = u.Infra.managed_mise_binary(c.Infra.SETUP_PREK_TOOL, runtime)
+        if selected.failure:
+            return r[Path].from_failure(selected)
+        if not os.access(selected.value, os.X_OK):
+            return r[Path].fail(
+                f"setup: Mise-resolved prek is not executable: {selected.value}"
+            )
+        return u.Infra.managed_mise_self(runtime)
+
     @classmethod
     def _install_checkout(
         cls,
         checkout: Path,
-        prek: Path | None,
+        reader: Path | None,
         stages: tuple[tuple[str, bool], ...],
         *,
         available: bool,
     ) -> p.Result[int]:
-        located = u.Cli.capture(
+        located = u.Cli.run(
             (
                 c.Infra.GIT,
                 "-C",
@@ -170,9 +183,8 @@ class FlextInfraWorkspaceSetupIntegration:
                 "--git-path",
                 "hooks",
             ),
-            cwd=checkout,
-            timeout=c.Infra.TIMEOUT_SHORT,
-        )
+            m.Cli.RunRequest(cwd=checkout, timeout=c.Infra.TIMEOUT_SHORT),
+        ).map(lambda output: output.stdout.strip())
         if located.failure:
             return r[int].from_failure(located)
         hooks = Path(located.value)
@@ -186,7 +198,7 @@ class FlextInfraWorkspaceSetupIntegration:
             with u.Cli.file_changes_lock(lock):
                 for stage, enabled in stages:
                     planned = cls._hook_changes(
-                        hooks / stage, prek, enabled=enabled and available
+                        hooks / stage, reader, enabled=enabled and available
                     )
                     if planned.failure:
                         return r[int].from_failure(planned)
@@ -212,7 +224,7 @@ class FlextInfraWorkspaceSetupIntegration:
 
     @classmethod
     def _hook_changes(
-        cls, hook: Path, prek: Path | None, *, enabled: bool
+        cls, hook: Path, reader: Path | None, *, enabled: bool
     ) -> p.Result[tuple[p.Cli.FileChange, ...]]:
         before = u.Cli.atomic_read_binary_file_state(hook, required=False)
         if before.failure:
@@ -222,12 +234,12 @@ class FlextInfraWorkspaceSetupIntegration:
         desired = content
         mode = before.value.mode
         if enabled:
-            if prek is None:
+            if reader is None:
                 return r[tuple[p.Cli.FileChange, ...]].fail(
-                    f"setup: enabled hook has no provisioned prek: {hook}"
+                    f"setup: enabled hook has no provisioned Mise reader: {hook}"
                 )
             desired = cls._hook_content(
-                hook.name, prek, cls._foreign_content(content or b"")
+                hook.name, reader, cls._foreign_content(content or b"")
             )
             mode = c.Infra.SETUP_HOOK_MODE
         elif managed:
@@ -288,21 +300,43 @@ class FlextInfraWorkspaceSetupIntegration:
         return b"" if c.Infra.SETUP_HOOK_MARKER in remaining else remaining
 
     @staticmethod
-    def _hook_content(stage: str, prek: Path, foreign: bytes) -> bytes:
-        runner = shlex.quote(prek.as_posix())
-        validator = (
-            f'"$(git rev-parse --show-toplevel)/{c.Infra.GIT_HOOK_VALIDATOR_RELPATH}"'
-        )
+    def _hook_content(stage: str, reader: Path, foreign: bytes) -> bytes:
+        # One hooks directory serves every worktree of a repository, so the
+        # section names no runner: at hook time the pinned Mise reader selects
+        # the prek that the invoking checkout's own mise.lock pins.
+        validator = '"$flext_hook_root/' + c.Infra.GIT_HOOK_VALIDATOR_RELPATH + '"'
         quoted_stage = shlex.quote(stage)
-        invocation = f'PREK={runner} {validator} {quoted_stage} "$@"'
+        # Render the existing policy relative to the invoking checkout; /
+        # supplies path suffixes here and never becomes a trusted runtime.
+        scope = u.Infra.managed_mise_process_options(Path("/"))
+        if scope.env is None:
+            msg = "setup: managed Mise scope has no environment"
+            raise ValueError(msg)
+        assignments: list[str] = []
+        for name, value in scope.env.items():
+            if name == c.Infra.MISE_CEILING_PATHS:
+                expression = '"$(dirname "$flext_hook_root")"'
+            elif value.startswith(os.sep):
+                expression = f'"$flext_hook_root"{shlex.quote(Path(value).as_posix())}'
+            else:
+                expression = shlex.quote(value)
+            assignments.append(f"{name}={expression}")
+        resolve = (
+            'flext_hook_root="$(git rev-parse --show-toplevel)" || exit\n'
+            'PREK="$(\n'
+            f"unset {shlex.join(scope.remove_env_keys)} || exit\n"
+            f"{' '.join(assignments)} {shlex.quote(reader.as_posix())} "
+            f'-C "$flext_hook_root" which {c.Infra.SETUP_PREK_TOOL}\n'
+            ')" || exit\n'
+            "export PREK\n"
+        )
+        invocation = f'{validator} {quoted_stage} "$@"'
         pre_push = stage == c.Infra.SETUP_PRE_PUSH_STAGE
         if not foreign.strip():
             # Nothing follows the managed section: this shell becomes the
             # validator, which becomes the runner, so the prek process holding
             # the shared cache lock is the hook itself and cannot be orphaned.
-            managed = (
-                f'PREK={runner}\nexport PREK\nexec {validator} {quoted_stage} "$@"\n'
-            )
+            managed = f"{resolve}exec {invocation}\n"
         else:
             # Foreign sections run after the validator, so it cannot replace
             # this shell; forward termination to the runner and reap it.
@@ -322,6 +356,7 @@ class FlextInfraWorkspaceSetupIntegration:
                 else ""
             )
             managed = (
+                f"{resolve}"
                 "flext_hook_child=\n"
                 "flext_hook_stop=\n"
                 "flext_hook_forward() {\n"

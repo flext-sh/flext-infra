@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenLayout
 from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenLayoutSupport
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenLayoutGitignore:
@@ -30,6 +31,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         TestsFlextInfraCodegenLayoutSupport.declare_layout_override(root, override)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_adds_ignore_entries_exactly_once(
         cls,
         tmp_path: Path,
@@ -43,10 +45,9 @@ class TestsFlextInfraCodegenLayoutGitignore:
         original = b'{"preserved": true}\n'
         artifact.write_bytes(original)
         tm.ok(
-            u.Cli.capture(
-                [c.Infra.GIT, "add", "--", artifact.name],
-                cwd=project,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "add", "--", artifact.name], m.Cli.RunRequest(cwd=project)
+            ).map(lambda output: output.stdout.strip()),
         )
         engine = TestsFlextInfraCodegenLayoutSupport.layout_engine(
             tmp_path, apply_changes=True
@@ -68,6 +69,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_apply_uses_git_mv_for_tracked_files(tmp_path: Path) -> None:
         """Tracked sources move through git so history follows the rename."""
         project = TestsFlextInfraCodegenLayoutSupport.build_loose_project(tmp_path)
@@ -78,7 +80,9 @@ class TestsFlextInfraCodegenLayoutGitignore:
         result = engine.execute()
 
         tm.ok(result)
-        tracked = u.Cli.capture([c.Infra.GIT, "ls-files"], cwd=project)
+        tracked = u.Cli.run(
+            [c.Infra.GIT, "ls-files"], m.Cli.RunRequest(cwd=project)
+        ).map(lambda output: output.stdout.strip())
         tm.ok(tracked)
         tracked_names = set(tracked.value.split())
         tm.ok("docs/guides/intro.md" in tracked_names)
@@ -86,6 +90,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         tm.fail("output.log" in tracked_names)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_managed_ignore_render_includes_layout_additions(
         cls,
         tmp_path: Path,
@@ -107,6 +112,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
             tm.that(entries.count(pattern), eq=1)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_ignore_keeps_backup_named_python_sources(
         tmp_path: Path,
     ) -> None:
@@ -118,19 +124,25 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
         tm.ok(rendered)
         (tmp_path / c.Infra.GITIGNORE).write_text(rendered.value, encoding="utf-8")
-        tm.ok(u.Cli.capture([c.Infra.GIT, "init"], cwd=tmp_path))
+        tm.ok(
+            u.Cli.run([c.Infra.GIT, "init"], m.Cli.RunRequest(cwd=tmp_path)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         source = tmp_path / "src" / "demo_app" / "workspace_backup_request.py"
         source.parent.mkdir(parents=True)
         source.write_text("pass\n", encoding="utf-8")
-        tracked = u.Cli.capture(
+        tracked = u.Cli.run(
             [c.Infra.GIT, "check-ignore", str(source.relative_to(tmp_path))],
-            cwd=tmp_path,
-        )
+            m.Cli.RunRequest(cwd=tmp_path),
+        ).map(lambda output: output.stdout.strip())
         tm.ok(tracked.failure)
 
     @classmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("directory_suffix", ["", "-lane"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "directory_suffix", ["", "-lane"]
+    )
     def test_rendered_ignore_satisfies_layout_additions(
         cls,
         tmp_path: Path,
@@ -217,6 +229,7 @@ class TestsFlextInfraCodegenLayoutGitignore:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_layout_preserves_tracked_ignored_files_and_ignores_local_artifacts(
         tmp_path: Path,
     ) -> None:
@@ -233,10 +246,10 @@ class TestsFlextInfraCodegenLayoutGitignore:
             encoding="utf-8",
         )
         tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [c.Infra.GIT, "add", "--force", "--", tracked.name],
-                cwd=project,
-            ),
+                m.Cli.RunRequest(cwd=project),
+            ).map(lambda output: output.stdout.strip()),
         )
 
         report = TestsFlextInfraCodegenLayoutSupport.layout_engine(

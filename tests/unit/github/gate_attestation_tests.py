@@ -13,6 +13,7 @@ from pathlib import Path
 from shlex import quote
 from typing import ClassVar
 
+import flext_infra
 from flext_infra import FlextInfraSettings, config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.workspace import (
@@ -21,7 +22,7 @@ from flext_infra.workspace import (
 )
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class FlextInfraGitAttestationFixtures:
@@ -77,9 +78,9 @@ class FlextInfraGitAttestationFixtures:
         )
         key_path = root / "signing_key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key_path)],
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             ),
         )
         u.Tests.git_bootstrap(root, ("config", "user.signingkey", str(key_path)))
@@ -156,7 +157,7 @@ class FlextInfraGitAttestationFixtures:
         ).oid
         return oid
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     def signed_repository_factory(self) -> Callable[[Path], Path]:
         """Create one SSH-signing fixture repository per test invocation.
 
@@ -179,7 +180,11 @@ class FlextInfraGitAttestationFixtures:
             / tm.ok(u.Infra.load_codegen_inputs(root)).spec.make.gate_receipts_directory
         )
         previous = set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME))
-        tm.ok(u.Cli.run_raw(["make", c.Infra.VERB_CHECK], cwd=root))
+        tm.ok(
+            u.Cli.run(
+                ["make", c.Infra.VERB_CHECK], m.Cli.RunRequest(check=False, cwd=root)
+            )
+        )
         published = (
             set(receipts.rglob(c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME)) - previous
         )
@@ -197,7 +202,9 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
             without_scanner = tm.ok(self._runtime_identity(()))
         tm.that(unavailable, ne=without_scanner)
 
-    @c.Tests.MARK.parametrize("gate_id", (c.Infra.CUBIC, c.Infra.SMELLS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate_id", (c.Infra.CUBIC, c.Infra.SMELLS)
+    )
     def test_missing_scanner_cannot_supply_complete_execution_receipt(
         self,
         tmp_path: Path,
@@ -263,7 +270,9 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
 class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     """Behavior tests for local SSH-signed gate attestations."""
 
-    @c.Tests.MARK.parametrize("phase", tuple(c.Infra.CheckPhase))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "phase", tuple(c.Infra.CheckPhase)
+    )
     def test_original_capture_publishes_distinct_receipts_with_stable_context(
         self,
         tmp_path: Path,
@@ -415,7 +424,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", [None, "", "key::"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "literal_prefix", [None, "", "key::"]
+    )
     def test_signing_identity_reads_only_native_public_references(
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
@@ -473,8 +484,10 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(restored.allowed_signers_path, eq=report.allowed_signers_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", ["", "key::"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "literal_prefix", ["", "key::"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "corruption",
         ["empty", "missing-payload", "encoding", "type", "truncated"],
     )
@@ -514,7 +527,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             tm.that(payload not in error, truth=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             (),
@@ -538,7 +551,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         for key, value in declarations:
             u.Tests.git_bootstrap(tmp_path, ("config", key, value))
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -548,8 +561,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     "--repo-root",
                     str(tmp_path),
                 ],
-                cwd=tmp_path,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
                     env={
                         "GIT_CONFIG_GLOBAL": str(isolated),
                         "GIT_CONFIG_SYSTEM": str(isolated),
@@ -598,7 +612,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(isolated.read_bytes(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("key", "value"),
         [
             *((key, "") for key in c.Infra.GIT_SIGNING_CONFIGURATION_KEYS),
@@ -631,7 +645,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             encoding="utf-8",
         )
         native = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     "git",
                     "config",
@@ -641,7 +655,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
                     "--show-scope",
                     c.Infra.GIT_SIGNING_CONFIGURATION_KEYS[0],
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         process = m.Cli.ProcessOutcome.model_validate(
@@ -735,7 +749,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.fail(missing_key.exists())
         tm.fail(missing_trust.exists())
 
-    @c.Tests.MARK.parametrize("has_origin", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "has_origin", [False, True]
+    )
     def test_dirty_workspace_publishes_original_execution_evidence(
         self,
         tmp_path: Path,
@@ -821,7 +837,7 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         self,
         root: Path,
         load_inputs: Callable[[Path], p.Result[p.Infra.CodegenInputs]],
-    ) -> tuple[Path, m.Infra.GateCommandEvidence]:
+    ) -> tuple[Path, p.Infra.GateCommandEvidence]:
         captured = tm.ok(
             u.Infra.git_capture_gate(
                 m.Infra.GateCaptureRequest(repository_root=root, gates=c.Infra.LINT),
@@ -881,7 +897,9 @@ class FlextInfraGitAttestationLane(FlextInfraGitAttestationFixtures):
         listing = (
             ["git", "ls-remote", "--tags", where] if where else ["git", "tag", "--list"]
         )
-        return tm.ok(u.Cli.run_raw(listing, cwd=root)).stdout.split()
+        return tm.ok(
+            u.Cli.run(listing, m.Cli.RunRequest(check=False, cwd=root))
+        ).stdout.split()
 
 
 class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
@@ -988,9 +1006,9 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         tm.ok(self._publish(tmp_path, receipt, tree))
         foreign = tmp_path / "foreign-signing-key"
         tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(foreign)],
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         allowed.write_text(
@@ -1001,7 +1019,9 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
 
         tm.fail(u.Infra.git_verify_tree_attestation(tree, tmp_path), has="rejected")
 
-    @c.Tests.MARK.parametrize("kind", ["unsigned", "lightweight", "v3"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "kind", ["unsigned", "lightweight", "v3"]
+    )
     def test_unsigned_and_retired_tags_are_not_accepted(
         self,
         tmp_path: Path,
@@ -1013,7 +1033,10 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         receipt, _ = self._attestable_lane(tmp_path, allowed)
         tree = self._tree(tmp_path)
         blob = tm.ok(
-            u.Cli.run_raw(["git", "hash-object", "-w", str(receipt)], cwd=tmp_path)
+            u.Cli.run(
+                ["git", "hash-object", "-w", str(receipt)],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         ).stdout.strip()
         name = u.Infra.gate_attestation_tag(
             tree, c.Infra.VERB_CHECK, u.Cli.sha256_bytes(receipt.read_bytes())
@@ -1046,7 +1069,9 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
             has=c.Infra.GIT_CONFIG_ALLOWED_SIGNERS,
         )
 
-    @c.Tests.MARK.parametrize("mismatch", ["other-tree", "digest"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mismatch", ["other-tree", "digest"]
+    )
     def test_validly_signed_tag_must_match_its_tree_and_digest(
         self,
         tmp_path: Path,
@@ -1058,7 +1083,10 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         receipt, _ = self._attestable_lane(tmp_path, allowed)
         tree = self._tree(tmp_path)
         blob = tm.ok(
-            u.Cli.run_raw(["git", "hash-object", "-w", str(receipt)], cwd=tmp_path)
+            u.Cli.run(
+                ["git", "hash-object", "-w", str(receipt)],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         ).stdout.strip()
         digest = u.Cli.sha256_bytes(receipt.read_bytes())
         other = "0" * 40
@@ -1087,7 +1115,10 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         other = tmp_path / "other-blob.txt"
         other.write_text("not the receipt\n", encoding=c.DEFAULT_ENCODING)
         blob = tm.ok(
-            u.Cli.run_raw(["git", "hash-object", "-w", str(other)], cwd=tmp_path)
+            u.Cli.run(
+                ["git", "hash-object", "-w", str(other)],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         ).stdout.strip()
         name = u.Infra.gate_attestation_tag(
             tree, c.Infra.VERB_CHECK, u.Cli.sha256_bytes(receipt.read_bytes())
@@ -1107,7 +1138,10 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         receipt, bare = self._attestable_lane(tmp_path, allowed)
         tree = self._tree(tmp_path)
         blob = tm.ok(
-            u.Cli.run_raw(["git", "hash-object", "-w", str(receipt)], cwd=tmp_path)
+            u.Cli.run(
+                ["git", "hash-object", "-w", str(receipt)],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         ).stdout.strip()
         name = u.Infra.gate_attestation_tag(
             tree, c.Infra.VERB_CHECK, u.Cli.sha256_bytes(receipt.read_bytes())
@@ -1259,7 +1293,9 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationLane):
         u.Tests.git_bootstrap(tmp_path, ("checkout", c.Infra.GIT_MAIN))
         tracked.write_text("main\n", encoding="utf-8")
         u.Tests.git_bootstrap(tmp_path, ("commit", "-am", "main"))
-        merged = u.Cli.run_raw(("git", "merge", "side"), cwd=tmp_path).unwrap()
+        merged = u.Cli.run(
+            ("git", "merge", "side"), m.Cli.RunRequest(check=False, cwd=tmp_path)
+        ).unwrap()
         tm.that(merged.outcome.raw_return_code != 0, truth=True)
         tm.that(cls._begin_capture(tmp_path).dirty, eq=False)
 
@@ -1283,7 +1319,9 @@ class TestsFlextInfraGithubTreeAttestation(FlextInfraGitAttestationLane):
         """A checkout with a broken ``.git`` file fails; it is not a non-repository."""
         signed_repository_factory(tmp_path)
         shutil.rmtree(tmp_path / ".git")
-        (tmp_path / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+        (tmp_path / ".git").write_text(
+            f"gitdir: {tmp_path / 'nonexistent'}\n", encoding="utf-8"
+        )
         tm.fail(cls._begin_result(tmp_path))
 
     @classmethod

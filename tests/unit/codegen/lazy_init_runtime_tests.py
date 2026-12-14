@@ -14,10 +14,11 @@ from typing import Literal
 
 import pytest
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitRuntime:
@@ -105,8 +106,7 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.fail(bool(node.orelse))
                 tm.that(
                     all(
-                        isinstance(item, (ast.Import, ast.ImportFrom))
-                        for item in node.body
+                        isinstance(item, c.Infra.AST_IMPORT_TYPES) for item in node.body
                     ),
                     eq=True,
                 )
@@ -145,8 +145,11 @@ class TestsFlextInfraLazyInitRuntime:
                 tm.ok(bool(u.Infra.public_export_names_source(native)))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("immutable_name", ["MappingProxyType", "Immutable"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "immutable_name", ["MappingProxyType", "Immutable"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declarations", "mapping_argument"),
         [
             (
@@ -236,7 +239,7 @@ class TestsFlextInfraLazyInitRuntime:
             tm.ok(package.name in graph)
             tm.that(modules[initializer.resolve()], eq=package.name)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -248,13 +251,14 @@ class TestsFlextInfraLazyInitRuntime:
                         "assert Exported.marker is True\n"
                     ),
                 ),
-                cwd=package.parent,
+                m.Cli.RunRequest(check=False, cwd=package.parent),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             ("class Root:\n    __all__ = ('Root',)\n", ("Root",)),
@@ -295,6 +299,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_parent_drops_removed_child_from_its_lazy_map(tmp_path: Path) -> None:
         """A retired child initializer is deleted and leaves the parent exports."""
         repository, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -322,7 +327,8 @@ class TestsFlextInfraLazyInitRuntime:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "ownership",
         [
             "single",
@@ -454,6 +460,7 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(u.Tests.run_lazy_init(repository), eq=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_attribute_base_stays_inherited(tmp_path: Path) -> None:
         """A namespace base reached through an installed upstream class is kept.
 
@@ -483,7 +490,8 @@ class TestsFlextInfraLazyInitRuntime:
         tm.that(rendered, has="FlextTestsModels.Tests")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("family", ["c", "m"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["c", "m"])
     def test_competing_declared_publishers_keep_their_exact_diagnostic(
         tmp_path: Path, family: Literal["c", "m"]
     ) -> None:
@@ -512,6 +520,7 @@ class TestsFlextInfraLazyInitRuntime:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_hook_exports_follow_their_source_declaration(
         tmp_path: Path,
     ) -> None:

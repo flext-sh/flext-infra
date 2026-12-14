@@ -564,7 +564,7 @@ class FlextInfraModelsConfigRepository:
                     "Dolt endpoint keys at render time."
                 ),
             ),
-        ] = True
+        ] = False
         external_dependency_paths: Annotated[
             tuple[Path, ...],
             m.Field(description="Observed external or fork Git submodule paths"),

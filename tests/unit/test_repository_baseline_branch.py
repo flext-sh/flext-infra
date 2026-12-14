@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
-from tests import c, tm, u
+from tests import m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRepositoryBaselineBranch:
@@ -29,26 +30,26 @@ class TestsFlextInfraRepositoryBaselineBranch:
     def _seed_remote_branch(repository_root: Path, branch: str) -> None:
         """Publish one remote-tracking branch exactly as a real clone would."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["git", "update-ref", f"refs/remotes/origin/{branch}", "HEAD"],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
 
     @staticmethod
     def _delete_published_references(repository_root: Path) -> None:
         """Drop every published remote-tracking reference one clone carries."""
-        seeded = u.Cli.capture(
+        seeded = u.Cli.run(
             ["git", "for-each-ref", "--format=%(refname)", "refs/remotes/origin"],
-            cwd=repository_root,
-        )
+            m.Cli.RunRequest(cwd=repository_root),
+        ).map(lambda output: output.stdout.strip())
         tm.ok(seeded)
         for reference in seeded.value.split():
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     ["git", "update-ref", "-d", reference],
-                    cwd=repository_root,
-                ),
+                    m.Cli.RunRequest(cwd=repository_root),
+                ).map(lambda _: True),
             )
 
     def test_baseline_resolves_the_declared_published_line(
@@ -74,7 +75,9 @@ class TestsFlextInfraRepositoryBaselineBranch:
         """A checkout that does not publish the declared line never guesses."""
         empty = tmp_path / "no-declared-line"
         empty.mkdir(parents=True, exist_ok=True)
-        tm.ok(u.Cli.run_checked(["git", "init"], cwd=empty))
+        tm.ok(
+            u.Cli.run(["git", "init"], m.Cli.RunRequest(cwd=empty)).map(lambda _: True)
+        )
         declared = config.Infra.codegen.branch_policy.integration_branch
 
         resolved = u.Infra.repository_baseline_branch(
@@ -89,10 +92,10 @@ class TestsFlextInfraRepositoryBaselineBranch:
     def _seed_tag(repository_root: Path, tag: str) -> None:
         """Publish one recorded release tag exactly as a real clone would."""
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 ["git", "update-ref", f"refs/tags/{tag}", "HEAD"],
-                cwd=repository_root,
-            ),
+                m.Cli.RunRequest(cwd=repository_root),
+            ).map(lambda _: True),
         )
 
     def test_baseline_resolves_a_recorded_release_tag_line(

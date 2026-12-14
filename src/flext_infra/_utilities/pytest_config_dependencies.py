@@ -40,10 +40,9 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
-from testmon.pytest_testmon import TestmonSelect
-from testmon.testmon_core import TestmonData
 
 from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
@@ -51,6 +50,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesPytest,
     FlextInfraUtilitiesPytestCollection,
 )
+
+if TYPE_CHECKING:
+    from testmon.testmon_core import TestmonData
 
 
 class FlextInfraUtilitiesPytestConfigDependencies:
@@ -87,7 +89,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         config.add_cleanup(recorder.unbind)
         testmon_data = getattr(config, "testmon_data", None)
         if recorder.controller and testmon_data is not None:
-            if not isinstance(testmon_data, TestmonData):
+            # Testmon put its data on the config, so it is already imported:
+            # the module read binds no new import here, and importing this
+            # recorder (composed by ``u``) never loads Testmon.
+            testmon_core = import_module("testmon.testmon_core")
+            if not isinstance(testmon_data, testmon_core.TestmonData):
                 msg = (
                     "config.testmon_data must be Testmon's data, not "
                     f"{type(testmon_data).__qualname__}"
@@ -203,7 +209,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
             config.pluginmanager.unregister(name=name)
-            config.pluginmanager.register(TestmonSelect(config, testmon_data), name)
+            selecting = import_module("testmon.pytest_testmon").TestmonSelect
+            config.pluginmanager.register(selecting(config, testmon_data), name)
 
         def unbind(self) -> None:
             """Stop observing; the process-wide audit hook stays inert."""
@@ -268,7 +275,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 )
                 fields = {name: frozenset({receipt}) for name, receipt in owned.items()}
                 reads[id(node)] = (fields, whole)
-                union_fields, union_whole = unions.get(type(node), ({}, frozenset()))
+                no_reads: t.Infra.ConfigLeafReads = ({}, frozenset())
+                union_fields, union_whole = unions.get(type(node), no_reads)
                 unions[type(node)] = (
                     {
                         name: union_fields.get(name, frozenset())

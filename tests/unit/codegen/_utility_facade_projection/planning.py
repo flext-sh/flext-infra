@@ -11,6 +11,7 @@ import sys
 from collections.abc import MutableMapping
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 from tests.unit.codegen._utility_facade_projection.publication import (
     UtilityFacadePublication,
@@ -20,7 +21,8 @@ from tests.unit.codegen._utility_facade_projection.publication import (
 class UtilityFacadePlanning(UtilityFacadePublication):
     """Exercise source election, future owners and projection planning."""
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "exports",
         [
             "__all__ = ['c']\n",
@@ -166,7 +168,10 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 )
         return facade_plans
 
-    @c.Tests.MARK.parametrize("scope", ["single", "independent", "collision"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scope", ["single", "independent", "collision"]
+    )
     def test_future_exposure_uses_planned_owners(
         self, tmp_path: Path, scope: str
     ) -> None:
@@ -243,10 +248,11 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             else:
                 self._write(path, file.desired_content.decode(c.DEFAULT_ENCODING))
         cold = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "\n".join(scripts)),
-                cwd=candidate,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=candidate,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             str(candidate / layout.src_dir.relative_to(tmp_path))
@@ -280,22 +286,21 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         cls._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     "from flext_sample.constants import c\nprint(c.Sample.value)\n",
                 ),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq=expected_stdout)
         return rendered
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("import_statement", "consumer_name"),
         [
             ("from flext_sample import u", "batch_apply.py"),
@@ -400,7 +405,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         self._write(package / "__init__.py", "from flext_sample.utilities import u\n")
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -411,13 +416,17 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "assert not hasattr(u.Sample, 'internal_step')"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
-    @c.Tests.MARK.parametrize("member_path", ["provider", "libraries/provider"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "member_path", ["provider", "libraries/provider"]
+    )
     def test_declared_workspace_import_resolves_without_adopting_foreign_owner(
         self,
         tmp_path: Path,
@@ -491,7 +500,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -506,8 +515,9 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print('identities-proven')"
                     ),
                 ),
-                cwd=package.parent.parent,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=package.parent.parent,
                     env={
                         "PYTHONPATH": os.pathsep.join(
                             (str(package.parent), str(foreign.parent)),
@@ -519,6 +529,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout.strip(), eq="identities-proven")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unresolved_consumer_import_remains_a_consumer_failure(
         self,
         tmp_path: Path,
@@ -547,11 +558,9 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         self._write(facade, rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", "import flext_sample.consumer"),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
@@ -561,6 +570,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_aggregator_keeps_one_behavior_owner(
         self, tmp_path: Path
     ) -> None:
@@ -609,20 +619,22 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         tm.ok(tm.not_none(u.Infra.render_utility_facade(package)), eq=rendered)
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     "from flext_sample import u\nprint(u.Sample.read())\n",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="read")
         tm.that(facade.read_text(), eq=rendered)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_competing_declared_owners(self, tmp_path: Path) -> None:
         """Fail loud, naming both publishers, when two claim one public name."""
         _, package = u.Tests.create_lazy_init_workspace(
@@ -657,6 +669,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.that(error, has=f"{package.name}.{family.directory}.{module}")
         tm.that(facade.read_text(), eq=original)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_competing_inherited_namespaces(self, tmp_path: Path) -> None:
         """Reject an ambiguous facade without dropping either declaration body."""
         _, package = u.Tests.create_lazy_init_workspace(
@@ -685,6 +698,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.that(error, has=namespace)
         tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unmaterialized_family_projects_executable_owner_composition(
         self,
         tmp_path: Path,
@@ -762,7 +776,8 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             cwd=root,
         )
 
-    @c.Tests.MARK.parametrize("virtual", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("virtual", [False, True])
     def test_rejects_owners_without_a_public_facade(
         self, tmp_path: Path, *, virtual: bool
     ) -> None:
@@ -789,7 +804,8 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("present", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("present", [False, True])
     def test_empty_owner_directory_needs_no_facade(
         tmp_path: Path, *, present: bool
     ) -> None:
@@ -802,7 +818,8 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             (package / family.directory).mkdir()
         tm.that(u.Infra.render_utility_facade(package), eq=None)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         ["def invalid(:\n", "class TestInvalid(\n"],
     )
@@ -840,6 +857,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=consumer_source)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_stale_projected_base_order_is_regenerated_from_owner_ancestry(
         self,
         tmp_path: Path,
@@ -884,7 +902,8 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             msg=f"Initial projection: {rendered!r}\nRepeated projection: {repeated!r}",
         )
 
-    @c.Tests.MARK.parametrize("generated", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("generated", [True, False])
     def test_initializer_ownership_controls_consumer_parsing(
         self,
         tmp_path: Path,
@@ -913,10 +932,11 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.ok(tm.not_none(u.Infra.render_utility_facade(package)))
             tm.that((package / "utilities.py").read_text(), eq=original)
         else:
-            with u.Tests.raises(SyntaxError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
                 u.Infra.render_utility_facade(package)
         tm.that(initializer.read_text(), eq=conflicted)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_facade_without_local_owners_is_complete(self, tmp_path: Path) -> None:
         """A pure re-export facade with no owners directory needs no projection."""
         package = tmp_path / "src" / "flext_sample"
@@ -924,6 +944,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
 
         tm.that(u.Infra.render_utility_facade(package), eq=None)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_unsupported_facade_base_expression(self, tmp_path: Path) -> None:
         """Reject a statically unresolvable base, naming its expression."""
         package = tmp_path / "src" / "flext_sample"
@@ -956,6 +977,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             has="owner_factory",
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_namespace_owner_is_never_also_composed_whole(
         self,
         tmp_path: Path,
@@ -997,7 +1019,10 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             tm.not_none(u.Infra.render_utility_facade(package, family="c")), eq=rendered
         )
 
-    @c.Tests.MARK.parametrize("owner_name", ["FlextSampleTypes", "CompleteTypeOwner"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "owner_name", ["FlextSampleTypes", "CompleteTypeOwner"]
+    )
     def test_type_facade_imports_its_owner_through_the_family_package(
         self,
         tmp_path: Path,
@@ -1027,8 +1052,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         self._write(
             owners / c.Infra.INIT_PY,
-            f"from flext_sample_typings import {owner_name}, t\n"
-            f"__all__ = [{owner_name!r}, 't']\n",
+            f"from .sample import {owner_name}, t\n__all__ = [{owner_name!r}, 't']\n",
         )
         facade = package / c.Infra.TYPINGS_PY
         self._write(
@@ -1044,10 +1068,12 @@ class UtilityFacadePlanning(UtilityFacadePublication):
             + "t = FlextSampleTypes\n\n"
             "__all__: list[str] = ['FlextSampleTypes', 't']\n",
         )
+        before = facade.read_bytes()
         with u.Infra.facade_source_project(root) as (project, sources):
             projected = u.Infra.render_type_facade(
                 package, facade, dict(sources), project=project
             )
+        tm.that(facade.read_bytes(), eq=before)
         if owner_name == "FlextSampleTypes":
             error = tm.fail(projected, has="Occupied facade provider binding")
             tm.that(error, ends=":FlextSampleTypes")
@@ -1070,7 +1096,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                 eq=rendered,
             )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -1081,15 +1107,14 @@ class UtilityFacadePlanning(UtilityFacadePublication):
                         "print(t.Sample.Name.__value__.__name__)\n"
                     ),
                 ),
-                options=m.Cli.ProcessOptions(
-                    env={"PYTHONPATH": str(package.parent)},
-                ),
+                m.Cli.RunRequest(check=False, env={"PYTHONPATH": str(package.parent)}),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="str")
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("bases", "exports"),
         [
             ("LocalOwner, UnknownExtraBase", "'PublicTypes', 't'"),
@@ -1126,7 +1151,7 @@ class UtilityFacadePlanning(UtilityFacadePublication):
         )
         with (
             u.Infra.facade_source_project(root) as (project, sources),
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"facade bases|facade base origin|exports"
             ),
         ):

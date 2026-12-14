@@ -11,13 +11,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from tests import c, p, tm, u
 
 
 class TestsFlextInfraInfraSelection:
     """Test suite for u.Infra."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_projects(
         tmp_path: Path,
@@ -48,7 +49,7 @@ class TestsFlextInfraInfraSelection:
         )
         return tmp_path
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def selector() -> type[u.Infra]:
         """Provide project selector utilities class.
@@ -60,7 +61,7 @@ class TestsFlextInfraInfraSelection:
         selector_cls: type[u.Infra] = u.Infra
         return selector_cls
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_declared_names(
         tmp_path: Path,
@@ -97,7 +98,7 @@ class TestsFlextInfraInfraSelection:
         )
         return tmp_path
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def workspace_with_nested_members(
         tmp_path: Path,
@@ -189,9 +190,11 @@ class TestsFlextInfraInfraSelection:
         tm.fail(result, has="unknown projects")
 
     @staticmethod
-    def test_resolve_projects_discovery_failure(selector: type[u.Infra]) -> None:
+    def test_resolve_projects_discovery_failure(
+        selector: type[u.Infra], tmp_path: Path
+    ) -> None:
         """Test handling discovery failure with non-existent path."""
-        result = selector.resolve_projects(Path("/nonexistent/path"), ["alpha"])
+        result = selector.resolve_projects(tmp_path / "nonexistent" / "path", ["alpha"])
         tm.fail(result)
 
     @staticmethod
@@ -280,7 +283,7 @@ class TestsFlextInfraInfraSelection:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", [".", "workspace"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("name", [".", "workspace"])
     def test_resolve_projects_accepts_root_aliases(
         selector: type[u.Infra],
         workspace_with_nested_members: Path,

@@ -126,7 +126,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                 project.get_pymodule(runtime.file_resource_at(project, path))
             )
             for node in ast.walk(module.get_ast()):
-                if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if not isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                     continue
                 narrowed = cls._guard_contract(project, module, node, guards)
                 if narrowed is None:
@@ -1506,7 +1506,7 @@ class FlextInfraUtilitiesModelsProtocolContracts:
                     statement.target, ast.Name
                 ):
                     members[statement.target.id] = (statement, path)
-                elif isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+                elif isinstance(statement, c.Infra.AST_FUNCTION_TYPES):
                     members[statement.name] = (statement, path)
         return members
 

@@ -9,17 +9,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMarkdownModule:
     """Exercise registration and cleanup through the installed SDK executor."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("previous", "failure", "replacement"),
         [
             (False, False, False),
@@ -92,7 +93,7 @@ class TestsFlextInfraMarkdownModule:
             encoding="utf-8",
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -106,11 +107,12 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    "flext_infra._pytest.collection",
+                    u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 ),
-                cwd=tmp_path,
-                timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    timeout=config.Infra.tooling.tools.pytest.slow_timeout_seconds,
                     env={"PYTEST_DISABLE_PLUGIN_AUTOLOAD": c.ParserBooleanToken.ONE},
                     remove_env_keys=("PYTEST_ADDOPTS",),
                 ),

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCodemodTypeSetRules:
@@ -30,26 +31,39 @@ class TestsFlextInfraCodemodTypeSetRules:
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{identity}.yml", document))
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog / "sgconfig.yml"),
-                    "--update-all",
-                    str(source),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog / "sgconfig.yml"),
+                        "--update-all",
+                        str(source),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda output: output.stdout.strip())
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_spelling_of_a_declared_set_reads_its_constant(
         tmp_path: Path, infra_project_root: Path
     ) -> None:
-        """Stdlib, facade-alias, union and tuple spellings all become the constant."""
+        """Stdlib, union and tuple spellings become the constant.
+
+        A heavy capability's set belongs to its own lazy entry, outside the
+        constants facade (FLEXT ADR-018): the facade elects no such set, so
+        its spelling stays as written.
+        """
         source = tmp_path / "consumer.py"
+        heavy = (
+            "b = isinstance(node, (FlextInfraSyntaxTree.nodes.FunctionDef,"
+            " FlextInfraSyntaxTree.nodes.ClassDef))"
+        )
         source.write_text(
             "import ast\n\n"
             "a = isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef)\n"
-            "b = isinstance(node, (c.Infra.Cst.FunctionDef, c.Infra.Cst.ClassDef))\n",
+            f"{heavy}\n",
             encoding=c.DEFAULT_ENCODING,
         )
         TestsFlextInfraCodemodTypeSetRules._apply(
@@ -57,9 +71,10 @@ class TestsFlextInfraCodemodTypeSetRules:
         )
         rewritten = source.read_text(encoding=c.DEFAULT_ENCODING)
         tm.that(rewritten, has="a = isinstance(node, c.Infra.AST_FUNCTION_TYPES)")
-        tm.that(rewritten, has="b = isinstance(node, c.Infra.CST_DEFINITION_TYPES)")
+        tm.that(rewritten, has=heavy)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_set_no_constant_declares_and_the_constants_family_stay(
         tmp_path: Path, infra_project_root: Path
     ) -> None:

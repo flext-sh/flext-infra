@@ -95,6 +95,8 @@ class FlextInfraConstantsRope:
     PYDANTIC_SETTINGS_IDENTITY: ClassVar[str] = "pydantic_settings.BaseSettings"
     "Qualified identity that excludes a settings model from payload relocation."
 
+    ROPE_CONSTRUCTED_CLASS_KIND: ClassVar[str] = "ConstructedClass"
+    "Native semantic kind of a class built by a typing factory (NamedTuple, TypedDict)."
     TYPING_GUARD_MODULE: ClassVar[str] = "typing"
     "Module that owns the static-analysis import guard."
 

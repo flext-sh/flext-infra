@@ -21,6 +21,7 @@ import pytest
 
 from flext_infra import config, infra, workspace
 from tests import c, m, p, t, tm, u
+from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
 
@@ -321,7 +322,7 @@ def native_fleet_signal_hook(installed_fleet_workspace: Path) -> Path:
         )
     root = installed_fleet_workspace
     members = tm.ok(
-        workspace.FlextInfraWorkspaceEnvironmentProvenance.editable_members(root),
+        FlextInfraWorkspaceEnvironmentProvenance.editable_members(root),
     )
     ordered = u.Infra.workspace_dependency_order(root, members)
     provider = next(member for member in members if member.distribution == ordered[0])

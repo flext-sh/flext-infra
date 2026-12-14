@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModTextGateEngine
 from flext_infra.refactor import FlextInfraRefactorViolationsSweep
@@ -24,12 +25,13 @@ from tests.unit.refactor.violations_sweep_support import (
 )
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorViolationsSweepDeltas(
     TestsFlextInfraRefactorViolationsSweepSupport,
 ):
     """Behavior contract for the ``refactor violations-sweep`` verb: deltas."""
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_same_total_rule_swap_cannot_offset_native_rule_growth(
         self,
         mod_workspace: Path,
@@ -56,6 +58,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.that(rows["sweep-growth"].resolved, eq=1)
         tm.that(rows["sweep-second"].introduced, eq=1)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_reduction_cannot_offset_another_project_growth(
         self,
         mod_workspace: Path,
@@ -90,6 +93,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.that(rows[first.name, "sweep-growth"].resolved, eq=2)
         tm.that(rows[second.name, "sweep-growth"].introduced, eq=1)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_effective_zero_rows_and_not_applicable_retain_catalog_identity(
         self,
         mod_workspace: Path,
@@ -127,6 +131,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
             eq={root.name, member.name},
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_text_and_ast_homonyms_never_share_a_counter(
         self,
         mod_workspace: Path,
@@ -169,6 +174,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
             )
             tm.that(row.introduced, eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_text_inventory_preserves_independent_ast_evidence(
         self,
         mod_workspace: Path,
@@ -195,6 +201,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.ok(bool(report.repair_error))
         tm.fail((root / "ran.txt").exists())
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_clean_tree_retains_zero_deltas_without_false_complete_audit(
         self,
         mod_workspace: Path,
@@ -233,11 +240,12 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
             eq=True,
         )
         for field in ("before_source_sha256", "after_source_sha256"):
-            with u.Tests.raises(ValueError, match=field):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=field):
                 m.Infra.ViolationsSweepReport.model_validate(
                     report.model_dump(exclude={field}),
                 )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_preserves_prior_evidence_with_identical_counts(
         self,
         mod_workspace: Path,
@@ -274,6 +282,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.that(u.Cli.sha256_bytes(before_bytes), eq=first_before.sha256)
         tm.that(u.Cli.sha256_bytes(after_bytes), eq=first_after.sha256)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_growing_total_fails_and_still_publishes_the_receipt(
         self,
         mod_workspace: Path,
@@ -305,7 +314,8 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
             eq=True,
         )
 
-    @c.Tests.MARK.parametrize("original_count", [1, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("original_count", [1, 2])
     def test_equal_or_lower_total_cannot_hide_introduced_occurrences(
         self,
         mod_workspace: Path,
@@ -336,6 +346,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.that(delta.resolved, eq=original_count)
         tm.that(delta.introduced, eq=1)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_repair_publishes_partial_after_evidence(
         self,
         mod_workspace: Path,
@@ -377,6 +388,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
                 eq=u.Cli.sha256_bytes(content),
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_clean_local_rule_retains_zero_inventory_and_provider_identity(
         self,
         mod_workspace: Path,
@@ -414,7 +426,10 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         )
         tm.ok(bool(rule.provider))
 
-    @c.Tests.MARK.parametrize("secondary", ["scan", "publication"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "secondary", ["scan", "publication"]
+    )
     def test_first_repair_failure_survives_secondary_failure(
         self,
         mod_workspace: Path,
@@ -455,11 +470,12 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
             tm.ok(bool(report.after_scan_error))
             tm.that(report.after_evidence, eq=None)
             tm.that(report.after_source_sha256, eq=None)
-            with u.Tests.raises(
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="requires an authenticated after scan"
             ):
                 _ = report.increased_totals
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_detection_only_occurrences_persist_without_false_resolution(
         self,
         mod_workspace: Path,
@@ -493,6 +509,7 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.that(delta.resolved, eq=0)
         tm.that(delta.introduced, eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_rule_cannot_invoke_unfiltered_repairs(
         self,
         mod_workspace: Path,
@@ -516,12 +533,13 @@ class TestsFlextInfraRefactorViolationsSweepDeltas(
         tm.fail((root / "ran.txt").exists())
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorViolationsSweepAudits(
     TestsFlextInfraRefactorViolationsSweepSupport,
 ):
     """Behavior contract for native audit observations and operation receipts."""
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_rule_audit_never_invokes_make_and_keeps_collateral(
         self,
         mod_workspace: Path,
@@ -554,6 +572,7 @@ class TestsFlextInfraRefactorViolationsSweepAudits(
         tm.that(delta.resolved, eq=0)
         tm.that(delta.introduced, eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rule_audit_authenticates_utility_bytes_without_source_changes(
         self,
         mod_workspace: Path,
@@ -598,6 +617,7 @@ class TestsFlextInfraRefactorViolationsSweepAudits(
             key = str(observed.resolve())
             tm.that(before[key], eq=after[key])
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_ast_cli_applies_only_the_exact_selected_rule(
         self,
         mod_workspace: Path,
@@ -645,6 +665,7 @@ class TestsFlextInfraRefactorViolationsSweepAudits(
         tm.that(delta.before, eq=0)
         tm.that(delta.after, eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_sequence_records_each_canonical_operation(
         self,
         mod_workspace: Path,
@@ -675,7 +696,8 @@ class TestsFlextInfraRefactorViolationsSweepAudits(
         audit_after = tm.not_none(last.audit_after)
         tm.that(audit_before.sha256, eq=audit_after.sha256)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("option", "value"),
         [
             ("--rules", "unknown-sweep-rule"),

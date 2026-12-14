@@ -14,6 +14,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import (
     FlextInfraCodegenConform,
@@ -21,7 +22,7 @@ from flext_infra.codegen import (
 )
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMiseToolchainProof:
@@ -31,6 +32,7 @@ class TestsFlextInfraMiseToolchainProof:
     CHECKSUM = "sha256:00"
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_configuration_contracts_preserve_coercion_bytes_and_immutability() -> None:
         """Shared policy keeps schema coercion without trimming rendered payloads."""
         text = "  preserved payload\n"
@@ -50,10 +52,14 @@ class TestsFlextInfraMiseToolchainProof:
         for record in (endpoint, move, overrides):
             contract = type(record)
             tm.that(contract.model_validate_json(record.model_dump_json()), eq=record)
-            with u.Tests.raises(m.ValidationError, match="extra_forbidden"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                m.ValidationError, match="extra_forbidden"
+            ):
                 contract.model_validate({**record.model_dump(), "unexpected": True})
             for field, value in record.model_dump().items():
-                with u.Tests.raises(m.ValidationError, match="frozen_instance"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    m.ValidationError, match="frozen_instance"
+                ):
                     setattr(record, field, value)
 
     @staticmethod
@@ -105,6 +111,7 @@ class TestsFlextInfraMiseToolchainProof:
         return version
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_proof_requires_the_declared_runtime_lint_tools(cls) -> None:
         """The real setup proof validates the lint inventory in its own runtime."""
         root = cls._repository_root()
@@ -116,13 +123,14 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_uv_binary_belongs_to_its_declared_mise_installation(cls) -> None:
         """A bundled executable from another tool cannot own UV resolution."""
         root = cls._repository_root()
         entry = cls._native_entry()
         reader = tm.ok(u.Infra.managed_mise_self(root))
         installation = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",
@@ -130,8 +138,7 @@ class TestsFlextInfraMiseToolchainProof:
                     "where",
                     entry.selector or entry.name,
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_SHORT,
+                m.Cli.RunRequest(check=False, cwd=root, timeout=c.Infra.TIMEOUT_SHORT),
             )
         )
         tm.ok(u.Cli.process_succeeded(installation.outcome))
@@ -143,6 +150,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_proof_uses_the_owner_under_an_inherited_ceiling(
         cls, tmp_path: Path
     ) -> None:
@@ -151,7 +159,7 @@ class TestsFlextInfraMiseToolchainProof:
         reader = tm.ok(u.Infra.managed_mise_self(root))
         binary = tm.ok(u.Infra.managed_mise_binary(c.Infra.UV, root))
         process = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     str(reader),
                     "-C",
@@ -170,16 +178,17 @@ class TestsFlextInfraMiseToolchainProof:
                     "--uv-executable",
                     str(binary),
                 ),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_DEFAULT,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    timeout=c.Infra.TIMEOUT_DEFAULT,
                     env={
                         "MISE_LOCKED": c.ParserBooleanToken.ONE,
                         c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         "MISE_CONFIG_DIR": str(tmp_path),
                         "MISE_SYSTEM_CONFIG_DIR": str(tmp_path),
                         "MISE_GLOBAL_CONFIG_FILE": str(tmp_path / "config.toml"),
-                    }
+                    },
                 ),
             ),
         )
@@ -270,6 +279,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
         return result.error if result.failure else None
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_contained_binary_reporting_the_lock_version_is_proven(
         self,
         tmp_path: Path,
@@ -290,6 +300,7 @@ class TestsFlextInfraMiseToolchainProof:
 
         tm.that(tm.ok(result), has=self.CHECKSUM)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_binary_escaping_its_install_root_fails(self, tmp_path: Path) -> None:
         """A bin link into a foreign tree (the bun walk-up shape) fails."""
         root = tmp_path / "installs" / self.TOOL / self._native_version()
@@ -300,6 +311,7 @@ class TestsFlextInfraMiseToolchainProof:
 
         tm.that(self._prove(root, link) or "", has="outside its install root")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_version_mismatch_fails(self, tmp_path: Path) -> None:
         """A contained binary reporting another release fails."""
         root = tmp_path / "installs" / self.TOOL / self._native_version()
@@ -311,6 +323,7 @@ class TestsFlextInfraMiseToolchainProof:
             has="does not report the locked",
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_proof_reports_defects_in_order(self, tmp_path: Path) -> None:
         """Lock identity precedes containment, which precedes the version."""
         version = self._native_version()
@@ -336,6 +349,7 @@ class TestsFlextInfraMiseToolchainProof:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_toolchain_rejects_an_npm_selector_at_load() -> None:
         """The fleet toolchain has no npm backend: an npm: tool is refused."""
         toolchain = config.Infra.codegen.toolchain
@@ -355,13 +369,16 @@ class TestsFlextInfraMiseToolchainProof:
             },
         }
 
-        with u.Tests.raises(ValueError, match="no npm backend"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="no npm backend"
+        ):
             m.Infra.ToolchainSpec.model_validate({
                 **declared,
                 "tools": [*declared["tools"], npm_tool],
             })
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_toolchain_carries_no_npm_tool() -> None:
         """Every loaded tool key is a native, checksum-locked selector."""
         keys = config.Infra.codegen.toolchain.tool_keys.values()
@@ -369,6 +386,7 @@ class TestsFlextInfraMiseToolchainProof:
         tm.that([key for key in keys if key.startswith("npm:")], eq=[])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_retires_the_prettier_projections(tmp_path: Path) -> None:
         """Generated .prettierrc/.prettierignore retire; a hand-owned one stays."""
         evidence = {

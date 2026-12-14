@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -27,8 +28,10 @@ class TestsFlextInfraLazyInitFamilyAggregator:
     """A multi-name aggregator module never wins family/alias ownership."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("part_name", ["FlextScope", "FlextScopePart03"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "part_name", ["FlextScope", "FlextScopePart03"]
+    )
     def test_private_split_preserves_public_wrapper(
         tmp_path: Path, part_name: str
     ) -> None:
@@ -63,7 +66,7 @@ class TestsFlextInfraLazyInitFamilyAggregator:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_aggregator_sidecar_never_shadows_real_constants_owner(
         tmp_path: Path,
     ) -> None:

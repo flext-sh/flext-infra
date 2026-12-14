@@ -41,7 +41,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
             The validated declaration belonging to the document's own repository.
 
         """
-        result_type = r[p.Infra.RepositoryDeltaSpec]
+        r[p.Infra.RepositoryDeltaSpec]
         fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
             mode="json",
@@ -73,10 +73,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        validated = u.validate_value(m.Infra.RepositoryDeltaSpec, values)
-        if validated.failure:
-            return result_type.from_failure(validated)
-        return result_type.ok(validated.value)
+        return u.validate_value(m.Infra.RepositoryDeltaSpec, values)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:

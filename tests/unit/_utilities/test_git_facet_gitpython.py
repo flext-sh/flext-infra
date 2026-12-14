@@ -10,7 +10,12 @@ import os
 import shlex
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
+
+# Real Git subprocesses dominate this module; measured up to 2.13 s at load5 38
+# against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class _NativeGitHistory:
@@ -112,7 +117,9 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tm.that(undiscovered.value, eq=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("index_mode", ["ordinary", "v4", "split"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "index_mode", ["ordinary", "v4", "split"]
+    )
     def test_retire_index_artifact_preserves_live_and_staged_siblings(
         tmp_path: Path,
         index_mode: str,
@@ -181,12 +188,12 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.fail(removed.value)
         native_tree = tm.ok(
-            u.Cli.run((c.Infra.GIT, "write-tree"), cwd=repository),
+            u.Cli.run((c.Infra.GIT, "write-tree"), m.Cli.RunRequest(cwd=repository)),
         ).stdout.strip()
         native_artifact = tm.ok(
             u.Cli.run(
                 (c.Infra.GIT, "ls-tree", native_tree, "--", artifact.name),
-                cwd=repository,
+                m.Cli.RunRequest(cwd=repository),
             ),
         )
         tm.that(native_artifact.stdout, eq="")
@@ -462,7 +469,9 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         )
         tm.that(tm.ok(u.Infra.git_remote_branch_oid(unleased)).text, eq="")
 
-    @c.Tests.MARK.parametrize("origin", ["new", "local", "remote"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "origin", ["new", "local", "remote"]
+    )
     def test_add_lane_worktree_checks_out_the_lane_branch(
         self,
         tmp_path: Path,
@@ -547,7 +556,7 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         repository = u.Tests.git_repository(tmp_path)
         (repository / c.GIT_DIR_NAME / "index").write_bytes(b"invalid index")
 
-        with u.Tests.raises(Exception, match="index"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(Exception, match="index"):
             u.Infra.git_tracked_scope_paths(repository)
 
     @staticmethod
@@ -671,27 +680,42 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
         tmp_path: Path,
     ) -> None:
         repository = u.Tests.git_repository(tmp_path)
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "branch", "topic"], cwd=repository))
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "topic"], cwd=repository))
-        (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "add", "topic.txt"], cwd=repository))
         tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "commit", "-m", "topic"],
-                cwd=repository,
-            ),
+            u.Cli.run(
+                [c.Infra.GIT, "branch", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
+        (repository / "topic.txt").write_text("topic\n", encoding="utf-8")
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "topic.txt"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", "topic"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True),
         )
         topic = tm.ok(
             u.Infra.git_repository_head(m.Infra.GitRepoRequest(repo_root=repository)),
         ).oid
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, "switch", "main"], cwd=repository))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "main"], m.Cli.RunRequest(cwd=repository)
+            ).map(lambda _: True)
+        )
         tm.ok(
             u.Infra.git_merge_no_edit(
                 m.Infra.GitCommitishRequest(repo_root=repository, commitish=topic),
             ),
         )
         parents = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "rev-list",
@@ -700,16 +724,19 @@ class TestsFlextInfraGitFacet(_NativeGitHistory):
                     c.ParserBooleanToken.ONE,
                     "HEAD",
                 ],
-                cwd=repository,
-            ),
+                m.Cli.RunRequest(cwd=repository),
+            ).map(lambda output: output.stdout.strip()),
         ).split()
         tm.that(parents, length=3)
 
 
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraBranchRetirement(_NativeGitHistory):
     """Exercise branch retention while native Git writers contend."""
 
-    @c.Tests.MARK.parametrize("position", ["tip", "old-side", "new-side"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "position", ["tip", "old-side", "new-side"]
+    )
     def test_unchecked_branch_keeps_every_unpreserved_commit(
         self, tmp_path: Path, position: str
     ) -> None:
@@ -738,7 +765,9 @@ class TestsFlextInfraBranchRetirement(_NativeGitHistory):
         tm.ok(u.Infra.git_delete_ref(request))
         tm.that(u.Tests.git_ref_exists(repository, reference), eq=False)
 
-    @c.Tests.MARK.parametrize("contender", ["branch", "witness", "checkout"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "contender", ["branch", "witness", "checkout"]
+    )
     def test_retirement_rechecks_native_transaction(
         self, tmp_path: Path, contender: str
     ) -> None:

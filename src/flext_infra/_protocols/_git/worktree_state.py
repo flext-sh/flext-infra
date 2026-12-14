@@ -8,6 +8,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -53,6 +54,25 @@ class FlextInfraProtocolsGitWorktreeState:
         @property
         def checkpoint_oid(self) -> str:
             """Exact advertised checkpoint commit."""
+            ...
+
+    @runtime_checkable
+    class GitWorktreeRetirementRequest(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def source_root(self) -> Path:
+            """Surviving repository whose registry owns the source."""
+            ...
+
+        @property
+        def accept_retained_ignored(self) -> bool:
+            """Accept ignored bytes proven in surviving peer paths."""
+            ...
+
+        @property
+        def declared_ignored(self) -> Callable[[str], bool] | None:
+            """The same root-only derived-file policy used for removal."""
             ...
 
     @runtime_checkable

@@ -19,9 +19,10 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from tests import c, config, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _MEMBER = "fixture-member"
 
@@ -29,7 +30,7 @@ _MEMBER = "fixture-member"
 class TestsFlextInfraGenRespectsInvocationScope:
     """Generation delegates the complete composition through one scope owner."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def rendered_makefile(
         tmp_path: Path,
@@ -74,6 +75,7 @@ class TestsFlextInfraGenRespectsInvocationScope:
             current = None
         return bodies
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_no_recipe_mixes_project_and_repository_roots(
         self,
         rendered_makefile: str,
@@ -100,7 +102,10 @@ class TestsFlextInfraGenRespectsInvocationScope:
         tm.that(project_scoped, has="_builtin_gen_all")
         tm.that(mixed, eq={})
 
-    @c.Tests.MARK.parametrize("members", [(), (_MEMBER,)])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "members", [(), (_MEMBER,)]
+    )
     def test_gen_has_one_codegen_owner(
         self, tmp_path: Path, members: t.StrTuple
     ) -> None:

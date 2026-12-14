@@ -16,11 +16,12 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.maintenance import FlextInfraMaintenanceSonarcloud
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -107,7 +108,7 @@ class TestsFlextInfraSonarcloudSettingsSync:
 
         """
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-m",
@@ -117,7 +118,8 @@ class TestsFlextInfraSonarcloudSettingsSync:
                     "--repository-root",
                     str(repository_root),
                 ],
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
                     env={"COLUMNS": "200", **(env or {})},
                     remove_env_keys=() if env else ("SONAR_TOKEN",),
                 ),
@@ -125,7 +127,7 @@ class TestsFlextInfraSonarcloudSettingsSync:
         )
         return result.outcome.raw_return_code, result.stdout + result.stderr
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "origin",
         [
             "https://github.com/example-org/example-repo.git",
@@ -148,7 +150,9 @@ class TestsFlextInfraSonarcloudSettingsSync:
             f"{self._REPOSITORY}",
         )
 
-    @c.Tests.MARK.parametrize(c.Aggregation.COUNT, [None, 0, 1, 3])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.Aggregation.COUNT, [None, 0, 1, 3]
+    )
     def test_plan_selects_reset_or_the_complete_property_set(
         self,
         count: int | None,
@@ -181,8 +185,10 @@ class TestsFlextInfraSonarcloudSettingsSync:
         tm.that(plan.api_url, eq=spec.api_url)
         tm.that(plan.timeout_seconds, eq=spec.api_timeout_seconds)
 
-    @c.Tests.MARK.parametrize(c.Aggregation.COUNT, [0, 1, 3])
-    @c.Tests.MARK.parametrize("inherited", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.Aggregation.COUNT, [0, 1, 3]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("inherited", [False, True])
     def test_plan_matches_effective_server_values(
         self,
         count: int,
@@ -214,7 +220,9 @@ class TestsFlextInfraSonarcloudSettingsSync:
         )
         tm.fail(FlextInfraMaintenanceSonarcloud.in_sync_with(plan, extra))
 
-    @c.Tests.MARK.parametrize(c.Aggregation.COUNT, [1, 3])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.Aggregation.COUNT, [1, 3]
+    )
     def test_repeated_config_entries_fail_and_server_duplicates_require_a_write(
         self,
         count: int,

@@ -9,8 +9,9 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraSettings
-from tests import c, tm, u
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraDistributionIdentity:
@@ -26,7 +27,7 @@ class TestsFlextInfraDistributionIdentity:
             encoding="utf-8",
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repeated_directory_is_one_installation(
         self,
         tmp_path: Path,
@@ -48,7 +49,7 @@ class TestsFlextInfraDistributionIdentity:
             )
         tm.that(planned.success, truth=True, msg=planned.error)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_distinct_duplicate_installations_are_rejected(
         self,
         tmp_path: Path,
@@ -64,7 +65,9 @@ class TestsFlextInfraDistributionIdentity:
             "\n".join(sites) + "\n", encoding=c.DEFAULT_ENCODING
         )
         with (
-            u.Tests.raises(ValueError, match="duplicate installed distribution"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="duplicate installed distribution"
+            ),
             u.Infra.codemod_workspace_snapshot(tmp_path) as snapshot,
         ):
             _ = u.Infra.codemod_compose_rule_plan(
@@ -72,7 +75,7 @@ class TestsFlextInfraDistributionIdentity:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_provider_cycle_escapes_without_normalization(
         tmp_path: Path,
         target_site_packages: Path,
@@ -100,7 +103,7 @@ class TestsFlextInfraDistributionIdentity:
             f"{site}\n", encoding=c.DEFAULT_ENCODING
         )
         with (
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=(
                     r"^cyclic dependency graph: catalog-cycle-first -> "
@@ -114,6 +117,7 @@ class TestsFlextInfraDistributionIdentity:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_without_manifest_fails_as_a_typed_result(tmp_path: Path) -> None:
         """A repository with no ``pyproject.toml`` fails typed before rendering."""
         root = u.Tests.git_repository(tmp_path)
@@ -123,7 +127,7 @@ class TestsFlextInfraDistributionIdentity:
         tm.fail(planned, has=str(root / c.PYPROJECT_FILENAME))
 
 
-@u.Tests.fixture
+@flext_infra.FlextInfraTestRunner.nodes.fixture
 def target_site_packages(tmp_path: Path) -> Generator[Path]:
     """Provision a physical target runtime for installed-metadata tests.
 
@@ -144,7 +148,7 @@ def target_site_packages(tmp_path: Path) -> Generator[Path]:
                 "-c",
                 'import sysconfig; print(sysconfig.get_path("purelib"))',
             ),
-            cwd=tmp_path,
+            m.Cli.RunRequest(cwd=tmp_path),
         )
     )
     prior = FlextInfraSettings.fetch_global().Infra.runtime_root

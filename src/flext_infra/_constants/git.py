@@ -24,6 +24,19 @@ class FlextInfraConstantsGit:
     GITMODULES_FILENAME: ClassVar[str] = ".gitmodules"
     """Git-specific constants for the GitPython-backed facet."""
 
+    GIT_NOT_A_REPOSITORY_EXIT_CODE: ClassVar[int] = 128
+    # Repository selectors that redirect Git away from the directory under
+    # inspection. A root-scoped selection removes them; ceiling, global config
+    # and credential helpers remain the caller's controls.
+    GIT_REPOSITORY_ENV_KEYS: ClassVar[tuple[str, ...]] = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    )
+
     GIT_COMMIT_OID_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
     )
@@ -78,6 +91,8 @@ class FlextInfraConstantsGit:
     "rev-parse option resolving a path inside the git directory."
     GIT_INDEX_NAME: ClassVar[str] = "index"
     "Name of the index file inside the git directory."
+    IGNORED_RETIREMENT_SAMPLE_LIMIT: ClassVar[int] = 8
+    "Maximum ignored paths listed by name before counting the remainder."
     GIT_ADD_ALL: ClassVar[str] = "-A"
     "add option staging every non-ignored change, untracked files included."
     GIT_STATUS_PORCELAIN_V2: ClassVar[str] = "--porcelain=v2"

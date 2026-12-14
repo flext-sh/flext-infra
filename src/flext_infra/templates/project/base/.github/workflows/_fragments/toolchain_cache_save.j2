@@ -1,15 +1,88 @@
-
-      - name: Save tool caches
-        # Native cache action access mode remains authoritative before upload.
-        # Only branch pushes and explicit dispatch publish. A pull request
-        # restores only: its entry is scoped to refs/pull/N/merge, visible to no
-        # other ref, so saving it stored one ~700 MB copy of the same lock state
-        # per PR until the repository quota evicted the integration branch's
-        # entry. An exact hit already holds this lock state: save only on a miss.
-        if: >-
-          {% raw %}${{ always() && !cancelled() && steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'workflow_dispatch') }}{% endraw %}
+{% from "_fragments/toolchain_cache_paths.j2" import cache_scopes, cache_prefix, cache_paths with context %}
+{#- Cache lifecycle (operator order 2026-12-13): every run saves, pruned to
+    what the next run needs, and never accumulates superseded entries.
+    - Mise and tool caches are lock-keyed and written by manual CI on
+      the integration or default branch only, so pull requests never
+      duplicate them. Mise state also feeds the tool cache.
+    - Analysis state is per commit and every run of every ref writes it.
+    - A failed run saves too: the next run validates what it restores.
+    - After failed setup, evict restored tool keys owned by this run's ref.
+      Base-branch entries restored by other refs remain with their owner.
+      Setup failure alone does not prove corruption.
+    The manual cache-maintenance workflow reports, prunes or purges the rest. #}
+{%- set setup_id = ci_check.setup_id %}
+{%- set same_repository = "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)" %}
+{%- set tool_writer = "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '" ~ repository_branch ~ "' || github.ref_name == github.event.repository.default_branch)" %}
+{%- macro saves(scope) -%}
+steps.{{ scope }}.outcome == 'success' && steps.{{ scope }}.outputs.cache-hit != 'true' && steps.{{ scope }}.outputs.cache-primary-key != ''{% if scope != "analysis-cache" %} && {{ tool_writer }}{% endif %}
+{%- endmacro %}
+      - name: Evict caches that failed setup
+        if: {% raw %}${{ failure() && steps.{% endraw %}{{ setup_id }}{% raw %}.outcome == 'failure' && {% endraw %}{{ same_repository }}{% raw %} }}{% endraw %}
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          REPOSITORY: {% raw %}${{ github.repository }}{% endraw %}
+          RESTORED: >-
+{%- for scope, label in cache_scopes if scope != "analysis-cache" %}
+            {% raw %}${{ steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-matched-key }}{% endraw %}
+{%- endfor %}
+        run: |
+          for key in ${RESTORED}; do
+            entries="$(gh api --method GET "repos/${REPOSITORY}/actions/caches" \
+              --raw-field "key=${key}" \
+              --raw-field "ref=${GITHUB_REF}" \
+              --field per_page=100 \
+              --paginate \
+              --jq '.actions_caches[] | [.id, .ref, .key] | @tsv')" || exit "$?"
+            while IFS=$'\t' read -r id cache_ref matched_key; do
+              [ "${cache_ref}" = "${GITHUB_REF}" ] &&
+                [ "${matched_key}" = "${key}" ] || continue
+              gh api --method DELETE \
+                "repos/${REPOSITORY}/actions/caches/${id}" || exit "$?"
+            done <<< "${entries}"
+          done
+      # Native pruning keeps only what the next run reuses: uv drops wheels it
+      # can download again (`uv cache prune --ci`), Mise drops tool versions no
+      # config references (`mise prune`).
+      - name: Prune tool caches before saving
+        if: {% raw %}${{ always() && steps.{% endraw %}{{ setup_id }}{% raw %}.outcome == 'success' && ({% endraw %}{{ saves("mise-cache") }}{% raw %} || {% endraw %}{{ saves("tool-cache") }}{% raw %}) }}{% endraw %}
+        run: |
+          uv cache prune --ci
+          mise prune --yes
+{%- for scope, label in cache_scopes %}
+      - name: Save {{ label }}
+        id: save-{{ scope }}
+        if: {% raw %}${{ always() && {% endraw %}{{ saves(scope) }}{% raw %} }}{% endraw %}
         uses: {{ github_actions["cache"].repository }}/save@{{ github_actions["cache"].version }}
         with:
           path: |
-{% include "_fragments/toolchain_cache_paths.j2" %}
-          key: {% raw %}${{ steps.tool-cache.outputs.cache-primary-key }}{% endraw %}
+{{ cache_paths(scope) }}
+          key: {% raw %}${{ steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-primary-key }}{% endraw %}
+{%- endfor %}
+      # A new entry supersedes every other entry of its scope on the same ref
+      # (GitHub scopes a cache to its ref); deleting them keeps one per scope.
+      - name: Prune superseded caches
+        if: {% raw %}${{ always() && {% endraw %}{{ same_repository }}{% raw %} && ({% endraw %}{% for scope, label in cache_scopes %}{{ " || " if not loop.first }}steps.save-{{ scope }}.outcome == 'success'{% endfor %}{% raw %}) }}{% endraw %}
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          REPOSITORY: {% raw %}${{ github.repository }}{% endraw %}
+          REF: {% raw %}${{ github.ref }}{% endraw %}
+{%- for scope, label in cache_scopes %}
+{%- set var = scope | upper | replace("-", "_") %}
+          {{ var }}_PREFIX: {{ cache_prefix(scope) }}
+          {{ var }}_KEY: {% raw %}${{ steps.save-{% endraw %}{{ scope }}{% raw %}.outcome == 'success' && steps.{% endraw %}{{ scope }}{% raw %}.outputs.cache-primary-key || '' }}{% endraw %}
+{%- endfor %}
+        run: |
+          prune() {
+            local prefix="$1"
+            local saved="$2"
+            [ -n "${saved}" ] || return 0
+            gh api "repos/${REPOSITORY}/actions/caches?ref=${REF}&key=${prefix}&per_page=100" \
+              --jq ".actions_caches[] | select(.key != \"${saved}\") | .id" |
+              while read -r id; do
+                gh api --method DELETE "repos/${REPOSITORY}/actions/caches/${id}"
+              done
+          }
+{%- for scope, label in cache_scopes %}
+{%- set var = scope | upper | replace("-", "_") %}
+          prune "${{ var }}_PREFIX" "${{ var }}_KEY"
+{%- endfor %}

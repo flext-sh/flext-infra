@@ -15,9 +15,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, tm, u
+import flext_infra
+from tests import p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolCrossModuleAlias:
@@ -99,7 +100,10 @@ class TestsProtocolCrossModuleAlias:
         return projected
 
     @classmethod
-    @c.Tests.MARK.parametrize("referenced", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "referenced", [False, True]
+    )
     def test_alias_targets_owner_protocol_at_fixed_point(
         cls,
         tmp_path: Path,

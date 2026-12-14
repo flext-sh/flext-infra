@@ -219,9 +219,7 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
                 if isinstance(parameter, ast.TypeVar) and parameter.bound:
                     annotations.append(parameter.bound)
                 if (
-                    isinstance(
-                        parameter, (ast.TypeVar, ast.ParamSpec, ast.TypeVarTuple)
-                    )
+                    isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
                     and parameter.default_value is not None
                 ):
                     annotations.append(parameter.default_value)

@@ -9,13 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-@c.Tests.MARK.parametrize("stale_model_base", [False, True])
-@c.Tests.MARK.parametrize("annotated", [False, True])
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    "stale_model_base", [False, True]
+)
+@flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
 def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
@@ -147,6 +151,7 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     )
 
 
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 def test_models_infra_inherited_members_keep_native_static_types(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
@@ -222,7 +227,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     checked = tm.ok(
-        u.Cli.run_raw(
+        u.Cli.run(
             (
                 sys.executable,
                 "-m",
@@ -240,7 +245,7 @@ def test_models_infra_inherited_members_keep_native_static_types(
                 "--report-output",
                 str(report),
             ),
-            cwd=root,
+            m.Cli.RunRequest(check=False, cwd=root),
         )
     )
     u.Cli.emit_raw(checked.stdout)

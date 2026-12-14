@@ -12,10 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,7 +42,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         tm.that(execution.requested_components, has=c.Infra.ENVIRONMENT_SYNC)
         return execution.components[c.Infra.ENVIRONMENT_SYNC]
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["environment-sync-fresh"], indirect=True
     )
     def test_an_environment_installed_from_the_lock_passes(
@@ -51,7 +52,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         _, project = provisioned_infra_checkout
         tm.ok(self._environment_sync(project).result.passed)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["environment-sync-stale"], indirect=True
     )
     def test_an_environment_older_than_the_lock_fails_naming_setup(
@@ -62,11 +63,10 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         uv = u.Infra.managed_mise_binary(c.Infra.UV, root).unwrap()
         python = u.Infra.runtime_python(root, runtime_root=root)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (str(uv), "pip", "install", "--python", str(python), "tzdata==2025.2"),
-                cwd=root,
-                timeout=c.Infra.TIMEOUT_LONG,
-            )
+                m.Cli.RunRequest(cwd=root, timeout=c.Infra.TIMEOUT_LONG),
+            ).map(lambda _: True)
         )
         execution = self._environment_sync(root)
         tm.fail(execution.result.passed)

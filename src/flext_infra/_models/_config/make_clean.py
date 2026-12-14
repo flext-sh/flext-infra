@@ -29,6 +29,15 @@ class FlextInfraModelsConfigMakeClean:
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Cache directory names removed anywhere in the tree"),
         ]
+        analysis_cache_dirs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                description=(
+                    "Subset of cache_dirs that CI restores and saves on every"
+                    " green run as incremental analysis state"
+                ),
+            ),
+        ]
         root_dirs: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Directories removed at the project root only"),

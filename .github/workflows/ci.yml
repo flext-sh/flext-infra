@@ -7,8 +7,9 @@
 name: CI
 
 # === SECTION: triggers (managed) ===
-# Source: CI policy — integration push/PR = blocking CI only;
-# main push/PR (non-draft) = blocking CI; draft and other branches = none;
+# Source: CI policy — PR (non-draft) = blocking CI; a push to the integration
+# branch runs no CI (operator, 2026-12-06); draft and other branches = none;
+# only manual CI on the integration or default branch writes tool caches;
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
@@ -18,10 +19,6 @@ name: CI
   # tests). The complete checker phase is the operator-reserved on-demand local
   # form and is never a CI step (operator 2026-12-01).
   workflow_dispatch: {}
-  push:
-    branches:
-      - main
-      - 0.12.0-dev
   pull_request:
     branches:
       - main
@@ -51,14 +48,108 @@ name: CI
 # End SECTION: triggers
 
 # Why: one active run per workflow and branch prevents obsolete CI from consuming runners.
-# The event and PR number keep pull_request runs out of the integration push
-# group: a PR event delivered after its merge resolves github.ref to the base
-# branch and, keyed by ref alone, cancelled the post-merge run.
+# The event and PR number key each pull_request run; github.ref only keys
+# workflow_dispatch runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.comment.id || inputs.ref || (github.event_name == 'pull_request' && github.event.pull_request.number) || github.ref }}
   cancel-in-progress: true
 
+# The title ends with the exact commit this run validates. A pull_request run
+# validates refs/pull/N/merge, which the API reports nowhere else; Release
+# compares that commit's tree with the integrated commit to reuse the proof.
+run-name: "CI ${{ github.event_name }} ${{ inputs.ref || github.sha }}"
+
 jobs:
+  # === SECTION: proof job (managed) ===
+  # A pull_request run whose merge commit has the exact tree of a commit an
+  # earlier successful same-repository CI run validated (a re-run, reopen or
+  # rebase without content change) reuses that proof instead of repeating
+  # every gate. Explicit candidates, other events, or no proof run the ci job.
+  proof:
+    name: proof
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && inputs.ref == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read  # List the CI runs that may already prove this tree.
+      contents: read
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The merge commit's parents name the pull request head.
+          fetch-depth: 2
+          persist-credentials: false
+          ref: ${{ github.sha }}
+# Collect the CI runs of HEAD and of its parents (the pull request head
+      # of an integrated or merge commit). A pull_request run validates refs/pull/N/merge; its
+      # title ends with that commit, whose tree the API returns. An unreadable
+      # listing yields no evidence, so the gates run: it never admits a tree.
+      - name: Collect CI evidence
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CI_WORKFLOW: ci.yml
+          EVIDENCE: ${{ runner.temp }}/ci-tree-evidence.tsv
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > "${EVIDENCE}"
+          for candidate in $(git rev-parse HEAD HEAD^@ | sort -u); do
+            if ! runs="$(gh api "repos/${REPOSITORY}/actions/workflows/${CI_WORKFLOW}/runs?head_sha=${candidate}&per_page=100" \
+                --jq '.workflow_runs[] | [.id, .event, (.conclusion // ""), (.head_repository.full_name // ""), .head_sha, (.display_title | split(" ") | last)] | @tsv')"; then
+              echo "::warning::CI runs of ${candidate} are unreadable; they prove nothing"
+              continue
+            fi
+            while IFS=$'\t' read -r run event conclusion repository head title; do
+              [ -n "${run}" ] || continue
+              [ "${conclusion}" = "success" ] && [ "${repository}" = "${REPOSITORY}" ] || continue
+              tested="${head}"
+              [ "${event}" = "push" ] || tested="${title}"
+              [[ "${tested}" =~ ^[0-9a-f]{40}$ ]] || continue
+              tested_tree="$(gh api "repos/${REPOSITORY}/git/commits/${tested}" --jq .tree.sha)" || continue
+              printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${run}" "${event}" "${conclusion}" \
+                "${repository}" "${tested}" "${tested_tree}" >> "${EVIDENCE}"
+            done <<< "${runs}"
+          done
+      # Admit only a successful same-repository push or pull_request run that
+      # validated a full commit SHA with this exact tree. A fork, failed,
+      # cancelled or diverged run proves nothing; the gates then run here.
+      - name: Admit CI proof
+        id: proof
+        if: github.event_name == 'pull_request'
+        env:
+          REPOSITORY: ${{ github.repository }}
+          EVIDENCE: ${{ runner.temp }}/ci-tree-evidence.tsv
+        shell: bash
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse "HEAD^{tree}")"
+          proof=""
+          while IFS=$'\t' read -r run event conclusion repository tested tested_tree; do
+            [ "${conclusion}" = "success" ] || continue
+            [ "${repository}" = "${REPOSITORY}" ] || continue
+            case "${event}" in
+              push | pull_request) ;;
+              *) continue ;;
+            esac
+            [[ "${tested}" =~ ^[0-9a-f]{40}$ ]] || continue
+            [ "${tested_tree}" = "${tree}" ] || continue
+            proof="${run}"
+            break
+          done < "${EVIDENCE}"
+          if [ -n "${proof}" ]; then
+            printf 'proven=true\nproof_run=%s\n' "${proof}" >> "${GITHUB_OUTPUT}"
+            echo "::notice::CI run ${proof} validated tree ${tree}; CI reuses it"
+          else
+            printf 'proven=false\nproof_run=\n' >> "${GITHUB_OUTPUT}"
+            echo "::notice::No successful same-repository CI validated tree ${tree}; CI runs the gates"
+          fi
+  # End SECTION: proof job
+
   # === SECTION: ci job (managed) ===
   # Source: template + config:github_actions.*
   ci:
@@ -66,9 +157,16 @@ jobs:
     # Only the checkout job needs repository contents; packages: read is
     # granted solely to distributions declared in codegen
     # ci_package_registry_read, whose gates resolve GitHub Packages.
+    # actions: write permits eviction of restored tool keys owned by this
+    # run's ref after failed setup, and pruning of superseded cache entries
+    # on that ref after saving.
     permissions:
+      actions: write
       contents: read
-    if: ${{ github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: proof
+    # A skipped proof job (non-PR event or explicit candidate) still admits
+    # the gates; only a proven tree skips them.
+    if: ${{ !cancelled() && needs.proof.result != 'failure' && needs.proof.outputs.proven != 'true' && github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -77,12 +175,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          submodules: recursive
+          submodules: false
 
           persist-credentials: false
 
           fetch-depth: 0
           ref: ${{ inputs.ref || github.sha }}
+
+      - name: Initialize submodules (shallow)
+        run: git submodule update --init --recursive --depth 1 --single-branch --jobs 1
       # Why: GitHub runners expose umask 002, so git checkout materializes
       # group-writable modes (0664) for tracked files. Canonical Mise
       # artifacts demand exact modes (0o644) and the conform gate fails loud
@@ -100,21 +201,28 @@ jobs:
       # Ruff analysis. The caches below are content-addressed by the
       # committed dependency locks, so a warm cache is always valid for the same
       # lock and can never hide a finding; it only removes the cold recompute.
-      # Why: the same pair keeps the locked Mise tool storage, so
-      # a cold runner never re-downloads the pinned tarballs, where a network
-      # blip failed setup.
-      # Why: the cache keeps Mise's installs and downloads but never its shims.
+      # An independent Mise hit avoids re-downloading pinned tarballs,
+      # where a transient network failure previously stopped setup.
+      # Select direct children. Archiving either parent would recursively
+      # include excluded entries. Keep uv's built wheels and skip Git clones.
+      # The cache keeps Mise's installs and downloads but never its shims.
       # A restored shim points at the Mise binary of an earlier run, which Mise
       # treats as unmanaged ("not replacing unmanaged file in shims directory",
       # one warning per tool); Mise regenerates the shims from mise.lock.
-      # The key is the content hash of the locks that decide what is
-      # installed: one immutable entry per lock state, never one per run, so
-      # duplicate generations never consume the repository cache quota.
-      # Only that exact key restores. A prefix fallback restored the previous
-      # lock state, whose superseded installs and wheels the next save kept:
-      # the entry grew with every lock change until its restore filled the
-      # runner disk. A lock change
-      # installs cold and saves exactly the new state.
+      # Python-only changes keep the locked Mise installs reusable.
+      # Use one immutable entry per scope and lock state, never per run.
+      # A prefix restore carried superseded wheels and installs into each
+      # subsequent save until the archive filled the runner disk. On a
+      # miss provision that scope cold and save only the exact new state.
+      # The Python cache also tracks Mise because it owns the interpreter.
+      - name: Restore Mise tools
+        id: mise-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.local/share/mise/*
+            !~/.local/share/mise/shims
+          key: ${{ runner.os }}-${{ runner.arch }}-mise-${{ hashFiles('mise.lock', '.mise.toml') }}
       - name: Restore tool caches
         id: tool-cache
         uses: actions/cache/restore@v6
@@ -123,13 +231,43 @@ jobs:
             __pycache__
             .pytest_cache
             .ruff_cache
-            .pyrefly_cache
+            .mypy_cache
             .benchmarks
             .hypothesis
-            ~/.cache/uv
-            ~/.local/share/mise
-            !~/.local/share/mise/shims
-          key: ${{ runner.os }}-3.13-tools-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}
+            ~/.cache/uv/*
+            !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
+          key: ${{ runner.os }}-${{ runner.arch }}-3.13-tools-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}
+      - name: Restore analysis caches
+        id: analysis-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            .pyrefly_cache
+            .testmondata
+            .testmondata-config
+          key: ${{ runner.os }}-${{ runner.arch }}-3.13-analysis-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}-${{ inputs.ref || github.sha }}
+          # Incremental analysis state moves with the code: every run saves
+          # under its own commit and a run restores the newest entry of the
+          # same lock state its ref can read (its own PR first, then the base
+          # branch). Pyrefly and Testmon revalidate it against the sources.
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-3.13-analysis-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}-
+      # A restored Testmon database is SQLite: quick_check proves it readable
+      # in milliseconds. A corrupt one is deleted with the rest of the analysis
+      # state, so this run starts cold and saves a sound entry that supersedes
+      # it. Tool archives need no check: actions/cache treats an archive that
+      # fails to extract as a miss, uv verifies locked hashes, and Mise marks
+      # an interrupted install incomplete and reinstalls it.
+      - name: Validate analysis caches
+        if: ${{ steps.analysis-cache.outputs.cache-matched-key != '' }}
+        env:
+          TESTMON_DATABASE: .testmondata
+        run: |
+          if [ -f "${TESTMON_DATABASE}" ] && ! python3 -I -c 'import sqlite3, sys; sys.exit(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("PRAGMA quick_check").fetchone()[0] != "ok")' "${TESTMON_DATABASE}"; then
+            echo "::warning::Restored analysis cache is corrupt; this run starts cold"
+            rm -rf .pyrefly_cache .testmondata .testmondata-config
+          fi
 
       # Setup obtains any remaining declared members after authentication,
       # then installs the native shared workspace noneditable. It acquires Mise
@@ -139,22 +277,20 @@ jobs:
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make setup (blocking)
         id: approval-setup
+        # Fail fast (operator order 2026-12-13): the first red approval verb
+        # ends the run, so no later verb spends runner time after a failure.
         run: make setup
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make check (blocking)
         id: approval-check-primary
-        # Every approval verb reports once setup provisioned the environment,
-        # so one red verdict never hides the others; a declared requirement
-        # (workflow requires) admits the step only after that verb is green.
-        if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' }}
+        # Fail fast (operator order 2026-12-13): the first red approval verb
+        # ends the run, so no later verb spends runner time after a failure.
         run: make check
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make tests (blocking)
         id: approval-tests-primary
-        # Every approval verb reports once setup provisioned the environment,
-        # so one red verdict never hides the others; a declared requirement
-        # (workflow requires) admits the step only after that verb is green.
-        if: ${{ !cancelled() && steps.approval-setup.outcome == 'success' && steps.approval-check-primary.outcome == 'success' }}
+        # Fail fast (operator order 2026-12-13): the first red approval verb
+        # ends the run, so no later verb spends runner time after a failure.
         run: make tests
 
       # Project-owned steps after the approval verbs, injected verbatim from the
@@ -162,7 +298,214 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Keep slow Make contracts out of the general lane. Reuse this job's
+      # checkout and tools for the affected PRs only.
+      - name: Verify changed Make provisioning contracts
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MAKE_CONTRACTS: >-
+            tests/unit/codegen/test_ci_infra_maintenance.py
+            tests/unit/codegen/test_ci_tool_cache_reuse.py::TestsFlextInfraCiToolCacheReuse::test_only_manual_base_ci_writes_tool_caches
+            tests/unit/codegen/test_release_checkout_credentials.py::TestsFlextInfraReleaseCheckoutCredentials::test_reusable_ci_checks_requested_commit_with_canonical_gates
+            tests/unit/codegen/private_dependency_auth_tests.py::TestsFlextInfraCodegenPrivateDependencyAuth::test_setup_jobs_scope_the_minted_token_to_declared_repositories
+            tests/unit/codegen/makefile_bootstrap_soundness_tests.py::TestsFlextInfraMakefileBootstrapSoundness::test_every_native_sync_clears_the_caller_environment
+            tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
+            tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
+            tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_waits_for_the_host_provision_lock
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nested_provisioning_runs_inside_the_held_lock
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_without_flock_fails_before_effects
+            tests/unit/codegen/test_codegen_make_verb_contract.py::TestsFlextInfraCodegenMakeVerbContract::test_help_reads_the_unhooked_catalog_once
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_treats_governed_paths_as_literals
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_rejects_repeated_management_before_initializing
+            tests/unit/codegen/test_codegen_catalog_extensions.py::TestsFlextInfraCodegenCatalogExtensions::test_setup_provisions_only_and_check_owns_conformance
+            tests/unit/workspace/test_setup_integration.py::TestsFlextInfraSetupIntegration::test_native_prek_preserves_foreign_sections_and_stops_on_failure
+            tests/unit/workspace/test_setup_integration.py::TestsFlextInfraSetupIntegration::test_pre_push_uses_the_invoking_worktree_and_replays_stdin
+            tests/unit/codegen/test_utility_facade_projection.py::TestsFlextInfraUtilityFacadeProjection::test_type_facade_imports_its_owner_through_the_family_package
+        run: |
+          set -f
+          set -- Makefile .envrc .github/ci-custom-post-steps.yml
+          set -- "$@" src/flext_infra/codegen/_conform/scaffold_plan.py
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_token.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_git_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/toolchain_cache_save.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/_models/_config/artifact.py
+          set -- "$@" src/flext_infra/_models/codegen_render.py src/flext_infra/config/codegen.yaml
+          set -- "$@" src/flext_infra/_utilities/_pyproject/overlay.py
+          set -- "$@" src/flext_infra/workspace/setup_integration.py src/flext_infra/_utilities/mise_binary.py
+          set -- "$@" tests/unit/codegen/_utility_facade_projection/planning.py
+          for node in $MAKE_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Make provisioning unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$MAKE_CONTRACTS"
+      - name: Verify changed testing and codemod contracts
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PYTEST_CONTRACTS: >-
+            tests/unit/validate/pytest_collection_manifest_tests.py
+            tests/unit/test_facades_defer_heavy_capabilities.py
+            tests/unit/_utilities/test_pytest_surface.py
+            tests/unit/validate/pytest_markdown_module_tests.py
+            tests/unit/codegen/test_codegen_pytest_parameters.py
+            tests/unit/codegen/test_codegen_conform_progress.py
+            tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
+            tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_unchanged_facade_revalidates_candidate_provider
+            tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_namespace_normalization_matches_published_sources
+            tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_production_namespaces_reach_tooling_context
+            tests/unit/deps/test_diagnostic_path_exceptions.py::TestsFlextInfraDepsDiagnosticPathExceptions::test_candidate_exception_root_uses_planned_presence
+            tests/unit/deps/test_modernizer_main.py::TestsFlextInfraDepsModernizerMain::test_conform_source_rejects_invalid_toml
+            tests/unit/deps/test_modernizer_pyrefly.py::TestsFlextInfraModernizerPyrefly::test_render_context_includes_live_roots_the_scaffold_never_creates
+            tests/unit/deps/test_modernizer_workspace.py::TestsFlextInfraDepsModernizerWorkspace::test_main_applies_only_selected_projects
+            tests/unit/codegen/test_codegen_editor.py::TestsFlextInfraCodegenEditor::test_editor_surface_publishes_the_full_conform_manifest
+            tests/unit/codegen/test_codegen_ci_matrix_artifacts.py::TestsFlextInfraCodegenCiMatrixArtifacts::test_ci_failure_upload_includes_its_hidden_report_paths
+            tests/unit/docs/generator_tests.py::TestsFlextInfraDocsGenerator::test_public_top_level_modules_own_generated_module_pages
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_first_plan_admits_only_new_declared_internal_root
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_observes_native_installation_provenance
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_excludes_editable_checkout_paths
+            tests/unit/validate/pytest_runner_coverage_tests.py
+            tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
+            tests/unit/codemod/test_scan_artifact_store.py
+            tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
+            tests/unit/codemod/test_engine_parity.py
+            tests/unit/check/enforcement_catalog_gate_tests.py::TestsFlextInfraEnforcementCatalogGate::test_packaged_owners_derive_a_valid_catalog
+        run: |
+          set -f
+          set -- pyproject.toml .github/ci-custom-post-steps.yml src/flext_infra/_pytest
+          set -- "$@" src/flext_infra/_utilities/pytest_plugin.py
+          set -- "$@" src/flext_infra/_utilities/pytest_surface.py
+          set -- "$@" src/flext_infra/pytest.py src/flext_infra/utilities.py
+          set -- "$@" src/flext_infra/validate/_pytest_runner/command.py
+          set -- "$@" src/flext_infra/config/tooling.yaml config/tooling.yaml src/flext_infra/codegen/scaffolder.py
+          set -- "$@" src/flext_infra/_utilities/facade_components.py
+          set -- "$@" src/flext_infra/codegen/_conform/execute.py
+          set -- "$@" src/flext_infra/codegen/_conform/plan.py src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/deps src/flext_infra/_utilities/native_tooling.py
+          set -- "$@" src/flext_infra/docs src/flext_infra/_utilities/_docs src/flext_infra/_protocols/base.py
+          set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipt_globs.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipts_upload.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/workspace/environment_provenance.py uv.lock
+          set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
+          set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
+          set -- "$@" tests/fixtures/infra.py
+          set -- "$@" src/flext_infra/config/rules/ast-grep/rules/rewire-mro-membership-to-issubclass.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/rewire-mro-membership-to-issubclass-test.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/__snapshots__/rewire-mro-membership-to-issubclass-snapshot.yml
+          set -- "$@" config/rules/rope/contracts.yaml src/flext_infra/_constants/check.py
+          set -- "$@" src/flext_infra/_utilities/_codemod/rules.py src/flext_infra/_utilities/_codemod/native_cascade.py
+          set -- "$@" src/flext_infra/codemod/batch_apply.py src/flext_infra/codemod/_gates/findings.py
+          set -- "$@" tests/fixtures/mro-membership
+          for node in $PYTEST_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Testing and codemod contracts unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$PYTEST_CONTRACTS"
+      - name: Verify generated standalone consumers
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CONSUMER_CONTRACTS: >-
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
+        run: |
+          set -f
+          set -- Makefile .envrc pyproject.toml uv.lock mise.lock .mise.toml .python-version
+          set -- "$@" .github/ci-custom-post-steps.yml config src/flext_infra
+          set -- "$@" tests/fixtures/infra.py tests/fixtures/provisioning.py tests/fixtures/workspace.py
+          set -- "$@" tests/_utilities ':(glob)tests/*.py' tests/unit/codegen/conform_support.py
+          for node in $CONSUMER_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Generated standalone consumers unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$CONSUMER_CONTRACTS"
+      - name: Verify native protocol projection convergence
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        timeout-minutes: 10
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          targets=(
+            src/flext_infra/_protocols/_config/artifact.py
+            src/flext_infra/_protocols/codegen_render.py
+            src/flext_infra/_protocols/census.py
+          )
+          owners=(
+            src/flext_infra/_models/_config/artifact.py
+            src/flext_infra/_models/codegen_render.py
+            src/flext_infra/_models/census.py
+            src/flext_infra/_utilities/protocol_models.py
+            src/flext_infra/_utilities/_protocol_models
+            .github/ci-custom-post-steps.yml
+          )
+          if git diff --quiet "$PR_BASE" HEAD -- "${targets[@]}" "${owners[@]}"; then
+            echo "Protocol projection inputs unchanged"
+            exit 0
+          else
+            result=$?
+            if [[ "$result" -ne 1 ]]; then exit "$result"; fi
+          fi
+          result=0
+          .venv/bin/python - "${targets[@]}" <<'PY' || result=$?
+          import hashlib
+          import sys
+          from pathlib import Path
+
+          from flext_infra import u
+
+          root = Path.cwd()
+          targets = tuple(Path(value) for value in sys.argv[1:])
+          snapshots = []
+          for passage in range(3):
+              with u.Infra.facade_source_project(root) as binding:
+                  projected = u.Infra.protocol_model_sources_from_source(
+                      root, binding[0], package_name="flext_infra"
+                  ).unwrap()
+              for relative in targets:
+                  source = projected[relative]
+                  if passage < 2:
+                      u.Cli.atomic_write_text_file(root / relative, source).unwrap()
+                  elif (root / relative).read_bytes() != source.encode():
+                      raise RuntimeError(f"Native protocol drift in {relative}")
+              snapshots.append(tuple((root / path).read_bytes() for path in targets))
+          if snapshots[0] != snapshots[1]:
+              raise RuntimeError("Native protocol generation did not converge")
+          for relative, content in zip(targets, snapshots[1], strict=True):
+              print(f"{relative} sha256={hashlib.sha256(content).hexdigest()}")
+          print("Two native generations and read-only parity passed")
+          PY
+          git --no-pager diff HEAD -- "${targets[@]}"
+          if [[ "$result" -ne 0 ]]; then exit "$result"; fi
+          exclusions=()
+          for path in "${targets[@]}"; do
+            exclusions+=(":(top,literal,exclude)$path")
+          done
+          git diff --exit-code HEAD -- . "${exclusions[@]}"
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          git diff --exit-code HEAD -- "${targets[@]}"
       # A manual dispatch is the explicit opt-in for the full native test
       # inventory. The complete checker phase is the operator-reserved
       # on-demand local form and never runs in CI (operator 2026-12-01).
@@ -191,6 +534,16 @@ jobs:
             .reports/gates/**/original-receipt.json
             .reports/gates/**/check/**/*.sarif
             .reports/gates/**/check/**/*.md
+            .reports/tests/**/junit.xml
+            .reports/tests/**/run-context.json
+            .reports/tests/**/run-accounting.json
+            .reports/tests/**/selection-plan.json
+            .reports/tests/**/testmon-selection.json
+            .reports/tests/**/testmon-inventory.json
+            .reports/tests/**/selection-outcome.json
+            .reports/tests/**/suite-outcome.json
+            .reports/tests/**/cache-before.json
+            .reports/tests/**/cache-after.json
             .reports/codegen-plan.json
             .reports/codegen-publication.json
             .reports/codegen-publication/**/*.json
@@ -199,7 +552,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Preserve the declared gate receipts and the JUnit test receipt after
+      # Preserve the declared gate and structured pytest receipts after
       # the primary check or a custom step fails. Only these structured
       # receipts are archived, never the raw test report tree (logs, profiles,
       # coverage). A setup failure alone leaves no gate receipts and must not
@@ -214,37 +567,116 @@ jobs:
             .reports/gates/**/check/**/*.sarif
             .reports/gates/**/check/**/*.md
             .reports/tests/**/junit.xml
+            .reports/tests/**/run-context.json
+            .reports/tests/**/run-accounting.json
+            .reports/tests/**/selection-plan.json
+            .reports/tests/**/testmon-selection.json
+            .reports/tests/**/testmon-inventory.json
+            .reports/tests/**/selection-outcome.json
+            .reports/tests/**/suite-outcome.json
+            .reports/tests/**/cache-before.json
+            .reports/tests/**/cache-after.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
 
-
-      # The lock-hash key is immutable: save only when the exact key missed,
-      # after a failing gate as well, so the next run starts warm.
+      - name: Evict caches that failed setup
+        if: ${{ failure() && steps.approval-setup.outcome == 'failure' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RESTORED: >-
+            ${{ steps.mise-cache.outputs.cache-matched-key }}
+            ${{ steps.tool-cache.outputs.cache-matched-key }}
+        run: |
+          for key in ${RESTORED}; do
+            entries="$(gh api --method GET "repos/${REPOSITORY}/actions/caches" \
+              --raw-field "key=${key}" \
+              --raw-field "ref=${GITHUB_REF}" \
+              --field per_page=100 \
+              --paginate \
+              --jq '.actions_caches[] | [.id, .ref, .key] | @tsv')" || exit "$?"
+            while IFS=$'\t' read -r id cache_ref matched_key; do
+              [ "${cache_ref}" = "${GITHUB_REF}" ] &&
+                [ "${matched_key}" = "${key}" ] || continue
+              gh api --method DELETE \
+                "repos/${REPOSITORY}/actions/caches/${id}" || exit "$?"
+            done <<< "${entries}"
+          done
+      # Native pruning keeps only what the next run reuses: uv drops wheels it
+      # can download again (`uv cache prune --ci`), Mise drops tool versions no
+      # config references (`mise prune`).
+      - name: Prune tool caches before saving
+        if: ${{ always() && steps.approval-setup.outcome == 'success' && (steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) || steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch)) }}
+        run: |
+          uv cache prune --ci
+          mise prune --yes
+      - name: Save Mise tools
+        id: save-mise-cache
+        if: ${{ always() && steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' && steps.mise-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.local/share/mise/*
+            !~/.local/share/mise/shims
+          key: ${{ steps.mise-cache.outputs.cache-primary-key }}
       - name: Save tool caches
-        # Native cache action access mode remains authoritative before upload.
-        # Only branch pushes and explicit dispatch publish. A pull request
-        # restores only: its entry is scoped to refs/pull/N/merge, visible to no
-        # other ref, so saving it stored one ~700 MB copy of the same lock state
-        # per PR until the repository quota evicted the integration branch's
-        # entry. An exact hit already holds this lock state: save only on a miss.
-        if: >-
-          ${{ always() && !cancelled() && steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'workflow_dispatch') }}
+        id: save-tool-cache
+        if: ${{ always() && steps.tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-hit != 'true' && steps.tool-cache.outputs.cache-primary-key != '' && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) && inputs.ref == '' && (github.ref_name == '0.12.0-dev' || github.ref_name == github.event.repository.default_branch) }}
         uses: actions/cache/save@v6
         with:
           path: |
             __pycache__
             .pytest_cache
             .ruff_cache
-            .pyrefly_cache
+            .mypy_cache
             .benchmarks
             .hypothesis
-            ~/.cache/uv
-            ~/.local/share/mise
-            !~/.local/share/mise/shims
+            ~/.cache/uv/*
+            !~/.cache/uv/git-v*
+            ~/.cache/uv/git-v*/db
           key: ${{ steps.tool-cache.outputs.cache-primary-key }}
+      - name: Save analysis caches
+        id: save-analysis-cache
+        if: ${{ always() && steps.analysis-cache.outcome == 'success' && steps.analysis-cache.outputs.cache-hit != 'true' && steps.analysis-cache.outputs.cache-primary-key != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            .pyrefly_cache
+            .testmondata
+            .testmondata-config
+          key: ${{ steps.analysis-cache.outputs.cache-primary-key }}
+      # A new entry supersedes every other entry of its scope on the same ref
+      # (GitHub scopes a cache to its ref); deleting them keeps one per scope.
+      - name: Prune superseded caches
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (steps.save-mise-cache.outcome == 'success' || steps.save-tool-cache.outcome == 'success' || steps.save-analysis-cache.outcome == 'success') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          MISE_CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-mise-
+          MISE_CACHE_KEY: ${{ steps.save-mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-primary-key || '' }}
+          TOOL_CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-3.13-tools-
+          TOOL_CACHE_KEY: ${{ steps.save-tool-cache.outcome == 'success' && steps.tool-cache.outputs.cache-primary-key || '' }}
+          ANALYSIS_CACHE_PREFIX: ${{ runner.os }}-${{ runner.arch }}-3.13-analysis-
+          ANALYSIS_CACHE_KEY: ${{ steps.save-analysis-cache.outcome == 'success' && steps.analysis-cache.outputs.cache-primary-key || '' }}
+        run: |
+          prune() {
+            local prefix="$1"
+            local saved="$2"
+            [ -n "${saved}" ] || return 0
+            gh api "repos/${REPOSITORY}/actions/caches?ref=${REF}&key=${prefix}&per_page=100" \
+              --jq ".actions_caches[] | select(.key != \"${saved}\") | .id" |
+              while read -r id; do
+                gh api --method DELETE "repos/${REPOSITORY}/actions/caches/${id}"
+              done
+          }
+          prune "$MISE_CACHE_PREFIX" "$MISE_CACHE_KEY"
+          prune "$TOOL_CACHE_PREFIX" "$TOOL_CACHE_KEY"
+          prune "$ANALYSIS_CACHE_PREFIX" "$ANALYSIS_CACHE_KEY"
 
   # End SECTION: ci job
+
 
 
   infra-maintenance:
@@ -256,6 +688,8 @@ jobs:
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     outputs:
       operation: ${{ steps.admit.outputs.operation }}
       sha: ${{ steps.admit.outputs.sha }}
@@ -295,16 +729,16 @@ jobs:
         if: ${{ steps.admit.outputs.operation == 'maintain' }}
         run: |
           set -euo pipefail
-          for component in makefile pyproject; do
+          for component in makefile pyproject mise-config; do
             .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
           done
           make upg
           make setup
           make check
-          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!uv.lock' ':!mise.lock'
+          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!.mise.toml' ':!uv.lock' ':!mise.lock'
           test -z "$(git ls-files --others --exclude-standard)"
           mkdir "$RUNNER_TEMP/native-output"
-          cp Makefile pyproject.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
+          cp Makefile pyproject.toml .mise.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
 
       - name: Generate and qualify locked projections
         if: ${{ steps.admit.outputs.operation == 'generate' }}
@@ -379,6 +813,9 @@ jobs:
           for path in "${outputs[@]}"; do
             if [[ -f "$path" && ! -L "$path" ]]; then
               [[ "$(stat --format='%a' -- "$path")" == 644 ]]
+              if [[ -z "$(git status --porcelain=v1 --untracked-files=all -- ":(top,literal)$path")" ]]; then
+                continue
+              fi
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$path"
             else
               [[ ! -e "$path" && ! -L "$path" ]]
@@ -389,11 +826,57 @@ jobs:
             fi
           done | jq -s . > "$RUNNER_TEMP/native-output/tree.json"
 
+      - name: Export bounded native bytes for connector publication
+        env:
+          OPERATION: ${{ steps.admit.outputs.operation }}
+          PARENT_SHA: ${{ steps.admit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PARENT_SHA" ]]
+          base=$(git rev-parse "$PARENT_SHA^{tree}")
+          if [[ "$OPERATION" == maintain ]]; then
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
+              test -f "$RUNNER_TEMP/native-output/$path" && test ! -L "$RUNNER_TEMP/native-output/$path" || exit 1
+              jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$RUNNER_TEMP/native-output/$path"
+            done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > "$RUNNER_TEMP/native-output/payload.json"
+          else
+            [[ "$OPERATION" == generate ]]
+            jq --arg base "$base" '{base_tree:$base,tree:.}' "$RUNNER_TEMP/native-output/tree.json" > "$RUNNER_TEMP/native-output/payload.json"
+          fi
+          python3 - "$RUNNER_TEMP/native-output/payload.json" "$PARENT_SHA" "$OPERATION" <<'PY'
+          import base64
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if path.is_symlink() or not path.is_file():
+              raise ValueError("Native output must be a regular JSON file")
+          if not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+              raise ValueError("Native output exceeds the 8 MiB publication bound")
+          data = path.read_bytes()
+          json.loads(data)
+          chunk_size = 6144
+          chunks = (len(data) + chunk_size - 1) // chunk_size
+          print(json.dumps({"native_output": {
+              "parent": sys.argv[2], "operation": sys.argv[3],
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data), "chunks": chunks,
+          }}))
+          for index in range(chunks):
+              chunk = data[index * chunk_size:(index + 1) * chunk_size]
+              print(json.dumps({"native_output_chunk": {
+                  "index": index, "base64": base64.b64encode(chunk).decode("ascii"),
+              }}))
+          PY
+
       - uses: actions/upload-artifact@v7
         with:
           name: native-output
           path: ${{ runner.temp }}/native-output/
           if-no-files-found: error
+          include-hidden-files: true
           overwrite: true
 
   prepare-maintenance-commit:
@@ -420,7 +903,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n native-output -D native
           base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
           if [[ "$OPERATION" == maintain ]]; then
-            for path in Makefile pyproject.toml uv.lock mise.lock; do
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
               test -f "native/$path" && test ! -L "native/$path" || exit 1
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
             done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
@@ -435,6 +918,37 @@ jobs:
                 ((has("content") and (.content | type == "string") and (has("sha") | not)) or
                  (has("sha") and .sha == null and (has("content") | not))))' native/tree.json
             jq --arg base "$base" '{base_tree:$base,tree:.}' native/tree.json > tree.json
+          fi
+          python3 - "tree.json" "$parent" "$OPERATION" <<'PY'
+          import base64
+          import hashlib
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          if path.is_symlink() or not path.is_file():
+              raise ValueError("Native output must be a regular JSON file")
+          if not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+              raise ValueError("Native output exceeds the 8 MiB publication bound")
+          data = path.read_bytes()
+          json.loads(data)
+          chunk_size = 6144
+          chunks = (len(data) + chunk_size - 1) // chunk_size
+          print(json.dumps({"native_output": {
+              "parent": sys.argv[2], "operation": sys.argv[3],
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data), "chunks": chunks,
+          }}))
+          for index in range(chunks):
+              chunk = data[index * chunk_size:(index + 1) * chunk_size]
+              print(json.dumps({"native_output_chunk": {
+                  "index": index, "base64": base64.b64encode(chunk).decode("ascii"),
+              }}))
+          PY
+          if jq -e '.tree | any(.[]; .path | startswith(".github/workflows/"))' tree.json > /dev/null; then
+            echo "Native workflow outputs require connector publication for parent $parent" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           tree=$(gh api "$api/git/trees" --input tree.json --jq .sha)
           if [[ "$tree" == "$base" ]]; then
