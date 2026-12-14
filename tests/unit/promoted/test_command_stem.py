@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Final
 
+import flext_infra
 from flext_infra import FlextInfraPromoted
 from tests import c, config, tm, u
 
@@ -74,7 +75,7 @@ class TestsFlextInfraPromotedCommandStem:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_scripts_contribute_no_promoted_commands(
         cls,
         tmp_path: Path,
@@ -88,7 +89,7 @@ class TestsFlextInfraPromotedCommandStem:
         tm.that(source.read_bytes(), eq=original)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_each_command_file_declares_its_public_what(
         cls,
         tmp_path: Path,
@@ -101,14 +102,14 @@ class TestsFlextInfraPromotedCommandStem:
         tm.that(registry.command(cls.VERB, cls.SHELL_WHAT).path, eq=shell)
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("name", "what", "expected"),
         [
             ("krr-sizing.py", PYTHON_WHAT, "krr_sizing"),
             ("reconcile_oci_usage.sh", SHELL_WHAT, SHELL_WHAT),
         ],
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_command_file_with_another_stem_fails_loud(
         cls,
         tmp_path: Path,
@@ -118,7 +119,7 @@ class TestsFlextInfraPromotedCommandStem:
     ) -> None:
         """Any other stem is a defect naming the one stem WHAT selects."""
         path = cls._write_command(tmp_path, name, what)
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.Infra.PromotedRegistryError,
             match=re.escape(
                 f"{path}: header what={what} requires the file stem {expected}"

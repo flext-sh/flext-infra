@@ -13,10 +13,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, e, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenAttachedWorkspaceProfile:
@@ -144,7 +145,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
             files.update(surface_files)
         return files
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_attached_member_renders_identically_from_both_scopes(
         self, tmp_path: Path
     ) -> None:
@@ -159,7 +160,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         tm.that(set(from_root), has=Path(c.Infra.MAKEFILE_FILENAME))
         tm.that(from_member, eq=from_root)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_attached_member_and_linked_worktree_render_identically(
         self, tmp_path: Path
     ) -> None:
@@ -198,7 +199,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         )
         tm.that(attached_makefile, has='--repository-root "$(PROJECT_ROOT)"')
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_runtime_provides_attached_member_tools(
         self, tmp_path: Path
     ) -> None:
@@ -215,13 +216,13 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         mise = next(item for item in plan.files if item.path == root / ".mise.toml")
         tm.that(u.Tests.codegen_file_text(mise), has='"terraform" = "1.9.8"')
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conflicting_member_tool_version_fails_loud(self, tmp_path: Path) -> None:
         """Two effective versions of one tool name both declarations."""
         root, member = self._attached_workspace(tmp_path, member_workspace=True)
         self._declare_tool(root, "terraform", "1.9.7")
         self._declare_tool(member, "terraform", "1.9.8")
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.OperationError, match="workspace toolchain conflict for terraform"
         ):
             self._plan(
@@ -230,7 +231,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
                 c.Infra.CodegenConformScope.SELF,
             )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_attached_member_ignore_policy_keeps_its_own_trees(
         self, tmp_path: Path
     ) -> None:
@@ -264,7 +265,7 @@ class TestsFlextInfraCodegenAttachedWorkspaceProfile:
         )
         tm.that(root_rendered.splitlines(), has="/*/")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_linked_worktree_owns_its_runtime(self, tmp_path: Path) -> None:
         """A linked lane's runtime owner is the lane checkout, not the primary."""
         _, member = self._attached_workspace(tmp_path)

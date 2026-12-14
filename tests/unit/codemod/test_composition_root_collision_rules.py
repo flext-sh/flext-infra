@@ -10,6 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -92,7 +93,7 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             "__all__ = ['Hub']\n"
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_services_sharing_a_member_fail(self, tmp_path: Path) -> None:
         """Two unrelated services declaring ``_service`` fail on ``api.py``."""
         findings, messages = self.scan(
@@ -118,7 +119,7 @@ class TestsFlextInfraCodemodCompositionRootCollisionRules:
             ),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_service_extending_another_passes(self, tmp_path: Path) -> None:
         """A service that extends another overrides it and is no collision."""
         findings, messages = self.scan(

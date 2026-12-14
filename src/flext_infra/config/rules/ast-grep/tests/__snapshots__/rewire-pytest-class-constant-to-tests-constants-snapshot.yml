@@ -2,7 +2,7 @@ id: rewire-pytest-class-constant-to-tests-constants
 snapshots:
   "code = pytest.ExitCode.OK\n":
     fixed: |
-      code = c.Tests.ExitCode.OK
+      code = FlextInfraTestRunner.nodes.ExitCode.OK
     labels:
     - source: pytest.ExitCode
       style: primary
@@ -20,7 +20,7 @@ snapshots:
     fixed: |
       try:
           run()
-      except c.Tests.UsageError:
+      except FlextInfraTestRunner.nodes.UsageError:
           raise
     labels:
     - source: pytest.UsageError

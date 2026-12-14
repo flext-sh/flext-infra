@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
@@ -17,7 +18,7 @@ from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 class TestsFlextInfraCodegenWorkflowRetirement:
     """Exercise scaffold and existing-tree conformance through the public facade."""
 
-    pytestmark = c.Tests.MARK.slow
+    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
     @staticmethod
     def _declared_workspace(
@@ -69,10 +70,14 @@ class TestsFlextInfraCodegenWorkflowRetirement:
         return tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declared_release", [False, True])
-    @c.Tests.MARK.parametrize("owned", [False, True])
-    @c.Tests.MARK.parametrize("marker", [None, *c.Infra.TEMPLATE_GENERATED_MARKERS])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declared_release", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("owned", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "marker", [None, *c.Infra.TEMPLATE_GENERATED_MARKERS]
+    )
     def test_retirement_requires_exclusion_and_catalog_ownership(
         infra_git_repo: Path,
         *,
@@ -163,8 +168,10 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=content)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declared_release", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declared_release", [False, True]
+    )
     def test_release_workflows_converge_for_effective_repository_policy(
         infra_git_repo: Path,
         *,

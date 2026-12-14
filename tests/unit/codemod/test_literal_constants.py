@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, infra, m, p, t, tm, u
 
 
@@ -16,8 +17,8 @@ class TestsFlextInfraConstantsLiteral:
     """Exercise the constants phase through its public planning boundary."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("literal_source", "return_source"),
         [
             ("'wire-value'", '"wire-value"'),
@@ -98,8 +99,10 @@ class TestsFlextInfraConstantsLiteral:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("case", ["shadowed", "ambiguous"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["shadowed", "ambiguous"]
+    )
     def test_unproven_literal_owner_fails_before_publication(
         constants_workspace: tuple[Path, Path],
         case: str,

@@ -37,6 +37,7 @@ dependencies = [
   "pytest>=9.1.1",
   "pytest-markdown-docs>=0.9.2",
   "pytest-testmon>=2.4.1,<2.5",
+  "pytest-xdist",
   "rope @ git+https://github.com/marlon-costa-dc/rope.git@fcfb49b1506c81e28635576017a9733a4b884b8d",
   "typing-extensions>=4.16.0",
 ]

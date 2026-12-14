@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 from tests import c, m, p, t, tm, u
@@ -104,7 +105,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         """
         return u.Tests.toml_mapping(u.Tests.toml_mapping(payload["tool"])[tool])
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exception_without_authorization_fails_validation(
         self,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -114,10 +115,12 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         unauthorized = {
             key: value for key, value in entry.items() if key != "authorization"
         }
-        with u.Tests.raises(m.ValidationError, match="authorization"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="authorization"
+        ):
             self._document(tool_config_document, unauthorized)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_file_name_glob_root_is_admitted(
         self,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -127,8 +130,8 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         entries = document.tools.pyrefly.path_rules.diagnostic_path_exceptions
         tm.that([entry.is_file_name_glob for entry in entries], eq=[True])
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "root",
         ["src/**/*.py", "**/*.py", "**/pkg/__init__.py", "**/__init__.p[y]", "*.py"],
     )
@@ -138,10 +141,12 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         root: str,
     ) -> None:
         """Any glob other than ``**/<file-name>`` fails validation."""
-        with u.Tests.raises(m.ValidationError, match="glob"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="glob"
+        ):
             self._document(tool_config_document, self._entry(root))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_glob_root_needs_no_file_on_disk(
         self,
         tmp_path: Path,
@@ -165,7 +170,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
             ],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_root_fails_loud(
         self,
         tmp_path: Path,
@@ -181,11 +186,13 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
             document, codegen=config.Infra.codegen
         )
         payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
-        with u.Tests.raises(FileNotFoundError, match="absent.py"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match="absent.py"
+        ):
             phase.apply_payload(payload, context=context)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "published", (False, True), ids=("planned-addition", "planned-removal")
     )
     def test_candidate_exception_root_uses_planned_presence(
@@ -215,7 +222,9 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
             ),
         ) as candidate:
             if published:
-                with u.Tests.raises(FileNotFoundError, match="models.py"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    FileNotFoundError, match="models.py"
+                ):
                     phase.apply_payload(
                         payload, context=context, source_project=candidate
                     )
@@ -232,7 +241,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
                 )
         tm.that(target.exists(), eq=published)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_one_entry_renders_the_pyrefly_sub_config(
         self,
         tmp_path: Path,

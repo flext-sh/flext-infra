@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraConfig
 from tests import c, tm, u
 
@@ -16,7 +17,7 @@ class TestsFlextInfraPyreflyEnvDirsSingleOwner:
     """A repository env dir reaches the Makefile analyzers and [tool.pyrefly]."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_env_dir_reaches_conform_and_pyrefly(tmp_path: Path) -> None:
         """Both generated surfaces carry the env dir the repository declares."""
         root = tmp_path / "project"

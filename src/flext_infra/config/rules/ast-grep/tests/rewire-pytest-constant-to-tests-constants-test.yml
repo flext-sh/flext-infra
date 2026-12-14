@@ -3,6 +3,9 @@
 id: rewire-pytest-constant-to-tests-constants
 valid:
   - |
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_value() -> None: ...
+  - |
     code = pytest.ExitCode.OK
   - |
     @c.Tests.MARK.slow
