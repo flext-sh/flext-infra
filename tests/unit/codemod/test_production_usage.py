@@ -204,6 +204,24 @@ assert Different().homonym() == 9
         )
         consumer = "from sample_member.service import Service\nvalue = Service().answer()\n"
         client.write_text(consumer, encoding="utf-8")
+        fixtures = member / "tests" / "fixtures"
+        fixtures.mkdir(parents=True, exist_ok=True)
+        orphan = fixtures / "orphan_aliases.py"
+        orphan.write_text(
+            "class OrphanFixture:\n    type Values = tuple[str, ...]\n",
+            encoding="utf-8",
+        )
+        used = fixtures / "kept_aliases.py"
+        used.write_text(
+            "class ActiveFixture:\n    type Values = tuple[str, ...]\n",
+            encoding="utf-8",
+        )
+        (member / "tests" / "test_public.py").write_text(
+            "from tests.fixtures.kept_aliases import ActiveFixture\n"
+            "def test_public():\n    assert ActiveFixture.Values\n",
+            encoding="utf-8",
+        )
+        u.Tests.git_bootstrap(member, ("add", "tests"))
         for repository in (member, workspace):
             u.Tests.git_bootstrap(repository, ("add", "src"))
         for check in (False, True):
@@ -217,6 +235,8 @@ assert Different().homonym() == 9
             source = provider.read_text(encoding="utf-8")
             tm.that(source, lacks="obsolete_method")
             tm.that(source, lacks="homonym")
+            tm.that(orphan.exists(), eq=False)
+            tm.that(used.is_file(), eq=True)
             tm.that(source, has="def external_only(")
             tm.that(source, has="self._compute_answer()")
             tm.that(source, has="def answer(")
