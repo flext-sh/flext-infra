@@ -12,6 +12,7 @@ from io import StringIO
 from pathlib import Path
 
 from flext_cli.help_projection import FlextCliHelpProjection
+
 from flext_infra import FlextInfraCli, c
 
 

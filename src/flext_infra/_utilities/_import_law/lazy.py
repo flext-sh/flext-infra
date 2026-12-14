@@ -423,7 +423,7 @@ class _Bindings:
             if start <= position:
                 continue
             rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
-            edits = (
+            edits: list[p.Infra.SourceRewrite] = (
                 [rewrite(start=position, end=position, text=header)] if header else []
             )
             edits.append(
@@ -451,7 +451,12 @@ class _Bindings:
                     end=end,
                     text=(
                         f"\n\ndef __getattr__(name: str) -> {owner}:\n"
-                        f'    """Resolve {name} on first access."""\n'
+                        '    """Resolve the public singleton on first access.\n\n'
+                        "    Returns:\n"
+                        "        The shared instance.\n\n"
+                        "    Raises:\n"
+                        "        AttributeError: For any other name.\n\n"
+                        '    """\n'
                         f'    if name == "{name}":\n        return {value}\n'
                         "    raise AttributeError(name)"
                     ),
