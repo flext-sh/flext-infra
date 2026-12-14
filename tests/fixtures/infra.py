@@ -553,18 +553,17 @@ def cached_runner_project(tmp_path: Path) -> Path:
     tests_root.mkdir(parents=True)
     # Python source discovery reads a Git checkout, as every real consumer is.
     u.Tests.initialize_git_repo(project_root)
-    # A faithful consumer project carries the fleet-standard coverage
-    # boundary: the Cython provider mapping of dependency_injector is not
-    # parseable source and is omitted by every fleet coverage config.
+    # The real consumer inherits the native coverage boundary and measurement
+    # policy from its owner, including branch collection and Cython exclusions.
     tm.ok(
         u.Cli.toml_write_mapping(
             project_root / c.PYPROJECT_FILENAME,
             {
                 "project": {"name": "runner-sample", "version": "0.1.0"},
                 "tool": {
-                    "coverage": {
-                        "run": {"omit": ["*/dependency_injector/providers.pyx"]},
-                    },
+                    "coverage": u.Infra.native_tool_configuration(
+                        config.Infra.tooling, "coverage"
+                    ),
                     "pytest": {
                         "ini_options": {
                             "pythonpath": [c.Infra.DEFAULT_SRC_DIR],

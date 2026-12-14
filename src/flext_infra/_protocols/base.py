@@ -482,6 +482,9 @@ class FlextInfraProtocolsBase:
             declared_files: tuple[
                 FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
             ] = (),
+            source_project: (
+                FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
+            ) = None,
         ) -> p.Result[FlextInfraProtocolsDocsGeneration.DocsGenerationBundle]:
             """Freeze one configured inventory and its consumed inputs."""
             ...

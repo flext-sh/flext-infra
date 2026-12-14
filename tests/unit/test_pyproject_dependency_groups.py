@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
@@ -62,7 +63,9 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=rendered,
         )
 
-    @c.Tests.MARK.parametrize("variant", ["same", "extras", "marker", "origin"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "variant", ["same", "extras", "marker", "origin"]
+    )
     def test_development_composition_preserves_complete_requirement_identity(
         self,
         variant: str,
@@ -184,7 +187,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
             f"{groups}\n"
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
@@ -232,11 +235,11 @@ class TestsFlextInfraPyprojectDependencyGroups:
         )
         tm.that(tm.ok(self._conform(rendered, role)), eq=rendered)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "group_name",
         [str(c.Infra.DEV), str(c.Infra.DependencyGroup.CODEGEN)],
     )
@@ -302,7 +305,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=rendered,
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
@@ -405,11 +408,13 @@ class TestsFlextInfraPyprojectDependencyGroups:
             )["examples"],
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @c.Tests.MARK.parametrize("variant", ["extra", "marker", "bounded", "origin"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "variant", ["extra", "marker", "bounded", "origin"]
+    )
     def test_internal_floor_yields_only_its_unbounded_matching_dimension(
         self,
         role: c.Infra.MakeProfile,
@@ -465,11 +470,11 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=conformed,
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @c.Tests.MARK.parametrize("name", ["dev", "codegen"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("name", ["dev", "codegen"])
     def test_extra_name_does_not_migrate_its_requirements_into_a_group(
         self,
         role: c.Infra.MakeProfile,
@@ -515,7 +520,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
         )
         tm.that(tm.ok(self._conform(rendered, role)), eq=rendered)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "groups",
         [
             'dev = [{include-group = "missing"}]',
@@ -559,7 +564,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
         result = self._conform(source, c.Infra.MakeProfile.STANDALONE)
         tm.ok(result.failure)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "entry",
         [
             '{"include-group" = "examples", unexpected = "value"}',
@@ -573,7 +578,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
     ) -> None:
         """The typed parser exposes malformed tables before they can be rewritten."""
         source = self._source(f"dev = [{entry}]\nexamples = []")
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError,
             match="validation errors for DependencyGroupEntries",
         ):

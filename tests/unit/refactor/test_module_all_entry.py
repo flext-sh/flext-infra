@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, p, tm, u
 
 if TYPE_CHECKING:
@@ -40,8 +41,8 @@ class TestsFlextInfraModuleAllEntry:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         ("plain", "annotated-spacing", "multiline", "last-export"),
     )
@@ -57,7 +58,7 @@ class TestsFlextInfraModuleAllEntry:
         tm.that(u.Infra.strip_module_all_entry(source, "beta"), eq=expected)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_incomplete_annotation_keeps_later_exports(
         cls,
         fixture_tree: p.Tests.FixtureTree,

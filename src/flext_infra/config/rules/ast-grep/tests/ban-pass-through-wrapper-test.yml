@@ -3,6 +3,21 @@ valid:
   - |
     def normalized(value: str) -> str:
         return owner(value).strip()
+  - |
+    def owner(value: int) -> int:
+        return value
+    def delegated(value: int = 7) -> int:
+        return owner(value)
+  - |
+    async def owner(value: int) -> int:
+        return value
+    async def delegated(value: int = 7) -> int:
+        return await owner(value)
+  - |
+    from functools import cache
+    @cache
+    def delegated(value: int) -> int:
+        return owner(value)
 invalid:
   - |
     def delegated(value: str) -> str:
@@ -10,3 +25,16 @@ invalid:
   - |
     async def delegated(value: str) -> str:
         return await owner(value)
+  - |
+    def delegated(left: int, right: int) -> int:
+        return owner(left, right)
+  - |
+    async def delegated(left: int, right: int) -> int:
+        return await owner(left, right)
+  - |
+    from functools import cache
+    @cache
+    def outer(value):
+        def delegated(inner: int) -> int:
+            return owner(inner)
+        return delegated(value)

@@ -68,7 +68,9 @@ class FlextInfraExtraPathsManager(
         )
 
     @staticmethod
-    def pyrefly_path_rules(project_dir: Path) -> p.Infra.PyreflyConfigPathRulesConfig:
+    def pyrefly_path_rules(
+        project_dir: Path, *, source_project: p.Infra.RopeProject | None = None
+    ) -> p.Infra.PyreflyConfigPathRulesConfig:
         """Return the Pyrefly path rules the project's tooling layers resolve.
 
         The packaged catalog is only the base layer: a repository declares its
@@ -80,7 +82,7 @@ class FlextInfraExtraPathsManager(
         """
         return (
             u.Infra
-            .load_tooling_inputs(project_dir)
+            .load_tooling_inputs(project_dir, source_project=source_project)
             .unwrap()
             .document.tools.pyrefly.path_rules
         )
@@ -90,6 +92,7 @@ class FlextInfraExtraPathsManager(
         *,
         project_dir: Path,
         rules: p.Infra.PyreflyConfigPathRulesConfig,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.Infra.StrSet:
         """Return the unordered shared search roots, minus the ordered ones.
 
@@ -103,8 +106,12 @@ class FlextInfraExtraPathsManager(
         paths: t.Infra.StrSet = {
             relative_path
             for relative_path in rules.project_shared_search_paths
-            if (project_dir / relative_path).is_dir()
-            or relative_path in self.generated_python_roots
+            if (
+                (project_dir / relative_path).is_dir()
+                or relative_path in self.generated_python_roots
+                if source_project is None
+                else source_project.source_query(project_dir / relative_path, "isdir")
+            )
         }
         paths.discard(rules.source_dir)
         paths.discard(rules.project_root)
@@ -114,6 +121,7 @@ class FlextInfraExtraPathsManager(
         self,
         *,
         project_dir: Path,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
         """Compute pyrefly search paths for a project.
 
@@ -126,7 +134,7 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = self.pyrefly_path_rules(project_dir)
+        rules = self.pyrefly_path_rules(project_dir, source_project=source_project)
         source_root = rules.source_dir
         # Why: the project root closes the chain for
         # cross-tree imports. `scripts/` is a checked env dir and owns
@@ -136,13 +144,22 @@ class FlextInfraExtraPathsManager(
         # so `source_dir` ahead of "." keeps `src.x` from also resolving as
         # `x` (the duplicate-class failure).
         root_path = rules.project_root
-        has_project_root = (project_dir / root_path).is_dir()
+        has_project_root = (
+            (project_dir / root_path).is_dir()
+            if source_project is None
+            else source_project.source_query(project_dir / root_path, "isdir")
+        )
         # Analysis inclusion does not create another import identity.
         # Additional search roots come only from the declared path rules.
-        paths = self._search_path_set(project_dir=project_dir, rules=rules)
+        paths = self._search_path_set(
+            project_dir=project_dir, rules=rules, source_project=source_project
+        )
         has_source_root = (
-            project_dir / source_root
-        ).is_dir() or source_root in self.generated_python_roots
+            (project_dir / source_root).is_dir()
+            or source_root in self.generated_python_roots
+            if source_project is None
+            else source_project.source_query(project_dir / source_root, "isdir")
+        )
         ordered = sorted(paths)
         if has_project_root:
             ordered.append(root_path)
@@ -155,6 +172,7 @@ class FlextInfraExtraPathsManager(
         *,
         project_dir: Path,
         rules: p.Infra.PyreflyConfigPathRulesConfig,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
         """Return the declared env dirs whose Python sources pyrefly analyzes.
 
@@ -171,13 +189,14 @@ class FlextInfraExtraPathsManager(
             u.Infra.discover_python_dirs(
                 project_dir,
                 workspace_excluded_top_dirs=self.analysis_excluded_top_dirs,
+                source_project=source_project,
             ),
         )
         return tuple(
             directory
             for directory in rules.env_dirs
             if directory in discovered_python_roots
-            or directory in self.generated_python_roots
+            or (source_project is None and directory in self.generated_python_roots)
         )
 
     def pyrefly_project_includes(
@@ -185,6 +204,7 @@ class FlextInfraExtraPathsManager(
         *,
         project_dir: Path,
         is_root: bool,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[str]:
         """Build Pyrefly includes from configured productive directories.
 
@@ -192,16 +212,24 @@ class FlextInfraExtraPathsManager(
             The resulting ``Sequence[str]``.
 
         """
-        rules = self.pyrefly_path_rules(project_dir)
+        rules = self.pyrefly_path_rules(project_dir, source_project=source_project)
         includes: t.Infra.StrSet = set(
             self.pyrefly_include_globs(
-                self._included_pyrefly_env_dirs(project_dir=project_dir, rules=rules),
+                self._included_pyrefly_env_dirs(
+                    project_dir=project_dir,
+                    rules=rules,
+                    source_project=source_project,
+                ),
             ),
         )
         if not is_root or not rules.workspace_include_children:
             return sorted(includes)
         for child in sorted(project_dir.iterdir()):
-            if not child.is_dir() or not (child / c.PYPROJECT_FILENAME).exists():
+            if not child.is_dir() or not (
+                (child / c.PYPROJECT_FILENAME).exists()
+                if source_project is None
+                else source_project.source_query(child / c.PYPROJECT_FILENAME, "exists")
+            ):
                 continue
             child_dirs = u.Infra.discover_python_dirs(
                 child,
@@ -210,6 +238,7 @@ class FlextInfraExtraPathsManager(
                         child,
                     ).unwrap()
                 ),
+                source_project=source_project,
             )
             includes.update(
                 f"{child.name}/{directory}/**/*.py*" for directory in child_dirs

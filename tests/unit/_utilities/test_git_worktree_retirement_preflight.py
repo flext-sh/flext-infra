@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import tm, u
 
 
 class TestsFlextInfraGitWorktreeRetirementPreflight:
@@ -87,7 +88,7 @@ class TestsFlextInfraGitWorktreeRetirementPreflight:
         tm.that(lane.is_dir(), truth=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("kind", "message"),
         [
             ("primary", "not a linked worktree"),

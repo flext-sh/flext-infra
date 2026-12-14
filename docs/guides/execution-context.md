@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.1 supersedes 2026-12-12.2.
+Revision 2026-12-13.14 supersedes 2026-12-13.13.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -69,6 +69,22 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 <!-- TOC END -->
 
 ## Runtime is the authority
+
+For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
+forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
+FLEXT Infra owns platform detection and the configured execution budget.
+Linux reads CPU and memory ceilings from the current cgroup and its ancestors.
+A process already inside both ceilings stays in its group. Otherwise a probe
+checks the effective user scope before launching, retaining tighter inherited
+limits. If verification is unavailable, the command runs once with a warning.
+A missing executable exits 127 without printing arguments.
+
+In-process CLI owners call `u.Infra.apply_verb_budget()` for the same niceness
+floor and tool parallelism limits. `u.Infra.capped_parallel_env(env)` returns
+the environment overrides without mutating the caller. The typed
+`config.Infra.execution_budget` owns both `nice_floor` and `max_parallel`.
+The Make admission queue still controls heavy gates. Keep bootstrap and
+internal recipes independent of the installed AI Hub.
 
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
@@ -389,6 +405,10 @@ escaped-byte diff. The diff remains bounded to 40 lines per destination and stat
 whether it was truncated; its digests always cover the complete bytes. Absence is
 distinct from an existing empty file. This diagnostic neither publishes a projection
 nor qualifies a partial diff as a complete artifact.
+CHECK compares the admitted normalized plans after verifying their original file
+and read-only input observations. APPLY publishes those same admitted bytes and
+modes. Neither path repeats normalization after admission; removing that duplicate
+work does not establish a measured performance improvement.
 
 The operator approved one narrow pre-proof QA change: expose a named prerequisite-only
 stage at the existing Docker proof template owner. It contains the declared operating
@@ -899,6 +919,75 @@ not admit that complete bundle. If the declared public operation cannot isolate
 the authorized destinations, leave projections unchanged and return the planned
 scope for an owner-level decision; do not invent a CLI selector or another renderer.
 
+When generation supplies candidate files, documentation derives metadata, module
+membership and public exports from that same candidate. Reuse the invocation's
+Rope source view through the bundle and API readers, including planned additions
+and removals. A physical `glob`, initializer read or pyproject read must not replace
+the supplied source authority. Keep the engine open only while rendering; the
+bundle retains bytes, destinations and physical source witnesses, not a live engine.
+Public tests compare literal expected artifacts for published and planned sources,
+preserve the input tree during planning, and still require subsequent generation
+and CHECK to find no drift.
+
+Ruff's first-party import classification also includes owned auxiliary namespaces
+from native source discovery and the candidate view, including custom namespaces.
+Production dependency analysis
+retains its narrower ownership; installed dependencies remain external. Normalizing
+the same candidate before and after publication must produce identical bytes.
+The final tooling context derives Ruff, Deptry and Pyrefly from that candidate.
+Deptry retains explicitly declared repository namespaces and admits a production
+package before its files exist on disk; auxiliary packages stay outside its
+production set. Reuse the existing namespace owner at both public context ingress
+and final scaffold projection, preserving the unchanged context on a repeated pass.
+`--isolated` controls configuration discovery, not filesystem package discovery;
+derive the explicit namespace list in the existing tooling owner instead of
+changing import order by hand or creating another normalization pass.
+
+A new declared project can still classify as `INTERNAL` before its manifest and
+sources exist. Admit its own initial scaffold only when the authenticated workspace
+contains both the project declaration and FLEXT provenance, with the same repository
+identity. Keep existing internal projects and third-party forks outside this
+exception. Do not change the global kind classifier to bootstrap generation.
+Member input loading uses the public Result `fold` to choose its failure or
+workspace branch. Preserve the complete failure with `from_failure(captured)`;
+execute the workspace owner only on success. `fold` dispatches directly, so owner
+exceptions still propagate. An exception-capturing combinator is not equivalent.
+The scaffold retains its validated project render context while planning sources.
+Only its final tooling runtime changes after candidate analysis; copy that field
+instead of deriving project, dependency, packaging and integration facts again.
+The final template, overlay, TOML formatting and file observations still run.
+The first plan must contain control artifacts and managed sources together;
+metadata-only publication followed by reclassification is not convergence.
+The pre-Python control cohort retains its existing seed outcome instead of
+discarding it and rendering the identical single target again. Reuse requires a
+one-node dependency order, the invoking root and repository identity, and no
+subprojects. Identity election, graph validation, provider scope, original witnesses
+and final admission still run. Workspaces with members retain ordered provider
+planning because their candidate manifests may change. The removed seed wrapper
+adds no replacement cache or DTO. Runtime savings require measured execution.
+
+Pyrefly consumes the injected source view at public context ingress and again
+through its existing phase after all source plans are known. Candidate presence
+does not require a manifest in that view. It outranks a template catalog marked
+complete: retired files and unselected template
+roots cannot enter the analysis scope. Resolve diagnostic exception roots through
+the same view, accepting planned additions and rejecting planned removals. Preserve
+native physical discovery when no candidate is supplied and preserve context
+identity when the final Ruff, Deptry and Pyrefly projections are unchanged.
+Public contract cases assert literal namespaces, includes and search precedence,
+unchanged versionable files during planning, publication parity and the guarded
+admission matrix. Plan tests materialize every returned immutable file through the
+existing public test utility. They do not add a second production-normalization
+pass to that planning contract. End-to-end consumers retain the production
+admission, normalization and publication path, with their existing oracles.
+The existing parsed document state carries path and payload between phase owners.
+Build normalization and dependency consolidation precede the tool phases; workspace
+members retain the development requirements elected by the workspace root. Parsing
+failures retain their original result, while phase exceptions preserve propagation.
+Do not use exception-capturing result transforms merely to shorten that boundary.
+The optional workspace-child enumeration still uses the existing physical topology;
+these local-source proofs do not establish discovery of members present only in a plan.
+
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone
 does not identify an operation selector or a missing profile. Preserve the strict
@@ -1095,6 +1184,10 @@ evidence. Ordinary type holders retain recursive namespace discovery, including
 empty holders and nested type declarations. This boundary does not remove an
 entity or any model/protocol field from its owning projection. Unresolved native
 ancestry still fails classification with its original cause.
+Alias-only composer election reads the elected module's existing AST, without
+rereading and reparsing its source. It retains the direct-module class filter;
+conditional declarations, candidate overlays and unchanged provider identities
+keep their existing public behavior.
 Within one synchronous supplier-discovery invocation and its unchanged native
 project, recursive discovery may reuse a nested class's classification only when
 the current parent-scope binding resolves to that exact native owner. The caller
@@ -2069,10 +2162,18 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. Infra inherits the
-catalog's native `load` scheduler and bounded dispatch so workers can reach
-their final teardown within the drain reserve. Checkout fixtures create private
-paths per worker and retain their declared pytest scopes. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra retains native
+`load` and bounded dispatch. Its own `config/tooling.yaml` limits this project's
+worker override to one, reusing module-scoped bootstrap templates in one process
+and avoiding competing planners inside each unchanged 20-second call limit.
+The packaged worker policy for other consumers remains unchanged. `loadscope`
+was rejected here: it queues whole groups, while the current shutdown reserve
+assumes only the running item plus the bounded dispatched chunk. A typed accepted
+option alone does not prove compatible deadline behavior. Checkout fixtures
+create private paths per case and retain their declared pytest scopes. Both incremental
+and coverage commands elect `-n 0` when the admitted budget is one or explicit
+serialization is requested; a single worker must not add an xdist child process.
+The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
@@ -2922,10 +3023,9 @@ dependency hierarchy. Workspace `make upg` still processes every member in one p
 (operator ruling 2026-10-25): members in `.gitmodules` order,
 then the root (uv documents that `--upgrade` implies `--refresh`). No clean-tree,
 branch, gitlink or editable-HEAD-versus-lock preflight blocks native development,
-generation, installation or upgrade. The composition mechanism is a design whose
-verification questions are settled but
-whose implementation is pending (ADR-030 "Proposed design"); the running upgrade
-still relocks the root workspace in one native `uv lock --upgrade`. CI installs
+generation, installation or upgrade. The native `uv_lock_resolution` macro in
+`src/flext_infra/templates/project/base/tool_bootstrap_recipe.j2` resolves each
+governed member with a `pyproject.toml`, then the root. CI installs
 frozen locks and never relocks (tracker memory
 `operator-ruling-2026-10-24-ci-frozen-homologated-locks`); in the ADR-030 target,
 root CI installs the composed root lock, member CI the member's own committed lock,
@@ -5252,6 +5352,52 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+The installed toolchain identity includes the full package version and its native
+PEP 610 provenance. For a noneditable local-directory installation, it also needs
+the installer's RECORD: a rebuild may change code without changing the version or
+the local URL. Editable paths keep their existing source-tracking semantics; Git
+receipts already distinguish immutable revisions. Missing or empty RECORD cannot
+establish this local installation's identity and must fail visibly. This is an
+incremental-selection requirement, not a claim that Python packaging universally
+requires RECORD. The [installed-project specification](https://packaging.python.org/en/latest/specifications/recording-installed-packages/)
+permits missing RECORD and unhashed entries; its content identifies the installer's
+recorded files, not unrecorded tampering after installation. Reuse the existing
+identity owner and its process cache; do not add a source crawler, parser or cache.
+
+The CI of head `7fb442c` built Infra 0.12.5 from the checkout's unchanged local URL.
+Its primary phase collected and deselected all 7,042 items; 40 explicit Make
+contracts passed. The additional selection collected 67, deselected two and selected
+65. JUnit retained 26 passed cases, including all four generated-project E2E, before
+the aggregate deadline interrupted the process (`raw_return_code=-9`,
+`timed_out=true`, receipt `20261214T044843.895816Z-10178`). The other 39 selected cases
+have no final result. The installed Testmon 2.4.1 source omits sysconfig library
+paths. This establishes an identity gap for rebuilt local noneditable packages,
+but does not prove that gap caused this run's empty primary selection. New slow
+contracts were explicitly selected. Keep that distinction until inventory and a
+real same-version reinstall establish the consumer behavior.
+
+Public identity tests use real on-disk distribution metadata and a fresh process
+for each observation. Seven rows cover Git revision, rebuilt and unchanged local
+RECORD, editable and registry preservation, and missing/empty local RECORD; the
+existing editable-path case remains. The eight identity cases passed in receipt
+`20261214T050956.716862Z-267`, before an unrelated upload-template assertion failed.
+This verifies the public fingerprint and refusal, not a complete install/reinstall
+Testmon scenario. After repairing the template's empty path line, five public
+upload, progress and first-plan cases passed in 29.70 seconds with zero captured
+warnings (`20261214T051120.883698Z-267`). The first-plan case took 16.85 seconds;
+neither that measurement nor the earlier runs proves a percentage speedup.
+
+Generated standalone consumers are a distinct CI operation: their four cases keep
+both shared bootstrap templates, private per-case trees, CHECK/docs, CLI and the
+generated tests. Infrastructure/plugin/planning and consumer selections retain
+every prior node exactly once. Both use the same job, environment and native Make
+route with unchanged deadlines and fail-fast behavior. Consumer triggers
+conservatively include the whole installed SDK, its configuration, locks and shared
+fixtures. This includes the runner, plugins and policy used by generated tests and
+admits new provider modules without another hand-maintained map.
+Grouping follows responsibility and lifecycle, never a case-count threshold; it
+does not demonstrate a reduction in total CI time or certify an incomplete run.
+
 When the runner records a suite interruption, a node may report setup and its
 call before teardown is interrupted. Keep those phases in the receipt. JUnit
 continues to count completed cases, and the incomplete run retains its native
@@ -5299,13 +5445,12 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-CI keeps three cache scopes, each keyed by OS, architecture and the content hash
-of `uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`; the tool and
-analysis keys add the Python runtime. The Mise and tool scopes restore only an
-exact key. Their writer is the scheduled or dispatched CI run on the integration
-or default branch; GitHub runs a schedule on the latest commit of the default
-branch, with the cron from `branch_policy.tool_cache_refresh_cron` in
-`codegen.yaml`. The analysis scope (`make.clean.analysis_cache_dirs`, the Testmon
+CI keeps three cache scopes keyed by OS and architecture. Mise adds hashes of
+`mise.lock` and `.mise.toml`; tool and analysis scopes also track `uv.lock`,
+`pyproject.toml` and the Python runtime. Mise and tool scopes restore only an
+exact key. Only direct manual CI on the integration or default branch, without
+a ref override, writes those scopes. The analysis scope
+(`make.clean.analysis_cache_dirs`, the Testmon
 database and the configuration receipts) restores by lock-hash prefix and is
 saved by every CI run, pull requests included, under a key that ends with the
 tested revision. Docs and Release only restore. A pull request restores caches
@@ -5318,8 +5463,11 @@ cleanup beyond the automatic steps. Before saving, a successful setup minimizes
 the tool caches with `uv cache prune --ci` and `mise prune --yes` on the
 disposable GitHub-hosted runner. A restored Testmon database that fails SQLite
 `PRAGMA quick_check` is deleted with the other analysis paths before any gate
-reads it. When setup fails on a restored tool or Mise cache, the job deletes
-that exact key so the next run starts cold. After saving, each scope deletes
+reads it. After failed setup, eviction deletes only listed IDs matching a
+restored key and the run's ref. Empty listings do no work; API failures remain
+failures. Setup failure does not prove cache corruption. The
+[hosted tool cache boundaries](make-provisioning.md#hosted-tool-cache-boundaries)
+record the ownership and operational validation limits. After saving, each scope deletes
 the older entries of the same ref whose key differs from the one just saved.
 An existing key is immutable. A reusable call passes `inputs.ref` and keeps its
 caller's `github.workflow_ref`, so it cannot become a second tool writer.
@@ -5359,16 +5507,16 @@ regresses, revert the manifest and regenerate writer and readers together.
 For a non-cancelled job, CI uploads the existing structured reports after at least
 one post-setup approval row has succeeded or failed. Its allowlist includes
 structured check summaries from successful checks, completed failures and interrupted
-operations. This upload also runs when no test workflow row is selected, preserving
-the check reports independently. Raw process and test logs remain outside that
-structured artifact.
-On failure, the existing failure artifact preserves the files produced under
-`make.gate_receipts_directory` and `make.testmon_cache.reports_directory`, provided
-a post-setup approval row has succeeded or failed. This includes the original suite,
-selection and inventory process outcomes, selection manifests, run context and
-accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
-produced. A later custom post-step failure retains these diagnostics even when
-the approval rows succeeded.
+operations. Both the normal upload and the existing failure upload use the same
+`gate_receipt_globs.j2` allowlist. It also includes the pytest JUnit, run context,
+accounting, selection plan, selection and inventory manifests, selection and suite
+outcomes, and before/after cache integrity receipts actually produced under
+`make.testmon_cache.reports_directory`. The normal upload retains these on a green
+zero-execution cache hit as well as on failure. It also runs when no test workflow
+row is selected, preserving check reports independently. Raw process/test logs,
+profiles, coverage databases and arbitrary JSON files stay outside both uploads;
+other diagnostics retain their local report owners. A later custom post-step
+failure retains the declared receipts even when the approval rows succeeded.
 A setup failure alone does not trigger this upload.
 Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and
@@ -5958,6 +6106,14 @@ findings with captured states between complete physical verification barriers.
 AST replacements publish through the authenticated file-plan boundary, then reuse
 the import normalizer on only the rewritten files. Unused imports and formatting
 are normalized before the next mod check; normalization failures remain blocking.
+Native scanner output stages inside the artifact store declared by
+`c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH`. Publication and retention use that same
+owner; atomic publication still rejects different filesystems. Each temporary
+directory context owns its stage cleanup. Retention removes only expired,
+unreferenced regular files and never enters or deletes staging directories owned
+by another operation. Exercise the real scan, published bytes and retained stage
+through the public API under the
+[native proof procedure](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#tests-and-snapshots).
 Failed AST or semantic passes retain accepted writes for fix-forward. They propagate
 the operation's failure or first exception without restoring an earlier repository
 inventory. Each publication still validates its planned files and expected source
@@ -6255,6 +6411,14 @@ owning composition and preserve its consumed capabilities; do not hand-reorder
 the generated root, drop a capability, or suppress the native C3 failure.
 Generation must retain a jointly valid ancestry for dependent facades before
 publication. A failure while importing that aggregate does not prove any gate ran.
+An ordinary facade whose normalized text equals both its previously proved module
+and the current candidate source reuses that same C3 proof. Every preceding
+ownership, initializer, provider and normalization check still runs. A changed
+rendering keeps its final proof; a recomposed domain also keeps its enclosing
+consumer checks. This is invocation-local proof reuse, not a new cache. The public
+regression changes only a candidate provider to an impossible C3 diamond while
+the facade stays identical, expects refusal, then verifies view restoration and
+unchanged physical sources. No timing improvement is established without a run.
 Native composition ownership includes both domain superclasses and published
 class members supplied by that domain. A facade that publishes input entities
 through aliases retains its authored identity and nested declarations.

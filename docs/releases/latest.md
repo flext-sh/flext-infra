@@ -1,16 +1,8 @@
-# Release v0.12.5
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.7
 
 ## Scope
 
-- Release version: 0.12.5
+- Release version: 0.12.7
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,39 @@
 
 ## Pull requests since last release
 
+- fix(make): align governed members to gitlinks before upg resolves locks (#3263)
+- chore(release): v0.12.6 (#3228)
+- docs: clarify Ruff repair policy and MRO CI applicability (#3262)
+- feat(workspace): publish native APIs required by AI Hub and Quality (#3261)
+- feat(testing): publish native runner annotations (#3260)
+- fix(testing): preserve native staging and planned bootstrap facades (#3250)
+- fix(codemod): detect indexed sys.path deletion (#3252)
+- fix(codemod): preserve decorated wrapper contracts and detect typed pairs (#3254)
+- feat(testing): publish the native runner for CLI and workspace consumers (#3258)
+- fix(run): verify effective host budgets through an injected launcher (#3256)
+- fix(codemod): stage native evidence on the report filesystem (#3253)
+- feat(run): apply the host budget to foreground commands (#3248)
+- fix(make): preserve provisioning paths and isolate hook toolchains (#3246)
+- test: generate strict public parameter contracts and branch evidence (#3247)
+- fix(test): enforce pytest strict mode in generated policy and collection (#3245)
+- fix(runtime): authenticate UV from the requested project's manifest (#3244)
+- fix(make): propagate mise lock probe failures before bumping requests (#3243)
+- fix(codegen): retire legacy root ast-grep projections (#3242)
+- chore(codegen): converge Renovate projection in flext-infra itself (#3241)
+- chore(wip): flext-s2ugf.3.5 work-in-progress (#3237)
+- ci(dependabot): group updates into one pull request per ecosystem (#3240)
+- fix(codemod): audit stale snapshot residue before the selection filter (#3239)
+- fix(codemod): align rule tests with the detected kind and physical sources (#3238)
+- fix(codegen): preservar TOML e concluir manutenção declarada (#3235)
+- fix(git): centralizar leitura de publicações de checkpoints (#3236)
+- fix(git): recuperar checkpoints publicados sem alterar o checkout (#3232)
+- chore(wip): flext-s2ugf.3.5 work-in-progress (#3234)
+- fix(codegen): preservar autoria dev e normalizar matriz privada (#3231)
+- chore(wip): flext-29dim work-in-progress save (#3233)
+- perf(pytest): adotar kq8x3 no dono utilitário com ganho medido (#3229)
+- fix(ci): corrigir leitura do campo de tamanho na manutenção de cache (#3230)
+- fix(runtime): adotar clone e validar worktrees antes do descarte (#3227)
+- chore(release): v0.12.5 (#3218)
 - chore(lanes): preservar a ancestralidade de 25 lanes triadas (#3226)
 - fix(ci): remove the daily tool cache refresh from generated CI (#3225)
 - fix(release): include squash merges in the pull request history (#3224)

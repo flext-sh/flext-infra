@@ -76,6 +76,7 @@ class FlextInfraConstantsCli:
         "maintenance": "Python version enforcement",
         "refactor": "Declarative refactoring and modernization",
         "release": "Release orchestration",
+        "run": "Run a command under the host resource budget",
         "workspace": "Workspace detection, environment, and member propagation",
     })
 

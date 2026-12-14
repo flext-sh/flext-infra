@@ -2,6 +2,12 @@
 id: rewire-pytest-function-to-tests-utilities
 valid:
   - |
+    with FlextInfraTestRunner.nodes.raises(ValueError):
+        run()
+  - |
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    def workspace() -> None: ...
+  - |
     with u.Tests.raises(ValueError):
         run()
   - |

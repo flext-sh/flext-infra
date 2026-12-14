@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import MutableMapping
 
+import flext_infra
 from flext_infra import config
 from tests import c, t, tm, u
 
@@ -16,7 +17,7 @@ class TestsFlextInfraCiToolCacheReuse:
     """A cold tool cache must not be recomputed on every run."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ci_reuses_and_saves_the_declared_tool_caches() -> None:
         """Test ci reuses and saves the declared tool caches."""
         spec = u.Tests.Ci.workflow_spec(
@@ -91,7 +92,7 @@ class TestsFlextInfraCiToolCacheReuse:
         tm.that(steps[-1], eq=named["Prune superseded caches"])
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_only_manual_base_ci_writes_tool_caches() -> None:
         """Only a manual CI run on the base saves the tool caches.
 
@@ -152,8 +153,8 @@ class TestsFlextInfraCiToolCacheReuse:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "workflow",
         ["docs.yml.j2", "release-plan.yml.j2", "release.yml.j2"],
     )
@@ -182,9 +183,10 @@ class TestsFlextInfraCiToolCacheReuse:
     def test_ci_validates_evicts_and_prunes_its_caches() -> None:
         """CI heals and bounds its caches without manual work.
 
-        A corrupt restored Testmon database is dropped before use, a cache a
-        failed setup restored is evicted, native pruning runs before saving
-        and superseded entries of the same ref are deleted after saving.
+        A corrupt restored Testmon database is dropped before use. Failed
+        setup can evict only returned IDs matching its restored key and ref.
+        Native pruning runs before saving and superseded entries of the same
+        ref are deleted after saving.
         """
         codegen = config.Infra.codegen
         spec = u.Tests.Ci.workflow_spec(
@@ -204,7 +206,20 @@ class TestsFlextInfraCiToolCacheReuse:
         )
         evict = named["Evict caches that failed setup"]
         tm.that(str(evict["if"]), has=["failure()", "outcome == 'failure'"])
-        tm.that(str(evict["run"]), has="actions/caches?key=")
+        tm.that(
+            str(evict["run"]),
+            has=[
+                "--method GET",
+                '--raw-field "key=${key}"',
+                '--raw-field "ref=${GITHUB_REF}"',
+                "--paginate",
+                '[ "${cache_ref}" = "${GITHUB_REF}" ]',
+                '[ "${matched_key}" = "${key}" ]',
+                "--method DELETE",
+                '"repos/${REPOSITORY}/actions/caches/${id}"',
+            ],
+            lacks=["actions/caches?key=", "--all"],
+        )
         prune = named["Prune tool caches before saving"]
         tm.that(str(prune["run"]), has=["uv cache prune --ci", "mise prune --yes"])
         superseded = named["Prune superseded caches"]

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -15,7 +17,7 @@ if TYPE_CHECKING:
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodScanCacheContentKey:
@@ -54,7 +56,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         return root, consumer, selection
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rescan_after_repair_reports_no_stale_finding(
         cls, duplicate_project: Path
     ) -> None:
@@ -82,7 +84,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         tm.that(len(after.entries), eq=0)
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scan_resolves_tools_from_the_invocation_not_the_scanned_root(
         cls, duplicate_project: Path
     ) -> None:
@@ -107,7 +109,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unchanged_rescan_hits_and_one_change_rescans_one_source(
         cls, duplicate_project: Path, capsys: t.Tests.CaptureFixture[str]
     ) -> None:

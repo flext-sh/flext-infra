@@ -10,17 +10,18 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
+import flext_infra
 from flext_infra import r, u as infra_u
 from flext_infra.gates import FlextInfraGatesCodemod
 from tests import c, m, p, tm, u
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodemodGateNativeRoute:
     """Cached and stopped native scans keep the gate's verdict exact."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_utility_invalidates_every_cached_finding(
         tmp_path: Path,
         installed_dependency_path: Path,
@@ -83,8 +84,8 @@ class TestsFlextInfraCodemodGateNativeRoute:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("truncated", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("truncated", [False, True])
     def test_timed_out_scan_reports_every_published_finding(
         tmp_path: Path,
         installed_dependency_path: Path,
