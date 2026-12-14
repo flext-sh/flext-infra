@@ -172,7 +172,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     and owner.get_module() is module
                 ):
                     declarations.append((path, owner))
-        alias_composers = cls._facade_namespace_alias_composers(project, declarations)
+        alias_composers = cls._facade_namespace_alias_composers(declarations)
         elected = tuple(
             declaration
             for declaration in declarations
@@ -183,7 +183,6 @@ class FlextInfraUtilitiesFacadeComponents:
 
     @staticmethod
     def _facade_namespace_alias_composers(
-        project: p.Infra.RopeProject,
         declarations: Sequence[tuple[Path, p.Infra.RopeSourceClass]],
     ) -> frozenset[str]:
         """Exclude pure alias namespaces from flattened facade base selection.
@@ -202,8 +201,8 @@ class FlextInfraUtilitiesFacadeComponents:
         by_path: dict[Path, list[p.Infra.RopeSourceClass]] = {}
         for path, owner in declarations:
             by_path.setdefault(path, []).append(owner)
-        for path, owners in by_path.items():
-            tree = ast.parse(project.source_text(path))
+        for owners in by_path.values():
+            tree = owners[0].get_module().get_ast()
             nodes = {
                 node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
             }
@@ -952,6 +951,8 @@ class FlextInfraUtilitiesFacadeComponents:
 
         A recomposed domain owner (``rendering[1]``) also proves every
         enclosing declaration's ancestry (``_facade_consumer_orders``).
+        An unchanged ordinary facade retains the earlier proof of its exact
+        source; temporary render views have restored the same candidate.
 
         Returns:
             The rendered text, or the owner's linearization failure.
@@ -959,6 +960,11 @@ class FlextInfraUtilitiesFacadeComponents:
         """
         path, directory = location
         text, recomposed = rendering
+        if (
+            not recomposed
+            and text == owner.get_module().source_code == project.source_text(path)
+        ):
+            return r[str].ok(text)
         declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
             Path(project.root.real_path), (), {path: text}, source_project=project
         )
