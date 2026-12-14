@@ -1907,6 +1907,10 @@ required by default before handlers and hooks. `make check` keeps that boundary:
 a missing or invalid environment stops before hooks or convergence. A local check
 then converges generation, repairs and formatting through its private phase
 handlers; those handlers do not declare public `gen`, `fix` or `fmt` verbs.
+The convergence snapshot captures the project and each declared workspace member
+in its own temporary Git index seeded from `HEAD`. This includes changes inside
+submodules while preserving gitlinks and each checkout's staging area. A member
+without its own Git checkout stops convergence with an error.
 After generation publishes an `.envrc`, the phase authorizes it through the locked
 Direnv executable for the next invocation; it does not activate the environment a
 second time. CI and the commit hook verify without running convergence.
