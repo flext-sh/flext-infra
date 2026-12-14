@@ -368,7 +368,7 @@ class TestsFlextInfraGeneratedRuntime:
         )
         tm.ok(
             u.Cli.atomic_write_text_file(
-                root / ".ignore",
+                root / c.Infra.GITIGNORE,
                 f"/{generated.relative_to(root).as_posix()}/\n",
             )
         )

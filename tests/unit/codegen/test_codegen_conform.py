@@ -609,7 +609,7 @@ class TestsFlextInfraCodegenConform:
         expected_tree = TestsFlextInfraConformSupport.project_tree(existing_root)
         tm.ok(
             u.Cli.atomic_write_text_file(
-                existing_root / ".ignore",
+                existing_root / c.Infra.GITIGNORE,
                 "# committed managed drift\n",
             ),
         )
@@ -769,7 +769,7 @@ class TestsFlextInfraCodegenConform:
         plans = {
             file.path.relative_to(root).as_posix(): file for file in initial_plan.files
         }
-        for required in ("Makefile", ".mise.toml", ".python-version", ".ignore"):
+        for required in ("Makefile", ".mise.toml", ".python-version", c.Infra.GITIGNORE):
             tm.that(plans[required].path, eq=root / required)
             if not (root / required).exists():
                 tm.ok(u.Infra.codegen_file_requires_effect(plans[required]))
@@ -781,7 +781,7 @@ class TestsFlextInfraCodegenConform:
         tm.ok((root / "Makefile").is_file())
         tm.ok((root / ".mise.toml").is_file())
         tm.ok((root / ".python-version").is_file())
-        tm.ok((root / ".ignore").is_file())
+        tm.ok((root / c.Infra.GITIGNORE).is_file())
         tm.fail((root / ".env.example").exists())
         tm.fail(root / ".env.example" in applied.value.written_files)
 

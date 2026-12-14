@@ -231,7 +231,7 @@ class TestsFlextInfraReleaseProtocol:
                     version=c.Tests.RELEASE_VERSION_PRERELEASE,
                 ),
             )
-            (workspace / ".ignore").write_text(
+            (workspace / c.Infra.GITIGNORE).write_text(
                 tm.ok(
                     u.Infra.render_project_gitignore(
                         config.Infra.codegen,
