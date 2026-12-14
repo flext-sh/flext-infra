@@ -147,11 +147,9 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
             The excluded subset of ``relative_paths``.
 
         """
-        codegen = (
-            FlextInfraUtilitiesProjectManagedArtifacts
-            .load_codegen_policy(project_root)
-            .unwrap()
-        )
+        codegen = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+            project_root
+        ).unwrap()
         return frozenset(
             relative_path
             for relative_path in relative_paths
