@@ -1,0 +1,6 @@
+# @flext-owner: flext-infra fork check projection
+# Regenerate with flext-infra codegen init after editing config/codegen.yaml.
+export UV_PYTHON := {{ toolchain.python_version }}
+.PHONY: check
+check:
+	{{ repository.fork_check | replace("$", "$$") }}

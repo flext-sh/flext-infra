@@ -369,6 +369,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         cls,
         root: Path,
         plans: Sequence[p.Infra.CodegenFilePlan],
+        *,
+        fork_check: p.Infra.CodegenInputs | None = None,
     ) -> p.Result[tuple[Path, ...]]:
         """Publish generated plans through the shared file-change publisher.
 
@@ -383,7 +385,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
 
         """
         return cls.normalized_codegen_changes(plans).flat_map(
-            lambda changes: cls.publish_normalized_codegen_plans(root, plans, changes)
+            lambda changes: cls.publish_normalized_codegen_plans(
+                root, plans, changes, fork_check=fork_check
+            )
         )
 
     @classmethod
@@ -392,6 +396,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         root: Path,
         plans: Sequence[p.Infra.CodegenFilePlan],
         changes: Sequence[p.Cli.FileChange],
+        *,
+        fork_check: p.Infra.CodegenInputs | None = None,
     ) -> p.Result[tuple[Path, ...]]:
         """Publish plans whose Python bytes the caller already normalized.
 
@@ -410,7 +416,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             grouped.setdefault(plan.project, []).append(plan.path)
         for project, targets in grouped.items():
             FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
-                project, targets, authority=root
+                project, targets, authority=root, fork_check=fork_check
             )
         lock = FlextInfraUtilitiesGitMutationScope.mutation_lock_path(root)
         if lock.failure:

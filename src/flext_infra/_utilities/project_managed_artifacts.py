@@ -117,6 +117,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         targets: Sequence[Path],
         *,
         authority: Path | None = None,
+        fork_check: p.Infra.CodegenInputs | None = None,
     ) -> tuple[Path, ...]:
         """Admit write targets only inside one declared FLEXT-writable project.
 
@@ -124,7 +125,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         reaches a file through a link (an editable install's link tree, a
         Python-path entry) is judged by the file it would write. The project
         is classified through native project facts: a third-party fork is
-        never a FLEXT write target. A project outside ``authority`` (the root
+        eligible only for its explicitly declared root Makefile. A project
+        outside ``authority`` (the root
         a verb runs on) is admitted only when its native facts establish FLEXT
         governance.
 
@@ -140,8 +142,19 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         # Containment must not parse the obsolete policy a migration replaces.
         kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(project)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
-            msg = f"third-party fork is never a FLEXT write target: {project}"
-            raise ValueError(msg)
+            makefile = project / c.Infra.MAKEFILE_FILENAME
+            if (
+                authority is None
+                or authority.resolve() != project
+                or tuple(targets) != (makefile,)
+                or makefile.is_symlink()
+                or fork_check is None
+                or fork_check.kind is not kind
+                or fork_check.spec.repository.read_only
+                or not fork_check.spec.repository.fork_check
+            ):
+                msg = f"third-party fork rejects generated write targets: {project}"
+                raise ValueError(msg)
         if (
             authority is not None
             and not project.is_relative_to(authority.resolve())

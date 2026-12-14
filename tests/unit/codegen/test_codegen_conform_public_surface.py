@@ -25,6 +25,32 @@ class TestsFlextInfraCodegenConformPublicSurface:
     """The conform public surface: docs bootstrap, CLI routing, dependency scope."""
 
     @staticmethod
+    def test_fork_check_preserves_upstream_makefile(tmp_path: Path) -> None:
+        """Only an opted-in fork receives a freshly projected check target."""
+        u.Tests.initialize_git_repo(tmp_path, "https://example.org/forks/package.git")
+        u.Tests.git_bootstrap(
+            tmp_path, ("remote", "add", "upstream", "https://example.org/upstream/package.git")
+        )
+        bootstrap = FlextInfraCodegenMakeBootstrap(repository_root=tmp_path)
+        tm.fail(bootstrap.execute().success)
+        _library, own, _local = FlextInfraConfig.config_layer_paths_for_repository(
+            tmp_path, filename=c.Infra.CODEGEN_CONFIG_FILENAME
+        )
+        own.parent.mkdir(exist_ok=True)
+        own.write_text(
+            "Infra:\n  codegen:\n    repository:\n      fork_check: echo $UV_PYTHON\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        tm.ok(bootstrap.execute())
+        observed = tm.ok(u.Cli.capture(["make", "check"], cwd=tmp_path))
+        tm.that(observed.splitlines()[-1], eq=config.Infra.codegen.toolchain.python_version)
+        target = tmp_path / c.Infra.MAKEFILE_FILENAME
+        upstream = b"check:\n\t@echo upstream\n"
+        target.write_bytes(upstream)
+        tm.fail(bootstrap.execute().success)
+        tm.that(target.read_bytes(), eq=upstream)
+
+    @staticmethod
     def test_all_surfaces_plan_the_workspace_root_envrc(tmp_path: Path) -> None:
         """A workspace ALL plan never drops the root repository's envrc surface."""
         plan = u.Tests.scaffold_plan(tmp_path, members=("member-a",))

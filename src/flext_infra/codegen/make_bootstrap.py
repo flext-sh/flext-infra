@@ -23,6 +23,39 @@ class FlextInfraCodegenMakeBootstrap(
 
     model_config = m.ConfigDict(use_enum_values=False)
 
+    def _project_fork_check(
+        self, root: Path, declaration: p.Infra.CodegenInputs
+    ) -> p.Result[bool]:
+        """Publish the fork's declared native check through the shared publisher.
+
+        Returns:
+            Success on an admitted projection, or the original refusal.
+
+        """
+        if declaration.spec.repository.read_only or not declaration.spec.repository.fork_check:
+            return r[bool].fail(f"{root}: fork has no writable check declaration")
+        template = Path(__file__).resolve().parents[1] / "templates" / c.Infra.TEMPLATE_FORK_MAKEFILE
+        rendered = u.Cli.template_render_authenticated(template, declaration.spec)
+        if rendered.failure:
+            return r[bool].from_failure(rendered)
+        result = FlextInfraCodegenConform.Generate.file_plan(
+            root, c.Infra.MAKEFILE_FILENAME, rendered.value.rendered,
+            inputs=(*declaration.sources, *rendered.value.source_states),
+        )
+        if result.failure:
+            return r[bool].from_failure(result)
+        file = result.value
+        marker = rendered.value.rendered.splitlines(keepends=True)[0].encode(c.DEFAULT_ENCODING)
+        if file.before.content is not None and not file.before.content.startswith(marker):
+            return r[bool].fail(f"preserving upstream-owned Makefile: {file.path}")
+        if self.effective_dry_run:
+            if u.Cli.pending_file_changes((file,)):
+                return r[bool].fail(f"stale fork check projection: {file.path}")
+            return r[bool].ok(value=True)
+        return u.Infra.publish_codegen_plans(
+            root, (file,), fork_check=declaration
+        ).map(lambda _: True)
+
     @staticmethod
     def _admit_new_target(requested: Path) -> p.Result[bool]:
         """Admit a new target's own project declaration.
@@ -70,6 +103,13 @@ class FlextInfraCodegenMakeBootstrap(
         identity = u.Infra.exact_worktree_root(requested)
         if identity.failure:
             return r[bool].from_failure(identity)
+        declaration = u.Infra.load_codegen_inputs(requested)
+        if declaration.failure:
+            return r[bool].from_failure(declaration)
+        if declaration.value.kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
+            return self._project_fork_check(requested, declaration.value)
+        if declaration.value.spec.repository.fork_check is not None:
+            return r[bool].fail(f"fork check declaration requires a distinct upstream remote: {requested}")
         metadata = requested / c.PYPROJECT_FILENAME
         new_project = not metadata.exists() and not metadata.is_symlink()
         if new_project:
