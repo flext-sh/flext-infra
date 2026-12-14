@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from textwrap import fill
 
-from flext_infra import _models, c, codegen, m, p, u
+from flext_infra import _models, _utilities, c, codegen, m, p, u
 from flext_infra._utilities import _rope
 
 
@@ -637,8 +637,11 @@ class FlextInfraUtilitiesImportLawLazy:
             owner = u.Infra.workspace_source(snapshot, path.parent / c.Infra.INIT_PY)
             before = snapshot.engine.source_state(path, required=False)
             statements = "\n".join(sorted(exports.values()))
+            notice = _utilities.FlextInfraUtilitiesLintRecipes.copyright_notice(
+                path.parent, module=path, source_project=self.workspace.rope_project
+            )
             content = (
-                f'"""Lazy imports for {path.stem}."""\n\n'
+                f'"""Lazy imports for {path.stem}.\n\n{notice}\n"""\n\n'
                 f"from __future__ import annotations\n\n{statements}\n\n"
                 f"__all__ = {sorted(exports)!r}\n"
             ).encode(c.DEFAULT_ENCODING)
