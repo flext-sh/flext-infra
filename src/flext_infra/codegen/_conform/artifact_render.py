@@ -179,9 +179,24 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         isort = u.Cli.toml_mapping_ensure_path(
             payload, (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION, c.Infra.ISORT)
         )
-        if first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN):
+        project = render_inputs.target.project
+        production: list[t.JsonValue] = list(
+            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                path=root,
+                planned_sources=tuple(sources),
+                repository_namespace_packages=(
+                    () if project is None else project.repository_namespace_packages
+                ),
+                source_project=source_project,
+            )
+        )
+        deptry = u.Cli.toml_mapping_ensure_path(payload, (c.Infra.TOOL, c.Infra.DEPTRY))
+        if first_party == isort.get(
+            c.Infra.KNOWN_FIRST_PARTY_HYPHEN
+        ) and production == deptry.get(c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
+        deptry[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = production
         return (FlextInfraPyprojectModernizer.tooling_context_from_payload)(
             payload,
             project_kind=tooling.project_kind,
