@@ -70,6 +70,14 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 
 ## Runtime is the authority
 
+For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
+forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
+FLEXT Infra owns platform detection and the configured execution budget.
+A Linux user scope applies CPU and memory ceilings when available. If the
+backend is unavailable, the command runs once with a warning. The Make
+admission queue still controls heavy gates. Keep bootstrap and internal
+recipes independent of the installed AI Hub.
+
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
 inputs; they do not duplicate or forward that provider-owned setting.

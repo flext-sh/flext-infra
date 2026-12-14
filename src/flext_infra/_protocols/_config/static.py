@@ -46,6 +46,16 @@ class FlextInfraProtocolsConfigStatic:
         """Structural data contract projected from the owning model."""
 
         @property
+        def cpu_count(self) -> t.PositiveInt:
+            """CPU quota in cores."""
+            ...
+
+        @property
+        def nice_floor(self) -> int:
+            """Minimum niceness."""
+            ...
+
+        @property
         def memory_gib(self) -> t.PositiveInt:
             """Physical memory one run may use, in GiB."""
             ...

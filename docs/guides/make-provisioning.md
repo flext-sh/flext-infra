@@ -274,7 +274,7 @@ the job. The CI fixture exclusions in `tests/conftest.py` and
 developer machine outside CI, in an isolated checkout with registry access.
 
 ```sh
-make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
+ai-hub run -- make tests TESTS='tests/unit/codegen/test_codegen_setup_submodules.py::TestsFlextInfraCodegenSetupSubmodules::test_setup_is_repeatable_without_gitmodules'
 ```
 
 The `resolved_make_templates` fixture obtains its own dependency locks via
