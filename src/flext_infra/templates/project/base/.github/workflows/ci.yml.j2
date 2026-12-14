@@ -10,8 +10,8 @@
 name: CI
 
 # === SECTION: triggers (managed) ===
-# Source: CI policy — integration push/PR = blocking CI only;
-# main push/PR (non-draft) = blocking CI; draft and other branches = none;
+# Source: CI policy — PR (non-draft) = blocking CI; a push to the integration
+# branch runs no CI (operator, 2026-12-06); draft and other branches = none;
 # workflow_call changes no direct-run behavior and declares the optional
 # cross-repo dependency-credential secret contract in workflow scope.
 "on":
@@ -23,11 +23,6 @@ name: CI
   # tests). The complete checker phase is the operator-reserved on-demand local
   # form and is never a CI step (operator 2026-12-01).
   workflow_dispatch: {}
-  push:
-    branches:
-{%- for branch in ci_trigger_branches %}
-      - {{ branch }}
-{%- endfor %}
   pull_request:
     branches:
 {%- for branch in ci_trigger_branches %}
@@ -58,9 +53,8 @@ name: CI
 # End SECTION: triggers
 
 # Why: one active run per workflow and branch prevents obsolete CI from consuming runners.
-# The event and PR number keep pull_request runs out of the integration push
-# group: a PR event delivered after its merge resolves github.ref to the base
-# branch and, keyed by ref alone, cancelled the post-merge run.
+# The event and PR number key each pull_request run; github.ref only keys
+# workflow_dispatch runs.
 concurrency:
   group: {% raw %}${{ github.workflow }}-${{ github.event_name }}-${{ github.event.comment.id || inputs.ref || (github.event_name == 'pull_request' && github.event.pull_request.number) || github.ref }}{% endraw %}
   cancel-in-progress: true
