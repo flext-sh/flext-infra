@@ -385,6 +385,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def role(self) -> str: ...
 
         @property
+        def annotation_owner(self) -> object | None: ...
+
+        @property
         def access(self) -> Literal["read", "write", "delete"] | None: ...
 
     @runtime_checkable

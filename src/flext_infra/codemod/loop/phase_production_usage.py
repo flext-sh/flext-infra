@@ -39,6 +39,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         started = perf_counter()
         self._definitions: dict[tuple[Path, int], tuple[str, int, int]] = {}
         self._edges: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
+        self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
+        self._type_roots: set[tuple[Path, int]] = set()
         self._live: set[tuple[Path, int]] = set()
         self._unknown: set[tuple[Path, int]] = set()
         self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]] = defaultdict(
@@ -405,23 +407,43 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if file not in self._sources or c.Infra.DIR_TESTS in file.parts:
             self._unknown.add(key)
             return
-        scope = self._module(file).get_scope().get_inner_scope_for_offset(hit.offset)
+        module = self._module(file)
+        context = module.get_source_binding_index().context_at(hit.offset)
+        scope = context.structural_scope
         caller = (file, scope.get_start())
         if (file, hit.lineno) in self._assignments:
-            self._edges[file, hit.lineno].add(key)
-        elif scope.get_kind() == "Function" and caller in self._definitions:
-            self._edges[caller].add(key)
-        else:
-            self._live.add(key)
+            caller = (file, hit.lineno)
+        elif scope.get_kind() != "Function" or caller not in self._definitions:
+            if context.annotation_owner is None:
+                self._live.add(key)
+            else:
+                self._type_roots.add(key)
+            return
+        graph = self._edges if context.annotation_owner is None else self._annotations
+        graph[caller].add(key)
+
+    def _propagate(self) -> None:
+        """Distinguish reachable production calls from retained typing dependencies."""
+        pending = list(self._live)
+        while pending:
+            caller = pending.pop()
+            self._type_roots.update(self._annotations.get(caller, ()))
+            new = self._edges.get(caller, set()) - self._live
+            self._live.update(new)
+            pending.extend(new)
+        self._unknown.update(self._type_roots - self._live)
+        pending = list(self._unknown)
+        while pending:
+            caller = pending.pop()
+            for graph in (self._edges, self._annotations):
+                new = graph.get(caller, set()) - self._live - self._unknown
+                self._unknown.update(new)
+                pending.extend(new)
+        self._live.update(self._unknown)
 
     def _resolve(self, started: float) -> None:
         """Propagate real entry points before applying any edits."""
-        self._live.update(self._unknown)
-        pending = list(self._live)
-        while pending:
-            new = self._edges.get(pending.pop(), set()) - self._live
-            self._live.update(new)
-            pending.extend(new)
+        self._propagate()
         renamed = removed = 0
         for key, (name, _, end) in self._definitions.items():
             path, line = key
