@@ -10,11 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import flext_infra
 from tests import c, infra, m, tm, u
 
 # Real refactor census work dominates this module; measured up to 2.03 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +25,7 @@ class TestsFlextInfraRefactorCensusPreview:
     """Validate removal planning only through public FLEXT facades."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_build_simple_removal_sources_collapse_excess_blank_lines(
         tmp_path: Path,
     ) -> None:
@@ -70,7 +71,7 @@ class TestsFlextInfraRefactorCensusPreview:
         tm.that(updated_source, lacks="\n\n\n\n")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_build_simple_removal_sources_updates_multiline_consumers(
         tmp_path: Path,
     ) -> None:
@@ -138,7 +139,7 @@ class TestsFlextInfraRefactorCensusPreview:
         tm.that(updated_consumer, has="Other,")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preview_simple_removal_candidate_does_not_write_source(
         tmp_path: Path,
     ) -> None:

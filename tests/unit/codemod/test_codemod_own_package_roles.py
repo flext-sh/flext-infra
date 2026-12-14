@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableMapping, MutableSequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, tm, u
 
@@ -17,8 +18,10 @@ class TestsFlextInfraCodemodOwnPackageRoles:
     """Source roles follow native definitions, never filenames."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("surface", ["src", "tests", "scripts", "examples"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", ["src", "tests", "scripts", "examples"]
+    )
     def test_library_boundary_scans_owned_code_without_filename_waivers(
         mod_workspace: Path, surface: str
     ) -> None:
@@ -83,9 +86,13 @@ class TestsFlextInfraCodemodOwnPackageRoles:
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("implementation", ["_native_hook", "moved_entrypoint"])
-    @c.Tests.MARK.parametrize("framework_import", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "implementation", ["_native_hook", "moved_entrypoint"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "framework_import", [False, True]
+    )
     def test_isolated_execution_role_uses_native_producer_and_entrypoint(
         mod_workspace: Path, implementation: str, *, framework_import: bool
     ) -> None:
@@ -135,7 +142,7 @@ class TestsFlextInfraCodemodOwnPackageRoles:
         tm.that(reported, eq={(package / name).resolve() for name in expected})
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pytest_plugin_modules_are_layer_zero() -> None:
         """Installed pytest11 plugins are root; ordinary modules stay consumers."""
         plugins = u.Infra.pytest_plugin_modules()
@@ -148,7 +155,7 @@ class TestsFlextInfraCodemodOwnPackageRoles:
         tm.that(u.Infra.import_module_role(ordinary), eq="consumer")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_frozen_stdlib_module_resolves_as_consumer() -> None:
         """A frozen module origin is never read as a physical source file."""
         tm.that(u.Infra.import_module_role("zipimport"), eq="consumer")

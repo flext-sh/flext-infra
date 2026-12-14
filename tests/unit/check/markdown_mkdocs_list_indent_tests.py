@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+import flext_infra
 from flext_infra import config
 from flext_infra.gates import FlextInfraGatesMarkdown
 from tests import c, tm, u
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from tests import p
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraMarkdownMkdocsListIndent:
     """Public repair contract of the MkDocs list indentation."""
 
@@ -89,7 +90,7 @@ class TestsFlextInfraMarkdownMkdocsListIndent:
         )
         return (expected / document).read_text(encoding=c.DEFAULT_ENCODING)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fix_moves_each_reported_block_to_the_mkdocs_column(
         self,
         fixture_tree: p.Tests.FixtureTree,
@@ -118,7 +119,7 @@ class TestsFlextInfraMarkdownMkdocsListIndent:
             issues_len=0,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fix_is_idempotent(
         self,
         fixture_tree: p.Tests.FixtureTree,
@@ -135,7 +136,7 @@ class TestsFlextInfraMarkdownMkdocsListIndent:
         tm.ok(again.result.passed)
         tm.that(guide.read_bytes(), eq=repaired)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_standard_flavor_markdown_keeps_its_commonmark_columns(
         self,
         fixture_tree: p.Tests.FixtureTree,
@@ -154,7 +155,7 @@ class TestsFlextInfraMarkdownMkdocsListIndent:
 
         tm.that(readme.read_text(encoding=c.DEFAULT_ENCODING), eq=authored)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bullet_chain_moves_as_one_subtree(
         self,
         fixture_tree: p.Tests.FixtureTree,

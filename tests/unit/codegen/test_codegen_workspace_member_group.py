@@ -8,18 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenWorkspaceMemberGroup:
     """Tests for ``FlextInfraCodegenWorkspaceMemberGroup``."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_physical_runtime_verbs_do_not_reinstall_the_declared_graph(
         tmp_path: Path,
     ) -> None:
@@ -46,7 +47,7 @@ class TestsFlextInfraCodegenWorkspaceMemberGroup:
         tm.fail("PROJECT_INFRA_PYTHONPATH" in rendered)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_group_survives_conform_at_a_fixed_point(
         tmp_path: Path,
     ) -> None:

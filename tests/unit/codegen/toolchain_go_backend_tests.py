@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
 
-@c.Tests.MARK.usefixtures("codegen_render_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("codegen_render_runtime")
 class TestsFlextInfraToolchainGoBackend:
     """A consumer selects Go independently of the fleet and Beads policy."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("version", [c.Infra.MISE_MOVING_SELECTOR, "1.24"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "version", [c.Infra.MISE_MOVING_SELECTOR, "1.24"]
+    )
     def test_go_version_tracks_latest_without_coupling_to_beads(
         tmp_path: Path,
         version: str,

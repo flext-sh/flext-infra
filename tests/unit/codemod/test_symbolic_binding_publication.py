@@ -9,8 +9,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModReplacements
-from tests import c, m, tm, u
+from tests import m, tm, u
 
 # Shared fixture line: the owned-constant read every receiver scenario asserts on.
 _OWNED_CI_LINE = (
@@ -21,7 +22,7 @@ _OWNED_CI_LINE = (
 class TestsFlextInfraSymbolicBindingPublication:
     """Binding evidence must survive until the guarded phase's source barrier."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def symbolic_workspace(
         tmp_path: Path,
@@ -48,8 +49,8 @@ class TestsFlextInfraSymbolicBindingPublication:
         return tmp_path
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "receiver", ["source", "replacement", "intermediate", "conditional", "loop"]
     )
     def test_rebound_receiver_is_diagnostic_without_mutation(
@@ -128,8 +129,10 @@ class TestsFlextInfraSymbolicBindingPublication:
         tm.that(after.stdout, eq=baseline.stdout)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("scope", ["module", "enclosing"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scope", ["module", "enclosing"]
+    )
     def test_rebound_outcome_receiver_is_never_an_enum_fixer(
         symbolic_workspace: Path,
         scope: str,
@@ -199,7 +202,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         tm.that(after.stdout, eq=baseline.stdout)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_type_alias_payloads_and_legacy_comparisons_remain_visible(
         symbolic_workspace: Path,
     ) -> None:

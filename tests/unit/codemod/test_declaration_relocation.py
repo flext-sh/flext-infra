@@ -12,20 +12,21 @@ from pathlib import Path
 
 import flext_tests
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 from tests.unit.codemod.declaration_relocation_support import (
     TestsFlextInfraDeclarationRelocationSupport,
 )
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDeclarationRelocation:
     """Exercise real Rope bindings and preserve the original source inventory."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_owner_inside_the_workspace_owns_its_contract(
         tmp_path: Path,
     ) -> None:
@@ -49,9 +50,11 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(resolved, eq=owner)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("lazy", [False, True])
-    @c.Tests.MARK.parametrize("consumer_name", ["_config.py", "_settings.py"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("lazy", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "consumer_name", ["_config.py", "_settings.py"]
+    )
     def test_settings_imports_do_not_promote_family_payload_to_layer_zero(
         tmp_path: Path,
         consumer_name: str,
@@ -137,7 +140,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(result.outcome))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_own_reexport_rebinds_to_its_real_external_provider(
         tmp_path: Path,
     ) -> None:
@@ -188,7 +191,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(result.stdout.strip(), eq="real-value")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_settings_imports_preserve_external_lazy_package(
         tmp_path: Path,
     ) -> None:
@@ -211,7 +214,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_settings_imports_do_not_evade_illegal_declaration_owners(
         tmp_path: Path,
     ) -> None:
@@ -244,8 +247,10 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(len(findings), eq=1)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("existing_imports", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "existing_imports", [False, True]
+    )
     def test_move_preserves_payloads_and_is_immutable_idempotent(
         tmp_path: Path,
         *,
@@ -346,8 +351,8 @@ class TestsFlextInfraDeclarationRelocation:
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "base"),
         [
             (
@@ -381,7 +386,7 @@ class TestsFlextInfraDeclarationRelocation:
         tm.that(planned.value, empty=True)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_cycle_refuses_without_mutation(tmp_path: Path) -> None:
         """Test cycle refuses without mutation."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(
@@ -390,7 +395,9 @@ class TestsFlextInfraDeclarationRelocation:
         )
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="runtime import cycle"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="runtime import cycle"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -401,7 +408,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_proposed_sources_not_disk_own_the_identity_snapshot(
         tmp_path: Path,
     ) -> None:
@@ -440,7 +447,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_destination_capture_refuses_without_mutation(tmp_path: Path) -> None:
         """Test local destination capture refuses without mutation."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
@@ -449,7 +456,9 @@ class TestsFlextInfraDeclarationRelocation:
         consumer.write_text(sources[consumer], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="shadowed quoted type destination"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="shadowed quoted type destination"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -460,7 +469,7 @@ class TestsFlextInfraDeclarationRelocation:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_field_dependency_is_transferred(tmp_path: Path) -> None:
         """Test quoted field dependency is transferred.
 
@@ -513,15 +522,15 @@ class TestsFlextInfraDeclarationRelocation:
             del sys.modules[spec.name]
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("dependency", "annotation", "shadow"),
         [
             ("from decimal import Decimal as Amount", "Amount", "Amount"),
             ("import decimal as amounts", "amounts.Decimal", "amounts"),
         ],
     )
-    @c.Tests.MARK.parametrize("conflict", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("conflict", [False, True])
     def test_guarded_dependency_public_consumer(
         tmp_path: Path,
         dependency: str,
@@ -549,7 +558,9 @@ class TestsFlextInfraDeclarationRelocation:
             path.write_text(source, encoding="utf-8")
         with infra.rope_workspace(root) as rope:
             if conflict:
-                with u.Tests.raises(ValueError, match="conflicting dependency"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="conflicting dependency"
+                ):
                     u.Infra.plan_semantic_cutover(
                         c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                         rope_workspace=rope,

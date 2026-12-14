@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+import flext_infra
+from tests import m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateCheckpoint:

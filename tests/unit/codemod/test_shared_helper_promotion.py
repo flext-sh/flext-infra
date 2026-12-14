@@ -12,11 +12,12 @@ import sys
 from pathlib import Path
 from typing import cast
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSharedHelperPromotion:
@@ -139,10 +140,14 @@ class TestsFlextInfraSharedHelperPromotion:
             encoding="utf-8",
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("reexport", [False, True])
-    @c.Tests.MARK.parametrize("quoted_only", [False, True])
-    @c.Tests.MARK.parametrize("lexical_collision", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reexport", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "quoted_only", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "lexical_collision", [False, True]
+    )
     def test_original_identity_moves_without_effects_until_publication(
         self,
         tmp_path: Path,
@@ -195,7 +200,7 @@ class TestsFlextInfraSharedHelperPromotion:
             if lexical_collision:
                 # A collision is a planning defect: it escapes loud, before any
                 # effect, instead of being folded into a failed result.
-                with u.Tests.raises(
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
                     ValueError,
                     match="shadowed quoted type destination",
                 ):
@@ -267,8 +272,8 @@ class TestsFlextInfraSharedHelperPromotion:
         tm.that(self._run(root, identity), eq="shared behavior")
         tm.ok(source.exists())
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("test_case", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("test_case", [False, True])
     def test_unused_helpers_and_real_test_cases_keep_their_declared_owner(
         self,
         tmp_path: Path,
@@ -306,7 +311,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_support_with_nested_behavior_moves_to_utilities(
         self,
         tmp_path: Path,
@@ -377,7 +382,7 @@ class TestsFlextInfraSharedHelperPromotion:
             eq="shared behavior",
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_two_declared_utilities_owners_fail_without_changing_consumers(
         self,
         tmp_path: Path,
@@ -395,7 +400,9 @@ class TestsFlextInfraSharedHelperPromotion:
         }
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="requires one utilities facade"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="requires one utilities facade"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,
@@ -405,7 +412,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_destination_import_of_the_moving_helper_is_replaced(
         self,
         tmp_path: Path,
@@ -450,7 +457,7 @@ class TestsFlextInfraSharedHelperPromotion:
         for path, original in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=original)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_destination_homonym_still_rejects_the_move(
         self,
         tmp_path: Path,
@@ -469,7 +476,9 @@ class TestsFlextInfraSharedHelperPromotion:
         }
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="already binds"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="already binds"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,

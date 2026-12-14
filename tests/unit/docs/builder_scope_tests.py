@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.docs import FlextInfraDocBuilder
 from tests import c, tm, u
 
 # Real docs-builder work dominates this module; measured up to 2.16 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path

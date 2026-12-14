@@ -8,18 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, infra, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMakeGenRootContract:
     """Native Testmon owns tests; generation stays inside the workspace."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_test_verbs_declare_no_manual_file_selector() -> None:
         """The typed catalog exposes no per-file selector for tests."""
         verbs = {verb.name: verb for verb in config.Infra.codegen.make.verbs}
@@ -29,7 +30,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.that(verbs["tests-full"].arguments, lacks="TESTS")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_test_verbs_invoke_only_the_native_runner(
         tmp_path: Path,
     ) -> None:
@@ -54,7 +55,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.that(full, lacks="--tests")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_own_runtime_refuses_provisioning_before_any_effect(
         tmp_path: Path,
     ) -> None:
@@ -91,7 +92,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.that(u.Infra.runtime_environment_dir(root).exists(), eq=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_standalone_runtime_supplies_its_own_provisioning(
         tmp_path: Path,
     ) -> None:
@@ -111,7 +112,7 @@ class TestsFlextInfraMakeGenRootContract:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_typed_root_selection_admits_workspace_and_declared_members(
         tmp_path: Path,
     ) -> None:
@@ -124,7 +125,9 @@ class TestsFlextInfraMakeGenRootContract:
             members=(member,),
         )
         tm.that(selection.requested_root, eq=member)
-        with u.Tests.raises(ValueError, match="workspace root or a declared member"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="workspace root or a declared member"
+        ):
             m.Infra.CodegenRootSelection(
                 workspace_root=root,
                 requested_root=tmp_path / "outside",
@@ -132,7 +135,7 @@ class TestsFlextInfraMakeGenRootContract:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_admits_topology_before_requiring_an_interpreter(
         tmp_path: Path,
     ) -> None:
@@ -211,7 +214,7 @@ class TestsFlextInfraMakeGenRootContract:
         return root / name
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_election_admits_a_governed_attached_member_only(tmp_path: Path) -> None:
         """A declared attached member with its own project and lock is a root.
 
@@ -250,7 +253,7 @@ class TestsFlextInfraMakeGenRootContract:
         tm.ok(root.resolve() not in elected)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_rejects_an_unlocked_declared_member(tmp_path: Path) -> None:
         """A declared member without its own lock is rejected by the service."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "unlocked-ws")
@@ -277,7 +280,7 @@ class TestsFlextInfraMakeGenRootContract:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_admits_a_governed_attached_member(tmp_path: Path) -> None:
         """The public service generates inside a declared governed member."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "attached-ws")
