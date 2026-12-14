@@ -390,6 +390,9 @@ class FlextInfraModHandlers:
         """
         callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
+            "lazy-imports": partial(
+                FlextInfraCodemodLoopPhaseImportNormalization, lazy_only=True
+            ),
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
@@ -406,16 +409,17 @@ class FlextInfraModHandlers:
         *,
         apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
-        owner: str,
+        owner: str | p.Infra.ModRuleOwnerRunner,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[t.Cli.ResultValue]:
-        """Publish and replan one selected owner through the existing lifecycle.
+        """Publish a selected owner and prove convergence against its output.
 
         Returns:
-            The original failure, pending preview, or converged acceptance.
+            Preview, publication or verification outcome.
 
         """
         outcome = r[t.Cli.ResultValue]
+        name = owner if isinstance(owner, str) else f"callback {owner.name}"
         planned = plan()
         if planned.failure:
             return outcome.from_failure(planned)
@@ -423,28 +427,76 @@ class FlextInfraModHandlers:
             return outcome.ok(value=True)
         if not apply:
             return outcome.fail(
-                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
+                f"mod: selected {name} proposes {len(planned.value)} file change(s)"
             )
-        published = u.Infra.publish_codegen_plans(
-            rope.repository_root,
-            tuple(
-                file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
-                for file in planned.value
-            ),
+        plans = tuple(
+            file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
+            for file in planned.value
+        )
+        return FlextInfraModHandlers._publish_selected(
+            plans,
+            rope,
+            plan,
+            name,
+            verified=isinstance(owner, FlextInfraCodemodLoopPhaseImportNormalization)
+            and owner.lazy_only,
+        )
+
+    @staticmethod
+    def _publish_selected(
+        plans: tuple[p.Infra.CodegenFilePlan, ...],
+        rope: p.Infra.RopeWorkspaceDsl,
+        plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
+        name: str,
+        *,
+        verified: bool,
+    ) -> p.Result[t.Cli.ResultValue]:
+        outcome = r[t.Cli.ResultValue]
+        normalized = u.Infra.normalized_codegen_changes(plans)
+        if normalized.failure:
+            return outcome.from_failure(normalized)
+        published = u.Infra.publish_normalized_codegen_plans(
+            rope.repository_root, plans, normalized.value
         )
         if published.failure:
             return outcome.from_failure(published)
+        if verified:
+            return FlextInfraModHandlers._verify_selected(normalized.value)
         rope.refresh()
-        residual = plan()
-        if residual.failure:
-            return outcome.from_failure(residual)
-        return (
-            outcome.fail(
-                f"mod: selected {owner} retains {len(residual.value)} file change(s)"
+        for file in normalized.value:
+            if file.desired_content is None:
+                if file.path.exists() or file.path.is_symlink():
+                    return outcome.fail(f"mod: retirement differs for {file.path}")
+                rope.snapshot.sources.pop(file.path, None)
+        u.Infra.workspace_snapshot_rebase(rope.snapshot, published.value)
+        return plan().flat_map(
+            lambda residual: (
+                outcome.fail(
+                    f"mod: selected {name} retains {len(residual)} file change(s)"
+                )
+                if residual
+                else outcome.ok(value=True)
             )
-            if residual.value
-            else outcome.ok(value=True)
         )
+
+    @staticmethod
+    def _verify_selected(
+        changes: Sequence[p.Cli.FileChange],
+    ) -> p.Result[t.Cli.ResultValue]:
+        # The lazy owner already validated the final bindings in memory.
+        outcome = r[t.Cli.ResultValue]
+        for file in changes:
+            observed = u.Cli.atomic_read_binary_file_state(
+                file.path, required=file.desired_content is not None
+            )
+            if observed.failure:
+                return outcome.from_failure(observed)
+            if (
+                observed.value.content != file.desired_content
+                or observed.value.mode != file.desired_mode
+            ):
+                return outcome.fail(f"mod: publication differs for {file.path}")
+        return outcome.ok(value=True)
 
     @staticmethod
     def _focused_callback(
@@ -468,13 +520,38 @@ class FlextInfraModHandlers:
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
-            preflight = FlextInfraModGateEngine.scan(root, fix=False)
-            if preflight.failure:
-                return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(preflight)
+            if (
+                isinstance(callback, FlextInfraCodemodLoopPhaseImportNormalization)
+                and callback.lazy_only
+            ):
+                return callback.plan_lazy_imports(root, rope)
+            # These owners consume the Rope source inventory alone. Keep the
+            # native scan for relocations and any future finding-driven owner.
+            report: p.Infra.ModScanReport
+            if isinstance(
+                callback,
+                (
+                    FlextInfraCodemodLoopPhaseImportNormalization,
+                    FlextInfraCodemodLoopPhaseFacadeComponents,
+                    FlextInfraCodemodLoopPhaseDuplicateApply,
+                    FlextInfraCodemodLoopPhaseAccessorRename,
+                    FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+                ),
+            ):
+                report = m.Infra.ModScanReport(
+                    files=frozenset(), entries=(), native_artifacts=()
+                )
+            else:
+                preflight = FlextInfraModGateEngine.scan(root, fix=False)
+                if preflight.failure:
+                    return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(
+                        preflight
+                    )
+                report = preflight.value
             sources = FlextInfraCodemodSemanticApply.source_inventory(
-                root, preflight.value, source_project=rope.rope_project
+                root, report, source_project=rope.rope_project
             )
-            effects = callback.plan(root, preflight.value, rope, sources=sources)
+            effects = callback.plan(root, report, rope, sources=sources)
             if effects.failure or not effects.value or artifact_planner is None:
                 return effects
             seed = FlextInfraCodemodSemanticApply.build_source_plan(root)
@@ -493,7 +570,7 @@ class FlextInfraModHandlers:
             plan,
             apply=apply,
             rope=rope,
-            owner=f"callback {callback.name}",
+            owner=callback,
             catalogue_inputs=catalogue_inputs,
         )
 
@@ -784,6 +861,11 @@ class FlextInfraModHandlers:
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
         if campaigns.failure:
             return r[t.Infra.ModOperation].from_failure(campaigns)
+        declared = FlextInfraModHandlers._prepare_declared_selection(
+            self, request, progress, campaigns.value, inputs
+        )
+        if declared is not None and selector.startswith("callback:"):
+            return declared
         text_inputs: list[p.Cli.AtomicFileState] = []
         text_rules = FlextInfraModTextGateEngine.load_rules(
             root, catalogue_inputs=text_inputs
@@ -791,15 +873,12 @@ class FlextInfraModHandlers:
         if text_rules.failure:
             return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
+        native = FlextInfraModHandlers._selected_native_rules(root, selector, inputs)
         ast_rules = u.Infra.codemod_compose_rule_plan(
             root, {root: None}, rule_ids=(selector,), catalogs={}
         )
         if ast_rules.failure and ast_rules.error_code != c.ErrorCode.NOT_FOUND:
             return r[t.Infra.ModOperation].from_failure(ast_rules)
-        native = FlextInfraModHandlers._selected_native_rules(root, selector, inputs)
-        declared = FlextInfraModHandlers._prepare_declared_selection(
-            self, request, progress, campaigns.value, inputs
-        )
         batch = partial(
             FlextInfraModHandlers._execute_batch,
             self,

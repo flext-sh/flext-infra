@@ -172,5 +172,9 @@ Infra:
   # reaches all consumers. A campaign is declared only once every `new` name
   # already exists in the released definer.
   refactor_csv_campaigns:
+    owners:
+      - id: callback:lazy-imports
+        kind: callback
+        callback: lazy-imports
     rewire_directory: config/rewires
     campaigns: []
