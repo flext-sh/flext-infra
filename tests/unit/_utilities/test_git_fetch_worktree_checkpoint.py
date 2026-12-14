@@ -9,7 +9,8 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-from tests import c, m, p, tm, u
+import flext_infra
+from tests import m, p, tm, u
 
 
 class TestsFlextInfraGitFetchWorktreeCheckpoint:
@@ -51,7 +52,9 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         )
         return checkpoint, publication
 
-    @c.Tests.MARK.parametrize("discard_objects", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "discard_objects", [False, True]
+    )
     def test_fetch_retains_the_original_oid_without_touching_dirty_layers(
         self, tmp_path: Path, *, discard_objects: bool
     ) -> None:
@@ -142,7 +145,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that(index_path.read_bytes(), eq=index)
         tm.that((source / "README.md").read_bytes(), eq=b"working\x00\xff")
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("conflict", "message"),
         [
             ("remote_head", "incompatible parent topology"),
@@ -207,7 +210,7 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
         tm.that(index_path.read_bytes(), eq=index)
         tm.that((source / "README.md").read_bytes(), eq=working)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("conflict", "message"),
         [
             ("absent", "exactly one checkpoint"),

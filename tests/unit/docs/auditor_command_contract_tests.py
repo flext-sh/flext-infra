@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraAuditorCommandContract:
     """Prove canonical Make, Testmon, and public-test documentation policy."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def command_contract_scope(
         tmp_path: Path,
@@ -100,8 +101,10 @@ class TestsFlextInfraAuditorCommandContract:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb_name", ["publish-preview", "archive-assets"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "verb_name", ["publish-preview", "archive-assets"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "expected"),
         [
             (True, ""),
@@ -175,7 +178,9 @@ class TestsFlextInfraAuditorCommandContract:
         tm.that(u.Infra.docs_command_contract_issues(scope), eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("with_guide", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "with_guide", [False, True]
+    )
     def test_malformed_selected_codegen_blocks_with_exact_cause(
         command_contract_scope: p.Infra.DocScope,
         *,
@@ -192,17 +197,21 @@ class TestsFlextInfraAuditorCommandContract:
             scope.path / c.Infra.CODEGEN_CONFIG_DIR / c.Infra.CODEGEN_CONFIG_FILENAME
         )
         u.write_file(declaration, "Infra: [\n")
-        with u.Tests.raises(u.Yaml.YAMLError) as loaded:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError) as loaded:
             u.Infra.load_codegen_inputs(scope.path)
         cause = loaded.value
 
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as caught:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as caught:
             u.Infra.docs_command_contract_issues(scope)
 
         tm.that(type(caught.value), eq=type(cause))
         tm.that(str(caught.value), eq=str(cause))
 
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as selected:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as selected:
             u.Infra.iter_scope_markdown_files(scope)
 
         tm.that(type(selected.value), eq=type(cause))
@@ -264,10 +273,12 @@ class TestsFlextInfraAuditorCommandContract:
             / c.Infra.CODEGEN_CONFIG_FILENAME
         )
         u.write_file(declaration, "Infra: [\n")
-        with u.Tests.raises(u.Yaml.YAMLError) as loaded:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError) as loaded:
             u.Infra.load_codegen_inputs(source_scope.path)
         cause = loaded.value
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as blocked:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as blocked:
             u.Infra.docs_project_guides_artifacts(
                 scope,
                 repository_root=source_scope.path,

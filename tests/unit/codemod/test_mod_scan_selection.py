@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModScanSelection:
     """Exercise actual native findings through the public scanner boundary."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_selection_respects_binding_and_collision(
         mod_workspace: Path,
     ) -> None:
@@ -112,3 +113,34 @@ class TestsFlextInfraModScanSelection:
             tm.that(sum(entry.actionable for entry in entries), eq=0)
             tm.that(sum(entry.rule_id == rules[0] for entry in entries), eq=conflicts)
             tm.that(len(entries), eq=conflicts)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("statement", "expected"),
+        [
+            ("del sys.path[0]", True),
+            ("del sys.path[:]", True),
+            ("del items[sys.path[0]]", False),
+        ],
+    )
+    def test_native_sys_path_deletion_targets(
+        mod_workspace: Path, statement: str, *, expected: bool
+    ) -> None:
+        """Report deletion targets while preserving a read used as an index."""
+        rule_id = "ban-sys-path-mutation"
+        source = f"{statement}\n"
+        consumer = mod_workspace / "consumer.py"
+        tm.ok(u.Cli.atomic_write_text_file(consumer, source))
+        report = tm.ok(
+            FlextInfraModGateEngine.scan(
+                mod_workspace,
+                fix=False,
+                selection=(rule_id,),
+                source_files=(consumer,),
+            )
+        )
+        tm.that(
+            tuple((entry.rule_id, entry.text) for entry in report.entries),
+            eq=((rule_id, statement),) if expected else (),
+        )
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)

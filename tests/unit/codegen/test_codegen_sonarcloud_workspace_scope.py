@@ -14,10 +14,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
@@ -63,7 +64,7 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
             properties,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_excludes_members_and_standalone_does_not(
         self,
         tmp_path: Path,
@@ -97,8 +98,10 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         )
         tm.that(standalone_cpd, eq=tuple(sonarcloud.cpd_exclusions))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("test_directory", ["cases", "nested/scenarios"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "test_directory", ["cases", "nested/scenarios"]
+    )
     def test_native_test_directories_are_included_only_in_their_repository(
         self,
         tmp_path: Path,
@@ -155,7 +158,7 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_infra_test_scope_matches_the_native_fixture_owner(
         infra_project_root: Path,
     ) -> None:

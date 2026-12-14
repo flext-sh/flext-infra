@@ -8,18 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticRenameSeed:
     """Source campaigns never weaken the explicit rename artifact contract."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_package_preview_expands_files_modes_and_cross_root_consumers(
         tmp_path: Path,
     ) -> None:
@@ -82,8 +83,8 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.fail(target.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict", ["payload", "directory", "module", "child", "empty"]
     )
     def test_package_preview_rejects_incomplete_or_overlapping_moves(
@@ -129,7 +130,7 @@ class TestsFlextInfraSemanticRenameSeed:
         selections = m.Infra.SemanticRenameSelections(decisions=tuple(decisions))
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match=diagnostic),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=diagnostic),
         ):
             FlextInfraCodemodSemanticApply.build_rename_plan(
                 root, workspace, selections
@@ -138,7 +139,7 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.ok(initializer.exists())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_rename_artifact_round_trips_and_rejects_consumer_drift(
         tmp_path: Path,
     ) -> None:
@@ -210,25 +211,31 @@ class TestsFlextInfraSemanticRenameSeed:
         tm.ok(u.Cli.atomic_verify_binary_file_states((originals[0], state)))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_rename_is_rejected_at_construction_json_and_builder(
         tmp_path: Path,
     ) -> None:
         """An authenticated no-op source campaign is never a rename artifact."""
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
         campaign = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with u.Tests.raises(ValueError, match="decisions"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="decisions"
+        ):
             m.Infra.SemanticRenamePlan(
                 decisions=(), edits=(), candidate=campaign.candidate
             )
         payload = campaign.model_dump(mode="json")
         payload.update(decisions=[], edits=[], moves=[])
         content = tm.ok(u.Cli.json_dumps(payload))
-        with u.Tests.raises(ValueError, match="decisions"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="decisions"
+        ):
             m.Infra.SemanticRenamePlan.model_validate_json(content)
         driver = root / "empty.artifact"
         tm.ok(u.Cli.atomic_write_text_file(driver, content))
-        with u.Tests.raises(ValueError, match="decisions"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="decisions"
+        ):
             FlextInfraCodemodSemanticApply.load_rename_artifact(
                 root, m.Infra.ModCommand(repository_root=root, rename_plan=driver)
             )
@@ -241,7 +248,7 @@ class TestsFlextInfraSemanticRenameSeed:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_selected_identity_is_not_an_empty_campaign(tmp_path: Path) -> None:
         """The first inventory exception escapes instead of dropping selections."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -260,7 +267,9 @@ class TestsFlextInfraSemanticRenameSeed:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match="MissingFirst") as failure,
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="MissingFirst"
+            ) as failure,
         ):
             FlextInfraCodemodSemanticApply.build_rename_plan(
                 root, workspace, selections

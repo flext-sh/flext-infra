@@ -11,6 +11,7 @@ import json
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import (
     FlextInfraApplyRenames,
@@ -19,18 +20,18 @@ from flext_infra.codemod import (
 )
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _SECOND_RECEIVER = 2
 _MIN_CHANGED_FILES = 2
 
 
-@c.Tests.MARK.usefixtures("campaign_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("campaign_runtime")
 class TestsFlextInfraApplyRenames:
     """Campaigns change declared sources, preserve drivers, and prove convergence."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_imported_model_reference_keeps_lexical_bindings() -> None:
         """Native metadata rewires imported reads without rewriting local names."""
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_reference.py"
@@ -50,18 +51,20 @@ class TestsFlextInfraApplyRenames:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_imported_model_reference_rejects_receiver_collision() -> None:
         """A locally bound public receiver rejects the complete rewrite."""
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_collision.py"
-        with u.Tests.raises(ValueError, match="public import receiver is shadowed"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="public import receiver is shadowed"
+        ):
             u.Infra.retarget_imported_names(
                 fixture.read_text(encoding=c.DEFAULT_ENCODING),
                 "flext_infra",
                 ("models.FlextInfraModels", "m"),
             )
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def campaign_runtime(
         tmp_path: Path,
@@ -71,7 +74,7 @@ class TestsFlextInfraApplyRenames:
         u.Tests.provision_runtime_environment(tmp_path)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejected_joint_runtime_never_publishes_provider_or_receivers(
         tmp_path: Path,
     ) -> None:
@@ -288,11 +291,13 @@ class TestsFlextInfraApplyRenames:
         return root, python, projects, packages, provider, unrelated.read_bytes()
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "authority", ["workspace", "member", "standalone", "external"]
     )
-    @c.Tests.MARK.parametrize(c.ContextScope.OPERATION, ["class", "module"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.ContextScope.OPERATION, ["class", "module"]
+    )
     def test_provider_rename_reaches_all_native_consumer_scopes(
         tmp_path: Path,
         authority: str,
@@ -449,8 +454,8 @@ class TestsFlextInfraApplyRenames:
             tm.ok(u.Cli.process_succeeded(checked.outcome))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("old", "new"),
         [
             ("is_semantic_clone", "semantic_clone"),
@@ -547,8 +552,8 @@ class TestsFlextInfraApplyRenames:
         tm.that(definer.read_text(), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("failure", "error"),
         [
             ("collision", "destination is occupied"),
@@ -612,7 +617,7 @@ class TestsFlextInfraApplyRenames:
             u.Infra.open_project(
                 mod_workspace, project_roots=(mod_workspace,)
             ) as project,
-            u.Tests.raises(ValueError, match=error),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=error),
         ):
             FlextInfraCodemodRename.plan_candidates(
                 project, {path: source}, (declaration,), provider
@@ -642,7 +647,7 @@ class TestsFlextInfraApplyRenames:
         )
         return target
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_and_apply_preserve_drivers_and_reach_fixed_point(
         self,
         mod_workspace: Path,
@@ -684,8 +689,8 @@ class TestsFlextInfraApplyRenames:
         tm.that(second.files_changed, eq=0)
         tm.that(second.occurrences, eq=0)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("rows", "error"),
         [
             ("from,to\ncampaign_token,new\n", "header must be exactly"),
@@ -707,11 +712,11 @@ class TestsFlextInfraApplyRenames:
         target = self._seed(mod_workspace)
         original = target.read_bytes()
         (mod_workspace / "renames.csv").write_text(rows, encoding="utf-8")
-        with u.Tests.raises(ValueError, match=error):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=error):
             FlextInfraApplyRenames.run(self._request(mod_workspace, apply=True))
         tm.that(target.read_bytes(), eq=original)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_documentation_changes_without_mutating_executable_strings(
         self,
         mod_workspace: Path,
@@ -755,7 +760,7 @@ class TestsFlextInfraApplyRenames:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_owned_method_declarations_and_callers_rename_atomically(
         mod_workspace: Path,
     ) -> None:
@@ -802,7 +807,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(again.files_changed, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rope_uses_current_owner_and_preserves_alias_homonyms(
         mod_workspace: Path,
     ) -> None:
@@ -840,7 +845,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(second.occurrences, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_enum_constant_owner_preserves_value_and_quoted_class_identity(
         mod_workspace: Path,
     ) -> None:
@@ -892,7 +897,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(again.files_changed, eq=0)
         tm.that(again.occurrences, eq=0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_public_destination_prevents_text_publication(
         self,
         mod_workspace: Path,
@@ -907,11 +912,13 @@ class TestsFlextInfraApplyRenames:
         request = self._request(mod_workspace, apply=True).model_copy(
             update={"bindings": {"": ("definer.Public",)}},
         )
-        with u.Tests.raises(ValueError, match="no declared current public owner"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="no declared current public owner"
+        ):
             FlextInfraApplyRenames.run(request)
         tm.that(target.read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_untracked_unusual_filename_and_projection_exclusions(
         self,
         mod_workspace: Path,
@@ -931,7 +938,7 @@ class TestsFlextInfraApplyRenames:
         tm.that(authored.read_text(), eq="campaign_renamed_token")
         tm.that(projected.read_text(), eq=generated)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_driver_drift_refuses_candidate_without_overwriting_consumer(
         self,
         mod_workspace: Path,
@@ -968,7 +975,7 @@ class TestsFlextInfraApplyRenames:
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sibling_repositories_resolve_installed_provider_and_local_mro(
         mod_workspace: Path,
     ) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, tm, u
@@ -20,7 +21,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
     """Literal files retain native scope; discovery retains artifact exclusions."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_literal_excluded_stub_preserves_native_scope_and_config(
         real_python_package: Path,
         suite_runtime_root: Path,
@@ -92,7 +93,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_targets_keep_configured_excludes(
         real_python_package: Path,
         suite_runtime_root: Path,

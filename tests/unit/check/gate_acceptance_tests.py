@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry, FlextInfraWorkspaceChecker
 from flext_infra.gates import (
@@ -21,7 +22,7 @@ from tests import c, m, p, t, tm, u
 
 # Real gate pipelines dominate this module; measured up to 2.08 s at load5 38
 # against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +32,7 @@ class TestsFlextInfraGateAcceptance:
     """Observe acceptance through real checker and Ruff public boundaries."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_attestation_bootstrap_uses_workspace_v4_contract() -> None:
         """The imported owner publishes and verifies only the v4 tag root."""
         tm.ok(callable(u.Infra.git_capture_gate))
@@ -49,7 +50,7 @@ class TestsFlextInfraGateAcceptance:
             tm.that(required, has=field)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_capture_intent_requires_exactly_one_original_producer() -> None:
         """Current capture signatures retain portable intent without signing."""
         intent = m.Infra.GateExecutionIntent(requested_gates=(c.Infra.LINT,))
@@ -57,11 +58,13 @@ class TestsFlextInfraGateAcceptance:
             intent.model_dump_json(round_trip=True),
         )
         tm.that(restored, eq=intent)
-        with u.Tests.raises(ValueError, match="exactly one producer intent"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="exactly one producer intent"
+        ):
             m.Infra.GateExecutionIntent()
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_formatter_warnings_remain_execution_failures(
         tmp_path: Path,
     ) -> None:
@@ -101,7 +104,7 @@ class TestsFlextInfraGateAcceptance:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tooling_contract_rejects_retired_residual_policy() -> None:
         """The live typed owner round-trips without accepting residual exemptions."""
         lint = config.Infra.tooling.tools.ruff.lint
@@ -109,7 +112,9 @@ class TestsFlextInfraGateAcceptance:
             lint.model_dump_json(by_alias=True, exclude_computed_fields=True),
         )
         tm.that(restored.model_dump(), eq=lint.model_dump())
-        with u.Tests.raises(ValueError, match="fix-recipe-residual"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="fix-recipe-residual"
+        ):
             type(lint).model_validate_json(
                 tm.ok(
                     u.Cli.json_dumps({
@@ -124,7 +129,7 @@ class TestsFlextInfraGateAcceptance:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tooling_contract_rejects_retired_bandit_catalog() -> None:
         """An owner-specific security exemption cannot return through config."""
         tools = config.Infra.tooling.tools
@@ -134,12 +139,14 @@ class TestsFlextInfraGateAcceptance:
             exclude_computed_fields=True,
         )
         payload["bandit"] = {"authorized-exceptions": list[t.JsonValue]()}
-        with u.Tests.raises(m.ValidationError, match="bandit"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="bandit"
+        ):
             type(tools).model_validate(payload)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verdict", [False, True])
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verdict", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execution_params_round_trip_preserves_independent_verdict(
         tmp_path: Path,
         *,
@@ -220,14 +227,16 @@ class TestsFlextInfraGateAcceptance:
         )
         payload = execution.model_dump(mode="json", exclude_computed_fields=True)
         payload["issues"] = [{**issue.model_dump(mode="json"), "line": "invalid"}]
-        with u.Tests.raises(m.ValidationError, match="line"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="line"
+        ):
             m.Infra.GateExecution.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execution_params_rejects_invalid_native_outcome(tmp_path: Path) -> None:
         """An unknown native outcome cannot cross the validated model boundary."""
-        with u.Tests.raises(ValueError, match="outcome"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match="outcome"):
             m.Infra.GateExecutionParams.model_validate({
                 "project_dir": tmp_path,
                 "verdict": True,
@@ -238,8 +247,8 @@ class TestsFlextInfraGateAcceptance:
             })
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("broken", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
     def test_generic_fix_preserves_native_clean_or_error(
         tmp_path: Path,
         *,
@@ -279,8 +288,8 @@ class TestsFlextInfraGateAcceptance:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("fail_fast", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("fail_fast", [False, True])
     def test_failed_gate_preserves_only_executed_native_verdicts(
         tmp_path: Path,
         *,
@@ -343,8 +352,8 @@ class TestsFlextInfraGateAcceptance:
             tm.that(receipt.read_text(encoding="utf-8").strip(), empty=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("residual", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("residual", [False, True])
     def test_native_fix_accepts_only_postrepair_clean_state(
         tmp_path: Path,
         *,
@@ -384,7 +393,7 @@ class TestsFlextInfraGateAcceptance:
         tm.that(execution.raw_output.strip(), empty=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_fix_retains_the_requested_exit_and_check_accepts(
         tmp_path: Path,
     ) -> None:
@@ -410,7 +419,7 @@ class TestsFlextInfraGateAcceptance:
         tm.ok(gate.check(project, context).result.passed)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_fix_rejects_unrepairable_recipe_residue(tmp_path: Path) -> None:
         """An unsplittable identifier retains its native diagnostic, never a waiver."""
         project = u.Tests.mk_project(
@@ -450,8 +459,8 @@ class TestsFlextInfraGateAcceptance:
         tm.that(execution.raw_output.strip(), empty=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("residual", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("residual", [False, True])
     def test_markdown_fix_verifies_remaining_native_diagnostics(
         tmp_path: Path,
         *,
@@ -482,9 +491,11 @@ class TestsFlextInfraGateAcceptance:
         tm.that(source.read_text(encoding="utf-8"), lacks="# Title   ")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("check_only", [False, True])
-    @c.Tests.MARK.parametrize("residual", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "check_only", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("residual", [False, True])
     def test_fix_literal_selection_preserves_unselected_source(
         tmp_path: Path,
         *,
@@ -532,8 +543,8 @@ class TestsFlextInfraGateAcceptance:
         tm.fail(gate.check(project, context).result.passed)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_id",
         sorted(
             gate_id

@@ -10,10 +10,11 @@ from contextlib import redirect_stdout
 from io import StringIO
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +24,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
     """Behavior contract for test_infra_refactor_cli_models_workflow."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mod_cli_rejects_unknown_rule_ids_before_application(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -42,7 +43,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(capsys.readouterr().err, has="unknown codemod rule IDs")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mod_cli_accepts_repeated_typed_consumer_roots_and_rejects_missing_scope(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -74,8 +75,10 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(source.read_bytes(), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("kind", ["class", "module"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "kind", ["class", "module"]
+    )
     def test_native_rename_plan_captures_three_roots_before_any_effect(
         tmp_path: Path,
         kind: str,
@@ -170,7 +173,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_rename_plan_discovers_internal_consumers_from_composition(
         tmp_path: Path,
     ) -> None:
@@ -229,8 +232,8 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(source.read_text(), has="class Original:")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "output_kind", ["artifact", "source", "config", "metadata", "symlink"]
     )
     def test_semantic_rename_cli_protects_governed_output_identities(
@@ -314,7 +317,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
             tm.that(output.read_bytes(), eq=driver)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_enforce_cli_fails_on_manual_protocol_violation(
         tmp_path: Path,
     ) -> None:
@@ -351,7 +354,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(result, ne=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_imports_cli_resolves_without_root_state(tmp_path: Path) -> None:
         """Missing-imports resolves a name and writes no Rope data into the root."""
         workspace = u.Tests.mk_project(
@@ -385,7 +388,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(root_names, lacks="globalnames.json")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_wrapper_root_namespace_cli_dry_run_succeeds(tmp_path: Path) -> None:
         """Test wrapper root namespace cli dry run succeeds."""
         workspace = u.Tests.mk_project(
@@ -419,7 +422,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(source_file.read_text(encoding="utf-8"), has="c.Core.Tests")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_wrapper_root_namespace_cli_check_fails_when_changes_are_needed(
         tmp_path: Path,
     ) -> None:
@@ -452,7 +455,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
         tm.that(result, ne=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_wrapper_root_namespace_cli_apply_rewrites_file(
         tmp_path: Path,
     ) -> None:

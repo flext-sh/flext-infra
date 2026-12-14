@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraCli, infra
 from flext_infra.codegen import FlextInfraGatesCodegenQuality
-from tests import c, tm, u
+from tests import tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +24,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
     """CLI dispatch, argument parsing, and verdict classification."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dispatch_returns_int(tmp_path: Path) -> None:
         """main() dispatches constants-quality-gate command to handler."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -36,7 +37,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_json_format_exits_with_int(tmp_path: Path) -> None:
         """JSON mode returns an integer exit code."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -51,7 +52,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_text_format_exits_with_int(tmp_path: Path) -> None:
         """Text mode returns an integer exit code."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -66,13 +67,13 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         tm.that(result, is_=int)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_success_verdict_accepts_pass() -> None:
         """successful_verdict returns True for PASS."""
         tm.ok(FlextInfraGatesCodegenQuality.successful_verdict("PASS"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_success_verdict_rejects_conditional_pass() -> None:
         """successful_verdict returns False for removed conditional verdicts."""
         tm.that(
@@ -81,13 +82,13 @@ class TestsFlextInfraConstantsCodegenQualityGate:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_success_verdict_rejects_fail() -> None:
         """successful_verdict returns False for FAIL."""
         tm.ok(not FlextInfraGatesCodegenQuality.successful_verdict("FAIL"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_workspace_run_returns_report(tmp_path: Path) -> None:
         """Quality gate runs on real empty workspace without errors."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -116,7 +117,7 @@ class TestsFlextInfraConstantsCodegenQualityGate:
             tm.that(u.Cli.json_pick_int(after, metric), eq=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_build_report_uses_canonical_census_duplicates(
         tmp_path: Path,
     ) -> None:

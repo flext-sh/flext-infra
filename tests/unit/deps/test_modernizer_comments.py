@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
 from flext_infra.deps.phases import FlextInfraInjectCommentsPhase
 from tests import c, tm, u
 
@@ -24,7 +25,7 @@ class TestsFlextInfraDepsModernizerComments:
         return f"# [MANAGED] {owned}"
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_adds_banner() -> None:
         """Inject the canonical managed banner."""
         rendered = "[project]\nname = 'test'"
@@ -33,7 +34,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.ok(any("banner" in change for change in changes))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_injects_markers() -> None:
         """Report managed section marker injection."""
         rendered = "[project]\nname = 'test'\n[tool.pytest]"
@@ -41,7 +42,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.ok(any("marker" in change for change in changes))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_marks_project_keys_from_ssot() -> None:
         """[project] comments list preserve/overwrite keys from the managed file."""
         spec = tm.ok(u.Infra.pyproject_managed_file())
@@ -57,7 +58,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(custom_line, lacks="project metadata")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_marks_unlisted_tool_table_custom() -> None:
         """A [tool.*] table absent from conflict_sections is CUSTOM."""
         result, _changes = FlextInfraInjectCommentsPhase().apply(
@@ -66,7 +67,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result, has="# [CUSTOM] tool.bandit")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_removes_broken_group_section() -> None:
         """Remove unsupported dependency-group sections."""
         rendered = "[group.dev.dependencies]\npytest = '^7.0'"
@@ -75,14 +76,14 @@ class TestsFlextInfraDepsModernizerComments:
         tm.ok(any("broken" in change for change in changes))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_handles_optional_dependencies_dev() -> None:
         """Preserve development dependencies content."""
         rendered = "[project.optional-dependencies]\ndev = ['pytest']"
         result, changes = FlextInfraInjectCommentsPhase().apply(rendered)
         tm.that(("dev" in result) or bool(changes), eq=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_preserves_existing_markers(self) -> None:
         """Restamp a managed section from the SSOT, not a frozen phrase."""
         rendered = "# [MANAGED] build-system\n[build-system]"
@@ -90,7 +91,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result, has=self._owned_marker("build-system"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_apply_banner() -> None:
         """Return a change record when injecting the banner."""
         rendered = '[project]\nname = "test"\n'
@@ -99,7 +100,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(changes, has="managed banner injected")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_apply_markers() -> None:
         """Annotate governed tool sections with managed markers."""
         rendered = '[project]\nname = "test"\n[tool.pytest]\n'
@@ -107,7 +108,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result, has="[MANAGED]")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_apply_broken_group_section() -> None:
         """Report removal of an invalid dependency-group section."""
         rendered = '[group.dev.dependencies]\nrequests = "*"\n[project]\n'
@@ -116,7 +117,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(changes, has="broken [group.dev.dependencies] section removed")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_apply_with_optional_dependencies_dev() -> None:
         """Handle dotted development dependency declarations."""
         rendered = (
@@ -129,7 +130,7 @@ class TestsFlextInfraDepsModernizerComments:
             eq=True,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_repositions_marker_before_section(self) -> None:
         """Position a managed marker immediately before its section."""
         rendered = (
@@ -142,7 +143,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(lines[pyrefly_idx - 1], eq=self._owned_marker("tool.pyrefly"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_removes_auto_banner_and_auto_marker() -> None:
         """Replace superseded automatic banner and marker variants."""
         rendered = (
@@ -157,7 +158,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result, starts=c.Infra.BANNER)
         tm.fail("[AUTO]" in result)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_marks_pytest_and_coverage_subtables(self) -> None:
         """Annotate governed pytest and coverage subtables from the SSOT."""
         rendered = (
@@ -168,7 +169,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result, has=self._owned_marker("tool.pytest.ini_options"))
         tm.that(result, has=self._owned_marker("tool.coverage.report"))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_deduplicates_family_markers(self) -> None:
         """Emit one marker for multiple tables in the same tool family."""
         rendered = (
@@ -178,7 +179,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(result.count(self._owned_marker("tool.coverage")), eq=1)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_phase_is_idempotent_on_managed_content() -> None:
         """Produce byte-identical output and no changes on a second pass."""
         rendered = (
@@ -193,7 +194,7 @@ class TestsFlextInfraDepsModernizerComments:
         tm.that(second_changes, empty=True)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_normalizes_leading_parse_trivia() -> None:
         """Keep the managed banner byte-identical after TOML parse/render."""
         phase = FlextInfraInjectCommentsPhase()
@@ -201,7 +202,7 @@ class TestsFlextInfraDepsModernizerComments:
         without_trivia, _changes = phase.apply('[project]\nname = "test"\n')
         tm.that(with_trivia, eq=without_trivia)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inject_comments_is_idempotent_when_marker_precedes_blank_line(
         self,
     ) -> None:

@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
+import flext_infra
 from flext_infra import r, u as infra_u
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
 from tests import c, m, p, tm, u
@@ -46,7 +47,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
     """The remedy names ``make setup`` only for the native outdated exit."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("return_code", "timed_out", "signal", "remedied"),
         [
             (1, False, None, True),
@@ -94,7 +95,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSyncUnit:
         tm.that(_REMEDY in message, eq=remedied)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("gitmodules", "all_packages"),
         [
             (None, False),
