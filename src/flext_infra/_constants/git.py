@@ -101,6 +101,13 @@ class FlextInfraConstantsGit:
     "Canonical upstream remote name."
     GIT_EXIT_NEGATIVE: ClassVar[int] = 1
     "Exit status a Git predicate command documents for a negative answer."
+    GIT_MERGE_PROBE_CONFIG: ClassVar[str] = "core.commitGraph=false"
+    (
+        "Config the merge probe runs under: git 2.56.1 merge-tree reads a "
+        "gitlink's submodule commits against the superproject commit-graph and "
+        "aborts with 'invalid commit position' (flext, aihub-vkb1j.47.3); the "
+        "graph only accelerates the walk, so the merged tree is the same."
+    )
     GIT_URL_SCHEME_PREFIX: ClassVar[str] = "git+"
     "PEP 508 direct-reference prefix that marks a Git dependency source."
     GIT_PORCELAIN_PATH_OFFSET: ClassVar[int] = 3

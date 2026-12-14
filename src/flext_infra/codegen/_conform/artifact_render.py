@@ -978,6 +978,13 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                         *codegen.toolchain.dependency_cooldown_exceptions,
                     })
                 ),
+                "managed_dev_dependencies": tuple(
+                    sorted({
+                        name
+                        for line in codegen.scaffold.project.dev
+                        if (name := u.Infra.dep_name(line))
+                    })
+                ),
                 "checkout_submodules": (
                     codegen.checkout_submodules_overrides.get(
                         dist,
