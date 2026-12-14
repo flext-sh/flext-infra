@@ -42,7 +42,7 @@ Infra:
     # rvben.rumdl editor extension reads .rumdl.toml: markdownlint is retired
     # from CLI and editor alike, so its ignore projection is too.
     - path: .markdownlintignore
-      evidence: '# @flext-regenerate: make gen'
+      evidence: '# @flext-regenerate: make check'
     # Pre-marker generations carry no banner; the retired installer's own
     # header proves machine provenance so consumers keep no stale copy.
     - path: .github/scripts/install-git-hooks.sh
@@ -1727,7 +1727,7 @@ Infra:
         - ".jscpd.json"
       # The generated toolchain config and launcher must reach a clean
       # CI checkout, so the deny-first root cannot swallow them;
-      # `make gen` owns their content.
+      # `make check` owns their content.
       - name: "Documentation"
         profiles: [ workspace ]
         patterns:
@@ -2402,7 +2402,7 @@ Infra:
           # policy: no ignore_errors, unapproved Ruff ignore or relaxed strictness.
           enforce: [ ENFORCE-020 ]
           # CUSTOM vs MANAGED (humans read comments; this block is the owner):
-          #   conflict_sections = MANAGED tables (template wins on make gen)
+          #   conflict_sections = MANAGED tables (template wins on make check)
           #   preserve_project_keys = CUSTOM [project] keys (live wins on merge)
           #   [project] keys the template writes that are not in preserve_project_keys
           #     (requires-python) are MANAGED; live dependencies stay CUSTOM and
