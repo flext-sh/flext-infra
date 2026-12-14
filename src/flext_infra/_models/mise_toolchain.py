@@ -570,7 +570,7 @@ class FlextInfraModelsMiseToolchain:
             m.Field(
                 description=(
                     "Additional installed distributions bound to explicit local "
-                    "sources by make setup FLEXT; a relative source resolves "
+                    "sources by the workspace editable service; relative paths resolve "
                     "against that FLEXT workspace; cannot conflict with it"
                 )
             ),

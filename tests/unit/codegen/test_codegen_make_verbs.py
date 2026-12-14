@@ -150,7 +150,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             has=(
                 f"_builtin-{c.Infra.VERB_CHECK_FULL}:\n"
                 f"\t+@$(SELF_MAKE) _activated-{c.Infra.VERB_CHECK} "
-                f"CHECK_PHASE={c.Infra.CheckPhase.COMPLETE}"
+                f"FLEXT_INTERNAL_CHECK_PHASE={c.Infra.CheckPhase.COMPLETE}"
             ),
         )
         tm.that(makefile, has="_builtin_check_all: _builtin_require_environment")

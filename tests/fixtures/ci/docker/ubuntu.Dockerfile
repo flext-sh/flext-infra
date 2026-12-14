@@ -57,7 +57,7 @@ RUN metadata_bare="$(git --git-dir=/workspace/.git rev-parse --is-bare-repositor
 # setup verb directly: any non-zero status fails the build.
 # The setup RUN receives GitHub's credential only through a BuildKit secret.
 # Never persist build credentials in ARG, ENV, layers, or image configuration.
-ENV CI=Y
+ARG GITHUB_ACTIONS
 RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN,required=true \
     make setup
 # End SECTION: bootstrap proof

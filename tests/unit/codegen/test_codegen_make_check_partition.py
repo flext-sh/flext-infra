@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         [
             (
                 c.Infra.CheckPhase.PRIMARY,
-                f"make {c.Infra.VERB_CHECK} CHECK_PHASE={c.Infra.CheckPhase.PRIMARY}",
+                f"make {c.Infra.VERB_CHECK}",
             ),
             (c.Infra.CheckPhase.COMPLETE, f"make {c.Infra.VERB_CHECK_FULL}"),
         ],
@@ -58,46 +58,10 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL])
-    def test_complete_workflow_accepts_the_explicit_full_verb(verb: str) -> None:
-        """Both typed spellings retain the same complete workflow transport."""
-        payload = config.Infra.codegen.make.model_dump(
-            mode="json", exclude_computed_fields=True
-        )
-        payload["workflow"] = [
-            {**row, "verb": verb}
-            if row["verb"] == c.Infra.VERB_CHECK
-            and row["phase"] == c.Infra.CheckPhase.COMPLETE
-            else row
-            for row in u.Tests.json_rows(payload, "workflow")
-        ]
-        make = m.Infra.MakeSpec.model_validate(payload)
-        complete = next(
-            step
-            for step in make.workflow
-            if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-            and step.phase == c.Infra.CheckPhase.COMPLETE
-        )
-        tm.that(complete.make_command, eq=f"make {c.Infra.VERB_CHECK_FULL}")
-        tm.that(make.approval_wrapper_verbs, has=c.Infra.VERB_CHECK)
-        tm.that(make.approval_wrapper_verbs, has=c.Infra.VERB_CHECK_FULL)
-
-    @staticmethod
-    @c.Tests.MARK.parametrize("verb", (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL))
-    def test_complete_check_is_not_a_required_ci_milestone(verb: str) -> None:
-        """Complete checking keeps its explicit qualification demand in CI."""
-        payload = config.Infra.codegen.make.model_dump(
-            mode="json", exclude_computed_fields=True
-        )
-        payload["workflow"] = [
-            {**row, "verb": verb, "contexts": ["local", "ci"]}
-            if row["verb"] in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-            and row["phase"] == c.Infra.CheckPhase.COMPLETE
-            else row
-            for row in u.Tests.json_rows(payload, "workflow")
-        ]
-        with u.Tests.raises(e.PydanticValidationError, match="CI requires setup"):
-            m.Infra.MakeSpec.model_validate(payload)
+    def test_approval_wrappers_follow_routine_validation() -> None:
+        """Only routine approvals can declare CI wrappers."""
+        make = config.Infra.codegen.make
+        tm.that(make.approval_wrapper_verbs, eq=make.approval_verbs)
 
     @staticmethod
     def test_sonarcloud_render_contract_round_trips_typed_configuration() -> None:
@@ -305,8 +269,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     def test_ci_workflow_runs_only_the_ci_partition() -> None:
         """The CI job runs each approval verb once, in order, under the CI token.
 
-        CI never runs the pre-commit hook verb or the local partition. The
-        operator-dispatched complete qualification retains the CI token.
+        CI runs setup, the primary check and incremental tests.
         """
         make = config.Infra.codegen.make
         steps = u.CodegenTestSupport.Ci.ci_job_steps(
@@ -324,16 +287,9 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         for position, row in zip(positions, rows, strict=True):
             tm.that(
                 commands[position],
-                eq=f"{make.ci.variable}={make.ci.value} {row.make_command}",
+                eq=row.make_command,
             )
-        complete = next(
-            step for step in steps if step.get("id") == "qualification-check"
-        )
-        tm.that(
-            complete["run"],
-            eq=f"{make.ci.variable}={make.ci.value} make {c.Infra.VERB_CHECK_FULL}",
-        )
-        tm.that(complete["if"], has="inputs.full_check == true")
+        tm.that(identifiers, lacks="qualification-check")
         local = f"{make.ci.variable}={make.ci.local_value} make"
         tm.fail(any(local in command for command in commands))
         tm.fail(any("make pre-commit" in command for command in commands))
@@ -478,7 +434,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 if str(step.get("id", "")).startswith("approval-")
             ),
             eq=tuple(
-                f"{active.ci.variable}={active.ci.value} {step.make_command}"
+                step.make_command
                 for step in active.workflow
                 if "ci" in step.contexts
             ),

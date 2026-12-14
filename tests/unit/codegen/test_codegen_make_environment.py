@@ -887,7 +887,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 cwd=checkout,
                 env={
                     **active_env,
-                    make.ci.variable: make.ci.value,
+                    make.ci.remote_variable: make.ci.remote_value,
                     **u.Tests.cold_mise_environment(receipts),
                 },
             ),

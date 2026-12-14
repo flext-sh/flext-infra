@@ -491,20 +491,10 @@ Root CI checks out its declared submodules and installs that same composed works
 noneditable; `--no-editable` changes installation mode, not dependency origins.
 Independent checkouts and member CI retain their own native project contracts and
 committed member locks. Their locks pin the FLEXT distributions they consume.
-To develop against a FLEXT checkout, a standalone member or external consumer runs
-`make setup FLEXT=<path>` (operator ruling 2026-10-24, tracker memory
-`operator-ruling-2026-10-24-setup-flext-editable-param`). After the frozen sync,
-setup reinstalls as editable, into that repository's own physical environment,
-every FLEXT distribution it installed from its lock and that the workspace at
-`<path>` provides (its root and each `.gitmodules` member). The typed owner
-`flext-infra workspace flext-editable` performs that selection and records it in
-the environment-owned `flext-editable-selection.json` receipt at
-`c.Infra.FLEXT_EDITABLE_SELECTION_RELATIVE_PATH` under the runtime root.
-The environment provenance gate admits an editable FLEXT distribution only when
-that receipt names it and the run is not CI. A plain `make setup` restores the
-locked installs and removes the receipt, and CI rejects the input. This replaces
-`FLEXT_INFRA_EDITABLE_SUPPLIER_ROOT`, persisted supplier selection and the synthetic
-local/standalone/editable resolver, which are retired without a compatibility route.
+A consumer installs its declared project and locked dependency graph with
+`make setup`. The lower-level `flext-infra workspace flext-editable` service
+owns external source binding and its environment-owned selection receipt.
+CI provisions from the committed lock.
 
 The existing editable request's `candidate_environment` is an explicit physical
 environment owned by the same runtime. Election, package observation, installation
@@ -995,7 +985,7 @@ no alternate bootstrap marker and never relaxes generation's authored guard.
 `require-facade-mro-completeness` is a phase law, not an independently declared
 public selector. The current `config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
-`make mod RULES=callback:facade-components` selects that concrete owner. A single
+The refactor CLI can select the concrete callback:facade-components rule. A single
 `RULES` ID uses owner selection, multiple IDs select the rule catalog, and
 `LAWS` selects an enforcement theme. The preflight rejects unknown or ambiguous
 authored owners before queueing; generated IDs resolve in the native plan.
@@ -1382,9 +1372,9 @@ Before accepting a phase, retain evidence of complete consumer rewiring and
 superseded-path removal, domain-correct reuse and net-negative simplification
 without functional reduction. Global make-check/verification-loop own runtime,
 native gates and receipt requirements. A successful publication is not proof of
-lint/type/test success or idempotence: run `make check` twice on the unchanged
-candidate, then validate runtime and run `make tests`; report failed or unexecuted
-scopes. After a source change, restart with `make setup` before `make check`.
+lint, type and test success. Run `make check` once on the candidate, validate
+runtime and run `make tests`. Record failed or unexecuted scopes. After a source
+change, restart with `make setup` before `make check`.
 
 Security gates reuse the gate-base source discovery (`source_scan.roots`) and
 native runner. Explicit file targets and generated Python remain auditable;
@@ -1489,8 +1479,8 @@ Generation is also the single writer under deletion (`flext-b4gw3.6`): a
 contract carrying the projection docstring whose model is gone retires from its
 authored holder, and a generated protocol module left without models retires
 whole. The retirement is hidden from the rest of the same candidate, so the `p`
-facade and the `_protocols` lazy exports drop the retired holder in that run and
-a second `make check` writes nothing. Authored contracts are never retired.
+facade and the `_protocols` lazy exports drop the retired holder in the same run.
+Authored contracts are never retired.
 Persisted model fields name their concrete model directly (ADR-018 amendment
 2026-11-09), and consumers receive the `p` contract; the deferred
 `t.schema_for_model` form is no longer used at the field boundary. This is
@@ -1856,10 +1846,8 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 `make setup` provisions the declared frozen locks; only `make upg` resolves
 updates and writes them. The ordinary validation operations are `make check`
-and `make tests`. Request `make check-full` and `make tests-full` on demand or
-whenever the active acceptance requires complete evidence. An acceptance that
-requires complete checks or slow tests still requires that evidence; primary or
-fast CI cannot satisfy it.
+and `make tests`. Only an explicit operator request runs `make mod`, `make check-full` or
+`make tests-full` outside the validation cycle.
 
 `make tests` uses the persistent Testmon owner's native incremental selection over
 the complete applicable population
@@ -1887,25 +1875,15 @@ cold lane (a fresh worktree, or a lock or toolchain change) and the next
 `make tests` is incremental. It is a distinct operation, not an alias for
 incremental execution. Checks and tests are independent native operations.
 `flext-infra workspace tests --repository-root <root> --scope all` runs without
-requiring a prior check receipt. The public development commands are `make setup`,
-`make upg`, `make check`, `make tests`, `make check-full` and `make tests-full`;
-`make help` also lists the other declared operations and their inputs. Bare
-`make check` selects primary admission. `make check-full` is the canonical public
-entry for complete validation through the same checker, activation and
-`pre-check`, `_custom-check` and `post-check` extension contract. Its checker phase
-is complete even when the invoking Make environment selects primary. It retains
-the full form's existing host admission, local convergence and read-only CI and
-commit behavior. Ordinary `check` and `tests` selection stays unchanged, and CI's
-`full_check` input remains opt-in. Existing callers may continue to use
-`CHECK_PHASE=complete`; the internal phase and receipt identities remain unchanged.
-CI applies the check wrapper-parity requirement to `_custom-check-full` as well:
-an extension must chain `_builtin-check-full`, which enters the existing checker
-and its hooks.
-`MakeOperationSpec.make_command` projects `make check-full` for a complete check
-workflow row and an explicit primary phase for a primary row, so neither inherits
-an ambient checker phase. The typed workflow retains `check` with `phase=complete`
-and also accepts an explicit `check-full` row with complete evidence. The legacy
-invocation `make check CHECK_PHASE=complete` remains supported. In both phases,
+requiring a prior check receipt. The development entry points are `make setup`, `make
+check`, `make tests`,
+`make mod`, `make check-full` and `make tests-full`. Each takes its operation
+from the verb alone. The runner supplies GitHub Actions or prek stage identity.
+The primary and complete check verbs use the same checker and pre-check,
+custom-check and post-check hooks. Operators may explicitly request a full check, full
+tests or refactoring.
+The validation cycle runs setup, primary checking and incremental tests. The typed
+workflow preserves each phase for receipts. In both phases,
 locally and in CI, gate capture
 invokes `check run` with `scope=all` explicitly from the selected `PROJECT_ROOT`.
 The checker selects that repository and its governed members declared in
@@ -1928,8 +1906,8 @@ derives its gates from `make.check_prerequisite_gates`; the complete phase
 retains the full configured check inventory and its context partitions. Both use
 the same native checker, original capture and SARIF publisher. Test owners execute
 their native engines and report the original outcome; missing, red or old check
-receipts never block testing. Complete check and test evidence remains necessary
-when the active integration or completion criteria require it.
+receipts never block testing. CI and integration validate with the primary check and
+incremental tests.
 The Make handler converges generation, repairs and formatting before either phase
 in the local or unset CI context. CI and commit-hook tokens (`Y` and `C`) skip
 convergence. The native
@@ -1938,29 +1916,11 @@ validation adds conformance observation with `scope=self` and documentation
 validation/audit for the invoked root after the captured gates. These additional
 root checks have their own target selection. A primary receipt does not include
 those additional checks.
-Full operations run when explicitly requested by the operator; invoking bare
-`make check` or `make tests` does not select them. The documentation workflow
-retains `make setup`, `make build` and one check of the tree used to build the site.
-Its `full_check` boolean on `workflow_dispatch` is optional and defaults to false.
-Automatic pushes and dispatches with that default select the typed primary check
-row. Only `workflow_dispatch` with `full_check=true` selects the complete row,
-rendered as `make check-full`; the primary step uses the exact complementary
-condition. Both checks inherit `make.ci.value` from the Docs job environment,
-preserve the original failure and scoped report uploads, and run only after a
-successful build. Docs retains its `push` and `workflow_dispatch` triggers and
-does not select `tests-full`. A primary Docs result proves only its declared phase.
-The CI workflow also exposes an optional `full_check` boolean on
-`workflow_dispatch` and `workflow_call`, defaulting to false. It runs
-`make check-full` with `make.ci.value`, in addition to the unchanged required CI
-operations. It preserves read-only CI execution and the CI gate partition while
-adding conformance and documentation validation; it does not attest the complete
-local gate inventory. The workflow records the candidate SHA and uploads that
-check's receipts through the same artifact owner; a primary-only result is
-not complete-check evidence.
-Infra's authored `Full native test qualification` post-step runs
-`CI=Y make tests-full` after successful prior steps on `workflow_dispatch` with
-`full_check=true`. Its event guard excludes `workflow_call`. Ordinary push and
-pull-request approval retain setup, primary checking and incremental fast tests.
+Routine validation runs `make setup`, `make check` and `make tests`.
+Docs builds the site from its checkout. CI owns the primary check for that revision.
+CI saves the candidate SHA, native receipts and failure reports. The three
+operator commands `make mod`, `make check-full` and `make tests-full` run only
+on explicit request, separately from routine validation and CI.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
@@ -2104,13 +2064,8 @@ activates once, runs its pre hook, handler and post hook once, and a failure
 prevents later effects. Initial provisioning remains the responsibility of
 `make setup`. Public Make commands own the activation boundary and can be
 invoked directly.
-The builtin for `make check-full` enters the existing private `_activated-check`
-dispatch with an explicit `CHECK_PHASE=complete` argument. This entry validates
-the environment and elects the existing `pre-check`, chosen handler and
-`post-check` family without repeating the public Mise or direnv activation.
-The selected context's whole-verb or wrapper contract remains in force, and the
-complete phase propagates through private submakes despite an original
-`CHECK_PHASE=primary` argument.
+The full check selects complete evidence inside the activated check handler,
+using the same environment and hook family as the primary check.
 
 <!-- Contract revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>. -->
 The generation CLI reports repository, planned-file and written-file counts from
@@ -3086,7 +3041,7 @@ prefix for these verbs.
   deadline, and a vanished ticket fails the admission.
 - A full-weight run that succeeded in a checkout is refused before it queues while
   its repeat window in `Infra.gate_admission.repeat` is open: `make check-full`
-  (or `make check CHECK_PHASE=complete`),
+,
   `make tests-full`, `make mod` without `LAWS`/`RULES`, and `make mod` repeating the
   same selection. `u.Infra.gate_repeat_refuse` exits 75 and names the earlier run,
   the time left and the declared lighter form. `u.Infra.gate_repeat_record` keeps the
@@ -3309,7 +3264,7 @@ includes.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
-Local source binding remains part of `make setup FLEXT=<workspace>`. The frozen
+The native workspace editable service owns explicit local source binding. The frozen
 UV installation is mandatory and continues to own the complete dependency
 graph. The subsequent source-only pip step runs in the consumer's physical
 Python environment with native `--no-config --no-deps`: supplier configuration
@@ -3678,7 +3633,7 @@ checkpoint, not another architecture SSOT:
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
 4. Repair canonical sources, not projections; run `make setup` and `make check`,
-   repeating after changes until two consecutive checks publish no changes.
+   running it again only after repairing a failure or changing the revision.
    Generalize recurring causes at the existing rule/semantic owner.
 5. Use the existing custom `refactor ast` and `refactor violations-sweep` CLI owners,
    verifying their current help. Record per-rule before/after and full-catalog
@@ -4524,8 +4479,7 @@ configuration or provisioned toolchain capability. Removing that ownerless
 best-effort advertisement removes no supported acceptance capability: it never
 contributed a truthful verdict. Registered rule diagnostics remain unchanged;
 no dictionary, installation, provider or suppression replaces the hook.
-The file check remains bounded; request `make check-full` when the active
-acceptance requires complete checking.
+The routine check uses the primary phase.
 
 Trailing comma layout has one owner: Ruff's formatter. The tooling SSOT records
 the removal of redundant `missing-trailing-comma` (COM812) lint enforcement using
@@ -4552,9 +4506,7 @@ Local runs, CI, and hooks derive their gates from the same active set and from
 each gate's declared stage (`c.Infra.GateStage` in the registry row, or `stage` on a
 `make.project_check_gates` entry); no hand-kept gate list exists. Phase selection
 comes first: primary uses `make.check_prerequisite_gates` in every context.
-For complete checking (`make check-full`), the local or unset CI context selects
-the complete active set, the CI context selects `make.check_gates_ci`, and the
-commit context selects `make.pre_commit_check_gates`. Ruff and
+Only an explicit local operator request selects the complete check. Ruff and
 Pyrefly are the only Python analyzers: Ruff owns formatting and lint, Pyrefly
 owns whole-program type analysis, and no second type checker runs beside them
 (operator order 2026-11-13, `ag-6w7a`). Ruff uses one shared external cache

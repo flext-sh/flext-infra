@@ -257,6 +257,10 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
                     env=environment,
                 )
             )
+        if phase is not None:
+            tm.that(process.stderr, has="Standard development verbs take no parameters")
+            tm.fail(u.Cli.process_succeeded(process.outcome))
+            return
         tm.that("Refused: 5-minute load average" in process.stderr, eq=refused)
         if len(goals) == 1:
             tm.that("of 'check-full'" in process.stderr, eq=refused)
@@ -297,13 +301,12 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             ),
         )
         selector = [] if phase is None else [f"CHECK_PHASE={phase.value}"]
-        ci = config.Infra.codegen.make.ci
         with u.Tests.env_vars_context(vars_to_clear=("CHECK_PHASE",)):
             process = tm.ok(
                 u.Tests.run_isolated_make(
                     ["--no-print-directory", *goals, *selector],
                     cwd=root,
-                    env={ci.variable: ci.pre_commit_value},
+                    env={c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: "pre-commit"},
                 ),
             )
         tm.that(process.stderr, lacks="Refused: 5-minute load average")
@@ -331,12 +334,16 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", verb],
                 cwd=root,
-                env={make.ci.variable: make.ci.value},
+                env={make.ci.remote_variable: make.ci.remote_value},
             )
         )
         tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
         tm.that(
             process.stderr,
-            has=f"Approval stage _custom-{verb} must chain _builtin-{verb}",
+            has=(
+                "Operator-only verbs cannot run in CI or Git hooks"
+                if verb == c.Infra.VERB_CHECK_FULL
+                else f"Approval stage _custom-{verb} must chain _builtin-{verb}"
+            ),
         )
         tm.that(process.stdout, lacks="CUSTOM_REPLACEMENT_RAN")

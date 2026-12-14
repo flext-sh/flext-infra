@@ -92,7 +92,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         make = config.Infra.codegen.make
         environment = {"GIT_ALLOW_PROTOCOL": "file:https:ssh"}
         if ci:
-            environment[make.ci.variable] = make.ci.value
+            environment[make.ci.remote_variable] = make.ci.remote_value
         return tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "setup"],

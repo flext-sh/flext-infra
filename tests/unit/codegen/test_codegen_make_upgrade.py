@@ -442,7 +442,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         native_environment = {
             **hermetic_git_environment,
             "UV_OFFLINE": c.ParserBooleanToken.ZERO,
-            inputs.spec.make.ci.variable: inputs.spec.make.ci.value,
+            inputs.spec.make.ci.remote_variable: inputs.spec.make.ci.remote_value,
         }
         setup = tm.ok(
             u.Tests.run_isolated_make(["setup"], cwd=root, env=native_environment),

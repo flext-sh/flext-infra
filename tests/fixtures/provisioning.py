@@ -214,9 +214,7 @@ def _provision_consumer_template(
     ):
         output = tm.ok(
             u.Tests.run_isolated_make(
-                [verb, f"FLEXT={superproject}"]
-                if verb == "setup" and superproject
-                else [verb],
+                [verb],
                 cwd=root,
                 env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]},
             ),
@@ -227,6 +225,12 @@ def _provision_consumer_template(
             eq=True,
             msg=output.stdout + output.stderr,
         )
+        if verb == "setup" and superproject:
+            tm.ok(workspace.FlextInfraWorkspaceFlextEditable.execute_request(
+                m.Infra.FlextEditableRequest(
+                    repository_root=root, flext_root=Path(superproject)
+                )
+            ))
         if verb == "upg":
             u.Tests.git_bootstrap(
                 root,

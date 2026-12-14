@@ -80,13 +80,13 @@ Infra:
     repeat:
       check:
         window_seconds: 1800
-        lighter: CHECK_PHASE=primary make check
+        lighter: make check
       tests_full:
         window_seconds: 3600
         lighter: make tests (incremental Testmon selection)
       mod_full:
         window_seconds: 7200
-        lighter: make mod LAWS=<law ids> or make mod RULES=<rule ids>
+        lighter: make check
       mod_selection:
         window_seconds: 300
         lighter: make mod with a different LAWS or RULES selection

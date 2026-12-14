@@ -32,7 +32,7 @@ class TestsFlextInfraCiFastTests:
         )
         rendered = tm.ok(u.Cli.template_render(self.ci_template, spec))
         setup = rendered.find("make setup (blocking)")
-        check = rendered.find("make check CHECK_PHASE=primary (blocking)")
+        check = rendered.find("make check (blocking)")
         tests = rendered.find("make tests (blocking)")
         tm.that(setup, ne=-1)
         tm.that(check > setup, truth=True)

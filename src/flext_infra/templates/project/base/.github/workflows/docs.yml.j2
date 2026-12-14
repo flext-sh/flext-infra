@@ -18,12 +18,6 @@ name: Docs
 {% endfor %}
       - ".github/workflows/docs.yml"
   workflow_dispatch:
-    inputs:
-      full_check:
-        description: Run the complete check after building documentation.
-        required: false
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -42,6 +36,10 @@ jobs:
     # ci_package_registry_read: make check resolves their GitHub Packages.
     permissions:
       contents: read
+{%- if docs_site_publish %}
+      actions: read
+      checks: read
+{%- endif %}
 {%- if packages_read %}
       packages: read
 {%- endif %}
@@ -70,23 +68,18 @@ jobs:
       - name: Build site
         run: make build
 
-      # One check per run, on the tree the site was built from.
-{%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
-{%- if loop.first %}
-      - name: Check documentation sources
-        if: {% raw %}${{ !(github.event_name == 'workflow_dispatch' && inputs.full_check == true) }}{% endraw %}
-        run: {{ step.make_command }}
-{%- endif %}
-{%- endfor %}
-{%- for step in make.workflow if step.verb in ("check", "check-full") and step.phase == "complete" %}
-{%- if loop.first %}
-      - name: Check documentation and projections
-        if: {% raw %}${{ github.event_name == 'workflow_dispatch' && inputs.full_check == true }}{% endraw %}
-        run: {{ step.make_command }}
-{%- endif %}
-{%- endfor %}
-
 {%- if docs_site_publish %}
+
+      - name: Require successful CI for the Pages revision
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event push \
+            --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run"
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --exit-status
 
       # The site artifact exists only to feed deploy on main; an integration
       # push proves the build and uploads nothing.

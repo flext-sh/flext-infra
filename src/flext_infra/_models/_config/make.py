@@ -288,11 +288,7 @@ class FlextInfraModelsConfigMake(
         @property
         def make_command(self) -> str:
             """Canonical Make transport for this typed workflow operation."""
-            return f"make {self.make_verb}" + (
-                f" CHECK_PHASE={self.phase}"
-                if self.make_verb == c.Infra.VERB_CHECK
-                else ""
-            )
+            return f"make {self.make_verb}"
 
         @m.model_validator(mode="after")
         def _validate_phase(self) -> Self:
@@ -1113,6 +1109,14 @@ class FlextInfraModelsConfigMake(
                     f"{required_profiles!r}"
                 )
                 raise ValueError(msg)
+            for step in (*self.workflow, *self.lifecycle_steps):
+                if step.make_verb in {
+                    c.Infra.VERB_CHECK_FULL,
+                    c.Infra.VERB_TEST_FULL,
+                    c.Infra.GATE_ADMISSION_MODIFICATION,
+                }:
+                    msg = f"{step.make_verb} requires an explicit operator invocation"
+                    raise ValueError(msg)
             approval = tuple(step for step in self.workflow if "ci" in step.contexts)
             milestones = (
                 (c.Infra.VERB_CHECK, c.Infra.CheckPhase.PRIMARY),
@@ -1182,7 +1186,6 @@ class FlextInfraModelsConfigMake(
             for step in self.workflow:
                 if step.verb == c.Infra.VERB_TEST:
                     self._validate_test_admission(step)
-            self._validate_admission_requirements()
 
         def _validate_test_admission(self, tests: p.Infra.MakeWorkflowStepSpec) -> None:
             """Require primary evidence in every context of each test invocation.
@@ -1208,43 +1211,6 @@ class FlextInfraModelsConfigMake(
                     "tests require fresh global primary check evidence: "
                     "every tests context must require the primary check phase"
                 )
-                raise ValueError(msg)
-
-        def _validate_admission_requirements(self) -> None:
-            """Keep initial source, behavioral and complete acceptance distinct.
-
-            Raises:
-                ValueError: If tests lack global primary admission or complete
-                    check lacks prior behavioral admission outside the commit hook.
-
-            """
-            tests = next(
-                step for step in self.workflow if step.verb == c.Infra.VERB_TEST
-            )
-            complete = next(
-                step
-                for step in self.workflow
-                if step.verb in {c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL}
-                and step.phase == c.Infra.CheckPhase.COMPLETE
-            )
-            if not any(
-                required.step == tests.identity
-                and set(required.contexts) == set(complete.contexts) - {"pre_commit"}
-                for required in complete.requires
-            ):
-                msg = "complete check requires native tests outside the commit hook"
-                raise ValueError(msg)
-            final_tests = next(
-                step
-                for step in reversed(self.workflow)
-                if step.verb == c.Infra.VERB_TEST
-            )
-            if not any(
-                required.step == complete.identity
-                and set(required.contexts) == set(final_tests.contexts)
-                for required in final_tests.requires
-            ):
-                msg = "final native tests require complete check acceptance"
                 raise ValueError(msg)
 
         def _validate_docs_policy(self) -> None:
@@ -1285,17 +1251,7 @@ class FlextInfraModelsConfigMake(
         @property
         def approval_wrapper_verbs(self) -> tuple[str, ...]:
             """Every public form of an approval operation retains its native handler."""
-            return tuple(
-                dict.fromkeys(
-                    step.make_verb
-                    for step in self.workflow
-                    if step.verb in self.approval_verbs
-                    or (
-                        step.verb == c.Infra.VERB_CHECK_FULL
-                        and c.Infra.VERB_CHECK in self.approval_verbs
-                    )
-                )
-            )
+            return self.approval_verbs
 
         @m.computed_field
         @property
