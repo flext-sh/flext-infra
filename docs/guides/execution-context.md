@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.6 supersedes 2026-12-13.5.
+Revision 2026-12-13.7 supersedes 2026-12-13.6.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -910,6 +910,25 @@ guides, site configuration, presentation metadata and stale generated API remova
 not admit that complete bundle. If the declared public operation cannot isolate
 the authorized destinations, leave projections unchanged and return the planned
 scope for an owner-level decision; do not invent a CLI selector or another renderer.
+
+When generation supplies candidate files, documentation derives metadata, module
+membership and public exports from that same candidate. Reuse the invocation's
+Rope source view through the bundle and API readers, including planned additions
+and removals. A physical `glob`, initializer read or pyproject read must not replace
+the supplied source authority. Keep the engine open only while rendering; the
+bundle retains bytes, destinations and physical source witnesses, not a live engine.
+Public tests compare literal expected artifacts for published and planned sources,
+preserve the input tree during planning, and still require subsequent generation
+and CHECK to find no drift.
+
+Ruff's first-party import classification also includes owned auxiliary namespaces
+from native source discovery and the candidate view, including custom namespaces.
+Production dependency analysis
+retains its narrower ownership; installed dependencies remain external. Normalizing
+the same candidate before and after publication must produce identical bytes.
+`--isolated` controls configuration discovery, not filesystem package discovery;
+derive the explicit namespace list in the existing tooling owner instead of
+changing import order by hand or creating another normalization pass.
 
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone

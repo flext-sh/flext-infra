@@ -494,7 +494,7 @@ msg = "Use cli.create_app_with_common_params / cli.register_command from flext_c
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["flext_infra"]
+known-first-party = ["flext_infra", "tests"]
 split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
