@@ -100,6 +100,7 @@ class TestSubject:
         assert result is False
 
 def test_live():
+    assert Service().local() == 1
     assert Service().run() == 1
 """,
             encoding="utf-8",
@@ -138,6 +139,8 @@ def test_live():
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
+            tm.that(tests, has="Service()._local()")
+            tm.that(tests, has="Service().run()")
 
     @staticmethod
     @c.Tests.MARK.slow
