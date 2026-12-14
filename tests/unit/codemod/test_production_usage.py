@@ -45,7 +45,9 @@ def retired():
     return sqrt(sibling())
 
 def sibling():
-    return retired()
+    def inner():
+        return retired()
+    return inner()
 
 class Ancestor:
     def protocol(self):

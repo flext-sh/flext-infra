@@ -420,6 +420,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         module = self._module(file)
         context = module.get_source_binding_index().context_at(hit.offset)
         scope = context.structural_scope
+        # Closures disappear with their enclosing declaration. A call in
+        # a nested helper is an edge from that declaration, not a new root.
+        while (
+            (file, scope.get_start()) not in self._definitions
+            and scope.parent is not None
+        ):
+            scope = scope.parent
         caller = (file, scope.get_start())
         if (file, hit.lineno) in self._assignments:
             caller = (file, hit.lineno)
