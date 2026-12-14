@@ -12,7 +12,8 @@ from typing import Annotated, Self
 
 from flext_cli import m
 
-from flext_infra import c, t
+import flext_infra
+from flext_infra import t
 from flext_infra._models import (
     FlextInfraModelsMiseToolchain,
     FlextInfraModelsMiseToolchainBase,
@@ -74,7 +75,7 @@ class FlextInfraModelsConfigContract(FlextInfraModelsMiseToolchain):
                     path.is_absolute()
                     or ".." in path.parts
                     or not path.parts
-                    or path.parts[0] != c.Infra.DIR_DOCS
+                    or path.parts[0] != flext_infra.c.Infra.DIR_DOCS
                     or path.suffix != ".md"
                 ):
                     msg = (

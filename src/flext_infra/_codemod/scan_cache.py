@@ -7,9 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from flext_infra import c, p, u
+import flext_infra
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from flext_infra import p
 
 
 class FlextInfraCodemodScanCache:
@@ -37,7 +42,9 @@ class FlextInfraCodemodScanCache:
             The hex digest of this release, exact scanner and ruleset.
 
         """
-        return u.Infra.derivation_cache_key((scanner,), ruleset_config.parent)
+        return flext_infra.u.Infra.derivation_cache_key(
+            (scanner,), ruleset_config.parent
+        )
 
     @classmethod
     def source_key(
@@ -71,10 +78,10 @@ class FlextInfraCodemodScanCache:
             readable fragment.
 
         """
-        return u.Infra.derivation_cache_lookup(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+        return flext_infra.u.Infra.derivation_cache_lookup(
+            flext_infra.c.Infra.DerivationCache.AST_GREP_SCAN,
             cache_key,
-            c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
+            flext_infra.c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
         )
 
     @classmethod
@@ -85,10 +92,10 @@ class FlextInfraCodemodScanCache:
             The stored fragment path.
 
         """
-        return u.Infra.derivation_cache_store(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+        return flext_infra.u.Infra.derivation_cache_store(
+            flext_infra.c.Infra.DerivationCache.AST_GREP_SCAN,
             cache_key,
-            c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
+            flext_infra.c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
             records,
         ).unwrap()
 

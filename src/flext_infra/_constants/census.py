@@ -7,10 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import builtins
-from collections.abc import Mapping
 from enum import StrEnum, unique
 from types import MappingProxyType
-from typing import ClassVar
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from typing import ClassVar
 
 
 class FlextInfraConstantsCensus:

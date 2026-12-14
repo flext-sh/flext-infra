@@ -1,13 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from pathlib import Path
+
+    from flext_infra._constants import FlextInfraConstantsConfig
+
 
 if TYPE_CHECKING:
     from typing import Literal

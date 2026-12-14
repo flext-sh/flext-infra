@@ -6,9 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import MutableMapping
+from typing import TYPE_CHECKING
 
-from flext_infra import c, m, p, u
+import flext_infra
+from flext_infra import p
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraPromotedRegistry:
@@ -24,30 +29,32 @@ class FlextInfraPromotedRegistry:
 
     def add(self, command: p.Infra.PromotedCommand) -> None:
         """Add one command and its ``alias`` or ``alias=WHAT`` specifications."""
-        message = c.Infra.PromotedMessage
+        message = flext_infra.c.Infra.PromotedMessage
         by_what = self._commands.setdefault(command.verb, {})
         if command.what in by_what:
-            u.Infra.promoted_fail(
+            flext_infra.u.Infra.promoted_fail(
                 message.DUPLICATE_COMMAND,
                 verb=command.verb,
                 what=command.what,
             )
         by_what[command.what] = command
         for alias in command.aliases:
-            name, separator, what = alias.partition(c.Infra.PromotedSelector.ALIAS)
-            target = m.Infra.PromotedAliasTarget(
+            name, separator, what = alias.partition(
+                flext_infra.c.Infra.PromotedSelector.ALIAS
+            )
+            target = flext_infra.m.Infra.PromotedAliasTarget(
                 verb=command.verb,
                 what=what.strip() if separator else command.what,
             )
             if not name.strip() or not target.what:
-                u.Infra.promoted_fail(
+                flext_infra.u.Infra.promoted_fail(
                     message.INVALID_ALIAS,
                     path=command.path,
                     alias=alias,
                 )
             previous = self._aliases.setdefault(name.strip(), target)
             if previous != target:
-                u.Infra.promoted_fail(
+                flext_infra.u.Infra.promoted_fail(
                     message.DUPLICATE_ALIAS,
                     alias=name.strip(),
                     previous_verb=previous.verb,
@@ -62,20 +69,25 @@ class FlextInfraPromotedRegistry:
         A verb needs no declared ``all`` command: ``WHAT=all`` renders its verb
         help unless the verb declares one.
         """
-        message = c.Infra.PromotedMessage
+        message = flext_infra.c.Infra.PromotedMessage
         for verb, commands in sorted(self._commands.items()):
             domains = sorted({command.domain for command in commands.values()})
             if len(domains) != 1:
-                u.Infra.promoted_fail(
+                flext_infra.u.Infra.promoted_fail(
                     message.VERB_DOMAINS,
                     verb=verb,
-                    domains=c.Infra.PromotedJoin.LIST.join(domains),
+                    domains=flext_infra.c.Infra.PromotedJoin.LIST.join(domains),
                 )
             for command in commands.values():
-                if command.what != c.Infra.PromotedSelector.ALL and command.aliases:
-                    u.Infra.promoted_fail(message.ALIAS_OUTSIDE_ALL, path=command.path)
-                u.Infra.promoted_validate_command_contract(command)
-            u.Infra.promoted_validate_all_choices(verb, commands)
+                if (
+                    command.what != flext_infra.c.Infra.PromotedSelector.ALL
+                    and command.aliases
+                ):
+                    flext_infra.u.Infra.promoted_fail(
+                        message.ALIAS_OUTSIDE_ALL, path=command.path
+                    )
+                flext_infra.u.Infra.promoted_validate_command_contract(command)
+            flext_infra.u.Infra.promoted_validate_all_choices(verb, commands)
         for alias, target in self._aliases.items():
             if alias in self._commands:
                 failure = message.ALIAS_COLLIDES_VERB
@@ -85,7 +97,7 @@ class FlextInfraPromotedRegistry:
                 failure = message.ALIAS_UNKNOWN_WHAT
             else:
                 continue
-            u.Infra.promoted_fail(
+            flext_infra.u.Infra.promoted_fail(
                 failure,
                 alias=alias,
                 verb=target.verb,
@@ -102,7 +114,9 @@ class FlextInfraPromotedRegistry:
         target = self._aliases.get(verb)
         resolved = verb if target is None else target.verb
         if resolved not in self._commands:
-            u.Infra.promoted_fail(c.Infra.PromotedMessage.UNKNOWN_VERB, verb=verb)
+            flext_infra.u.Infra.promoted_fail(
+                flext_infra.c.Infra.PromotedMessage.UNKNOWN_VERB, verb=verb
+            )
         return resolved
 
     def alias_target(self, verb: str) -> p.Infra.PromotedAliasTarget | None:
@@ -132,11 +146,11 @@ class FlextInfraPromotedRegistry:
         """
         commands = self.commands(verb)
         if what not in commands:
-            u.Infra.promoted_fail(
-                c.Infra.PromotedMessage.INVALID_WHAT,
+            flext_infra.u.Infra.promoted_fail(
+                flext_infra.c.Infra.PromotedMessage.INVALID_WHAT,
                 what=what,
                 verb=verb,
-                valid=c.Infra.PromotedJoin.WORDS.join(sorted(commands)),
+                valid=flext_infra.c.Infra.PromotedJoin.WORDS.join(sorted(commands)),
             )
         return commands[what]
 

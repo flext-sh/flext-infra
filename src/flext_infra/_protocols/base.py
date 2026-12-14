@@ -33,12 +33,16 @@ if TYPE_CHECKING:
     )
 
 
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import FunctionType
-from typing import Literal
 
 from flext_cli import FlextCliProtocols, t
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, MutableMapping
+    from typing import Literal
+
 
 if TYPE_CHECKING:
     from flext_infra import c

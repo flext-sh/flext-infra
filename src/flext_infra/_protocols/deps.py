@@ -14,7 +14,10 @@ from flext_cli import FlextCliProtocols
 
 from flext_infra import t
 from flext_infra._protocols import FlextInfraProtocolsMixins
-from flext_infra._protocols._config import FlextInfraProtocolsConfigArtifact
+
+if TYPE_CHECKING:
+    from flext_infra._protocols._config import FlextInfraProtocolsConfigArtifact
+
 
 if TYPE_CHECKING:
     from flext_cli import p

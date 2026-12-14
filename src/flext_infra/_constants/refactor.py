@@ -7,11 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
 from enum import StrEnum, unique
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING
 
 from flext_core import c
 
@@ -20,6 +19,11 @@ from flext_infra._constants import (
     FlextInfraConstantsCensus,
     FlextInfraConstantsSourceCode,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+    from typing import ClassVar, Literal
+
 
 if TYPE_CHECKING:
     from flext_infra import t

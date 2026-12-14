@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib.resources import files
-from importlib.resources.abc import Traversable
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, override
@@ -15,6 +14,9 @@ from typing import TYPE_CHECKING, override
 from flext_cli import FlextCliConfig
 
 from flext_infra._models._config import FlextInfraModelsConfig
+
+if TYPE_CHECKING:
+    from importlib.resources.abc import Traversable
 
 
 class FlextInfraConfig(FlextCliConfig):

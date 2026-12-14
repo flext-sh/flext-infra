@@ -6,10 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from enum import StrEnum, unique
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import TYPE_CHECKING
 
 from flext_infra._constants import (
     FlextInfraConstantsCodegenLazy,
@@ -17,6 +16,10 @@ from flext_infra._constants import (
     FlextInfraConstantsSharedInfra,
     FlextInfraConstantsSourceCode,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import ClassVar, Literal
 
 
 class FlextInfraConstantsWorkspace:

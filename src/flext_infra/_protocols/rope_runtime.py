@@ -7,10 +7,15 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence, Set as AbstractSet
-from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping, Set as AbstractSet
+    from typing import Literal
+
 
 if TYPE_CHECKING:
     import ast
