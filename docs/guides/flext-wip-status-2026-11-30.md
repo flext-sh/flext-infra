@@ -318,7 +318,7 @@ generated projection, lock, workflow trigger, rule, ADR or test change.
 [PR #2950][handoff-pr] is already merged at
 `df9db5abb6c502bf3ccf2e749b8d19b93625d028`, preserving its final HEAD
 `d16f1b8afab9c789374d2c270f79eaf6b7157013`; do not reopen that delivery.
-The earlier #2949/#2948 merges and the authored Gas City `op` contribution
+The earlier #2949/#2948 merges and the `op` contribution
 remain historical inputs to preserve, with their own unresolved consumer
 acceptance.
 
@@ -990,9 +990,7 @@ claim a fix from a changed rating alone.
 
 [PR #2949][beads-pr] is now **closed and merged** at `e6e0a809`, with
 its single-line candidate `2924e686` preserved as the second parent.
-It adds the missing `op` type to the authored Gas City custom-type catalogue.
-The existing renderer combines and deduplicates project and required types;
-no second renderer is needed. Its body still contains historical WIP text;
+It added the missing `op` type. Its body still contains historical WIP text;
 the observed merged state takes precedence for Git lifecycle status.
 
 [CI 46358646220][beads-ci], job `141648521640`, passed setup, PRIMARY

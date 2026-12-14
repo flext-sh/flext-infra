@@ -24,7 +24,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
   - [Make Activation, Packaged Resources, and Hatch Wheel Packaging](#make-activation-packaged-resources-and-hatch-wheel-packaging)
   - [Producer Authentication and Cold-Import Verification](#producer-authentication-and-cold-import-verification)
   - [Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs](#editor-settings-pyrefly-analysis-and-tooling-yaml-pairs)
-  - [Mise PATH Composition and Beads Server Environment](#mise-path-composition-and-beads-server-environment)
+  - [Mise PATH Composition](#mise-path-composition)
 - [Dependency locks](#dependency-locks)
   - [Member Lock Composition and Upgrade Guard (ADR-030)](#member-lock-composition-and-upgrade-guard-adr-030)
   - [Development Groups, Typing Policy, and Git Requirement Lines](#development-groups-typing-policy-and-git-requirement-lines)
@@ -2100,7 +2100,7 @@ including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
 Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Declaration migration validates the composed repository's
+identity seeding. Declaration migration validates the composed repository's
 required Beads identity before publishing its declaration or retiring the legacy
 manifest. Preserve the existing family names; this contract does not establish
 implementation or runtime acceptance.
@@ -2550,7 +2550,7 @@ own loader available before child projections are repaired. Recovery uses the
 same guarded `make check` generation transaction and its post-generation runtime provenance
 check; it does not disable the environment guard or replace the generator.
 
-### Mise PATH Composition and Beads Server Environment
+### Mise PATH Composition
 
 The typed `toolchain.mise_activate_aggressive` policy projects Mise's native
 `[settings] activate_aggressive` option. It keeps project tool directories ahead
@@ -2595,22 +2595,10 @@ manifest and writes its lock. Installing the recorded release belongs to setup.
 Generation projects the declared Mise configuration without resolving a lock or
 regenerating unrelated project files.
 
-When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
-identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
-and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-For a Gas City participant, the projection declares an inherited city endpoint,
-keeps `dolt.mode: server` and disables repository auto-start. Gas City owns the
-endpoint mirror and server lifecycle; the client uses native discovery. The
-declared identity and endpoint mirror do not prove a live connection.
-
-Project `.envrc` activation is storage-neutral: it does not export
-`AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
-shims before project tool activation. `.envrc.local` contains custom overrides;
-Conform removes historical generated activation sections while preserving authored
-content. Do not restore those sections, initialize an embedded database or set a
-host, port or database manually. Ownership reads use the declared wrapper and the
-host's native tools and discovery; a missing managed runtime leaves connectivity
-unproven.
+When Beads tracking is configured, `config/beads.yaml` identifies the repository's
+ledger. Ownership reads use the declared wrapper in the checkout environment.
+Preserve existing native ledger metadata, data and history when regenerating project
+artifacts. Project activation loads the tools and preserves authored local overrides.
 
 ## Dependency locks
 
