@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraCodemodModuleMemberImportHeader:
     """A member reached through a child package object imports from the child."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def project_tree(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
@@ -115,7 +116,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         """Stage and apply the generated catalog for a project."""
         cls._scan(cls._catalog(repository), sources)
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def child_package_catalog(
         project_tree: tuple[Path, Path],
@@ -140,7 +141,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         return consumer, catalog
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_and_header_rewrite_a_child_package_object(
         child_package_catalog: tuple[Path, Path],
     ) -> None:
@@ -159,7 +160,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
         tm.that(rewritten, lacks="gates.DemoGate")
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def provider_root_catalog(
         project_tree: tuple[Path, Path],
@@ -184,7 +185,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         return consumer, catalog
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_provider_root_object_read_imports_the_name(
         provider_root_catalog: tuple[Path, Path],
     ) -> None:
@@ -202,7 +203,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         tm.that(rewritten, lacks="flext_core.FlextResult")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generic_annotation_imports_its_free_member(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -225,7 +226,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_type_parameter_bound_imports_its_free_member(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -248,7 +249,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_header_preserves_names_bound_by_another_owner(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -276,7 +277,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         tm.that(rewritten, lacks=f"from {package.name}.gates import Existing")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_homonym_of_the_child_is_never_rewritten(
         project_tree: tuple[Path, Path],
     ) -> None:
@@ -295,7 +296,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tests_tier_letter_never_falls_back_to_a_production_package(
         project_tree: tuple[Path, Path],
     ) -> None:

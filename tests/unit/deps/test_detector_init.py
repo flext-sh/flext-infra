@@ -9,19 +9,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra.deps import FlextInfraDependencyDetectionService
 from tests import c, m, tm, u
 
 # Real detector discovery dominates this module; measured up to 2.12 s at
 # load5 38 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsDetectorInit:
     """Test flext infra deps detector init behavior."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_detect_command_normalizes_public_fields(tmp_path: Path) -> None:
         """Verify detect command normalizes public fields."""
         output_path = tmp_path / "out.json"
@@ -43,8 +44,8 @@ class TestsFlextInfraDepsDetectorInit:
         tm.ok(params.no_fail)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "members",
         [(), ("flext-a",), ("flext-a", "flext-b", "flext-c")],
     )
@@ -71,7 +72,7 @@ class TestsFlextInfraDepsDetectorInit:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_detect_command_excludes_undeclared_neighbor_projects(
         tmp_path: Path,
     ) -> None:

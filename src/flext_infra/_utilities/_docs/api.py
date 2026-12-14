@@ -62,6 +62,8 @@ class FlextInfraUtilitiesDocsApi:
     def _module_file(
         project_root: Path,
         module_name: str,
+        *,
+        rope_project: p.Infra.RopeProject,
     ) -> Path:
         """Resolve a Python module path to its file path.
 
@@ -77,20 +79,28 @@ class FlextInfraUtilitiesDocsApi:
         if len(parts) == 1:
             return base / init_py
         module_file = base.joinpath(*parts[1:]).with_suffix(ext_python)
-        if module_file.exists():
+        if rope_project.source_query(module_file, "exists"):
             return module_file
         package_init = base.joinpath(*parts[1:]) / init_py
-        return package_init if package_init.exists() else module_file
+        return (
+            package_init
+            if rope_project.source_query(package_init, "exists")
+            else module_file
+        )
 
     @staticmethod
-    def _source_text(path: Path) -> str | None:
+    def _source_text(path: Path, *, rope_project: p.Infra.RopeProject) -> str | None:
         """Read a module source when it exists.
 
         Returns:
             The module source text, or no content when unavailable.
 
         """
-        return path.read_text(encoding=c.DEFAULT_ENCODING) if path.exists() else None
+        return (
+            rope_project.source_text(path)
+            if rope_project.source_query(path, "exists")
+            else None
+        )
 
     @classmethod
     def _resolve_assignment_strings(
@@ -111,8 +121,10 @@ class FlextInfraUtilitiesDocsApi:
         key = f"{module_name}:{symbol_name}"
         if key in visited:
             return []
-        module_file = cls._module_file(project_root, module_name)
-        source = cls._source_text(module_file)
+        module_file = cls._module_file(
+            project_root, module_name, rope_project=rope_project
+        )
+        source = cls._source_text(module_file, rope_project=rope_project)
         if source is None:
             return []
         source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
@@ -172,6 +184,7 @@ class FlextInfraUtilitiesDocsApi:
         root_package: str,
         module_name: str,
         symbol_name: str,
+        rope_project: p.Infra.RopeProject,
     ) -> Mapping[str, str]:
         """Resolve one lazy-import map symbol into export target modules.
 
@@ -180,6 +193,7 @@ class FlextInfraUtilitiesDocsApi:
             root_package: The absolute package prefix of local modules.
             module_name: The module declaring the lazy-import map.
             symbol_name: The map symbol being resolved.
+            rope_project: Shared native project reading the candidate sources.
 
         Returns:
             The resulting ``Mapping[str, str]``.
@@ -190,6 +204,7 @@ class FlextInfraUtilitiesDocsApi:
             symbol_name,
             frozenset(),
             (project_root, root_package),
+            rope_project=rope_project,
         )
 
     @classmethod
@@ -199,6 +214,8 @@ class FlextInfraUtilitiesDocsApi:
         symbol_name: str,
         visited: frozenset[str],
         context: tuple[Path, str],
+        *,
+        rope_project: p.Infra.RopeProject,
     ) -> Mapping[str, str]:
         """Resolve one symbol recursively against the shared project context.
 
@@ -207,6 +224,7 @@ class FlextInfraUtilitiesDocsApi:
             symbol_name: The symbol being resolved in the module.
             visited: Already resolving module and symbol identities.
             context: Project root and root package.
+            rope_project: Shared native project reading the candidate sources.
 
         Returns:
             The export target mapping contributed by the module.
@@ -216,8 +234,10 @@ class FlextInfraUtilitiesDocsApi:
         key = f"{module_name}:{symbol_name}"
         if key in visited:
             return {}
-        module_file = cls._module_file(project_root, module_name)
-        source = cls._source_text(module_file)
+        module_file = cls._module_file(
+            project_root, module_name, rope_project=rope_project
+        )
+        source = cls._source_text(module_file, rope_project=rope_project)
         if source is None:
             return {}
         entries, refs = (
@@ -247,6 +267,7 @@ class FlextInfraUtilitiesDocsApi:
                 imported_symbol or symbol_name,
                 next_visited,
                 context,
+                rope_project=rope_project,
             )
         targets: MutableMapping[str, str] = {}
         for target_module, export_names in entries:
@@ -259,6 +280,7 @@ class FlextInfraUtilitiesDocsApi:
                 ref_name,
                 next_visited,
                 context,
+                rope_project=rope_project,
             )
             if local_targets:
                 targets.update(local_targets)
@@ -278,6 +300,7 @@ class FlextInfraUtilitiesDocsApi:
                         imported_symbol or ref_name,
                         next_visited,
                         context,
+                        rope_project=rope_project,
                     ),
                 )
         return targets
@@ -289,6 +312,7 @@ class FlextInfraUtilitiesDocsApi:
         *,
         package_name: str,
         exports: Sequence[str],
+        rope_project: p.Infra.RopeProject,
     ) -> Mapping[str, str]:
         """Return target modules declared by the package lazy import map.
 
@@ -301,6 +325,7 @@ class FlextInfraUtilitiesDocsApi:
             root_package=package_name,
             module_name=package_name,
             symbol_name="",
+            rope_project=rope_project,
         )
         export_names = frozenset(exports)
         return {
@@ -328,7 +353,7 @@ class FlextInfraUtilitiesDocsApi:
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     cls
-                    ._module_file(project_root, package_name)
+                    ._module_file(project_root, package_name, rope_project=rope_project)
                     .relative_to(Path(rope_project.root.real_path))
                     .as_posix()
                 )
@@ -471,7 +496,7 @@ class FlextInfraUtilitiesDocsApi:
             The resulting ``bool | None``.
 
         """
-        project_root, _rope_project = binding
+        project_root, rope_project = binding
         source = source_module.source_code
         if cls._has_symbol_docstring(source_module, symbol_name):
             return True
@@ -496,11 +521,14 @@ class FlextInfraUtilitiesDocsApi:
         # map). Static import resolution cannot follow that indirection, so
         # probe the sibling module file directly: a documented module
         # satisfies the export contract.
-        sibling = cls._module_file(project_root, module_name).parent / (
-            f"{symbol_name}.py"
+        sibling = (
+            cls._module_file(
+                project_root, module_name, rope_project=rope_project
+            ).parent
+            / f"{symbol_name}.py"
         )
-        if sibling.exists() and sibling.read_text(
-            encoding=c.DEFAULT_ENCODING,
+        if rope_project.source_query(sibling, "exists") and rope_project.source_text(
+            sibling
         ).lstrip().startswith('"""'):
             return True
         return None
@@ -524,11 +552,13 @@ class FlextInfraUtilitiesDocsApi:
         key = f"{module_name}:{symbol_name}"
         if key in visited:
             return False
-        module_file = cls._module_file(project_root, module_name)
-        if not module_file.exists():
+        module_file = cls._module_file(
+            project_root, module_name, rope_project=rope_project
+        )
+        if not rope_project.source_query(module_file, "exists"):
             return False
-        source = module_file.read_text(encoding=c.DEFAULT_ENCODING)
-        source_module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
+        source = rope_project.source_text(module_file)
+        source_module = FlextInfraUtilitiesRopeRuntime.require_source_module(
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     module_file.relative_to(
@@ -582,8 +612,11 @@ class FlextInfraUtilitiesDocsApi:
             module_file = FlextInfraUtilitiesDocsApi._module_file(
                 project_root,
                 module_name,
+                rope_project=rope_project,
             )
-            source = FlextInfraUtilitiesDocsApi._source_text(module_file)
+            source = FlextInfraUtilitiesDocsApi._source_text(
+                module_file, rope_project=rope_project
+            )
             if source is None:
                 continue
             pymodule = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
@@ -660,6 +693,7 @@ class FlextInfraUtilitiesDocsApi:
                 project_root,
                 package_name=package_name,
                 exports=all_exports,
+                rope_project=rope_project,
             ),
         )
         return all_exports, target_map
@@ -708,7 +742,7 @@ class FlextInfraUtilitiesDocsApi:
             rope_project.get_pymodule(
                 rope_project.get_resource(
                     FlextInfraUtilitiesDocsApi
-                    ._module_file(project_root, package_name)
+                    ._module_file(project_root, package_name, rope_project=rope_project)
                     .relative_to(Path(rope_project.root.real_path))
                     .as_posix()
                 )
@@ -786,6 +820,7 @@ class FlextInfraUtilitiesDocsApi:
         metadata_result = (
             _pyproject.FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
                 project_root,
+                source_project=rope_project,
             )
         )
         if metadata_result.failure:
@@ -799,14 +834,16 @@ class FlextInfraUtilitiesDocsApi:
         init_path = (
             project_root / c.Infra.DEFAULT_SRC_DIR / package_name / c.Infra.INIT_PY
         )
-        source = FlextInfraUtilitiesDocsApi._source_text(init_path)
-        if source is None:
-            return FlextInfraUtilitiesDocsApi._bare_contract(metadata)
         with ExitStack() as stack:
             if rope_project is None:
                 rope_project = stack.enter_context(
                     _rope.FlextInfraUtilitiesRopeCore.open_project(project_root)
                 )
+            source = FlextInfraUtilitiesDocsApi._source_text(
+                init_path, rope_project=rope_project
+            )
+            if source is None:
+                return FlextInfraUtilitiesDocsApi._bare_contract(metadata)
             return FlextInfraUtilitiesDocsApi._resolved_contract(
                 project_root,
                 package_name,
@@ -910,8 +947,9 @@ class FlextInfraUtilitiesDocsApi:
             module_file = FlextInfraUtilitiesDocsApi._module_file(
                 project_root,
                 module_name,
+                rope_project=rope_project,
             )
-            if not module_file.exists():
+            if not rope_project.source_query(module_file, "exists"):
                 continue
             module = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
                 rope_project.get_pymodule(
@@ -934,8 +972,9 @@ class FlextInfraUtilitiesDocsApi:
             module_file = FlextInfraUtilitiesDocsApi._module_file(
                 project_root,
                 module_name,
+                rope_project=rope_project,
             )
-            if not module_file.exists():
+            if not rope_project.source_query(module_file, "exists"):
                 continue
             results.append((
                 module_file.relative_to(project_root).as_posix(),

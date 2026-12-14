@@ -10,15 +10,16 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-@u.Tests.fixture
+@flext_infra.FlextInfraTestRunner.nodes.fixture
 def governed_beads_project(
     tmp_path: Path,
     distribution: str,
@@ -78,11 +79,11 @@ class TestsFlextInfraCodegenBeadsProjection:
     """Keep codegen on its declarative projection boundary."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "distribution",
         ["sample-library", "acme-service"],
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_governed_builder_uses_project_owned_catalogue(
         governed_beads_project: tuple[
             Path, p.Infra.ProjectSpec, p.Infra.CodegenInputs, p.Infra.WorkspaceSpec
@@ -166,8 +167,10 @@ class TestsFlextInfraCodegenBeadsProjection:
             None,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("prefix", [None, ("tracker-wrapper", "read", "beads")])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "prefix", [None, ("tracker-wrapper", "read", "beads")]
+    )
     def test_ownership_policy_roundtrips_through_repository_identity(
         self,
         tmp_path: Path,
@@ -219,8 +222,10 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that((root / cwd).resolve(), eq=root.resolve())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("prefix", [None, (), ("",)])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "prefix", [None, (), ("",)]
+    )
     def test_ownership_policy_requires_a_nonempty_command(
         prefix: t.StrTuple | None,
     ) -> None:
@@ -231,7 +236,9 @@ class TestsFlextInfraCodegenBeadsProjection:
             del payload["ownership_command_prefix"]
         else:
             payload["ownership_command_prefix"] = prefix
-        with u.Tests.raises(ValueError, match="ownership_command_prefix"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="ownership_command_prefix"
+        ):
             type(policy).model_validate(payload)
 
     @staticmethod
@@ -254,7 +261,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         return root
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_identity_renders_declarative_beads_routing(
         self,
         tmp_path: Path,
@@ -317,7 +324,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         # the same order so gc's first write after adoption is byte-identical.
         tm.that(list(metadata), eq=sorted(metadata))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gascity_opt_in_renders_city_endpoint_mirror(
         self,
         tmp_path: Path,
@@ -363,13 +370,14 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         tm.fail("dolt.disable-event-flush" in parsed)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gascity_disabled_renders_standalone_beads_config(
         self,
         tmp_path: Path,
     ) -> None:
         """A disabled city never moves runtime ownership into generated config."""
-        plan = self._standalone_governed_plan(tmp_path / "project")
+        root = tmp_path / "project"
+        plan = self._standalone_governed_plan(root)
         rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
@@ -388,12 +396,19 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_config, lacks="Gas City contract")
         if rendered_mise is None:
             pytest.fail("standalone identity must produce the managed Mise manifest")
-        # bd and gc are host binaries owned by the global mise config; a
-        # project manifest never declares either distribution.
-        tm.that(rendered_mise, lacks="beads")
-        tm.that(rendered_mise, lacks="gascity")
+        # City participation changes routing, not the declared native tools.
+        toolchain = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain
+        declared_tools = {
+            "python",
+            toolchain.mise_selector,
+            *(entry.selector or entry.name for entry in toolchain.tools),
+        }
+        tm.that(
+            set(u.Tests.toml_table_at(rendered_mise, "tools")),
+            eq=declared_tools,
+        )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mise_manifest_leaves_make_system_owned(self, tmp_path: Path) -> None:
         """The generated ``.mise.toml`` never declares make.
 
@@ -418,7 +433,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_mise, lacks="conda")
         tm.that(rendered_mise, lacks="stale")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_envrc_excludes_storage_routing(self, tmp_path: Path) -> None:
         """The project activation leaves Beads routing to native discovery."""
         plan = self._standalone_governed_plan(tmp_path / "project")
@@ -432,7 +447,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_envrc, lacks="BEADS_DOLT_")
         tm.that(rendered_envrc, lacks="BEADS_DIR")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_envrc_freezes_one_mise_data_root(self, tmp_path: Path) -> None:
         """Reader, bootstrap binary and shims share a data root frozen early.
 
@@ -455,7 +470,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(reader, lt=local)
         tm.that(local, lt=shims)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_envrc_places_the_host_shims_before_mise(
         self, tmp_path: Path
     ) -> None:
@@ -479,7 +494,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_envrc.count('PATH_rm "${host_shims}"'), eq=1)
         tm.that(rendered_envrc, lacks='export PATH="${PATH}:${MISE_DATA_DIR')
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_envrc_local_generated_residue_is_normalized(self, tmp_path: Path) -> None:
         """The merge keeps custom overrides and strips stale generated sections.
 
@@ -514,7 +529,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(desired, lacks="Generated by")
         tm.that(desired, lacks="GT_ROOT")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_envrc_local_without_custom_content_is_removed(
         self,
         tmp_path: Path,
@@ -539,8 +554,10 @@ class TestsFlextInfraCodegenBeadsProjection:
             pytest.fail("residue-only .envrc.local must be planned for removal")
         tm.that(entry.desired_content, none=True)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("gascity_enabled", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gascity_enabled", [True, False]
+    )
     def test_envrc_is_storage_neutral_in_both_workspace_modes(
         self,
         tmp_path: Path,
@@ -574,7 +591,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_envrc, lacks="AGENTS_GAS_CITY_ROOT")
         tm.that(rendered_envrc, lacks="BEADS_DOLT_")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_metadata_projection_preserves_a_minted_ledger_identity(
         self,
         tmp_path: Path,
@@ -613,7 +630,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         )
         tm.that(list(metadata), eq=sorted(metadata))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_projection_preserves_the_manual_identity_input(
         self,
         tmp_path: Path,
@@ -632,7 +649,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(identity.read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_beads_gate_lock_is_tolerated_runtime_state(tmp_path: Path) -> None:
         """The bd gate serialization marker never fails composed verification.
 

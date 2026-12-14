@@ -40,7 +40,9 @@ class TestsFlextInfraExecutionBudget:
         infra = FlextInfraConfig.fetch_global().Infra
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
         payload["execution_budget"]["load_source"] = "loadavg"
-        with u.Tests.raises(e.PydanticValidationError, match="absolute"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="absolute"
+        ):
             type(infra).model_validate(payload)
 
     @classmethod
@@ -177,11 +179,15 @@ class TestsFlextInfraExecutionBudget:
         pytest_payload["parallel-worker-overrides"]["over-budget"] = {
             "workers": cap + 1
         }
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
         del pytest_payload["parallel-worker-overrides"]["over-budget"]
         pytest_payload["parallel-workers"] = cap + 1
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
 
     @staticmethod
@@ -194,18 +200,24 @@ class TestsFlextInfraExecutionBudget:
         tm.that(admission["max_processes"], lte=cap)
         verb = infra.codegen.make.verbs[0].name
         admission["overrides"][verb] = {"max_processes": cap + 1}
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
         del admission["overrides"][verb]
         admission["max_processes"] = cap + 1
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
 
     @staticmethod
     def test_a_worker_the_memory_cannot_hold_fails_loud() -> None:
         """No silent clamp: capacity refuses a worker larger than the memory."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        with u.Tests.raises(ValueError, match="cannot hold one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cannot hold one"
+        ):
             u.Infra.machine_worker_capacity(budget.memory_gib + 1)
 
     @staticmethod
@@ -248,5 +260,7 @@ class TestsFlextInfraExecutionBudget:
         ):
             payload = budget.model_dump()
             payload[field] = value
-            with u.Tests.raises(e.PydanticValidationError, match=field):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                e.PydanticValidationError, match=field
+            ):
                 type(budget).model_validate(payload)

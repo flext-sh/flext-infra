@@ -10,6 +10,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 
@@ -58,8 +59,8 @@ class TestsFlextInfraApiAliasCutover:
         return root, sources
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "base", "expected"),
         [
             ("from sample_pkg import s", "s", "FlextSampleService"),
@@ -151,8 +152,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer", "reason"),
         [
             (
@@ -176,7 +177,7 @@ class TestsFlextInfraApiAliasCutover:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match=reason),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=reason),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -190,15 +191,15 @@ class TestsFlextInfraApiAliasCutover:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("owner_file", "owner_module"),
         [
             ("api.py", "flext_sample.api"),
             ("models.py", "flext_sample.models"),
         ],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         [
             "from {owner_module} import sample\n\nfacade = sample\n",
@@ -266,8 +267,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.that(by_path[consumer], lacks="import sample")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "receiver"),
         [
             ("flext_sample.api as sample_api", "sample_api"),
@@ -373,8 +374,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.ok(converged, eq=())
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer_source", "diagnostic"),
         [
             (
@@ -491,8 +492,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.fail(planned, has=diagnostic)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_import", "receiver"),
         [
             ("import flext_sample.api as sample_api", "sample_api"),
@@ -501,7 +502,7 @@ class TestsFlextInfraApiAliasCutover:
             ("import flext_sample.api", "flext_sample.api"),
         ],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "reflection",
         [
             'getattr(sample_api, "sample")',

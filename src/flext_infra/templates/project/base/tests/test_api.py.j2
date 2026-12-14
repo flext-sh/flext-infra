@@ -6,14 +6,15 @@ SPDX-License-Identifier: {{ license }}
 
 from __future__ import annotations
 
-from tests import {{ class_stem }}, c, config, m, settings, tm
+import flext_infra
+from tests import {{ class_stem }}, config, m, settings, tm
 
 
 class Tests{{ class_stem }}Api:
     """Exercise the configured API through its real dependency ports."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("enabled", "expected"),
         [(True, config.{{ ns }}.ping_reply), (False, config.{{ ns }}.disabled_reply)],
         ids=("enabled", "disabled"),

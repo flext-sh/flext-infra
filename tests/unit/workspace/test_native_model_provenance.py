@@ -6,8 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
 from flext_infra.workspace import FlextInfraWorkspaceNativeReference
-from tests import m, tm, u
+from tests import m, tm
 
 
 class TestsFlextInfraNativeModelProvenance:
@@ -40,7 +41,9 @@ class TestsFlextInfraNativeModelProvenance:
         })
         converted.evidence.append(record)
         tm.that(converted.evidence, eq=[record])
-        with u.Tests.raises(m.ValidationError, match="evidence"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="evidence"
+        ):
             m.Infra.NativeObservationContext.model_validate({
                 "paths": (),
                 "evidence": [{}],

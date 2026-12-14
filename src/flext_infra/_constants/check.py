@@ -243,9 +243,9 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     The enforcement catalog derives from these claims beside the other owners'
     declarations; a claim by an unregistered gate is inactive.
     """
-    # Ratchet that only goes down: a fix-bearing rule claims its law, then this
-    # count drops in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 125
+    # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
+    # then reconcile the exact catalog count in the same change.
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 124
     """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
