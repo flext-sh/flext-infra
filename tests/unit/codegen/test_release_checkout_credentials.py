@@ -505,8 +505,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         checkout_inputs = u.json_mapping_adapter().validate_python(checkout["with"])
         tm.that(checkout_inputs["ref"], eq="${{ inputs.ref || github.sha }}")
         commands = [
-            u.json_mapping_adapter().validate_python(step).get("run")
-            for step in steps
+            u.json_mapping_adapter().validate_python(step).get("run") for step in steps
         ]
         for step in spec.make.workflow:
             if "ci" not in step.contexts:
