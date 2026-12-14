@@ -105,3 +105,18 @@ class TestsFlextInfraInfraMain:
         )
         tm.that(result.value.exit_code, eq=37)
         tm.that(result.value.stdout.strip(), eq="['--help', '$HOME', 'two words', '']")
+
+    @staticmethod
+    def test_run_missing_command_never_logs_arguments(
+        capsys: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """A missing executable reports status 127 without the payload."""
+        status = FlextInfraCli.infra_main([
+            "run",
+            "--",
+            "flext-nonexistent-executable",
+            "private-argument",
+        ])
+        tm.that(status, eq=c.Infra.PROCESS_COMMAND_NOT_FOUND_EXIT_CODE)
+        captured = capsys.readouterr()
+        tm.that("private-argument" in captured.err + captured.out, eq=False)

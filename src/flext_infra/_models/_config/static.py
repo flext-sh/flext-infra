@@ -37,14 +37,18 @@ class FlextInfraModelsConfigStatic:
         """Resources every agent-run command fits (operator order 2026-12-10)."""
 
         cpu_count: Annotated[t.PositiveInt, m.Field(description="CPU quota in cores")]
-        nice_floor: Annotated[int, m.Field(ge=0, le=19, description="Minimum niceness")]
+        nice_floor: Annotated[
+            int, m.Field(ge=10, le=19, description="Minimum niceness")
+        ]
         memory_gib: Annotated[
             t.PositiveInt,
             m.Field(description="Physical memory one run may use, in GiB"),
         ]
         max_parallel: Annotated[
             t.PositiveInt,
-            m.Field(description="Ceiling of every worker pool and xdist worker count"),
+            m.Field(
+                le=4, description="Ceiling of every worker pool and xdist worker count"
+            ),
         ]
         load_per_cpu_ceiling: Annotated[
             t.PositiveFloat,

@@ -73,10 +73,18 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
 forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
 FLEXT Infra owns platform detection and the configured execution budget.
-A Linux user scope applies CPU and memory ceilings when available. If the
-backend is unavailable, the command runs once with a warning. The Make
-admission queue still controls heavy gates. Keep bootstrap and internal
-recipes independent of the installed AI Hub.
+Linux reads CPU and memory ceilings from the current cgroup and its ancestors.
+A process already inside both ceilings stays in its group. Otherwise a probe
+checks the effective user scope before launching, retaining tighter inherited
+limits. If verification is unavailable, the command runs once with a warning.
+A missing executable exits 127 without printing arguments.
+
+In-process CLI owners call `u.Infra.apply_verb_budget()` for the same niceness
+floor and tool parallelism limits. `u.Infra.capped_parallel_env(env)` returns
+the environment overrides without mutating the caller. The typed
+`config.Infra.execution_budget` owns both `nice_floor` and `max_parallel`.
+The Make admission queue still controls heavy gates. Keep bootstrap and
+internal recipes independent of the installed AI Hub.
 
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
