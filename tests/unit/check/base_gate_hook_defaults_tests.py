@@ -69,6 +69,31 @@ class TestsFlextInfraGateHookDefaults:
             _ = result, project_dir, ctx
             return True, ()
 
+    class _ThreadProbe(_Probe):
+        """Print the native thread knobs the spawned tool receives."""
+
+        @override
+        def _build_check_command(
+            self,
+            project_dir: Path,
+            ctx: p.Infra.GateContext,
+            check_dirs: Sequence[str],
+        ) -> Sequence[str]:
+            """Print each declared native thread variable as ``NAME=value``.
+
+            Returns:
+                The resulting ``Sequence[str]``.
+
+            """
+            _ = project_dir, ctx, check_dirs
+            names = repr(c.Infra.NATIVE_TOOL_THREAD_ENVIRONMENT_VARIABLES)
+            script = (
+                "import os\n"
+                f"for name in {names}:\n"
+                "    print('THREADS ' + name + '=' + os.environ.get(name, ''))\n"
+            )
+            return (sys.executable, "-c", script)
+
     class _ClassDataOverride(_Probe):
         """Replace report, removal, and timeout data without new readers."""
 
@@ -334,6 +359,19 @@ class TestsFlextInfraGateHookDefaults:
         tm.that(execution.raw_output, lacks="forced")
         tm.that(replaced.read_text(encoding="utf-8"), eq="stale\n")
         tm.that(kept_file.read_text(encoding="utf-8"), eq="stay\n")
+
+    def test_native_tools_receive_the_declared_thread_ceiling(
+        self, tmp_path: Path
+    ) -> None:
+        """Every native thread knob carries the configured per-verb ceiling."""
+        project, reports = self._project(tmp_path)
+        execution = self._ThreadProbe(project).check(
+            project,
+            self._context(project, reports),
+        )
+        ceiling = config.Infra.tooling.native_tool_threads
+        for name in c.Infra.NATIVE_TOOL_THREAD_ENVIRONMENT_VARIABLES:
+            tm.that(execution.raw_output, has=f"THREADS {name}={ceiling}")
 
     def test_class_data_override_replaces_report_and_env(
         self,

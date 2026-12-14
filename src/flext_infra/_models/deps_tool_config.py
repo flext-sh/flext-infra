@@ -968,6 +968,13 @@ class FlextInfraModelsDepsToolConfig(
             pattern="^\\.[A-Za-z0-9_.-]+$",
             description="Filename suffix for verbatim native check receipts.",
         )
+        native_tool_threads: t.PositiveInt = m.Field(
+            alias="native-tool-threads",
+            description=(
+                "Per-verb thread ceiling applied to every native tool the "
+                "gates and linting runners spawn."
+            ),
+        )
         tools: FlextInfraModelsDepsToolConfig.ToolConfigTools = m.Field(
             description="Tools",
         )

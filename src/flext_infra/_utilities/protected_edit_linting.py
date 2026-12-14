@@ -1356,7 +1356,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Subprocess env overrides for lint and validation commands.
 
         """
-        return {c.Infra.ORCHESTRATOR_ENV_NO_COLOR: c.ParserBooleanToken.ONE}
+        return {
+            c.Infra.ORCHESTRATOR_ENV_NO_COLOR: c.ParserBooleanToken.ONE,
+            **FlextInfraUtilitiesResourceLimits.native_tool_thread_environment(),
+        }
 
     @classmethod
     def _lint_command(
