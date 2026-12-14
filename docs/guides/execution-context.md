@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.7 supersedes 2026-12-13.6.
+Revision 2026-12-13.8 supersedes 2026-12-13.7.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -926,6 +926,11 @@ from native source discovery and the candidate view, including custom namespaces
 Production dependency analysis
 retains its narrower ownership; installed dependencies remain external. Normalizing
 the same candidate before and after publication must produce identical bytes.
+The final tooling context derives both Ruff and Deptry from that candidate.
+Deptry retains explicitly declared repository namespaces and admits a production
+package before its files exist on disk; auxiliary packages stay outside its
+production set. Reuse the existing namespace owner at both public context ingress
+and final scaffold projection, preserving the unchanged context on a repeated pass.
 `--isolated` controls configuration discovery, not filesystem package discovery;
 derive the explicit namespace list in the existing tooling owner instead of
 changing import order by hand or creating another normalization pass.

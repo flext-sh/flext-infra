@@ -118,6 +118,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
                 path=project_dir,
                 planned_sources=tuple(request.planned_sources),
                 repository_namespace_packages=request.topology.repository_namespace_packages,
+                source_project=source_project,
             ),
         )
         return self.tooling_context_from_payload(

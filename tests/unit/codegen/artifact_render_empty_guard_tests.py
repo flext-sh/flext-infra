@@ -9,7 +9,20 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, config
-from tests import FlextInfraToolTablesPhase, c, e, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraPyprojectModernizer,
+    FlextInfraToolTablesPhase,
+    FlextInfraWorkspaceDetector,
+    c,
+    e,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = c.Tests.MARK.slow
@@ -506,3 +519,102 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             u.Infra.normalize_source(root, destination, sources[destination])
         )
         tm.that(published.encode(c.DEFAULT_ENCODING), eq=emitted)
+
+    @staticmethod
+    def test_candidate_production_namespaces_reach_tooling_context(
+        tmp_path: Path,
+    ) -> None:
+        """Both tooling entrypoints classify planned production before publication."""
+        root = tmp_path / "flext-candidate"
+        project = u.Tests.project_spec(root.name).model_copy(
+            update={"repository_namespace_packages": ("declared_namespace",)}
+        )
+        TestsFlextInfraConformSupport.declare_new_project(root, root.name, project)
+        (root / "declared_namespace").mkdir()
+        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        request = m.Infra.ToolingContextRequest(
+            environment_dir=root / c.Infra.ENVIRONMENT_DIRECTORY,
+            planned_sources={},
+            project_name=root.name,
+            package_name=project.package_name,
+            path=root / c.PYPROJECT_FILENAME,
+            codegen=tm.ok(u.Infra.load_codegen_inputs(root)).spec,
+            runtime_dependency_overlay=(),
+            declared_project_dependencies=("flext-tests",),
+            topology=m.Infra.PyprojectDeclaredTopology(
+                declared_python_dirs=("src", "tests"),
+                declared_python_dirs_are_complete=True,
+                repository_namespace_packages=project.repository_namespace_packages,
+            ),
+        )
+        modernizer = FlextInfraPyprojectModernizer(
+            repository_root=root,
+            skip_check=True,
+            managed_artifacts=u.Infra.empty_snapshot().resolution,
+        )
+        inputs = FlextInfraCodegenConform.Generate.resolve_render_inputs(
+            target=TestsFlextInfraConformSupport.conform_target(
+                root, workspace.repository, make_profile=workspace.repository.role
+            ).model_copy(update={"project": project}),
+            workspace=workspace,
+            codegen=request.codegen,
+            tooling_runtime=tm.ok(modernizer.resolve_tooling_context(request)),
+            managed_artifacts=u.Infra.empty_snapshot(),
+        )
+        tm.that(
+            tm.not_none(inputs.tooling_runtime).tool_options["deptry"][
+                "known_first_party"
+            ],
+            eq=["declared_namespace"],
+        )
+        planned = u.Infra.workspace_declared_sources(
+            root,
+            (),
+            {
+                root / "src/flext_candidate/__init__.py": (
+                    '"""Production package."""\n'
+                ),
+                root / "tests/__init__.py": '"""Auxiliary package."""\n',
+            },
+        )
+        with u.Infra.workspace_candidate_project(
+            root, declared_files=planned
+        ) as candidate:
+            tooling = FlextInfraCodegenConform.Generate.planned_source_tooling(
+                inputs, planned, source_project=candidate
+            )
+            for resolved in (
+                tm.ok(
+                    modernizer.resolve_tooling_context(
+                        request, source_project=candidate
+                    )
+                ),
+                tooling,
+            ):
+                tm.that(
+                    resolved.tool_options["deptry"]["known_first_party"],
+                    eq=["declared_namespace", "flext_candidate"],
+                )
+        tm.fail((root / "src").exists())
+        tm.fail((root / "tests").exists())
+        tm.fail(request.path.exists())
+
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(planned)
+            )
+        )
+
+        tm.that(
+            tm.ok(modernizer.resolve_tooling_context(request)).tool_options["deptry"][
+                "known_first_party"
+            ],
+            eq=["declared_namespace", "flext_candidate"],
+        )
+        tm.that(
+            FlextInfraCodegenConform.Generate.planned_source_tooling(
+                inputs.model_copy(update={"tooling_runtime": tooling}), planned
+            )
+            is tooling,
+            eq=True,
+        )
