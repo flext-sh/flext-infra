@@ -25,9 +25,16 @@ PROJECT_ROOT="${PROJECT_ROOT%/*}"
 PROJECT_ROOT="$(cd "${PROJECT_ROOT}" && pwd -P)" || return $?
 # The shared native reader authenticates Git scope and asks governed UV about
 # membership. Activation observes the reader; it never provisions it.
+# The executed Mise is the pinned release in Mise's own data directory
+# (toolchain.mise_bootstrap); ~/.local/bin/mise belongs to another owner.
+if [[ "${OS:-}" == Windows_NT ]]; then
+  bootstrap_mise="$(cygpath --unix "${MISE_DATA_DIR:-{{ "${" ~ toolchain.mise_bootstrap.windows_data_env ~ "}" }}/{{ toolchain.mise_bootstrap.data_dir_name }}}")/{{ toolchain.mise_bootstrap_binary }}.exe"
+else
+  bootstrap_mise="${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/{{ toolchain.mise_bootstrap.posix_data_home }}}/{{ toolchain.mise_bootstrap.data_dir_name }}}/{{ toolchain.mise_bootstrap_binary }}"
+fi
 GIT_DISCOVERY_ROOT="$( {{ git_root_reader('"${PROJECT_ROOT}"') }} )"
 BOOTSTRAP_ROOT="$( {{ bootstrap_root_reader('"${PROJECT_ROOT}"', '"${GIT_DISCOVERY_ROOT}"') }} )"
-RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename) }} )"
+RUNTIME_ROOT="$( {{ runtime_root_reader('"${PROJECT_ROOT}"', '"${BOOTSTRAP_ROOT}"', uv_tool, native_environment_unset, mise_config_filename, reader_mise='"${bootstrap_mise}"') }} )"
 watch_file "${PROJECT_ROOT}/pyproject.toml"
 watch_file "${RUNTIME_ROOT}/pyproject.toml"
 watch_file "${RUNTIME_ROOT}/uv.lock"
@@ -50,11 +57,9 @@ for environment_path in "${VENV_DIR%/*}" "${VENV_DIR}" "${VENV_DIR}/bin" "${VENV
 done
 if [[ "${OS:-}" == Windows_NT ]]; then
   environment_bin="${VENV_DIR}/Scripts"
-  bootstrap_mise="${HOME}/.local/bin/mise.exe"
   environment_python="${environment_bin}/python.exe"
 else
   environment_bin="${VENV_DIR}/bin"
-  bootstrap_mise="${HOME}/.local/bin/mise"
   environment_python="${environment_bin}/python"
 fi
 if [[ ! -x "${environment_python}" ]]; then

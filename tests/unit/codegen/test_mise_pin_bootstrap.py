@@ -458,7 +458,10 @@ class TestsFlextInfraMisePinBootstrap:
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
-        bootstrap_mise = tmp_path / "home/.local/bin/mise"
+        bootstrap_mise = (
+            Path(self.environment(tmp_path)["MISE_DATA_DIR"])
+            / config.Infra.codegen.toolchain.mise_bootstrap_binary
+        )
         bootstrap_mise.parent.mkdir(parents=True)
         bootstrap_mise.symlink_to(tm.not_none(shutil.which("mise")))
         environment = {
@@ -1173,6 +1176,95 @@ printf '#!/bin/sh\necho 9999.1.1\n' > "$MISE_INSTALL_PATH"
 chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
+
+    FAKE_POWERSHELL = """#!/bin/sh
+printf '#!/bin/sh\necho 9999.1.1\n' > "$MISE_INSTALL_PATH"
+chmod +x "$MISE_INSTALL_PATH"
+printf 'shim\n' > "$(dirname "$MISE_INSTALL_PATH")/mise-shim.exe"
+"""
+    FAKE_CYGPATH = """#!/bin/sh
+printf '%s\n' "$2"
+"""
+
+    def test_windows_acquisition_publishes_binary_and_shim(
+        self, tmp_path: Path
+    ) -> None:
+        """The Windows_NT arm stages mise.exe and mise-shim.exe, then renames both.
+
+        Premise (flext-s2ugf.2.5, cubic #2998): the PowerShell installer writes
+        mise-shim.exe beside the staged mise.exe; publishing only mise.exe lost
+        the shim when the stage was removed. Stubbed powershell.exe and cygpath
+        stand in for the Windows host without network.
+        """
+        bin_dir = tmp_path / "home" / ".local" / "bin"
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        for name, body in (
+            ("powershell.exe", self.FAKE_POWERSHELL),
+            ("cygpath", self.FAKE_CYGPATH),
+        ):
+            stub = tools / name
+            stub.write_text(body, encoding=c.DEFAULT_ENCODING)
+            stub.chmod(0o755)
+        toolchain = config.Infra.codegen.toolchain.model_copy(
+            update={"mise_version": "9999.1.1"},
+        )
+        shutil.copyfile(
+            u.Infra.codegen_templates_root(config.Infra.codegen)
+            / "base"
+            / "tool_bootstrap_recipe.j2",
+            tmp_path / "tool_bootstrap_recipe.j2",
+        )
+        template = tmp_path / "acquisition.j2"
+        template.write_text(
+            '{% from "tool_bootstrap_recipe.j2" import mise_acquisition, '
+            "mise_staging_cleanup %}"
+            "BOOTSTRAP_MISE := $(HOME)/.local/bin/mise\n"
+            "PROJECT_ROOT := $(CURDIR)\n"
+            "setup:\n"
+            "\t+@set -eu; \\\n"
+            "\tbootstrap_status=0; mise_stage=; \\\n"
+            "\ttrap 'bootstrap_status=$$?; trap - EXIT; \\\n"
+            "\t\t{{ mise_staging_cleanup() }} \\\n"
+            '\t\texit "$${bootstrap_status}"\' EXIT; \\\n'
+            '\t{{ mise_acquisition("$(PROJECT_ROOT)", toolchain) }}\n',
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (tmp_path / "Makefile").write_text(
+            tm.ok(
+                u.Cli.template_render(
+                    template,
+                    TestsFlextInfraMisePinBootstrap.WriterRenderContext(
+                        toolchain=toolchain,
+                        install_tools=(),
+                    ),
+                ),
+            ),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        environment = {
+            **TestsFlextInfraMisePinBootstrap.environment(tmp_path),
+            "OS": "Windows_NT",
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        }
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", "setup"], cwd=tmp_path, env=environment
+            ),
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(setup.outcome),
+            eq=True,
+            msg=setup.stdout + setup.stderr,
+        )
+        published = (bin_dir / "mise").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="9999.1.1")
+        tm.that(
+            sorted(entry.name for entry in bin_dir.iterdir()),
+            eq=["mise", "mise-shim.exe"],
+        )
 
     def test_acquisition_publishes_the_staged_binary(self, tmp_path: Path) -> None:
         """The installer writes into a stage and the binary is renamed into place.
