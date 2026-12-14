@@ -138,3 +138,43 @@ def test_live():
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
+        """Privatize the helper but preserve the service consumed by a sibling."""
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(tmp_path)
+        provider = member / "src/sample_member/service.py"
+        client = tmp_path / "src/sample_workspace/consumer.py"
+        for path in (provider, client):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            (path.parent / "__init__.py").touch()
+        provider.write_text(
+            """class Service:
+    def compute_answer(self):
+        return 42
+
+    def answer(self):
+        return self.compute_answer()
+
+    def obsolete_method(self):
+        return None
+""",
+            encoding="utf-8",
+        )
+        consumer = "from sample_member.service import Service\nvalue = Service().answer()\n"
+        client.write_text(consumer, encoding="utf-8")
+        for repository in (member, tmp_path):
+            u.Tests.git_bootstrap(repository, ("add", "src"))
+        for check in (False, True):
+            request = m.Infra.ModCommand(
+                repository_root=tmp_path,
+                rule_id="callback:production-usage",
+                check=check,
+            )
+            tm.ok(infra.mod(request, FlextInfraCliModProgress()))
+            source = provider.read_text(encoding="utf-8")
+            tm.that(source, lacks="obsolete_method")
+            tm.that(source, has="self._compute_answer()")
+            tm.that(source, has="def answer(")
+            tm.that(client.read_text(encoding="utf-8"), eq=consumer)
