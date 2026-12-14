@@ -298,7 +298,7 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-13.5; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.6; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
       # checkout and tools for the affected PRs only.
       - name: Verify changed Make provisioning contracts
@@ -362,6 +362,8 @@ jobs:
             tests/unit/codegen/test_codegen_pytest_parameters.py
             tests/unit/codegen/test_codegen_conform_progress.py
             tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
+            tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_namespace_normalization_matches_published_sources
+            tests/unit/docs/generator_tests.py::TestsFlextInfraDocsGenerator::test_public_top_level_modules_own_generated_module_pages
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
             tests/unit/validate/pytest_runner_coverage_tests.py
@@ -380,6 +382,8 @@ jobs:
           set -- "$@" src/flext_infra/config/tooling.yaml config/tooling.yaml src/flext_infra/codegen/scaffolder.py
           set -- "$@" src/flext_infra/_utilities/facade_components.py
           set -- "$@" src/flext_infra/codegen/_conform/execute.py
+          set -- "$@" src/flext_infra/deps/phases/tool_tables.py
+          set -- "$@" src/flext_infra/docs src/flext_infra/_utilities/_docs src/flext_infra/_protocols/base.py
           set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
           set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py

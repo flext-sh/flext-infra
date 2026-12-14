@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, config
-from tests import c, e, m, p, t, tm, u
+from tests import FlextInfraToolTablesPhase, c, e, m, p, r, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = c.Tests.MARK.slow
@@ -424,3 +424,85 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         emitted = tm.not_none(current[1].desired_content)
         tm.that(emitted, has=b"Owner: TypeAlias = int")
         tm.that(emitted, lacks=b"type Owner")
+
+    @staticmethod
+    @c.Tests.MARK.parametrize(
+        "namespace",
+        (
+            *(
+                root
+                for root in config.Infra.source_scan.roots
+                if root != c.Infra.DEFAULT_SRC_DIR and root.isidentifier()
+            ),
+            "project_support",
+        ),
+    )
+    def test_candidate_namespace_normalization_matches_published_sources(
+        tmp_path: Path,
+        namespace: str,
+    ) -> None:
+        """Planned auxiliary packages keep the same imports after publication."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        metadata = root / c.PYPROJECT_FILENAME
+        original = metadata.read_bytes()
+        destination = root / namespace / "consumer.py"
+        sources = {
+            root / namespace / c.Infra.INIT_PY: '"""Auxiliary package."""\n',
+            root / namespace / "helpers.py": "ANSWER = 42\n",
+            destination: (
+                "from flext_tests import tm\n"
+                f"from {namespace}.helpers import ANSWER\n\n"
+                f"import {package.name}\n\n"
+                f"__all__ = ['ANSWER', '{package.name}', 'tm']\n"
+            ),
+        }
+        with u.Infra.workspace_candidate_project(
+            root, planned_sources=sources
+        ) as project:
+            first_party = FlextInfraToolTablesPhase.first_party_namespaces(
+                path=root, source_project=project
+            )
+            tm.that(first_party, has=namespace, lacks="flext_tests")
+            tm.that(
+                FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                    path=root, source_project=project
+                ),
+                has=package.name,
+                lacks=namespace,
+            )
+            document = tm.not_none(
+                u.Cli.toml_parse_text(original.decode(c.DEFAULT_ENCODING))
+            )
+            isort = u.Cli.toml_mapping_ensure_path(
+                document,
+                (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION, c.Infra.ISORT),
+            )
+            isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = list(first_party)
+            plans = u.Infra.workspace_declared_sources(
+                root, (), {**sources, metadata: u.Cli.toml_dumps(document)}
+            )
+            normalized = tm.ok(u.Infra.normalized_codegen_changes(plans))
+        emitted = tm.not_none(
+            next(
+                change.desired_content
+                for change in normalized
+                if change.path == destination
+            )
+        )
+        tm.that(emitted, has=b"from flext_tests import tm\n\n")
+        tm.that(metadata.read_bytes(), eq=original)
+        tm.fail((root / namespace).exists())
+
+        tm.ok(
+            u.Tests.materialize_codegen_plans(
+                r[tuple[p.Infra.CodegenFilePlan, ...]].ok(plans)
+            )
+        )
+        tm.that(
+            FlextInfraToolTablesPhase.first_party_namespaces(path=root),
+            eq=first_party,
+        )
+        published = tm.ok(
+            u.Infra.normalize_source(root, destination, sources[destination])
+        )
+        tm.that(published.encode(c.DEFAULT_ENCODING), eq=emitted)

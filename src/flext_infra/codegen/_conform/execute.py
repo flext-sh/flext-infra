@@ -1174,14 +1174,17 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             for repository in plan.repositories
             if repository.path == Path()
         )
-        # Documentation analyzes the published project (its pyproject and
-        # sources on disk); a new project's first generation publishes them,
-        # and the bootstrap's next generation documents what it published.
-        published = (request.root / c.PYPROJECT_FILENAME).is_file()
+        pyproject = request.root / c.PYPROJECT_FILENAME
         if (
             request.what is not c.Infra.CodegenConformSurface.ALL
             or not owned
-            or not published
+            or (
+                not pyproject.is_file()
+                and not any(
+                    file.path == pyproject and file.desired_content is not None
+                    for file in plan.files
+                )
+            )
         ):
             return result_type.ok(tuple(plan.files))
         ports = self.state.ports
@@ -1195,7 +1198,10 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
             projects=owned,
             include_root=True,
         )
-        bundle = planner.prepare_bundle(declared_files=tuple(plan.files))
+        bundle = planner.prepare_bundle(
+            declared_files=tuple(plan.files),
+            source_project=u.Infra.snapshot_engine(self.state.snapshot, request.root),
+        )
         if bundle.failure:
             return result_type.from_failure(bundle)
         rendered = planner.plan_files(bundle.value)
