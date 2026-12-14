@@ -24,9 +24,6 @@ rule:
         def $FN($ARG: $TYPE) -> $RET:
             return $CALLEE($ARG)
     - pattern: |
-        def $FN($ARG: $TYPE = $DEFAULT) -> $RET:
-            return $CALLEE($ARG)
-    - pattern: |
         def $FN(*$ARGS: $ATYPE, **$KWARGS: $KTYPE) -> $RET:
             return $CALLEE(*$ARGS, **$KWARGS)
     - pattern: |
@@ -34,9 +31,6 @@ rule:
             return await $CALLEE($$$ARGS)
     - pattern: |
         async def $FN($ARG: $TYPE) -> $RET:
-            return await $CALLEE($ARG)
-    - pattern: |
-        async def $FN($ARG: $TYPE = $DEFAULT) -> $RET:
             return await $CALLEE($ARG)
     - pattern: |
         async def $FN(*$ARGS: $ATYPE, **$KWARGS: $KTYPE) -> $RET:
