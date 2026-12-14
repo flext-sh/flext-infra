@@ -1015,11 +1015,11 @@ class FlextInfraModelsRefactor(
         )
 
     class ModCommand(FlextInfraModelsMixins.ScopeMixin, m.ContractModel):
-        """CLI request for the shared AST, semantic, and text codemod cascade.
+        """CLI request for the shared codemod pipeline.
 
         ``refactor mod`` performs the transformation directly. ``--rule``
         selects one concrete owner route, ``--rule-ids`` selects exact
-        ast-grep catalog identities and ``--laws`` selects one theme: every
+        catalog identities and ``--laws`` selects every
         planned rule whose ``enforce`` claims a selected law. At most one
         selector is accepted; an unselected run executes the declared catalog
         (ADR-028 Decision 18 item 2). Selection resolution happens before any
@@ -1047,7 +1047,7 @@ class FlextInfraModelsRefactor(
         rule_ids: tuple[t.NonEmptyStr, ...] | None = m.Field(
             default=None,
             alias="rule-ids",
-            description="Exact ast-grep catalog rule IDs; repeat for each selection",
+            description="Exact codemod rule IDs. Repeat for each selection.",
         )
         laws: tuple[t.Infra.EnforcementId, ...] | None = m.Field(
             default=None,
