@@ -1,4 +1,4 @@
-<!-- AUTO-GENERATED FILE — regenerate through `make gen` from the workspace root. -->
+<!-- AUTO-GENERATED FILE — regenerate through `make check` from the workspace root. -->
 <!-- Source of truth: `<workspace-root>/docs/guides/onboarding.md`; adjust that workspace source, never this member projection. -->
 
 # flext-infra - Onboarding
@@ -52,12 +52,12 @@ Never enter a member directory to run a parallel tool command.
 ## Establish the baseline
 
 ```bash
-make gen
+make check
 make fix
 make fmt
 make check
 make tests
-make gen
+make check
 ```
 
 Incremental tests use the checkout's native Testmon database. Apply the root
@@ -82,10 +82,10 @@ Warnings, empty collection, missing tools, and suppressed failures remain explic
 Change the source owner, then regenerate and prove the fixed point:
 
 ```bash
-make gen
+make check
 make mod
-make gen
-make gen
+make check
+make check
 ```
 
 Generated member guides identify their root source and exact regeneration rule. Never
