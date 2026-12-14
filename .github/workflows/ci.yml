@@ -297,7 +297,7 @@ jobs:
       # where `if: failure()` can observe the verb they diagnose.
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-13.2; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
       # checkout and tools for the affected PRs only.
       - name: Verify changed Make provisioning contracts
@@ -346,7 +346,7 @@ jobs:
             if [ "$result" -ne 1 ]; then exit "$result"; fi
           fi
           make tests TESTS="$MAKE_CONTRACTS"
-      - name: Verify changed pytest plugin contracts
+      - name: Verify changed test infrastructure contracts
         if: ${{ success() && github.event_name == 'pull_request' }}
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -355,6 +355,12 @@ jobs:
             tests/unit/test_facades_defer_heavy_capabilities.py
             tests/unit/_utilities/test_pytest_surface.py
             tests/unit/validate/pytest_markdown_module_tests.py
+            tests/unit/codegen/test_codegen_pytest_parameters.py
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
+            tests/unit/validate/pytest_runner_coverage_tests.py
+            tests/unit/codemod/test_scan_artifact_store.py
+            tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
         run: |
           set -f
           set -- pyproject.toml .github/ci-custom-post-steps.yml src/flext_infra/_pytest
@@ -362,9 +368,14 @@ jobs:
           set -- "$@" src/flext_infra/_utilities/pytest_surface.py
           set -- "$@" src/flext_infra/pytest.py src/flext_infra/utilities.py
           set -- "$@" src/flext_infra/validate/_pytest_runner/command.py
-          for node in $PYTEST_CONTRACTS; do set -- "$@" "$node"; done
+          set -- "$@" src/flext_infra/config/tooling.yaml src/flext_infra/codegen/scaffolder.py
+          set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
+          set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
+          set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
+          set -- "$@" tests/fixtures/infra.py
+          for node in $PYTEST_CONTRACTS; do set -- "$@" "${node%%::*}"; done
           if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
-            echo "Pytest plugin contracts unchanged"
+            echo "Test infrastructure contracts unchanged"
             exit 0
           else
             result=$?

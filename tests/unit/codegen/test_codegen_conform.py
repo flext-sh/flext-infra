@@ -600,153 +600,6 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
-    def _assert_editor_settings(
-        settings_path: Path,
-        root: Path,
-        tmp_path: Path,
-        editor_settings: t.JsonMapping,
-    ) -> None:
-        """Assert the projected VS Code editor settings are workspace-relative."""
-        interpreter = u.type_adapter(str).validate_python(
-            editor_settings["python.defaultInterpreterPath"],
-        )
-        projected_python = root / interpreter.removeprefix("${workspaceFolder}/")
-        tm.that(
-            projected_python.resolve(),
-            eq=u.Infra.runtime_python(root, runtime_root=root),
-        )
-        tm.that(editor_settings["editor.wordWrap"], eq=c.ParserBooleanToken.ON)
-        tm.that(
-            str(tmp_path) in settings_path.read_text(encoding=c.DEFAULT_ENCODING),
-            eq=False,
-        )
-
-    # This end-to-end scenario scaffolds a project and runs its console entry
-    # point in a fresh interpreter. The slow marker opts into the single
-    # config-owned slow-item budget; tests must not restate that policy locally.
-    @u.Tests.fixture(params=["flext-demo", "flext-member"])
-    @staticmethod
-    def bootstrapped_standalone_project(
-        tmp_path: Path,
-        request: t.Tests.FixtureRequest,
-    ) -> Path:
-        """Provision the published project used by the fixed-point proof.
-
-        Returns:
-            The generated checkout for the requested distribution name.
-
-        """
-        name = u.type_adapter(str).validate_python(request.param)
-        root = tmp_path / name
-        settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
-        settings_path.parent.mkdir(parents=True)
-        settings_path.write_bytes(
-            u.Cli.JSON_MAPPING_ADAPTER.dump_json(
-                {"editor.wordWrap": c.ParserBooleanToken.ON},
-            ),
-        )
-        TestsFlextInfraConformSupport.declare_new_project(
-            root,
-            name,
-            u.Tests.project_spec(name).model_copy(update={"upstream": "flext_cli"}),
-        )
-        tm.ok(
-            FlextInfraCodegenMakeBootstrap(
-                repository_root=root,
-                apply_changes=True,
-            ).execute(),
-            eq=True,
-        )
-        return root
-
-    @staticmethod
-    @c.Tests.MARK.slow
-    def test_new_project_is_complete_and_idempotent(
-        bootstrapped_standalone_project: Path,
-    ) -> None:
-        """Reobserve published sources for both standalone distributions."""
-        root = bootstrapped_standalone_project
-        name = root.name
-        tmp_path = root.parent
-        settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
-        request = u.Tests.conform_request(
-            root,
-            scope=c.Infra.CodegenConformScope.SELF,
-            mode=c.Infra.CodegenConformMode.CHECK,
-        )
-        planner = tm.ok(
-            FlextInfraCodegenConform.Generate.from_request(
-                request, execution_context=infra
-            ),
-        )
-        plan = tm.ok(planner.check_managed(request)).plan
-        editor_settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
-            settings_path.read_text(encoding=c.DEFAULT_ENCODING),
-        )
-        TestsFlextInfraCodegenConform._assert_editor_settings(
-            settings_path,
-            root,
-            tmp_path,
-            editor_settings,
-        )
-        tm.that(
-            (root / "README.md").read_text(encoding="utf-8"),
-            has=c.Infra.GENERATED_HEADER,
-        )
-        tm.that(
-            (root / "docs/api-reference/generated/public-api.md").read_text(
-                encoding="utf-8",
-            ),
-            has=f"::: {u.Infra.project_package_name(root)}\n",
-        )
-        tm.that(
-            (root / "docs/api-reference/generated/modules/index.md").is_file(),
-            eq=True,
-        )
-        docs = tm.ok(
-            FlextInfraDocGenerator(repository_root=root).generate(
-                m.Infra.DocsGenerateRequest(repository_root=root),
-            ),
-        )
-        tm.ok(all(report.changed_files == 0 for report in docs))
-        makefile_plan = next(
-            item for item in plan.files if item.path.name == c.Infra.MAKEFILE_FILENAME
-        )
-        tm.that(
-            u.Tests.codegen_file_text(makefile_plan),
-            has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE.value}",
-        )
-        tm.that(plan.request.root, eq=root.resolve())
-        manifest = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        tm.that(manifest.name, eq=name)
-        tm.ok((root / "config" / "beads.yaml").is_file())
-        tm.ok((root / c.PYPROJECT_FILENAME).is_file())
-        tm.ok((root / ".env.example").is_file())
-        package_name = name.replace("-", "_")
-        pythonpath = os.pathsep.join(
-            part
-            for part in (str(root / "src"), os.environ.get("PYTHONPATH", ""))
-            if part
-        )
-        process = u.Cli.run(
-            [sys.executable, "-m", package_name, "ping"],
-            m.Cli.RunRequest(
-                cwd=root,
-                env={**os.environ, "PYTHONPATH": pythonpath},
-                timeout=c.Infra.TIMEOUT_DEFAULT,
-            ),
-        ).map(lambda output: output.stdout.strip())
-        tm.ok(process, eq="✅ pong")
-        runner = u.Tests.PytestRunner.runner_for(
-            root, target_selection=("tests/test_api.py",)
-        )
-        tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
-        tm.that(
-            u.Tests.PytestRunner.summary(root / runner.reports),
-            has="executed=2\n",
-        )
-
-    @staticmethod
     @c.Tests.MARK.slow
     def test_generated_make_uses_declared_native_uv(
         infra_git_repo: Path,
@@ -1086,3 +939,183 @@ class TestsFlextInfraCodegenConform:
         entries, _refs = u.Infra.lazy_import_mapping_source(package_root)
         tm.that(dict(entries).get("flext_cli", ()), has="r")
         tm.that(package_root, has='"r"')
+
+
+class TestsFlextInfraCodegenBootstrap:
+    """Prove empty-project bootstrap and the generated public consumer."""
+
+    @staticmethod
+    def _assert_editor_settings(
+        settings_path: Path,
+        root: Path,
+        tmp_path: Path,
+        editor_settings: t.JsonMapping,
+    ) -> None:
+        """Assert the projected VS Code editor settings are workspace-relative."""
+        interpreter = u.type_adapter(str).validate_python(
+            editor_settings["python.defaultInterpreterPath"],
+        )
+        projected_python = root / interpreter.removeprefix("${workspaceFolder}/")
+        tm.that(
+            projected_python.resolve(),
+            eq=u.Infra.runtime_python(root, runtime_root=root),
+        )
+        tm.that(editor_settings["editor.wordWrap"], eq=c.ParserBooleanToken.ON)
+        tm.that(
+            str(tmp_path) in settings_path.read_text(encoding=c.DEFAULT_ENCODING),
+            eq=False,
+        )
+
+    # These end-to-end scenarios scaffold a project and run its console entry
+    # point in a fresh interpreter. The slow marker opts into the single
+    # config-owned slow-item budget; tests must not restate that policy locally.
+    @u.Tests.fixture(scope="module", params=["flext-demo", "flext-member"])
+    @staticmethod
+    def bootstrapped_standalone_template(
+        tmp_path_factory: t.Tests.TempPathFactory,
+        request: t.Tests.FixtureRequest,
+    ) -> Path:
+        """Bootstrap one published tree per distribution for isolated proofs.
+
+        Returns:
+            The shared generated checkout for the requested distribution name.
+
+        """
+        name = u.type_adapter(str).validate_python(request.param)
+        root = tmp_path_factory.mktemp("bootstrapped-standalone") / name
+        settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
+        settings_path.parent.mkdir(parents=True)
+        settings_path.write_bytes(
+            u.Cli.JSON_MAPPING_ADAPTER.dump_json(
+                {"editor.wordWrap": c.ParserBooleanToken.ON},
+            ),
+        )
+        TestsFlextInfraConformSupport.declare_new_project(
+            root,
+            name,
+            u.Tests.project_spec(name).model_copy(update={"upstream": "flext_cli"}),
+        )
+        tm.ok(
+            FlextInfraCodegenMakeBootstrap(
+                repository_root=root,
+                apply_changes=True,
+            ).execute(),
+            eq=True,
+        )
+        return root
+
+    @u.Tests.fixture
+    @staticmethod
+    def bootstrapped_standalone_project(
+        tmp_path: Path,
+        bootstrapped_standalone_template: Path,
+    ) -> Path:
+        """Copy the published tree for one isolated behavior proof.
+
+        Returns:
+            The scenario's own bootstrapped standalone checkout.
+
+        """
+        root = tmp_path / bootstrapped_standalone_template.name
+        u.Tests.reflink_copy_tree(bootstrapped_standalone_template, root)
+        u.Tests.copy_tracked_mise_seeds(
+            root,
+            source_root=bootstrapped_standalone_template,
+        )
+        return root
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_new_project_is_complete_and_idempotent(
+        bootstrapped_standalone_project: Path,
+    ) -> None:
+        """Reobserve published sources for both standalone distributions."""
+        root = bootstrapped_standalone_project
+        name = root.name
+        tmp_path = root.parent
+        settings_path = root / c.Infra.VSCODE_DIRNAME / c.Infra.VSCODE_SETTINGS_FILENAME
+        request = u.Tests.conform_request(
+            root,
+            scope=c.Infra.CodegenConformScope.SELF,
+            mode=c.Infra.CodegenConformMode.CHECK,
+        )
+        planner = tm.ok(
+            FlextInfraCodegenConform.Generate.from_request(
+                request, execution_context=infra
+            ),
+        )
+        plan = tm.ok(planner.check_managed(request)).plan
+        editor_settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
+            settings_path.read_text(encoding=c.DEFAULT_ENCODING),
+        )
+        TestsFlextInfraCodegenBootstrap._assert_editor_settings(
+            settings_path,
+            root,
+            tmp_path,
+            editor_settings,
+        )
+        tm.that(
+            (root / "README.md").read_text(encoding="utf-8"),
+            has=c.Infra.GENERATED_HEADER,
+        )
+        tm.that(
+            (root / "docs/api-reference/generated/public-api.md").read_text(
+                encoding="utf-8",
+            ),
+            has=f"::: {u.Infra.project_package_name(root)}\n",
+        )
+        tm.that(
+            (root / "docs/api-reference/generated/modules/index.md").is_file(),
+            eq=True,
+        )
+        docs = tm.ok(
+            FlextInfraDocGenerator(repository_root=root).generate(
+                m.Infra.DocsGenerateRequest(repository_root=root),
+            ),
+        )
+        tm.ok(all(report.changed_files == 0 for report in docs))
+        makefile_plan = next(
+            item for item in plan.files if item.path.name == c.Infra.MAKEFILE_FILENAME
+        )
+        tm.that(
+            u.Tests.codegen_file_text(makefile_plan),
+            has=f"MAKE_PROFILE := {c.Infra.MakeProfile.STANDALONE.value}",
+        )
+        tm.that(plan.request.root, eq=root.resolve())
+        manifest = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        tm.that(manifest.name, eq=name)
+        tm.ok((root / "config" / "beads.yaml").is_file())
+        tm.ok((root / c.PYPROJECT_FILENAME).is_file())
+        tm.ok((root / ".env.example").is_file())
+
+    @staticmethod
+    @c.Tests.MARK.slow
+    def test_new_project_runs_cli_and_generated_tests(
+        bootstrapped_standalone_project: Path,
+    ) -> None:
+        """Run the generated CLI and both public API cases."""
+        root = bootstrapped_standalone_project
+        name = root.name
+        package_name = name.replace("-", "_")
+        pythonpath = os.pathsep.join(
+            part
+            for part in (str(root / "src"), os.environ.get("PYTHONPATH", ""))
+            if part
+        )
+        process = u.Cli.run(
+            [sys.executable, "-m", package_name, "ping"],
+            m.Cli.RunRequest(
+                cwd=root,
+                env={**os.environ, "PYTHONPATH": pythonpath},
+                timeout=c.Infra.TIMEOUT_DEFAULT,
+            ),
+        ).map(lambda output: output.stdout.strip())
+        tm.ok(process, eq="✅ pong")
+        runner = u.Tests.PytestRunner.runner_for(
+            root, target_selection=("tests/test_api.py",)
+        )
+        tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
+        tm.that(
+            u.Tests.PytestRunner.summary(root / runner.reports),
+            has="executed=2\n",
+        )

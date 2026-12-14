@@ -691,17 +691,22 @@ class TestsFlextInfraModEvidenceInputs:
                 mod_workspace, fix=False, selection=("ban-pass-through-wrapper",)
             )
         )
-        store = mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+        store = mod_workspace / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         store.mkdir(parents=True, exist_ok=True)
         stale, recent = store / "stale-unreferenced", store / "recent-unreferenced"
         stale.write_bytes(b"stale")
         recent.write_bytes(b"recent")
+        active = store / "active-stage"
+        active.mkdir()
+        staged = active / "stdout"
+        staged.write_bytes(b"retained")
         past = (
             stale.stat().st_mtime
             - config.Infra.mod_evidence.native_artifact_retention_seconds
             - 1
         )
         os.utime(stale, (past, past))
+        os.utime(active, (past, past))
         receipt = tm.ok(
             u.Infra.publish_mod_scan_evidence(
                 mod_workspace,
@@ -719,6 +724,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
         tm.fail(stale.exists())
         tm.ok(recent.exists())
+        tm.that(staged.read_bytes(), eq=b"retained")
         tm.ok(all(artifact.path.exists() for artifact in restored.native_artifacts))
 
     @staticmethod
