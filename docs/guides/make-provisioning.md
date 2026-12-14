@@ -15,7 +15,7 @@
 
 <!-- TOC END -->
 
-Revision 2026-12-13.3 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
+Revision 2026-12-13.5 · 2026-12-13 · Marlon Costa <marlon.costa@datacosmos.com.br> · Datacosmos
 
 This is the producer change record for the [FLEXT integration runbook](https://github.com/flext-sh/flext/pull/829).
 It applies to outputs rendered from this revision. A member still pinned to
@@ -396,6 +396,35 @@ manual cache maintenance owns wider cleanup. A setup failure alone does not
 identify which restored entry caused it, so cache invalidation needs separate
 causal evidence.
 
+After setup failure, `toolchain_cache_save.j2` lists restored tool keys with
+the current `GITHUB_REF`, verifies exact returned key/ref equality and
+deletes only returned IDs. A borrowed base-branch cache is outside that
+ownership. An empty listing does no work; GET or DELETE failure remains
+a failure, including a concurrent deletion after listing.
+
+This adds one GET per restored tool key on the failure path when its
+listing fits one page; `--paginate` fetches more pages only when needed.
+There is no added request on successful setup. GitHub CLI 2.106.0 restricts
+`--succeed-on-no-caches` to `--all`, so key/ref absence is handled by
+listing, not broad deletion or ignored HTTP errors. The tool writers and
+analysis-cache lifecycle keep their existing conditions.
+
+`test_ci_validates_evicts_and_prunes_its_caches` remains fast. The read-only
+native Testmon snapshot from the configuration experiment recorded 34 file
+dependencies for that node, including 13 Jinja files. They include
+`toolchain_cache_save.j2`, `ci.yml.j2` and the typed templates receipt
+`.testmondata-config/Infra.codegen.templates.sha256`, in environment
+`toolchain-335cadf5adb3-e5b2bb45-1fc6939a`. These are recorded dependency edges;
+the experiment changed the scaffold leaf, not only Jinja, so it does not
+establish a separate Jinja-only invalidation result. The affected post-step
+elects the existing slow writer contract.
+
+Operational cache API validation was unavailable in the 2026-12-13 session:
+the connector rejected the caches endpoint. No deletion was attempted.
+Official API/CLI documentation supports the remote semantics; the rendered
+contract checks configuration. Report native test and CI outcomes separately
+from operational validation of the remote cache API.
+
 Place a shared local uv cache on the same filesystem as the physical project
 environment. Across filesystems, uv cannot use its link optimization and copies
 files instead. Fix cache placement through native `UV_CACHE_DIR` configuration;
@@ -463,17 +492,38 @@ commit; comparison used the actual checkout and file hashes, not that field
 as a candidate identity. No third test pass was needed to establish selection.
 
 This evidence permits removing the two fast modules from the additional
-selection while keeping them in the primary suite. The affected post-step
-shrinks from 87 to 38 parameter cases, with all slow lock and hook contracts
-retained. That removes 49 forced additional executions when the step runs; it
-does not establish a fixed time or monetary saving. This qualification covers
-the observed leaf and environment, not every possible configuration change.
+selection while keeping them in the primary suite. Relative to the selection
+introduced in [PR 3246](https://github.com/flext-sh/flext-infra/pull/3246), that
+removal reduced the historical complement from 87 to 38 parameter cases,
+with all slow lock and hook contracts retained. It removed 49 forced additional
+executions when the step runs, without establishing a fixed time or monetary
+saving. This qualification covers the observed leaf and environment, not
+every possible configuration change.
 
-The candidate-ref and cross-ref eviction rows describe verified source
-relationships, not observed incidents or completed fixes. Keep their execution
-evidence and disposition in the linked project record. Do not claim adoption
-from producer integration alone or repeat a published optimization already
-present at the consumer's pin.
+The later cache-writer and candidate-ref changes add two existing slow
+selectors whose definitions have no parametrization decorators. The 87-to-38
+comparison is historical; it does not report the new combined inventory.
+Use a native collection receipt for that count.
+
+The producer now admits proof reuse only when `inputs.ref` is empty.
+An explicit candidate skips `proof`. For an otherwise admitted run, `ci`
+uses `!cancelled()` so a skipped dependency does not block its gates through
+an implicit `success()` check. The existing failure, draft and event guards
+still apply, and checkout uses `inputs.ref || github.sha`. GitHub's
+[reusable workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context)
+belongs to the caller; its event SHA cannot attest a different explicit
+candidate. The [status-function contract](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
+supports this admission after a skipped proof job.
+
+The cache correction limits failed-setup invalidation to returned IDs for
+an exact key and the run's ref. It does not attribute corruption to setup
+failure. These are implemented producer behaviors with rendered configuration
+contracts. No live scheduler experiment with distinct caller and candidate
+SHAs was executed in this session, and operational cache API validation was
+unavailable as recorded above. Keep native test and CI outcomes distinct from
+those operational limits. Record their evidence and disposition in the linked
+project record. Do not claim adoption from producer integration alone or
+repeat a published optimization already present at the consumer's pin.
 
 First integrate a verified producer revision. Then align the consuming
 workspace pin and its dependency inputs in a separate change. Regenerate all
@@ -504,6 +554,17 @@ the failed report and never discard unrelated work or remove a shared cache.
   [configuration discovery](https://mise.jdx.dev/configuration.html#how-config-files-combine),
   [ceiling paths](https://mise.jdx.dev/configuration/settings.html#ceiling-paths) and
   [GitHub cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+- [GitHub cache API](https://docs.github.com/en/rest/actions/cache),
+  [GitHub CLI API parameters and pagination](https://cli.github.com/manual/gh_api)
+  and [cache deletion in CLI 2.106.0](https://github.com/cli/cli/blob/v2.106.0/pkg/cmd/cache/delete/delete.go).
+- [GitHub reusable workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context)
+  and [expression status functions](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
+- 2026-12-13.5 · Marlon Costa <marlon.costa@datacosmos.com.br> · Require
+  canonical gates for an explicit candidate ref, distinguish implementation
+  from operational qualification, and retain the historical selection counts.
+- 2026-12-13.4 · Marlon Costa <marlon.costa@datacosmos.com.br> · Limit
+  failed-setup cache eviction to exact key/ref IDs, preserve HTTP failures,
+  and record request cost, causal limits and native template dependencies.
 - 2026-12-13.3 · Marlon Costa <marlon.costa@datacosmos.com.br> · Qualify
   native invalidation before removing 49 repeated fast cases; repair the
   missing-flock fixture for repeated dangling symlinks exposed by hosted CI.
