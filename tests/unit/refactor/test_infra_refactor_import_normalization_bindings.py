@@ -989,9 +989,25 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
             "def replace(value):\n    global Service\n    Service = value\n",
             encoding="utf-8",
         )
+        reflected = package / "reflected.py"
+        reflected.write_text(
+            "from __future__ import annotations\n"
+            "from typing import TYPE_CHECKING\n"
+            "from typing import get_type_hints as resolve\n"
+            f"from {package.name} import Service\n"
+            "def factory() -> Service: ...\n"
+            "def schema(): return resolve(factory)\n",
+            encoding="utf-8",
+        )
+        bootstrap = package.parent / "flext_core"
+        bootstrap.mkdir()
+        (bootstrap / "__init__.py").touch()
+        (bootstrap / "lazy.py").write_text("from . import bridge\n", encoding="utf-8")
+        bridge = bootstrap / "bridge.py"
+        bridge.touch()
         u.Tests.initialize_git_repo(root)
         phase = FlextInfraCodemodLoopPhaseImportNormalization(
-            paths=(consumer, eager, missing, rebound), lazy_only=True
+            paths=(consumer, eager, missing, rebound, reflected), lazy_only=True
         )
         with infra.rope_workspace(root) as workspace:
             before = tm.ok(u.Cli.atomic_read_binary_file_state(package / "__init__.py"))
@@ -1011,6 +1027,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
             tm.that(tuple(plan.path for plan in plans), eq=(consumer,))
             tm.that(consumer.read_text(encoding="utf-8"), eq=source)
             tm.that(manifest in plans[0].inputs, eq=True)
+            tm.that(bridge in {state.path for state in plans[0].inputs}, eq=True)
             plans = (declaration, *plans)
             tm.ok(u.Infra.publish_codegen_plans(root, plans))
         actual = consumer.read_text(encoding="utf-8")
