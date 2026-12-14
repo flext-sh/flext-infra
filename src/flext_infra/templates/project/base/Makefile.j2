@@ -835,7 +835,7 @@ ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 {% if runtime_supplies_infra %}
 .PHONY: _setup_trust _setup_provision
 setup: _setup_trust
-	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
+	+@$(HOST_MISE_SCOPE) MISE_TRUSTED_CONFIG_PATHS="$(PROJECT_ROOT)" $(SELF_MAKE) _setup_provision
 _setup_trust: _builtin_require_workspace
 	+@set -eu; \
 	mise_stage=; bootstrap_status=0; \
