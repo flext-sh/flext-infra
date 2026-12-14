@@ -116,11 +116,10 @@ class TestsFlextInfraRefactorImportNormalizationSupport:
         project, package = cls._project(tmp_path)
         families = u.Infra.facade_families()
         upstream = package.parent / "upstream_pkg"
-        cls._lazy_init(
-            upstream,
-            {letter: f".{families[letter].module}" for letter in ("c", "m", "u")},
-        )
-        for letter in ("c", "m", "u"):
+        exports = {name: f".{family.module}" for name, family in families.items()}
+        cls._lazy_init(upstream, exports)
+        cls._lazy_init(package, exports)
+        for letter in families:
             module = families[letter].module
             (upstream / f"{module}.py").write_text(
                 f"class {letter}:\n"

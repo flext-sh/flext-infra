@@ -1,0 +1,568 @@
+"""Classify imported bindings using one native source index per revision.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping
+from pathlib import Path
+
+from flext_infra import _models, c, p, u
+from flext_infra._utilities import _rope
+
+
+class _Bindings:
+    """Prove the use of each imported name before changing its binding."""
+
+    def __init__(self, module: p.Infra.RopePyModule) -> None:
+        self.module = module
+        self.source = module.source_code
+        self.guarded: list[str] = []
+        self.reserved: set[str] = set()
+        self.scope = module.get_scope()
+        self.index = module.get_source_binding_index()
+        self.public = self.index.assignment_string_sequence("__all__") or ()
+        self.declarations = self.index.import_bindings()
+        self.imports = self.index.import_layouts(scope=self.scope)
+        self.members = self.index.accessed_names()
+        self.guard = self._typing_guard()
+        self.regions = self._static_regions() if self.guard else set()
+
+    def _reads(
+        self, provider: str, name: str, local: str
+    ) -> tuple[p.Infra.RopeSourceFragment, ...]:
+        if local in self.public or local not in self.members:
+            return ()
+        binding = self.scope.lookup(local)
+        if (
+            not isinstance(binding, p.Infra.RopeImportedName)
+            or binding.imported_name != name
+            or binding.imported_module.module_name != provider
+            or binding.imported_module.level
+            or self.index.quoted_annotation_references(local)
+        ):
+            return ()
+        uses = self.index.name_references(local)
+        return uses if all(ref.context.access == "read" for ref in uses) else ()
+
+    def _static_regions(self) -> set[tuple[int, int]]:
+        # Fields with custom construction can participate in schema building.
+        regions: set[tuple[int, int]] = set()
+        pending = list(self.scope.get_scopes())
+        while pending:
+            scope = pending.pop()
+            if scope.get_kind() != "Class":
+                continue
+            pending.extend(scope.get_scopes())
+            layout = self.index.class_layout(scope)
+            if not (layout.bases or layout.keywords or layout.decorators):
+                regions.update(
+                    item.annotation
+                    for item in self.index.assignment_layouts(scope)
+                    if item.annotation is not None
+                )
+        return regions
+
+    def _static(self, ref: p.Infra.RopeSourceFragment) -> bool:
+        if any(left <= ref.start and ref.end <= right for left, right in self.regions):
+            return True
+        if ref.context.role not in {"return-annotation", "parameter-annotation"}:
+            return False
+        transparent = {
+            self.scope.lookup(name)
+            for name in ("staticmethod", "classmethod", "property")
+            if name not in self.scope.get_defined_names()
+        }
+        return all(
+            binding is not None and binding in transparent
+            for binding in self.index.decorator_bindings(ref.context.structural_scope)
+        )
+
+    def _typing_guard(self) -> tuple[int, str] | None:
+        if not any(
+            item.module_name == "__future__"
+            and any(name == "annotations" for name, _, _ in item.aliases)
+            for item in self.imports
+        ) or self.members & {
+            "get_type_hints",
+            "get_annotations",
+            "__annotations__",
+        }:
+            return None
+        lines = self.module.lines
+        position = lines.get_line_end(
+            lines.get_line_number(self.imports[-1].region[1] - 1)
+        )
+        for entry in self.imports:
+            if any(
+                name in {"get_type_hints", "get_annotations"}
+                and (alias or name) in self.members
+                for name, alias, _ in entry.aliases
+            ):
+                return None
+            if entry.module_name != "typing" or entry.level:
+                continue
+            for name, alias, _ in entry.aliases:
+                if name != "TYPE_CHECKING":
+                    continue
+                local = alias or name
+                binding = self.scope.lookup(local)
+                if (
+                    isinstance(binding, p.Infra.RopeImportedName)
+                    and binding.imported_module.module_name == "typing"
+                    and binding.imported_name == name
+                ):
+                    return position, f"\n\nif {local}:\n"
+        if self.scope.lookup("TYPE_CHECKING") is None:
+            return position, "\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+        return None
+
+    @staticmethod
+    def _deferred(ref: p.Infra.RopeSourceFragment) -> bool:
+        context = ref.context
+        return context.role in {"function-body", "lambda-body"} or (
+            context.role == "comprehension-first-iter"
+            and context.structural_scope.get_kind() == "Function"
+        )
+
+    def _available(self, provider: str, start: int) -> bool:
+        parent, _, receiver = provider.rpartition(".")
+        if receiver in self.reserved:
+            return False
+        existing = self.scope.lookup(receiver)
+        declarations = self.declarations.get(receiver, ())
+        if existing is None:
+            return not declarations and receiver not in self.members
+        if len(declarations) != 1 or declarations[0] not in self.imports:
+            return False
+        return (
+            not parent
+            and isinstance(existing, p.Infra.RopeImportedModule)
+            and existing.module_name == provider
+            and not existing.level
+            and declarations[0].region[0] < start
+        )
+
+    def _split(
+        self,
+        entry: p.Infra.RopeSourceImportLayout,
+        provider: str,
+        routes: Mapping[str, tuple[str, ...]],
+    ) -> list[p.Infra.SourceRewrite]:
+        start, end = entry.region
+        if (
+            "#" in self.source[start:end]
+            or self.source[end:].partition("\n")[0].strip()
+        ):
+            return []
+        kept: list[str] = []
+        static: list[str] = []
+        edits: list[p.Infra.SourceRewrite] = []
+        receiver = provider.rpartition(".")[2]
+        available = self._available(provider, start)
+        for name, alias, region in entry.aliases:
+            token = self.source[slice(*region)]
+            uses: tuple[p.Infra.RopeSourceFragment, ...] = ()
+            if name not in {alias, "*"}:
+                uses = self._reads(provider, name, alias or name)
+            if uses and self.guard and all(self._static(ref) for ref in uses):
+                static.append(token)
+            elif (
+                available
+                and name in routes
+                and (alias or name) != receiver
+                and uses
+                and all(
+                    self._deferred(ref)
+                    and ref.context.environment.lookup(receiver)
+                    is self.scope.lookup(receiver)
+                    for ref in uses
+                )
+            ):
+                edits.extend(
+                    _models.FlextInfraModelsTransformers.SourceRewrite(
+                        start=ref.start, end=ref.end, text=f"{receiver}.{name}"
+                    )
+                    for ref in uses
+                )
+            else:
+                kept.append(token)
+        if not static and not edits:
+            return []
+        prefix = f"from {provider} import "
+        lines: list[str] = []
+        if edits and self.scope.lookup(receiver) is None:
+            parent = provider.rpartition(".")[0]
+            lines.append(
+                f"from {parent} import {receiver}" if parent else f"import {receiver}"
+            )
+            self.reserved.add(receiver)
+        if kept:
+            lines.append(prefix + ", ".join(kept))
+        if static:
+            self.guarded.append(f"    {prefix}{', '.join(static)}\n")
+        edits.append(
+            _models.FlextInfraModelsTransformers.SourceRewrite(
+                start=start, end=end, text="\n".join(lines)
+            )
+        )
+        return edits
+
+    def imports_for(
+        self, policy: FlextInfraUtilitiesImportLawLazy
+    ) -> list[p.Infra.SourceRewrite]:
+        rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
+        edits: list[p.Infra.SourceRewrite] = []
+        grouped: dict[str, list[p.Infra.SourceRewrite]] = defaultdict(list)
+        blocked: set[str] = set()
+        for entry in self.imports:
+            provider = entry.module_name
+            if not provider or entry.level or not entry.module_region:
+                continue
+            if any(
+                self.declarations.get(alias or name) != (entry,)
+                for name, alias, _ in entry.aliases
+            ):
+                continue
+            parent, _, leaf = provider.rpartition(".")
+            routes = policy.exports(provider)
+            if not routes and parent and (outer := policy.exports(parent)):
+                left, right = entry.module_region
+                if all(
+                    outer.get(name) in {("." + leaf,), ("." + leaf, name)}
+                    for name, _, _ in entry.aliases
+                ) and policy.declares(provider, entry):
+                    grouped[parent].append(rewrite(start=left, end=right, text=parent))
+                else:
+                    blocked.add(parent)
+            edits.extend(self._split(entry, provider, routes))
+        redirects = [
+            edit for key in sorted(grouped.keys() - blocked) for edit in grouped[key]
+        ]
+        if redirects:
+            return redirects
+        if self.guarded and self.guard:
+            position, header = self.guard
+            edits.append(
+                rewrite(
+                    start=position, end=position, text=header + "".join(self.guarded)
+                )
+            )
+        return edits
+
+    def _factories(self, pattern: str) -> dict[tuple[int, int], str]:
+        finder = _rope.FlextInfraUtilitiesRopeRuntime.semantic_finder(self.module)
+        return {
+            match.get_region(): self.source[slice(*match.get_capture_region("owner"))]
+            for match in finder.get_matches(pattern)
+        }
+
+    def emissions(self, project: p.Infra.RopeProject) -> list[p.Infra.SourceRewrite]:
+        factories = self._factories("${owner}.fetch_logger(__name__)")
+        for scope in self.scope.get_scopes():
+            if scope.get_kind() != "Class" or "__name__" in scope.get_defined_names():
+                continue
+            for item in self.index.assignment_layouts(scope):
+                if (
+                    item.value is None
+                    or item.value not in factories
+                    or len(item.targets) != 1
+                ):
+                    continue
+                receiver = factories[item.value]
+                if not isinstance(
+                    self.scope.lookup(receiver), p.Infra.RopeImportedName
+                ):
+                    continue
+                if scope.lookup(receiver) is not self.scope.lookup(receiver):
+                    continue
+                changes = self._emissions(project, scope, item, receiver)
+                if changes:
+                    return changes
+        return []
+
+    def _emissions(
+        self,
+        project: p.Infra.RopeProject,
+        scope: p.Infra.RopeScope,
+        item: p.Infra.RopeSourceAssignmentLayout,
+        receiver: str,
+    ) -> list[p.Infra.SourceRewrite]:
+        name, target = item.targets[0]
+        binding = scope.lookup(name)
+        if (
+            not name.startswith("_")
+            or name.startswith("__")
+            or binding is None
+            or item.value is None
+        ):
+            return []
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        finder = runtime.create_occurrence_finder(
+            project, name, binding, imports=False, in_hierarchy=True
+        )
+        primary = {
+            ref.get_primary_range()
+            for ref in finder.find_occurrences(pymodule=self.module)
+            if ref.get_word_range() != target
+        }
+        lexical = runtime.lexical_occurrence_finder(project, name)
+        if not primary or primary != {
+            ref.get_primary_range()
+            for ref in lexical.find_occurrences(pymodule=self.module)
+            if ref.get_word_range() != target
+        }:
+            return []
+        factory = self.source[slice(*item.value)]
+        rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
+        edits: list[p.Infra.SourceRewrite] = []
+        for ref in self.index.fragments:
+            if (ref.start, ref.end) not in primary:
+                continue
+            if not self._emission(ref, scope, receiver):
+                return []
+            edits.append(rewrite(start=ref.start, end=ref.end, text=factory))
+        start, end = item.region
+        line = self.module.lines.get_line_start(
+            self.module.lines.get_line_number(start)
+        )
+        if (
+            len(edits) != len(primary)
+            or self.source[line:start].strip()
+            or self.source[end:].partition("\n")[0].strip()
+        ):
+            return []
+        edits.append(rewrite(start=line, end=end, text=""))
+        return edits
+
+    def _emission(
+        self, ref: p.Infra.RopeSourceFragment, scope: p.Infra.RopeScope, receiver: str
+    ) -> bool:
+        context = ref.context
+        if (
+            context.structural_scope.parent is not scope
+            or context.access != "read"
+            or not self._deferred(ref)
+        ):
+            return False
+        if any(
+            context.environment.lookup(key) is not self.scope.lookup(key)
+            for key in (receiver, "__name__")
+        ):
+            return False
+        return any(
+            call.start == ref.start
+            and call.end > ref.end
+            and call.depth + 1 == ref.depth
+            and _rope.FlextInfraUtilitiesRopeRuntime.word_is_function_call(
+                self.source, call.end - 1
+            )
+            for call in self.index.fragments
+            if call.context.access == "read"
+        )
+
+    def singleton(
+        self, leaf: str, routes: Mapping[str, tuple[str, ...]]
+    ) -> list[p.Infra.SourceRewrite]:
+        if not self.guard or self.scope.lookup("__getattr__") is not None:
+            return []
+        factories = self._factories("${owner}.fetch_global()")
+        for name in self.public:
+            if routes.get(name) not in {("." + leaf,), ("." + leaf, name)}:
+                continue
+            assignments = self.index.assignment_layouts(name=name)
+            if len(assignments) != 1:
+                continue
+            assignment = assignments[0]
+            if assignment.annotation is None or assignment.value is None:
+                continue
+            owner = self.source[slice(*assignment.annotation)]
+            value = self.source[slice(*assignment.value)]
+            start, end = assignment.region
+            if not owner.isidentifier() or factories.get(assignment.value) != owner:
+                continue
+            if any(
+                not start <= ref.start < end for ref in self.index.name_references(name)
+            ):
+                continue
+            position, header = self.guard
+            rewrite = _models.FlextInfraModelsTransformers.SourceRewrite
+            return [
+                rewrite(
+                    start=position, end=position, text=f"{header}    {name}: {owner}\n"
+                ),
+                rewrite(
+                    start=start,
+                    end=end,
+                    text=(
+                        f"def __getattr__(name: str) -> {owner}:\n"
+                        f'    """Resolve {name} on first access."""\n'
+                        f'    if name == "{name}":\n        return {value}\n'
+                        "    raise AttributeError(name)"
+                    ),
+                ),
+            ]
+        return []
+
+
+class FlextInfraUtilitiesImportLawLazy:
+    """Resolve generated exports through the current workspace only."""
+
+    def __init__(self, workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]) -> None:
+        """Keep package identities and source states local to this planning pass."""
+        self.workspace = workspace
+        self.paths = paths
+        self.protected = self._bootstrap(workspace, paths)
+        self.inputs: dict[Path, p.Cli.AtomicFileState] = {}
+        self.dependencies = {
+            plan.path: plan.inputs for plan in workspace.rope_project.source_plans
+        }
+        self.routes: dict[str, dict[str, tuple[str, ...]]] = {}
+        self.publishers: dict[str, p.Infra.WorkspaceSnapshotSource] = {}
+
+    @staticmethod
+    def _bootstrap(workspace: p.Infra.RopeWorkspaceDsl, paths: set[Path]) -> set[Path]:
+        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        project = workspace.rope_project
+        pending = [c.Infra.LAZY_BOOTSTRAP_MODULE]
+        protected: set[Path] = set()
+        while pending:
+            name = pending.pop()
+            resource = project.find_module(name)
+            if resource is None:
+                continue
+            path = Path(resource.real_path)
+            package = name.rpartition(".")[0]
+            if resource.is_folder():
+                path /= c.Infra.INIT_PY
+                package = name
+            if path not in paths or path in protected:
+                continue
+            protected.add(path)
+            entry = u.Infra.workspace_source(workspace.snapshot, path)
+            module = runtime.build_string_module(project, entry.text)
+            imports = runtime.module_imports_for_pymodule(project, module)
+            pending.extend(
+                _rope.FlextInfraUtilitiesRopeImports.imported_module_paths(
+                    imports, current_package=package
+                )
+            )
+        return protected
+
+    def inputs_for(self, path: Path) -> tuple[p.Cli.AtomicFileState, ...]:
+        """Include the original witnesses of every consumed candidate.
+
+        Returns:
+            Direct and inherited states for atomic publication.
+
+        """
+        states = list(self.inputs.values())
+        pending = [path, *self.inputs]
+        seen: set[Path] = set()
+        while pending:
+            current = pending.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            for state in self.dependencies.get(current, ()):
+                states.append(state)
+                pending.append(state.path)
+        return tuple(states)
+
+    def _source(
+        self, name: str, *, package: bool
+    ) -> p.Infra.WorkspaceSnapshotSource | None:
+        resource = self.workspace.rope_project.find_module(name)
+        if resource is None or resource.is_folder() != package:
+            return None
+        path = Path(resource.real_path)
+        if package:
+            path /= c.Infra.INIT_PY
+        if path not in self.paths:
+            return None
+        item = u.Infra.workspace_source(self.workspace.snapshot, path)
+        return item if item.module == name else None
+
+    def declares(self, provider: str, entry: p.Infra.RopeSourceImportLayout) -> bool:
+        """Require a binding behind every redirected package export.
+
+        Returns:
+            Whether Rope found all imported names in the original provider.
+
+        """
+        item = self._source(provider, package=False)
+        if item is None:
+            return False
+        self.inputs[item.path] = item.state
+        module = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
+            self.workspace.rope_project, item.text
+        )
+        names = module.get_scope().get_defined_names()
+        return all(name in names for name, _, _ in entry.aliases)
+
+    def exports(self, package: str) -> Mapping[str, tuple[str, ...]]:
+        """Read only generated providers with a matching public declaration.
+
+        Returns:
+            Authenticated lazy targets of the resolved package.
+
+        """
+        if package not in self.routes:
+            self.routes[package] = self._resolve(package)
+        if package in self.publishers:
+            item = self.publishers[package]
+            self.inputs[item.path] = item.state
+        return self.routes[package]
+
+    def _resolve(self, package: str) -> dict[str, tuple[str, ...]]:
+        item = self._source(package, package=True)
+        if item is None or not item.text.startswith(c.Infra.AUTOGEN_MARKER):
+            return {}
+        self.publishers[package] = item
+        module = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
+            self.workspace.rope_project, item.text
+        )
+        index = module.get_source_binding_index()
+        maps = index.string_mapping_arguments(
+            "install_lazy_exports", c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
+        )
+        public = frozenset(index.assignment_string_sequence("__all__") or ())
+        if len(maps) != 1:
+            return {}
+        installer = maps[0].callee_binding
+        if (
+            not isinstance(installer, p.Infra.RopeImportedName)
+            or installer.imported_module.level
+            or installer.imported_name != "install_lazy_exports"
+            or installer.imported_module.module_name != c.Infra.LAZY_BOOTSTRAP_MODULE
+        ):
+            return {}
+        entries = maps[0].entries
+        return {name: route for name, route, _ in entries or () if name in public}
+
+    def edits(
+        self, module: p.Infra.RopePyModule, identity: str
+    ) -> list[p.Infra.SourceRewrite]:
+        """Recompute bindings after each change to the module.
+
+        Returns:
+            Disjoint edits for one source revision.
+
+        """
+        bindings = _Bindings(module)
+        parent, _, leaf = identity.rpartition(".")
+        if parent and "fetch_global" in bindings.members:
+            changes = bindings.singleton(leaf, self.exports(parent))
+            if changes:
+                return changes
+        if "fetch_logger" in bindings.members and (
+            changes := bindings.emissions(self.workspace.rope_project)
+        ):
+            return changes
+        return bindings.imports_for(self)
+
+
+__all__ = ["FlextInfraUtilitiesImportLawLazy"]
