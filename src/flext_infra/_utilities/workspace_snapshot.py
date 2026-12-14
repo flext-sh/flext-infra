@@ -669,9 +669,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             ValueError: If the file lies outside every member.
 
         """
-        source = snapshot.sources.get(path)
-        if source is not None:
-            return source
         member = next(
             (root for root in (path, *path.parents) if root in snapshot.members),
             None,
@@ -681,12 +678,16 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             raise ValueError(msg)
         # Publication retains physical absence for planned additions; the
         # candidate byte read below still requires a source in the active view.
-        state = snapshot.engine.source_state(path, required=False)
         raw = snapshot.engine.source_bytes(path)
+        digest = hashlib.sha256(raw).hexdigest()
+        source = snapshot.sources.get(path)
+        if source is not None and source.digest == digest:
+            return source
+        state = snapshot.engine.source_state(path, required=False)
         source = m.Infra.WorkspaceSnapshotSource.model_validate({
             "path": (path),
             "state": (state),
-            "digest": (hashlib.sha256(raw).hexdigest()),
+            "digest": digest,
             "module": (cls._module_name(snapshot, path, member)),
             "member": (member),
             "text": (raw.decode(c.DEFAULT_ENCODING)),
