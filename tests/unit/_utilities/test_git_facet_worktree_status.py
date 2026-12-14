@@ -688,6 +688,74 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
+    def _retiring_lane(tmp_path: Path, *, blocking: bool) -> tuple[Path, Path]:
+        """Build a lane with a tagged ``.venv`` and, if blocking, protected files.
+
+        Returns:
+            The source repository and its linked lane.
+
+        """
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            f".venv/\n{c.Infra.REPORTS_DIR_NAME}/\n*.local\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "verdict-lane")
+        (lane / ".venv").mkdir()
+        (lane / ".venv" / "CACHEDIR.TAG").write_bytes(
+            b"Signature: 8a477f597d28d172789f06886806bc55\n"
+        )
+        (lane / ".venv" / "pyvenv.cfg").write_bytes(b"derived")
+        if blocking:
+            (lane / c.Infra.REPORTS_DIR_NAME).mkdir()
+            (lane / c.Infra.REPORTS_DIR_NAME / "x").write_bytes(b"evidence")
+            (lane / "notes.local").write_text("operator data\n", encoding="utf-8")
+        return repository, lane
+
+    @c.Tests.MARK.parametrize("blocking", [False, True])
+    def test_retirement_receipts_classify_without_changing_the_lane(
+        self,
+        tmp_path: Path,
+        *,
+        blocking: bool,
+    ) -> None:
+        """The read-only verdict lists every blocker and leaves every file."""
+        repository, lane = self._retiring_lane(tmp_path, blocking=blocking)
+        before = sorted(path for path in lane.rglob("*") if path.is_file())
+
+        (receipt,) = tm.ok(u.Infra.git_worktree_retirement_receipts(repository, lane))
+
+        expected = (f"{c.Infra.REPORTS_DIR_NAME}/x", "notes.local") if blocking else ()
+        tm.that(tuple(sorted(receipt.preserved)), eq=expected)
+        tm.that(receipt.regenerable_cache, eq=2)
+        tm.that(sorted(path for path in lane.rglob("*") if path.is_file()), eq=before)
+
+    @c.Tests.MARK.parametrize("blocking", [False, True])
+    def test_remove_clean_worktree_applies_the_read_only_verdict(
+        self,
+        tmp_path: Path,
+        *,
+        blocking: bool,
+    ) -> None:
+        """Removal refuses exactly the blockers the verdict reports, or retires."""
+        repository, lane = self._retiring_lane(tmp_path, blocking=blocking)
+        verdict = tm.ok(u.Infra.git_worktree_retirement_receipts(repository, lane))
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        if blocking:
+            blockers = ", ".join(
+                str(receipt.root / raw)
+                for receipt in verdict
+                for raw in receipt.preserved
+            )
+            refusal = f"2 of 4 ignored files require preservation: {blockers}"
+            tm.fail(result, has=refusal)
+            tm.that(lane.exists(), eq=True)
+            return
+        tm.that(tm.ok(result), eq=verdict)
+        tm.that(lane.exists(), truth=False)
+
+    @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
         with u.Tests.raises(m.ValidationError, match="unbalanced retirement receipt"):
