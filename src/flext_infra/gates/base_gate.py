@@ -757,14 +757,20 @@ class FlextInfraGates:
         project_dir: Path,
         ctx: p.Infra.GateContext,
     ) -> Mapping[str, str] | None:
-        """Return a custom environment for the check command. Default: None (inherit).
+        """Return the check command environment overlay.
+
+        Every gate's native tool runs under the declared per-verb thread
+        ceiling; ``check_env`` entries are overlaid on it.
 
         Returns:
-            A custom environment for the check command. Default: None (inherit).
+            The thread-ceiling overlay merged with the gate's ``check_env``.
 
         """
         _ = project_dir, ctx
-        return self.check_env
+        return {
+            **u.Infra.native_tool_thread_environment(),
+            **(self.check_env or {}),
+        }
 
     def _check_remove_env_keys(
         self,

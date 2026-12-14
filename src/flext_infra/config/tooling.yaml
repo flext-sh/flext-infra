@@ -3,6 +3,10 @@ Infra:
     # EXTERMINATED: mypy/pyright removed from fleet. Kept for local compatibility only. DO NOT ADD NEW RULES.
     # Canonical validated native tooling policy; diagnostics remain blocking.
     raw-check-receipt-suffix: .raw.log
+    # Per-verb thread ceiling for every native tool flext-infra spawns (pyrefly,
+    # ruff, uv): the 2026-12-05 operator load order caps an agent run at 2 vCPU.
+    # Execution-resource key; not a lint rule.
+    native-tool-threads: 2
     derived-tool-roots: [ deptry, pyrefly, pytest, ruff, vulture ]
     derived-settings:
       pyrefly: [ python-version, sub-config ]
@@ -555,8 +559,9 @@ Infra:
           # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. The critical
           # path is two suites still spawning `python -m`; their in-process
           # cure lowers the run and then this ceiling is re-measured.
+          # Capped at 4 by the 2026-12-05 operator load order (parallelism <= 4).
           dc-finan:
-            workers: 16
+            workers: 4
           # The measured ceiling for this suite; higher ceilings regressed the
           # cold run because per-window dispatch overhead dominates.
           flext-infra:

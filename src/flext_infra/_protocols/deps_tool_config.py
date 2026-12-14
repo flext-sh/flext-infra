@@ -388,6 +388,11 @@ class FlextInfraProtocolsDepsToolConfig:
             ...
 
         @property
+        def native_tool_threads(self) -> t.PositiveInt:
+            """Per-verb thread ceiling applied to every native tool spawned."""
+            ...
+
+        @property
         def tools(self) -> FlextInfraProtocolsDepsToolConfig.ToolConfigTools:
             """Tools."""
             ...

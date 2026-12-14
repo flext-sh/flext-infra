@@ -101,6 +101,13 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
     RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""
+    NATIVE_TOOL_THREAD_ENVIRONMENT_VARIABLES: ClassVar[tuple[str, ...]] = (
+        "PYREFLY_THREADS",
+        "RAYON_NUM_THREADS",
+        "UV_CONCURRENT_BUILDS",
+        "UV_CONCURRENT_INSTALLS",
+    )
+    """Native thread knobs of pyrefly, ruff (rayon) and uv, bound by one ceiling."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
     """Declared temporary root under which pytest keeps its own basetemp."""
     CLI_GROUP_CHECK: ClassVar[str] = "check"
