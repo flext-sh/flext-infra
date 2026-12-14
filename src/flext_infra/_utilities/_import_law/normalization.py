@@ -1061,7 +1061,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         family = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
             scope.family_letter
         ]
-        definitions = cls._import_law_local_definitions(state.tree)
+        definitions = state.index.direct_definition_names()
         imports: dict[str, tuple[str, str]] = {}
         for entry in state.index.import_layouts():
             if entry.level or entry.module_name != scope.namespace:
