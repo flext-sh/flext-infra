@@ -772,19 +772,6 @@ Infra:
       executor_environment:
         directory: .flext/executor
         dependency_group: dev
-      # Actions-cache policy for the shared testmon database: two-phase
-      # generations, a per-repository byte budget with an ascending quota
-      # ladder, and the refs allowed to publish (never pull requests).
-      testmon_cache_policy:
-        mode: stable
-        save_enabled: true
-        max_bootstrap_generations: 3
-        max_stable_generations: 3
-        per_repo_budget_bytes: 52428800
-        warning_threshold_percent: 80
-        maintenance_threshold_percent: 90
-        block_threshold_percent: 95
-        key_prefix: flext-testmon
       ruff_cache:
         external_storage_directory: flext/infra/ruff
       # Public verbs execute their declared operation without mode selectors.
