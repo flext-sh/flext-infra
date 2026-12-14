@@ -13,6 +13,7 @@ from pathlib import Path
 from shlex import quote
 from typing import ClassVar
 
+import flext_infra
 from flext_infra import FlextInfraSettings, config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.workspace import (
@@ -21,7 +22,7 @@ from flext_infra.workspace import (
 )
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class FlextInfraGitAttestationFixtures:
@@ -156,7 +157,7 @@ class FlextInfraGitAttestationFixtures:
         ).oid
         return oid
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     def signed_repository_factory(self) -> Callable[[Path], Path]:
         """Create one SSH-signing fixture repository per test invocation.
 
@@ -201,7 +202,9 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
             without_scanner = tm.ok(self._runtime_identity(()))
         tm.that(unavailable, ne=without_scanner)
 
-    @c.Tests.MARK.parametrize("gate_id", (c.Infra.CUBIC, c.Infra.SMELLS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate_id", (c.Infra.CUBIC, c.Infra.SMELLS)
+    )
     def test_missing_scanner_cannot_supply_complete_execution_receipt(
         self,
         tmp_path: Path,
@@ -267,7 +270,9 @@ class TestsFlextInfraGithubScannerAttestation(FlextInfraGitAttestationFixtures):
 class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
     """Behavior tests for local SSH-signed gate attestations."""
 
-    @c.Tests.MARK.parametrize("phase", tuple(c.Infra.CheckPhase))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "phase", tuple(c.Infra.CheckPhase)
+    )
     def test_original_capture_publishes_distinct_receipts_with_stable_context(
         self,
         tmp_path: Path,
@@ -419,7 +424,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", [None, "", "key::"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "literal_prefix", [None, "", "key::"]
+    )
     def test_signing_identity_reads_only_native_public_references(
         tmp_path: Path,
         signed_repository_factory: Callable[[Path], Path],
@@ -477,8 +484,10 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(restored.allowed_signers_path, eq=report.allowed_signers_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("literal_prefix", ["", "key::"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "literal_prefix", ["", "key::"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "corruption",
         ["empty", "missing-payload", "encoding", "type", "truncated"],
     )
@@ -518,7 +527,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
             tm.that(payload not in error, truth=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             (),
@@ -603,7 +612,7 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.that(isolated.read_bytes(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("key", "value"),
         [
             *((key, "") for key in c.Infra.GIT_SIGNING_CONFIGURATION_KEYS),
@@ -740,7 +749,9 @@ class TestsFlextInfraGithubGateAttestation(FlextInfraGitAttestationFixtures):
         tm.fail(missing_key.exists())
         tm.fail(missing_trust.exists())
 
-    @c.Tests.MARK.parametrize("has_origin", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "has_origin", [False, True]
+    )
     def test_dirty_workspace_publishes_original_execution_evidence(
         self,
         tmp_path: Path,
@@ -1008,7 +1019,9 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
 
         tm.fail(u.Infra.git_verify_tree_attestation(tree, tmp_path), has="rejected")
 
-    @c.Tests.MARK.parametrize("kind", ["unsigned", "lightweight", "v3"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "kind", ["unsigned", "lightweight", "v3"]
+    )
     def test_unsigned_and_retired_tags_are_not_accepted(
         self,
         tmp_path: Path,
@@ -1056,7 +1069,9 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
             has=c.Infra.GIT_CONFIG_ALLOWED_SIGNERS,
         )
 
-    @c.Tests.MARK.parametrize("mismatch", ["other-tree", "digest"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mismatch", ["other-tree", "digest"]
+    )
     def test_validly_signed_tag_must_match_its_tree_and_digest(
         self,
         tmp_path: Path,

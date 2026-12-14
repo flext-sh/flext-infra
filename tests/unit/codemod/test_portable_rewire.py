@@ -9,11 +9,12 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, workspace as workspace_api
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _Case = tuple[
     Path,
@@ -32,8 +33,10 @@ class TestsFlextInfraPortableRewire:
     """A saved producer intent derives fresh consumer edits after the move."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("existing_scaffold", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "existing_scaffold", [True, False]
+    )
     def test_external_consumer_after_supplier_module_retirement(
         tmp_path: Path, *, existing_scaffold: bool
     ) -> None:

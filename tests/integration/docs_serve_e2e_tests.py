@@ -17,6 +17,7 @@ import socket
 import time
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.docs import FlextInfraDocServer
 from tests import c, p, r, tm
@@ -73,7 +74,7 @@ class TestsFlextInfraIntegrationDocsServeE2e:
         finally:
             connection.close()
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_serve_scope_serves_site_over_http(self, tmp_path: Path) -> None:
         """Test serve scope serves site over http."""
         (tmp_path / "docs").mkdir()

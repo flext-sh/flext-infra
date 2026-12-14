@@ -11,10 +11,11 @@ import inspect
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConstantsInfraExtra:

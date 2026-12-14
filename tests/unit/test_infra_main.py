@@ -8,29 +8,38 @@ from __future__ import annotations
 
 import sys
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, m, p, t, tm, u
 
 
-@c.Tests.MARK.usefixtures("restore_logging")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("restore_logging")
 class TestsFlextInfraInfraMain:
     """Behavior contract for test_infra_main."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("args", "status", "message"),
         [
-            u.Tests.param(["run", "--help"], 0, None, id="run-help"),
-            u.Tests.param(["run", "--"], 1, "expected -- COMMAND", id="run-empty"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ["run", "--help"], 0, None, id="run-help"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ["run", "--"], 1, "expected -- COMMAND", id="run-empty"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 ["run", "ls"], 1, "expected -- COMMAND", id="run-missing-separator"
             ),
-            u.Tests.param([], 1, "missing command group", id="no-args"),
-            u.Tests.param(["--help"], 0, None, id="help"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                [], 1, "missing command group", id="no-args"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ["--help"], 0, None, id="help"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 ["unknown"], 1, "unknown group 'unknown'", id="unknown-group"
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 ["workspace"],
                 1,
                 "missing subcommand for group 'workspace'",
@@ -79,7 +88,7 @@ class TestsFlextInfraInfraMain:
             tm.that(out, has=group)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_run_preserves_child_arguments_and_status() -> None:
         """Keep child flags, literal variables and empty arguments intact."""
         result = u.Cli.run(

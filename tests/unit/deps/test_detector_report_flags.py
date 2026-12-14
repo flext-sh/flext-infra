@@ -9,18 +9,22 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 # Real dependency discovery provisions a consumer from external package sources.
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+]
 
 
 class TestsFlextInfraDepsDetectorReportFlags:
     """Tests for ``FlextInfraDepsDetectorReportFlags``."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("no_fail", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("no_fail", [False, True])
     def test_real_dependency_and_environment_issues_respect_no_fail(
         real_detector_project: Path,
         *,
@@ -72,7 +76,7 @@ class TestsFlextInfraDepsDetectorReportFlags:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_run_with_json_stdout_flag(real_detector_project: Path) -> None:
         """Test run with json stdout flag."""
         outcome = tm.ok(

@@ -25,6 +25,12 @@ rule:
       has:
         field: left
         regex: "^sys\\.path$"
+    - kind: delete_statement
+      has:
+        kind: subscript
+        has:
+          field: value
+          pattern: sys.path
 message: >-
   Runtime `sys.path` mutation: declare the dependency in the project manifest
   and import it from the installed environment.

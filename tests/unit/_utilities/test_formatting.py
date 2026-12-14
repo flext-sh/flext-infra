@@ -10,10 +10,11 @@ import re
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesformatting:
@@ -105,7 +106,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(published, has=untouched)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("multiline", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_publication_formats_disjoint_edits_and_retains_authored_debt(
         tmp_path: Path,
         *,
@@ -232,11 +233,13 @@ class TestsFlextInfraUtilitiesformatting:
         document = tool_config_document.model_copy(
             update={"settings": {**tool_config_document.settings, "ruff": ()}}
         )
-        with u.Tests.raises(KeyError, match="line-length"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            KeyError, match="line-length"
+        ):
             u.Infra.native_tool_setting(document, "ruff", "line-length", int)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rewrite", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
     def test_generated_initializer_keeps_upstream_imports_in_one_pass(
         tmp_path: Path, *, rewrite: bool
     ) -> None:
@@ -279,7 +282,7 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("width_factor", [1, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
     def test_staged_formatting_uses_destination_policy_without_publication(
         tmp_path: Path,
         width_factor: int,
@@ -338,7 +341,7 @@ class TestsFlextInfraUtilitiesformatting:
             )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
-        with u.Tests.raises(SyntaxError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
             u.Infra.normalize_source(root, path, "values = [\n")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 

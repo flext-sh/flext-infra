@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import tm, u
 
 
 class TestsFlextInfraUtilitiesDocsGithubLinks:
     """Exercise Git identity, branch rewriting, and local existence evidence."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def docs_repository(
         tmp_path: Path,

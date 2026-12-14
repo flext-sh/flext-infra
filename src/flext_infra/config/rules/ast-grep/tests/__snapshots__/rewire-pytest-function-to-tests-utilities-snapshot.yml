@@ -2,7 +2,7 @@ id: rewire-pytest-function-to-tests-utilities
 snapshots:
   "@pytest.fixture\ndef workspace() -> None: ...\n":
     fixed: |
-      @u.Tests.fixture
+      @FlextInfraTestRunner.nodes.fixture
       def workspace() -> None: ...
     labels:
     - source: pytest.fixture
@@ -19,7 +19,7 @@ snapshots:
       end: 15
   "pytest.skip(\"not executed\")\n":
     fixed: |
-      u.Tests.skip("not executed")
+      FlextInfraTestRunner.nodes.skip("not executed")
     labels:
     - source: pytest.skip
       style: primary
@@ -35,7 +35,7 @@ snapshots:
       end: 11
   "value = pytest.approx(1.0)\n":
     fixed: |
-      value = u.Tests.approx(1.0)
+      value = FlextInfraTestRunner.nodes.approx(1.0)
     labels:
     - source: pytest.approx
       style: primary
@@ -51,7 +51,7 @@ snapshots:
       end: 21
   "with pytest.raises(ValueError):\n    run()\n":
     fixed: |
-      with u.Tests.raises(ValueError):
+      with FlextInfraTestRunner.nodes.raises(ValueError):
           run()
     labels:
     - source: pytest.raises

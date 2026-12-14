@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraCodemodSnapshotReconciler,
@@ -52,7 +53,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         )
         return rules / "sample.yml", cases / "sample-test.yml"
 
-    @c.Tests.MARK.parametrize("source_directory", (c.Infra.DEFAULT_SRC_DIR, "."))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source_directory", (c.Infra.DEFAULT_SRC_DIR, ".")
+    )
     def test_declared_yaml_tests_preserve_main_code_and_member_scope(
         self,
         tmp_path: Path,
@@ -149,7 +152,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("catalog_kind", ("absent", "production", "empty"))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "catalog_kind", ("absent", "production", "empty")
+    )
     def test_catalogs_without_tests_add_no_test_scope(
         tmp_path: Path,
         catalog_kind: str,
@@ -176,7 +181,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
             eq=(),
         )
         if catalog_kind == "production":
-            with u.Tests.raises(TypeError, match="testConfigs contract"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                TypeError, match="testConfigs contract"
+            ):
                 FlextInfraCodemodSnapshotReconciler.fixture_directories(
                     catalog.parent,
                 )
