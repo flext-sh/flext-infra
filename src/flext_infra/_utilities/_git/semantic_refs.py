@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_cli import u
 from git import BadName, GitCommandError
 
 from flext_infra import c, m, p, r
@@ -41,13 +40,6 @@ class FlextInfraUtilitiesGitSemanticRefs(FlextInfraUtilitiesGitRepo):
                 f"failed to list Git worktrees: {exc}",
                 exception=exc,
             )
-        for entry in entries:
-            if entry.prunable is not None:
-                u.fetch_logger(__name__).warning(
-                    "stale_worktree_registration",
-                    path=str(entry.path),
-                    reason=entry.prunable,
-                )
         return r[p.Infra.GitWorktreeListReport].ok(
             m.Infra.GitWorktreeListReport.model_validate({
                 "root": (repo_root),

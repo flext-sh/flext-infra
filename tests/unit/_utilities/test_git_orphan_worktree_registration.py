@@ -24,7 +24,6 @@ class TestsFlextInfraGitOrphanWorktreeRegistration:
         shutil.rmtree(orphan)
         return repository, orphan.resolve()
 
-    @c.Tests.MARK.slow
     def test_listing_types_the_orphan_and_status_on_it_fails_typed(
         self,
         tmp_path: Path,
@@ -33,16 +32,7 @@ class TestsFlextInfraGitOrphanWorktreeRegistration:
         repository, orphan = self._orphan(tmp_path)
         request = m.Infra.GitRepoRequest(repo_root=repository)
 
-        u.ensure_structlog_configured()
-        with u.structlog().testing.capture_logs() as log_entries:
-            report = tm.ok(u.Infra.git_list_worktrees(request))
-        warnings = [
-            entry
-            for entry in log_entries
-            if entry.get("event") == "stale_worktree_registration"
-        ]
-        tm.that(len(warnings), eq=1)
-        tm.that(warnings[0]["log_level"], eq="warning")
+        report = tm.ok(u.Infra.git_list_worktrees(request))
         again = tm.ok(u.Infra.git_list_worktrees(request))
 
         tm.that(len(report.entries), eq=2)
@@ -56,7 +46,6 @@ class TestsFlextInfraGitOrphanWorktreeRegistration:
         tm.that(status.error, has="cannot open git repository")
         tm.that(isinstance(status.exception, OSError), truth=True)
 
-    @c.Tests.MARK.slow
     def test_new_lane_names_the_stale_registration_and_never_prunes(
         self,
         tmp_path: Path,
