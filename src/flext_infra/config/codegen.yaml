@@ -353,7 +353,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@8d6fefcc45271049e78c1e68da739d197664555a
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@8f858eea3a13db9491e6963fe44a73a68b881e82
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these

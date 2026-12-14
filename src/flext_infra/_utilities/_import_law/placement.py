@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import sys
-import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 
 from flext_infra import c, p, r
@@ -36,63 +35,6 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
-
-    # -- import guards ---------------------------------------------------------------
-
-    @classmethod
-    def _import_law_guard_edits(
-        cls,
-        tree: ast.Module,
-        lines: Sequence[str],
-    ) -> Sequence[tuple[int, int, Sequence[str]]]:
-        """Replace every module-level import guard with its plain imports.
-
-        Returns:
-            The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
-
-        """
-        return tuple(
-            (
-                node.lineno,
-                cls._import_law_end_line(node),
-                tuple(
-                    textwrap.dedent(
-                        "\n".join(
-                            lines[
-                                statement.lineno - 1 : cls._import_law_end_line(
-                                    statement
-                                )
-                            ],
-                        ),
-                    )
-                    for statement in node.body
-                ),
-            )
-            for node in tree.body
-            if isinstance(node, ast.Try) and cls._import_law_is_import_guard(node)
-        )
-
-    @staticmethod
-    def _import_law_is_import_guard(node: ast.Try) -> bool:
-        """Return whether one ``try`` only imports and only catches import errors.
-
-        Returns:
-            Whether the statement is an import guard.
-
-        """
-        return (
-            bool(node.handlers)
-            and all(
-                isinstance(handler.type, ast.Name)
-                and handler.type.id in c.Infra.IMPORT_LAW_GUARD_ERRORS
-                for handler in node.handlers
-            )
-            and bool(node.body)
-            and all(
-                isinstance(statement, c.Infra.AST_IMPORT_TYPES)
-                for statement in node.body
-            )
-        )
 
     # -- layer ordering ---------------------------------------------------------------
 

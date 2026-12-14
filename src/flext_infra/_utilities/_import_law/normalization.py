@@ -842,7 +842,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 value=tuple(cls._import_law_relative_import_edits(state, lines)),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
-                value=tuple(cls._import_law_guard_edits(state.tree, lines)),
+                value=state.index.import_guard_edits(c.Infra.IMPORT_LAW_GUARD_ERRORS),
             ),
             lambda: r[tuple[tuple[int, int, Sequence[str]], ...]].ok(
                 value=tuple(cls._import_law_root_alias_binding_edits(state, lines)),
