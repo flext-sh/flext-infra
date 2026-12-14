@@ -92,17 +92,18 @@ class _Bindings:
             "__annotations__",
         }:
             return None
+        if any(
+            name in {"get_type_hints", "get_annotations"}
+            and (alias or name) in self.members
+            for entry in self.index.import_layouts()
+            for name, alias, _ in entry.aliases
+        ):
+            return None
         lines = self.module.lines
         position = lines.get_line_end(
             lines.get_line_number(self.imports[-1].region[1] - 1)
         )
         for entry in self.imports:
-            if any(
-                name in {"get_type_hints", "get_annotations"}
-                and (alias or name) in self.members
-                for name, alias, _ in entry.aliases
-            ):
-                return None
             if entry.module_name != "typing" or entry.level:
                 continue
             for name, alias, _ in entry.aliases:
