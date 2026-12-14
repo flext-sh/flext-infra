@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import flext_infra
 from flext_infra import config
-from tests import c, m, t, tm
+from tests import c, m, t, tm, u
 
 
 def _spec_payload(**overrides: t.JsonValue) -> t.MutableJsonMapping:
@@ -49,7 +49,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
     @staticmethod
     def test_synthetic_lifecycle_validates() -> None:
         """Test synthetic lifecycle validates."""
-        spec = m.Infra.MakeDocsSpec.model_validate(_spec_payload())
+        spec = u.Cli.config_decode(_spec_payload(), m.Infra.MakeDocsSpec)
         tm.that(spec.actions, eq=("generate", "fix", "validate"))
 
     @staticmethod
@@ -58,8 +58,9 @@ class TestsFlextInfraMakeDocsActionsConfig:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="not a registered CLI action"
         ):
-            m.Infra.MakeDocsSpec.model_validate(
+            u.Cli.config_decode(
                 _spec_payload(actions=["generate", "deploy"]),
+                m.Infra.MakeDocsSpec,
             )
 
     @staticmethod
@@ -68,8 +69,9 @@ class TestsFlextInfraMakeDocsActionsConfig:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="must be unique"
         ):
-            m.Infra.MakeDocsSpec.model_validate(
+            u.Cli.config_decode(
                 _spec_payload(actions=["generate", "generate"]),
+                m.Infra.MakeDocsSpec,
             )
 
     @staticmethod
@@ -78,7 +80,9 @@ class TestsFlextInfraMakeDocsActionsConfig:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="not part of the docs lifecycle"
         ):
-            m.Infra.MakeDocsSpec.model_validate(_spec_payload(mutable_actions=["fmt"]))
+            u.Cli.config_decode(
+                _spec_payload(mutable_actions=["fmt"]), m.Infra.MakeDocsSpec
+            )
 
     @staticmethod
     def test_warning_posture_is_not_a_docs_option() -> None:
@@ -86,6 +90,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="warning_actions"
         ):
-            m.Infra.MakeDocsSpec.model_validate(
+            u.Cli.config_decode(
                 _spec_payload(warning_actions=["audit"]),
+                m.Infra.MakeDocsSpec,
             )

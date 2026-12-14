@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._constants import FlextInfraConstantsConfig
@@ -396,22 +395,22 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def gate_receipts_directory(self) -> Path:
+        def gate_receipts_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative immutable execution receipts."""
             ...
 
         @property
-        def generation_profile_path(self) -> Path:
+        def generation_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical generation profile."""
             ...
 
         @property
-        def modification_profile_path(self) -> Path:
+        def modification_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical modification profile."""
             ...
 
         @property
-        def check_profile_path(self) -> Path:
+        def check_profile_path(self) -> t.Infra.DocumentPath:
             """Structural member projected from the owning model.
 
             Repository-relative profile of the check route; the captured checker
@@ -420,7 +419,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def tests_profile_path(self) -> Path:
+        def tests_profile_path(self) -> t.Infra.DocumentPath:
             """Structural member projected from the owning model.
 
             Repository-relative profile of the tests route; each pytest child
@@ -445,12 +444,12 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def target_directory(self) -> Path:
+        def target_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative pytest target."""
             ...
 
         @property
-        def reports_directory(self) -> Path:
+        def reports_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative pytest reports root."""
             ...
 

@@ -2053,8 +2053,9 @@ class FlextInfraCodemodSemanticApply(
         ):
             if len(original_records) != len(current_records):
                 differences.append(f"candidate.{name}.length")
+                continue
             for index, (old, new) in enumerate(
-                zip(original_records, current_records, strict=False)
+                zip(original_records, current_records, strict=True)
             ):
                 old_fields = old.model_dump(mode="python")
                 new_fields = new.model_dump(mode="python")

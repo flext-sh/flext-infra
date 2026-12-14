@@ -12,6 +12,8 @@ from pathlib import Path
 import flext_infra
 from tests import c, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraGitSubmoduleComposition:
     """One ``.gitmodules`` owner, its recorded gitlinks and its back edges."""

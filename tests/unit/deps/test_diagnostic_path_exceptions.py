@@ -63,16 +63,23 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         tools = u.Tests.toml_mapping(payload["tools"])
         pyrefly = u.Tests.toml_mapping(tools[c.Infra.PYREFLY])
         rules = u.Tests.toml_mapping(pyrefly["path-rules"])
-        return m.Infra.ToolConfigDocument.model_validate({
-            **payload,
-            "tools": {
-                **tools,
-                c.Infra.PYREFLY: {
-                    **pyrefly,
-                    "path-rules": {**rules, "diagnostic-path-exceptions": [entry]},
-                },
-            },
-        })
+        return m.Infra.ToolConfigDocument.model_validate_json(
+            tm.ok(
+                u.Cli.json_dumps({
+                    **payload,
+                    "tools": {
+                        **tools,
+                        c.Infra.PYREFLY: {
+                            **pyrefly,
+                            "path-rules": {
+                                **rules,
+                                "diagnostic-path-exceptions": [entry],
+                            },
+                        },
+                    },
+                })
+            )
+        )
 
     @staticmethod
     def _project(tmp_path: Path, root: str) -> Path:
