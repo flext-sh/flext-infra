@@ -52,7 +52,7 @@
             if [ "$result" -ne 1 ]; then exit "$result"; fi
           fi
           make tests TESTS="$MAKE_CONTRACTS"
-      - name: Verify changed test infrastructure contracts
+      - name: Verify changed testing and codemod contracts
         if: ${{ success() && github.event_name == 'pull_request' }}
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -69,6 +69,8 @@
             tests/unit/validate/pytest_runner_coverage_tests.py
             tests/unit/codemod/test_scan_artifact_store.py
             tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
+            tests/unit/codemod/test_engine_parity.py
+            tests/unit/check/enforcement_catalog_gate_tests.py::TestsFlextInfraEnforcementCatalogGate::test_packaged_owners_derive_a_valid_catalog
         run: |
           set -f
           set -- pyproject.toml .github/ci-custom-post-steps.yml src/flext_infra/_pytest
@@ -83,9 +85,16 @@
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
           set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
           set -- "$@" tests/fixtures/infra.py
+          set -- "$@" src/flext_infra/config/rules/ast-grep/rules/rewire-mro-membership-to-issubclass.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/rewire-mro-membership-to-issubclass-test.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/__snapshots__/rewire-mro-membership-to-issubclass-snapshot.yml
+          set -- "$@" config/rules/rope/contracts.yaml src/flext_infra/_constants/check.py
+          set -- "$@" src/flext_infra/_utilities/_codemod/rules.py src/flext_infra/_utilities/_codemod/native_cascade.py
+          set -- "$@" src/flext_infra/codemod/batch_apply.py src/flext_infra/codemod/_gates/findings.py
+          set -- "$@" tests/fixtures/mro-membership
           for node in $PYTEST_CONTRACTS; do set -- "$@" "${node%%::*}"; done
           if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
-            echo "Test infrastructure contracts unchanged"
+            echo "Testing and codemod contracts unchanged"
             exit 0
           else
             result=$?
