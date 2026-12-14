@@ -1,4 +1,4 @@
-"""Single-file pytest target contract.
+"""Declared-selection pytest run contract.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -16,8 +16,8 @@ from tests import c, m, tm, u
 
 
 @c.Tests.MARK.unit
-class TestsFlextInfraPytestTargetFile:
-    """A declared file replaces the suite directory as the only node target."""
+class TestsFlextInfraPytestSelectedRun:
+    """A declared selection replaces the suite directory as the only node targets."""
 
     @staticmethod
     @c.Tests.MARK.slow
@@ -53,7 +53,7 @@ class TestsFlextInfraPytestTargetFile:
             )[0].replace("*", probe)
         )
         proof = root / f"{probe}.log"
-        source, expected = TestsFlextInfraPytestTargetFile._probe_source(
+        source, expected = TestsFlextInfraPytestSelectedRun._probe_source(
             proof,
             budgeted=budgeted,
             slow=slow,
@@ -69,7 +69,9 @@ class TestsFlextInfraPytestTargetFile:
         )
         reports = root / make.testmon_cache.reports_directory
         before = set(reports.glob("*/run-context.json"))
-        runner = u.Tests.PytestRunner.runner_for(root, target_file=relative)
+        runner = u.Tests.PytestRunner.runner_for(
+            root, target_selection=(str(relative),)
+        )
 
         status = tm.ok(runner.execute_file())
 
@@ -99,7 +101,7 @@ class TestsFlextInfraPytestTargetFile:
         tm.that(len({receipt.testmon_db for receipt in receipts}), eq=1)
         tm.that({receipt.deadline_monotonic for receipt in receipts}, eq={None})
         if expected and not failure:
-            TestsFlextInfraPytestTargetFile._assert_rerun_executes_again(
+            TestsFlextInfraPytestSelectedRun._assert_rerun_executes_again(
                 root,
                 relative,
                 proof,
@@ -150,7 +152,9 @@ class TestsFlextInfraPytestTargetFile:
     ) -> None:
         """A green public file operation reruns and records every selected item."""
         before = proof.read_text(encoding=c.Infra.ENCODING_DEFAULT).splitlines()
-        runner = u.Tests.PytestRunner.runner_for(root, target_file=relative)
+        runner = u.Tests.PytestRunner.runner_for(
+            root, target_selection=(str(relative),)
+        )
 
         tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
 
@@ -171,7 +175,7 @@ class TestsFlextInfraPytestTargetFile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=relative
+            cached_runner_project, target_selection=(str(relative),)
         )
         report = cached_runner_project / cache.reports_directory
         suite = runner.build_command(report)
@@ -190,7 +194,7 @@ class TestsFlextInfraPytestTargetFile:
         try:
             u.Tests.PytestRunner.runner_for(
                 cached_runner_project,
-                target_file=Path("tests/missing_declared_case.py"),
+                target_selection=("tests/missing_declared_case.py",),
             )
         except ValueError as exc:
             tm.ok("existing file" in str(exc))
@@ -214,7 +218,7 @@ class TestsFlextInfraPytestTargetFile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=relative
+            cached_runner_project, target_selection=(str(relative),)
         )
         outcome = tm.ok(runner.execute_file())
         tm.that(outcome, eq=c.Tests.ExitCode.OK.value)
@@ -237,7 +241,7 @@ class TestsFlextInfraPytestTargetFile:
         )
         for _ in range(2):
             runner = u.Tests.PytestRunner.runner_for(
-                cached_runner_project, target_file=relative
+                cached_runner_project, target_selection=(str(relative),)
             )
             tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
             report = u.Tests.PytestRunner.summary(
@@ -265,7 +269,7 @@ class TestsFlextInfraPytestTargetFile:
                 encoding="utf-8",
             )
             runner = u.Tests.PytestRunner.runner_for(
-                cached_runner_project, target_file=relative
+                cached_runner_project, target_selection=(str(relative),)
             )
             tm.that(tm.ok(runner.execute_file()), eq=c.Tests.ExitCode.OK.value)
             report = u.Tests.PytestRunner.summary(

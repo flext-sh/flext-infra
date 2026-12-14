@@ -15,11 +15,9 @@ if TYPE_CHECKING:
     from flext_infra.docs._generator.bundle import FlextInfraDocsGeneratorBundle
 
 
-__all__: tuple[str, ...] = ("FlextInfraDocsGeneratorBundle",)
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDocsGeneratorBundle": ".bundle",
+}
+__all__ = ("FlextInfraDocsGeneratorBundle",)
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraDocsGeneratorBundle": ".bundle"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

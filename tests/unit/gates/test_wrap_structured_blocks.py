@@ -31,6 +31,7 @@ class TestsFlextInfraWrapStructuredBlocks:
     )
 
     @classmethod
+    @c.Tests.MARK.slow
     def test_fix_keeps_a_long_block_line_and_its_finding(cls, tmp_path: Path) -> None:
         """``make check`` leaves block lines byte for byte and reports them."""
         project = u.Tests.mk_project(

@@ -23,7 +23,18 @@ if TYPE_CHECKING:
     from flext_infra.docs.validator import FlextInfraDocValidator
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDocAuditor": ".auditor",
+    "FlextInfraDocBuilder": ".builder",
+    "FlextInfraDocCollector": ".collector",
+    "FlextInfraDocFixer": ".fixer",
+    "FlextInfraDocFormatter": ".formatter",
+    "FlextInfraDocGenerator": ".generator",
+    "FlextInfraDocServer": ".server",
+    "FlextInfraDocServiceBase": ".base",
+    "FlextInfraDocValidator": ".validator",
+}
+__all__ = (
     "FlextInfraDocAuditor",
     "FlextInfraDocBuilder",
     "FlextInfraDocCollector",
@@ -35,19 +46,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraDocValidator",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraDocAuditor": ".auditor",
-        "FlextInfraDocBuilder": ".builder",
-        "FlextInfraDocCollector": ".collector",
-        "FlextInfraDocFixer": ".fixer",
-        "FlextInfraDocFormatter": ".formatter",
-        "FlextInfraDocGenerator": ".generator",
-        "FlextInfraDocServer": ".server",
-        "FlextInfraDocServiceBase": ".base",
-        "FlextInfraDocValidator": ".validator",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

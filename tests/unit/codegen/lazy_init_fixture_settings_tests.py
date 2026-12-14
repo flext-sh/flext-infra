@@ -133,7 +133,12 @@ class TestsFlextInfraLazyInitFixtureSettingsCollision:
         )
         tm.that(
             init_content,
-            contains='__all__: tuple[str, ...] = ("FlextSampleSettings", "settings")',
+            contains=(
+                "_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {\n"
+                '    "FlextSampleSettings": "._settings",\n'
+                '    "settings": "._settings",\n'
+                "}"
+            ),
         )
         tm.that(init_content, lacks="_fixtures.settings")
         compile(init_content, "__init__.py", "exec")

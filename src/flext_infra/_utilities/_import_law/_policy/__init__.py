@@ -20,21 +20,13 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesImportLawPolicyNamespace": ".namespace",
+    "FlextInfraUtilitiesImportLawPolicyPublication": ".publication",
+}
+__all__ = (
     "FlextInfraUtilitiesImportLawPolicyNamespace",
     "FlextInfraUtilitiesImportLawPolicyPublication",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraUtilitiesImportLawPolicyNamespace": ".namespace",
-        "FlextInfraUtilitiesImportLawPolicyPublication": ".publication",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraUtilitiesImportLawPolicyNamespace",
-        "FlextInfraUtilitiesImportLawPolicyPublication",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

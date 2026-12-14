@@ -330,6 +330,10 @@ class FlextInfraModelsCore:
                 "absent for unconfined FULL"
             ),
         )
+        target_selection: tuple[t.NonEmptyStr, ...] = m.Field(
+            default=(),
+            description="Declared test selection narrowing the executed population",
+        )
         report_directory: Path | None = m.Field(
             default=None,
             description="Explicit directory binding profiled parent and children",
@@ -355,6 +359,7 @@ class FlextInfraModelsCore:
             unbounded_full = (
                 self.execution_mode == c.Infra.PytestExecutionMode.FULL
                 and not self.isolated_fixture
+                and not self.target_selection
             )
             if (self.deadline_monotonic is None) != unbounded_full:
                 msg = "only unconfined full execution owns no deadline"

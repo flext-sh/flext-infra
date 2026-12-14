@@ -28,7 +28,21 @@ if TYPE_CHECKING:
     from flext_infra.codemod.text_gates import FlextInfraModTextGateEngine
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraApplyRenames": ".apply_renames",
+    "FlextInfraCodemodAstScan": ".ast_scan",
+    "FlextInfraCodemodBatchApply": ".batch_apply",
+    "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
+    "FlextInfraCodemodExtract": ".extract",
+    "FlextInfraCodemodRename": ".rename",
+    "FlextInfraCodemodSemanticApply": ".semantic_apply",
+    "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
+    "FlextInfraCodemodSnapshotRefresh": ".snapshot_refresh",
+    "FlextInfraModGateEngine": ".batch_gates",
+    "FlextInfraModReplacements": ".batch_replacements",
+    "FlextInfraModTextGateEngine": ".text_gates",
+}
+__all__ = (
     "FlextInfraApplyRenames",
     "FlextInfraCodemodAstScan",
     "FlextInfraCodemodBatchApply",
@@ -43,22 +57,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraModTextGateEngine",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraApplyRenames": ".apply_renames",
-        "FlextInfraCodemodAstScan": ".ast_scan",
-        "FlextInfraCodemodBatchApply": ".batch_apply",
-        "FlextInfraCodemodDuplicateApply": ".duplicate_apply",
-        "FlextInfraCodemodExtract": ".extract",
-        "FlextInfraCodemodRename": ".rename",
-        "FlextInfraCodemodSemanticApply": ".semantic_apply",
-        "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
-        "FlextInfraCodemodSnapshotRefresh": ".snapshot_refresh",
-        "FlextInfraModGateEngine": ".batch_gates",
-        "FlextInfraModReplacements": ".batch_replacements",
-        "FlextInfraModTextGateEngine": ".text_gates",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

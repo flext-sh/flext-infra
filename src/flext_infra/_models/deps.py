@@ -165,6 +165,15 @@ class FlextInfraModelsDeps(
                 ),
             ),
         ]
+        declared_runtime_requirements: Annotated[
+            t.StrTuple,
+            m.Field(
+                description=(
+                    "Canonical active runtime requirement identities elected by "
+                    "the target repository's project runtime_dependency_overlay"
+                ),
+            ),
+        ]
         inputs: Annotated[
             tuple[t.Port[p.Cli.AtomicFileState], ...],
             m.Field(
