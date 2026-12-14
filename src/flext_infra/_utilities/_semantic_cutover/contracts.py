@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from flext_cli import cli, u
+from rope.refactor.similarfinder import CodeTemplate
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, t
@@ -646,12 +647,22 @@ class FlextInfraUtilitiesSemanticContracts(
             Native pattern and replacement pairs, without retaining the view.
 
         """
+        if not rule.defaulted_field or rule.annotation_member_source is not None:
+            if rule.variants:
+                captures = CodeTemplate(rule.pattern).get_names()
+                outputs = CodeTemplate(rule.goal).get_names()
+                for pattern, goal in rule.variants.items():
+                    if (
+                        CodeTemplate(pattern).get_names() != captures
+                        or CodeTemplate(goal).get_names() != outputs
+                    ):
+                        msg = f"{rule.id}: alternative templates changed capture names"
+                        raise ValueError(msg)
+            return ((rule.pattern, rule.goal), *rule.variants.items())
         with project.source_view(
             declared_files=cls._contract_source_plans(project, sources, applied),
             additional_source_folders=None,
         ):
-            if rule.annotation_member_source is not None:
-                return ((rule.pattern, rule.goal),)
             return cls._field_contract_templates(
                 project,
                 rule,
