@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codemod): preserve decorated wrapper contracts and detect typed pairs (#3254)
 - feat(testing): publish the native runner for CLI and workspace consumers (#3258)
 - fix(run): verify effective host budgets through an injected launcher (#3256)
 - fix(codemod): stage native evidence on the report filesystem (#3253)
