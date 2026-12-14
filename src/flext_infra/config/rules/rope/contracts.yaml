@@ -187,7 +187,6 @@ rules:
     Annotated: typing.Annotated
 - id: pydantic-unset-private-attribute
   phase: contract-normalization
-  scope: *pydantic_config_models_scope
   private_attribute: true
   call_target: field
   model_bases: [ pydantic.BaseModel ]
