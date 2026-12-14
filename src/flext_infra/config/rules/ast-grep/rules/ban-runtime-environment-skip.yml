@@ -35,4 +35,4 @@ rule:
 message: >-
   A skip after reading the environment is an ordinary skip, and the run fails
   on it. Declare the external prerequisite on the test or its class instead:
-  `@c.Tests.MARK.connectivity(required_vars=<the names>)`.
+  `@FlextInfraTestRunner.nodes.mark.connectivity(required_vars=<the names>)`.

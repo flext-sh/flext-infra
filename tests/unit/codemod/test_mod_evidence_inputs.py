@@ -9,19 +9,22 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config, infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModEvidenceInputs:
     """Validate public evidence round-trips without duplicated input bodies."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("source", ["  Symbol  ", "block\n", "\tSymbol\t"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source", ["  Symbol  ", "block\n", "\tSymbol\t"]
+    )
     def test_native_capture_preserves_exact_source_bytes(source: str) -> None:
         """Whitespace belongs to the authenticated source, not normalization."""
         capture = m.Infra.AstGrepCapture.model_validate({
@@ -32,9 +35,11 @@ class TestsFlextInfraModEvidenceInputs:
         tm.that(capture.end_byte, eq=len(capture.text.encode("utf-8")))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("newline", ["\n", "\r\n", "\r"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "newline", ["\n", "\r\n", "\r"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declarations", "expected_lines"),
         [
             (
@@ -134,7 +139,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_import_inventory_keeps_repeated_native_declarations(
         mod_workspace: Path,
     ) -> None:
@@ -152,7 +157,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_composed_native_scan_preserves_provider_utils_and_local_shadows(
         mod_workspace: Path,
         tmp_path: Path,
@@ -263,7 +268,9 @@ class TestsFlextInfraModEvidenceInputs:
             plan.model_copy(update={"rules": duplicate_rules}),
         )):
             destination = tmp_path / f"conflicting-native-{index}"
-            with u.Tests.raises(ValueError, match="native codemod rule IDs"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="native codemod rule IDs"
+            ):
                 u.Infra.codemod_stage_scan_ruleset(conflicting, destination)
             tm.fail(destination.exists())
         before = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
@@ -275,7 +282,7 @@ class TestsFlextInfraModEvidenceInputs:
                 {**declaration, "rule": {"pattern": repr("changed")}},
             ),
         )
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="elected codemod rule changed before projection"
         ):
             FlextInfraModGateEngine.scan(
@@ -287,7 +294,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_record_digest_and_operational_fields_fail_closed(
         mod_workspace: Path,
     ) -> None:
@@ -316,14 +323,18 @@ class TestsFlextInfraModEvidenceInputs:
                     ),
                 }
             )
-            with u.Tests.raises(ValueError, match="record digest"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="record digest"
+            ):
                 u.Infra.mod_native_payload(corrupted, readers)
             changed = finding.model_copy(update={"text": "foreign source"})
-            with u.Tests.raises(ValueError, match="operational fields"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="operational fields"
+            ):
                 u.Infra.mod_native_payload(changed, readers)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_report_requires_output_even_when_no_occurrences(
         mod_workspace: Path,
     ) -> None:
@@ -349,16 +360,17 @@ class TestsFlextInfraModEvidenceInputs:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_jsonl_preserves_large_unicode_record(mod_workspace: Path) -> None:
         """A real native record spanning read blocks retains complete evidence."""
         source = mod_workspace / "consumer.py"
+        preamble = "from typing import Annotated\n\n"
         content = (
-            'def edge(value: str = "'
+            'def edge(value: Annotated[str, "'
             + "é\u2028" * 600_000
-            + '") -> str:\n    return str(value)\n'
+            + '"]) -> str:\n    return str(value)\n'
         )
-        source.write_text(content, encoding="utf-8")
+        source.write_text(preamble + content, encoding="utf-8")
         report = tm.ok(
             FlextInfraModGateEngine.scan(
                 mod_workspace, fix=False, selection=("ban-pass-through-wrapper",)
@@ -370,7 +382,10 @@ class TestsFlextInfraModEvidenceInputs:
         with u.Infra.mod_native_readers(report.native_artifacts) as readers:
             native = u.Infra.mod_native_payload(finding, readers)
         tm.that(native["text"], eq=finding.text)
-        tm.that(tm.not_none(finding.source_state).content, eq=content.encode("utf-8"))
+        tm.that(
+            tm.not_none(finding.source_state).content,
+            eq=(preamble + content).encode("utf-8"),
+        )
         evidence = m.Infra.ModScanEvidence.model_validate_json(
             (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes()
         )
@@ -380,7 +395,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.that(evidence.native_artifacts, eq=report.native_artifacts)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_full_diagnostic_runs_one_native_scan(
         mod_workspace: Path, capsys: t.Tests.CaptureFixture[str]
     ) -> None:
@@ -400,7 +415,7 @@ class TestsFlextInfraModEvidenceInputs:
             tm.that(exit_code, ne=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_same_spelling_imports_keep_each_project_owner(tmp_path: Path) -> None:
         """Each project's same-spelling import resolves to its own real owner."""
         for name in ("left", "right"):
@@ -433,8 +448,8 @@ class TestsFlextInfraModEvidenceInputs:
                 )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("occurrences", [2, 96])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("occurrences", [2, 96])
     def test_native_occurrences_share_authenticated_inputs(
         mod_workspace: Path, occurrences: int
     ) -> None:
@@ -586,7 +601,7 @@ class TestsFlextInfraModEvidenceInputs:
                 )
             }
         )
-        with u.Tests.raises(KeyError) as missing:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(KeyError) as missing:
             m.Infra.ModScanEvidence.model_validate_json(
                 tampered.model_dump_json(round_trip=True)
             )
@@ -594,13 +609,15 @@ class TestsFlextInfraModEvidenceInputs:
         for field in ("totals_by_repository", "totals_by_rule"):
             totals = dict(getattr(restored, field))
             totals[next(iter(totals))] += 1
-            with u.Tests.raises(m.ValidationError, match="totals differ"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                m.ValidationError, match="totals differ"
+            ):
                 m.Infra.ModScanEvidence.model_validate_json(
                     restored.model_copy(update={field: totals}).model_dump_json(
                         round_trip=True
                     )
                 )
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.ModScanEvidence.model_validate_json(
                 restored.model_copy(
                     update={
@@ -608,7 +625,7 @@ class TestsFlextInfraModEvidenceInputs:
                     }
                 ).model_dump_json(round_trip=True)
             )
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.CodemodBindingSnapshot(
                 states=(
                     m.Cli.AtomicFileState.model_validate(snapshot.states[0]),
@@ -619,7 +636,7 @@ class TestsFlextInfraModEvidenceInputs:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_scan_retains_zero_inventory(mod_workspace: Path) -> None:
         """An empty native result publishes a complete zero-count inventory."""
         source = mod_workspace / "consumer.py"
@@ -650,7 +667,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.that(restored.totals_by_rule, eq={"ban-pass-through-wrapper": 0})
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_evidence_with_findings_round_trips_json(mod_workspace: Path) -> None:
         """Published evidence with native records is valid JSON on re-entry."""
         source = mod_workspace / "consumer.py"
@@ -679,7 +696,7 @@ class TestsFlextInfraModEvidenceInputs:
         tm.ok(receipt.path.is_file())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publication_removes_only_stale_unreferenced_artifacts(
         mod_workspace: Path,
     ) -> None:
@@ -691,17 +708,22 @@ class TestsFlextInfraModEvidenceInputs:
                 mod_workspace, fix=False, selection=("ban-pass-through-wrapper",)
             )
         )
-        store = mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+        store = mod_workspace / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         store.mkdir(parents=True, exist_ok=True)
         stale, recent = store / "stale-unreferenced", store / "recent-unreferenced"
         stale.write_bytes(b"stale")
         recent.write_bytes(b"recent")
+        active = store / "active-stage"
+        active.mkdir()
+        staged = active / "stdout"
+        staged.write_bytes(b"retained")
         past = (
             stale.stat().st_mtime
             - config.Infra.mod_evidence.native_artifact_retention_seconds
             - 1
         )
         os.utime(stale, (past, past))
+        os.utime(active, (past, past))
         receipt = tm.ok(
             u.Infra.publish_mod_scan_evidence(
                 mod_workspace,
@@ -719,10 +741,11 @@ class TestsFlextInfraModEvidenceInputs:
         )
         tm.fail(stale.exists())
         tm.ok(recent.exists())
+        tm.that(staged.read_bytes(), eq=b"retained")
         tm.ok(all(artifact.path.exists() for artifact in restored.native_artifacts))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_published_evidence_revalidates_from_its_own_json() -> None:
         """Persisted evidence declares concrete models and round-trips as JSON."""
         digest = "0" * 64

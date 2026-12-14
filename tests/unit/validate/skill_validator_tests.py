@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraSkillValidator
 from tests import c, p, tm, u
 
@@ -30,21 +31,27 @@ class TestsFlextInfraSkillValidator:
         tm.that(list_value, eq=["item1", "item2"])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("content", ["", "null"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("content", ["", "null"])
     def test_empty_and_null(tmp_path: Path, content: str) -> None:
         """An empty or null YAML document fails loudly (flext-cli strict loader)."""
         path = tmp_path / "empty.yml"
         path.write_text(content)
-        with u.Tests.raises(RuntimeError, match="YAML document is empty"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="YAML document is empty"
+        ):
             u.Cli.yaml_load_mapping(path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("content", ["- item1\n- item2", "just a string"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "content", ["- item1\n- item2", "just a string"]
+    )
     def test_non_mapping_fails_loudly(tmp_path: Path, content: str) -> None:
         """A non-mapping YAML document fails (flext-cli strict loader)."""
         path = tmp_path / "document.yml"
         path.write_text(content)
-        with u.Tests.raises(RuntimeError, match="YAML document must be a mapping"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="YAML document must be a mapping"
+        ):
             u.Cli.yaml_load_mapping(path)
 
     @staticmethod
@@ -65,9 +72,11 @@ class TestsFlextInfraSkillValidator:
     @staticmethod
     def test_invalid_input_raises() -> None:
         """Non-string items and non-list values raise."""
-        with u.Tests.raises(TypeError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(TypeError):
             u.Infra.string_list(["a", 123, "c"])
-        with u.Tests.raises(TypeError, match="expected list"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            TypeError, match="expected list"
+        ):
             u.Infra.string_list({"key": "value"})
 
     @staticmethod

@@ -5,6 +5,7 @@
 # to the module's internal layout just as completely:
 #
 #   from acme_pkg.services._clean_search import AcmeAppCleanSearchMixin
+#   import acme_pkg.services._clean_search as cleaner
 #
 # The `_segment` anywhere in the imported module path is the private marker
 # (the layout law: every additional class lives in its own module, private
@@ -13,6 +14,8 @@
 # (the tests facade composes exactly those modules), not a reach-in. A test
 # that needs a private symbol is testing the module's shape, not its observable
 # behavior — rewrite it against the public facade, or delete it.
+# Root dunder modules such as Python's __future__ and __main__ are public
+# language contracts; a private package segment still remains private.
 #
 # Detection-only: the replacement imports the public facade the owner exposes.
 id: ban-test-own-private-import
@@ -44,14 +47,27 @@ ignores:
   - "**/examples/typings.py"
   - "**/examples/utilities.py"
 rule:
-  kind: import_from_statement
-  has:
-    field: module_name
-    regex: '(^|\.)_\w'
-  not:
-    has:
-      field: module_name
-      regex: '^tests(\.|$)'
+  any:
+    - kind: import_from_statement
+      has:
+        field: module_name
+        regex: '(^|\.)_'
+      not:
+        has:
+          field: module_name
+          any:
+            - regex: '^tests(\.|$)'
+            - regex: '^__\w+__$'
+    - kind: import_statement
+      has:
+        stopBy: end
+        kind: dotted_name
+        all:
+          - regex: '(^|\.)_'
+          - not:
+              regex: '^tests(\.|$)'
+          - not:
+              regex: '^__\w+__$'
 message: >-
   Test imports an own-package private module ($_segment in the path). Tests
   validate observable behavior through public facades only — import the public

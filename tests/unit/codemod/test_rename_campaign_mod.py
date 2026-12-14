@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import override
 
+import flext_infra
 from flext_infra import FlextInfraCli, infra
 from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
 from tests import c, m, p, t, tm, u
@@ -35,7 +36,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_owner_declares_the_compat_alias_cutover(
         infra_project_root: Path,
     ) -> None:
@@ -44,9 +45,11 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
-    @c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
-    @c.Tests.MARK.parametrize("dry_run", [False, True])
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
+        "codemod_rule_plan_runtime"
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(
         self, tmp_path: Path, *, dry_run: bool
     ) -> None:
@@ -68,8 +71,8 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("apply", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
     def test_public_mod_consumes_declared_text_campaign(
         self,
         mod_workspace: Path,
@@ -130,7 +133,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_service_propagates_progress_exception(
         self, mod_workspace: Path
     ) -> None:
@@ -156,7 +159,7 @@ class TestsFlextInfraRenameCampaignMod:
             rule_id="csv:campaign",
             dry_run_mode=True,
         )
-        with u.Tests.raises(RuntimeError) as caught:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
             FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
@@ -165,7 +168,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_mod_renames_only_declared_field_binding(
         mod_workspace: Path,
     ) -> None:
@@ -250,7 +253,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_campaigns_preserve_prose_and_converge(
         repository_campaign_workspace: Path,
         infra_project_root: Path,
@@ -296,8 +299,8 @@ class TestsFlextInfraRenameCampaignMod:
             tm.that(second.occurrences, eq=0)
             tm.that(guide.read_bytes(), eq=first)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("csv", "roots"),
         [
             ("../outside.csv", ()),
@@ -344,8 +347,10 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("escape", ["driver", "root"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "escape", ["driver", "root"]
+    )
     def test_public_mod_rejects_symlink_escape_before_publication(
         self,
         mod_workspace: Path,
@@ -394,8 +399,10 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(result.stdout + result.stderr, has=expected)
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("selector", ["csv:campaign", "csv:unknown"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "selector", ["csv:campaign", "csv:unknown"]
+    )
     def test_public_selected_rule_rejects_ambiguous_and_unknown_owners(
         self,
         mod_workspace: Path,
@@ -441,8 +448,8 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(capture.out + capture.err, has=expected)
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
         ["callback-catalogue", "csv-driver", "text-catalogue", "ast-rule"],
     )

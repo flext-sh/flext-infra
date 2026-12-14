@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.gates import FlextInfraGatesMarkdownFormat
 from tests import c, t, u
@@ -25,8 +26,10 @@ class TestsFlextInfraDocsEmptyMarkerFormat:
     """An empty or undeclared value renders as formatter-stable Markdown."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("language", ["en", "pt-BR"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "language", ["en", "pt-BR"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "marker",
         [
             c.Infra.DocumentationText.NONE,

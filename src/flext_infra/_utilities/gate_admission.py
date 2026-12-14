@@ -28,7 +28,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import os
 import signal
@@ -47,6 +46,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesMiseBinary,
     FlextInfraUtilitiesProjectDiscovery,
 )
+
+if os.name != "nt":
+    import fcntl
 
 
 class FlextInfraUtilitiesGateAdmission:

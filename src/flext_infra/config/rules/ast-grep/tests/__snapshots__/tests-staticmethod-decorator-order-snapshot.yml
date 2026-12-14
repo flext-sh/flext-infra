@@ -1,5 +1,22 @@
 id: tests-staticmethod-decorator-order
 snapshots:
+  "class TestsPolicy:\n    @FlextInfraTestRunner.nodes.mark.parametrize(\"policy\", [\"console\"])\n    @staticmethod\n    def test_policy(policy):\n        return policy\n":
+    fixed: |
+      class TestsPolicy:
+          @staticmethod
+          @FlextInfraTestRunner.nodes.mark.parametrize("policy", ["console"])
+          @staticmethod
+          def test_policy(policy):
+              return policy
+    labels:
+    - source: "@FlextInfraTestRunner.nodes.mark.parametrize(\"policy\", [\"console\"])"
+      style: primary
+      start: 23
+      end: 90
+    - source: "@staticmethod"
+      style: secondary
+      start: 95
+      end: 108
   "class TestsPolicy:\n    @c.Tests.MARK.parametrize(\"policy\", [\"console\"])\n    @staticmethod\n    def test_policy(policy):\n        return policy\n":
     fixed: |
       class TestsPolicy:
@@ -35,6 +52,23 @@ snapshots:
       style: secondary
       start: 99
       end: 112
+  "class TestsPolicy:\n    @flext_infra.FlextInfraTestRunner.nodes.mark.slow\n    @staticmethod\n    def test_policy():\n        return \"console\"\n":
+    fixed: |
+      class TestsPolicy:
+          @staticmethod
+          @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+          @staticmethod
+          def test_policy():
+              return "console"
+    labels:
+    - source: "@flext_infra.FlextInfraTestRunner.nodes.mark.slow"
+      style: primary
+      start: 23
+      end: 72
+    - source: "@staticmethod"
+      style: secondary
+      start: 77
+      end: 90
   "class TestsPolicy:\n    @owner.decorate\n    @staticmethod\n    @pytest.fixture\n    def policy():\n        return \"console\"\n":
     fixed: |
       class TestsPolicy:
@@ -70,6 +104,40 @@ snapshots:
       style: secondary
       start: 45
       end: 58
+  "class TestsPolicy:\n    @staticmethod\n    @FlextInfraTestRunner.nodes.fixture\n    def policy():\n        return \"console\"\n":
+    fixed: |
+      class TestsPolicy:
+          @FlextInfraTestRunner.nodes.fixture
+          @staticmethod
+          @FlextInfraTestRunner.nodes.fixture
+          def policy():
+              return "console"
+    labels:
+    - source: "@staticmethod"
+      style: primary
+      start: 23
+      end: 36
+    - source: "@FlextInfraTestRunner.nodes.fixture"
+      style: secondary
+      start: 41
+      end: 76
+  "class TestsPolicy:\n    @staticmethod\n    @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)\n    def policy():\n        return \"console\"\n":
+    fixed: |
+      class TestsPolicy:
+          @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
+          @staticmethod
+          @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
+          def policy():
+              return "console"
+    labels:
+    - source: "@staticmethod"
+      style: primary
+      start: 23
+      end: 36
+    - source: "@flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)"
+      style: secondary
+      start: 41
+      end: 102
   "class TestsPolicy:\n    @staticmethod\n    @pytest.fixture\n    def policy():\n        return \"console\"\n":
     fixed: |
       class TestsPolicy:

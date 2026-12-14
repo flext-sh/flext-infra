@@ -10,6 +10,7 @@ import shutil
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, tm, u
 
@@ -17,13 +18,16 @@ from tests import c, m, p, tm, u
 # item starts; each scenario provisions its own physical environment frozen
 # from those resolved dependency locks.
 # Make test-full owns these external installer and Git integration scenarios.
-pytestmark = [c.Tests.MARK.slow, c.Tests.MARK.remote]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+]
 
 
 class TestsFlextInfraCodegenSetupSubmodules:
     """Tests for ``FlextInfraCodegenSetupSubmodules``."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def generated_project_template(
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -211,7 +215,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
             cls._git(project / "vendor/source", "switch", "-q", "-c", member_branch)
         return project
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_virgin_submodule_initializes_only_direct_owner_before_environment(
         self,
         tmp_path: Path,
@@ -250,7 +254,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         self._assert_detached_recorded_gitlink(project)
         tm.fail(nested_marker.exists())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_is_repeatable_with_managed_submodule(
         self,
         tmp_path: Path,
@@ -265,7 +269,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         self._assert_setup(project)
         self._assert_setup(project)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_submodule_setup_never_fetches_or_recurses(
         self,
         tmp_path: Path,
@@ -313,7 +317,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=recorded)
         tm.fail((checkout / "nested/marker.txt").exists())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_is_repeatable_without_gitmodules(
         self,
         tmp_path: Path,
@@ -362,7 +366,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         self._assert_setup(project)
         tm.that(lock.read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ci_setup_runs_declared_post_setup_dependencies(
         self,
         tmp_path: Path,
@@ -388,7 +392,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         )
         self._assert_setup(project, ci=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_content_only_submodule_is_never_initialized(
         self,
         tmp_path: Path,
@@ -402,7 +406,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
 
         tm.fail((project / "vendor/upstream/marker.txt").exists())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_content_only_submodule_config_and_wip_are_never_mutated(
         self,
         tmp_path: Path,
@@ -436,8 +440,8 @@ class TestsFlextInfraCodegenSetupSubmodules:
             eq=configured_url,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "member_branch",
         ["declared-dev", "feature/lane", "local-work"],
     )
@@ -464,7 +468,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
             eq=member_branch,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_lane_branch_keeps_head_and_dirty_work(
         self,
         tmp_path: Path,
@@ -490,7 +494,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=head)
         tm.that(dirty.read_text(encoding="utf-8"), eq="lane wip")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_changes_are_preserved_on_declared_branch(
         self,
         tmp_path: Path,
@@ -509,7 +513,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.ok(u.Cli.process_succeeded(result.outcome))
         tm.that(marker.read_text(encoding="utf-8"), eq="local change")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_branch_ahead_of_gitlink_is_preserved(
         self,
         tmp_path: Path,
@@ -534,7 +538,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=advanced_head)
         tm.that(advanced_marker.read_text(encoding="utf-8"), eq="fix forward")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unmanaged_third_party_submodule_is_never_mutated(
         self,
         tmp_path: Path,
@@ -564,7 +568,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=head)
         tm.that(marker.read_text(encoding="utf-8"), eq="third-party wip")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_same_branch_declaration_initializes_recorded_gitlink(
         self,
         tmp_path: Path,
@@ -591,7 +595,7 @@ class TestsFlextInfraCodegenSetupSubmodules:
         self._assert_setup(project)
         self._assert_detached_recorded_gitlink(project)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_succeeds_when_gitlink_is_ahead_of_origin(
         self,
         tmp_path: Path,

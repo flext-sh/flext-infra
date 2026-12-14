@@ -349,6 +349,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 compose_stems=bool(stems) and not seeds_only,
                 scaffold_entries=scaffold_entries,
                 render_inputs=render_inputs,
+                context=context.value,
             )
 
     def _scaffold_planned_entries(
@@ -366,7 +367,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         result_type = r[Sequence[p.Infra.CodegenFilePlan]]
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
-        # (the dependabot cooldown exclusion) read the planned bytes.
+        # (the Renovate cooldown exemption) read the planned bytes.
         for entry, destination in sorted(
             scaffold_entries,
             key=lambda item: item[1] != c.PYPROJECT_FILENAME,
@@ -500,6 +501,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         compose_stems: bool,
         scaffold_entries: tuple[tuple[p.Infra.TemplateEntrySpec, str], ...],
         render_inputs: m.Infra.CodegenRenderInputs,
+        context: p.Infra.ProjectRenderContext,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Render the final pyproject over the sources the scaffold plans.
 
@@ -563,19 +565,13 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             )
             if planned_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)
-            context = self._project_render_context(
-                planned_inputs,
-                planned_data_files=tuple(
-                    destination for _, destination in scaffold_entries
-                ),
-            )
-            if context.failure:
-                return result_type.from_failure(context)
             final = self._scaffold_entry_plan(
                 entry=pyproject_entry,
                 destination=c.PYPROJECT_FILENAME,
                 render_inputs=planned_inputs,
-                context=context.value,
+                context=context.model_copy(
+                    update={"tooling_runtime": planned_inputs.tooling_runtime}
+                ),
                 planned_manifests=self._candidate_manifests(planned),
             )
             return final.map(

@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import Literal
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, t, tm, u
@@ -99,7 +100,7 @@ class TestsFlextInfraDepsModernizerPackaging:
         return root_module, root_package
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def _conform_self(infra_git_repo: Path) -> int:
         """Run codegen conform self-apply through the public CLI entrypoint.
 
@@ -155,7 +156,7 @@ class TestsFlextInfraDepsModernizerPackaging:
                 msg=str(path),
             )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conform_packages_every_declared_python_root(
         self,
         infra_git_repo: Path,
@@ -272,7 +273,7 @@ class TestsFlextInfraDepsModernizerPackaging:
         ])
         tm.that(fixed_point, eq=0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_preserves_declared_packaging_surfaces(
         self,
         infra_git_repo: Path,
@@ -351,8 +352,10 @@ class TestsFlextInfraDepsModernizerPackaging:
             eq=hook.as_posix(),
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("missing_kind", ["module", "package"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "missing_kind", ["module", "package"]
+    )
     def test_conform_rejects_missing_declared_python_root(
         self,
         infra_git_repo: Path,
@@ -366,6 +369,8 @@ class TestsFlextInfraDepsModernizerPackaging:
         )
         before = (infra_git_repo / c.PYPROJECT_FILENAME).read_bytes()
 
-        with u.Tests.raises(FileNotFoundError, match=f"root {missing_kind}"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match=f"root {missing_kind}"
+        ):
             self._conform_self(infra_git_repo)
         tm.that((infra_git_repo / c.PYPROJECT_FILENAME).read_bytes(), eq=before)
