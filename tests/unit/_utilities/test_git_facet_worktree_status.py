@@ -605,7 +605,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         *,
         blocking: bool,
     ) -> None:
-        """Every ignored path is counted per class, or every blocker is listed."""
+        """Every ignored path is counted; small blocker lists identify all paths."""
         repository = u.Tests.git_repository(tmp_path)
         (repository / ".gitignore").write_text(
             "__pycache__/\ntool-cache/\n*.local\n", encoding="utf-8"
@@ -645,6 +645,88 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             eq=f"{lane}: 4 ignored = 2 bytecode + 2 cache-tag removed + 0 preserved",
         )
         tm.that(lane.exists(), truth=False)
+
+    @staticmethod
+    def test_remove_clean_worktree_bounds_the_ignored_preservation_diagnostic(
+        tmp_path: Path,
+    ) -> None:
+        """Keep all unclassified files while returning a short blocker sample."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "*.local\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "ignored-lane")
+        paths = tuple(lane / f"{index:02}.local" for index in range(12))
+        for path in paths:
+            path.write_text("operator data\n", encoding="utf-8")
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        tm.fail(result, has="12 of 12 ignored files require preservation")
+        diagnostic = tm.not_none(result.error)
+        tm.that(diagnostic, has=str(paths[0]))
+        tm.that(diagnostic, has="4 more")
+        tm.that(str(paths[-1]) in diagnostic, eq=False)
+        tm.that(
+            [path.read_text(encoding="utf-8") for path in paths],
+            eq=["operator data\n"] * len(paths),
+        )
+
+    @staticmethod
+    def test_retirement_classifies_the_intact_checkout_before_any_removal(
+        tmp_path: Path,
+    ) -> None:
+        """A refusal leaves copies, bytecode, reports, and unknown data in place."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "env/\n.reports/\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "runtime-lane")
+        relative_source = Path("env/module.py")
+        for checkout in (repository, lane):
+            source = checkout / relative_source
+            source.parent.mkdir()
+            source.write_bytes(b"VALUE = 1\n")
+        bytecode = Path(cache_from_source(str(lane / relative_source)))
+        bytecode.parent.mkdir()
+        bytecode.write_bytes(b"bytecode")
+        report = lane / ".reports" / "evidence.json"
+        report.parent.mkdir()
+        report.write_bytes(b"receipt")
+        unknown = lane / "env" / "operator.dat"
+        unknown.write_bytes(b"unknown")
+        artifacts = (lane / relative_source, bytecode, report, unknown)
+        before = tuple(path.read_bytes() for path in artifacts)
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+        )
+
+        tm.fail(refused, has="2 of 4 ignored files require preservation")
+        tm.that(tuple(path.read_bytes() for path in artifacts), eq=before)
+        backup = tmp_path / "preserved"
+        backup.mkdir()
+        report.rename(backup / report.name)
+        unknown.rename(backup / unknown.name)
+
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository,
+                lane,
+                accept_retained_ignored=True,
+            )
+        )
+
+        tm.that(receipt.regenerable_bytecode, eq=1)
+        tm.that(receipt.retained_elsewhere, eq=1)
+        tm.that((repository / relative_source).read_bytes(), eq=before[0])
+        tm.that((backup / report.name).read_bytes(), eq=b"receipt")
+        tm.that((backup / unknown.name).read_bytes(), eq=b"unknown")
+        tm.that(lane.exists(), eq=False)
 
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
