@@ -27,7 +27,7 @@ class TestsFlextInfraSetupIntegration:
     @staticmethod
     def _checkout(tmp_path: Path) -> Path:
         root, _ = u.Tests.render_make_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
+            tmp_path, c.Infra.MakeProfile.STANDALONE, makefile_only=True
         )
         hooks = root / ".git" / "hooks"
         hooks.mkdir(parents=True, exist_ok=True)

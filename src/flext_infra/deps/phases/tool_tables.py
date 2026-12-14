@@ -40,6 +40,9 @@ class FlextInfraToolTablesPhase:
     ) -> Sequence[str]:
         """Compose Ruff's import-order families over owned target namespaces.
 
+        Auxiliary packages belong to the candidate before publication, so Ruff
+        must not wait for their physical initializers to identify local imports.
+
         Returns:
             The sorted namespaces in the declared import-order family.
 
@@ -52,6 +55,15 @@ class FlextInfraToolTablesPhase:
             ),
             *FlextInfraToolTablesPhase._workspace_project_namespaces(
                 path, source_project=source_project
+            ),
+            *(
+                namespace
+                for namespace in u.Infra.discover_python_dirs(
+                    path,
+                    workspace_excluded_top_dirs=frozenset(),
+                    source_project=source_project,
+                )
+                if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
             ),
         })
 

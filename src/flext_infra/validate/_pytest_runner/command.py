@@ -484,11 +484,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         pytest = self.pytest_policy()
-        workers = (
-            c.ParserBooleanToken.ZERO
-            if serialize
-            else str(self.parallel_worker_budget(pytest))
-        )
+        budget = self.parallel_worker_budget(pytest)
+        workers = c.ParserBooleanToken.ZERO if serialize or budget == 1 else str(budget)
         return self._suite_argv(
             report_dir,
             limits=self._bounded_limits(

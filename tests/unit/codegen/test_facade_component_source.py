@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from functools import partial
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra.workspace import FlextInfraRopeWorkspace
@@ -80,6 +81,74 @@ class TestsFlextInfraFacadeComponentSource:
         ast.parse(rendered)
         tm.that(rendered, has="class FlextSampleConstants")
         tm.that("provider-only-marker" in rendered, eq=False)
+
+    @c.Tests.MARK.parametrize(
+        ("declaration", "expected_names"),
+        [
+            u.Tests.param(
+                'class Composer:\n    """Published aliases."""\n    Part = Part\n',
+                ("Part",),
+                id="direct-alias-with-docstring",
+            ),
+            u.Tests.param(
+                "class Composer(Part):\n    Part = Part\n",
+                ("Composer", "Part"),
+                id="direct-base",
+            ),
+            u.Tests.param(
+                "class Composer:\n    Part = Part\n"
+                "    def deliver(self) -> str:\n        return 'part'\n",
+                ("Composer", "Part"),
+                id="direct-behavior",
+            ),
+            u.Tests.param(
+                "if True:\n    class Composer:\n        Part = Part\n",
+                ("Composer", "Part"),
+                id="conditional-alias",
+            ),
+        ],
+    )
+    def test_declarations_follow_candidate_ast_and_restore_provider_identity(
+        self,
+        tmp_path: Path,
+        declaration: str,
+        expected_names: tuple[str, ...],
+    ) -> None:
+        """Candidate ASTs preserve selection, unchanged owners and physical sources."""
+        root, directory, _facade = self._sample_family(
+            tmp_path,
+            {"Part": "    pass\n"},
+            "class FlextSampleConstants:\n    pass",
+        )
+        composer = directory / "composer.py"
+        prefix = "from flext_sample._constants.part import Part\n"
+        suffix = "__all__ = ['Composer']\n"
+        original = f"{prefix}class Composer:\n    Part = Part\n{suffix}"
+        composer.write_text(original, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            before = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in before), eq=("Part",))
+            provider = before[0][1]
+            declared = u.Infra.workspace_declared_sources(
+                root,
+                (),
+                {composer: f"{prefix}{declaration}{suffix}"},
+                source_project=project,
+            )
+            with project.source_view(
+                declared_files=declared, additional_source_folders=None
+            ):
+                changed = u.Infra.facade_component_declarations(project, directory)
+                tm.that(
+                    tuple(owner.get_name() for _path, owner in changed),
+                    eq=expected_names,
+                )
+                tm.that(dict(changed)[directory / "part.py"] is provider, eq=True)
+            restored = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in restored), eq=("Part",))
+            tm.that(restored[0][1] is provider, eq=True)
+        tm.that(composer.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
     def _sample_family(
@@ -281,6 +350,49 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(rendered.partition("\n")[0], eq=c.Infra.AUTOGEN_HEADER)
         path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
         tm.that(self._render(root, directory, path), eq=rendered)
+
+    def test_unchanged_facade_revalidates_candidate_provider(
+        self, tmp_path: Path
+    ) -> None:
+        """An unchanged facade rejects an invalid provider and restores its view."""
+        root, directory, path = self._sample_family(
+            tmp_path,
+            self.PARTS,
+            'class FlextSampleConstants(FlextConstants):\n    """Sample constants."""',
+        )
+        rendered = self._render(root, directory, path)
+        path.write_text(rendered, encoding=c.DEFAULT_ENCODING)
+        provider = directory / "flextsampleconstantsextra.py"
+        original = provider.read_text(encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            render = partial(
+                u.Infra.facade_component_source,
+                workspace.rope_project,
+                path,
+                directory,
+                family=c.Infra.FacadeFamily.C,
+            )
+            tm.that(tm.ok(render()), eq=rendered)
+            with workspace.rope_project.source_view(
+                declared_files=u.Infra.workspace_declared_sources(
+                    root,
+                    (),
+                    {
+                        provider: "class Left: pass\nclass Right: pass\n"
+                        "class Forward(Left, Right): pass\n"
+                        "class Reverse(Right, Left): pass\n"
+                        "class FlextSampleConstantsExtra(Forward, Reverse): pass\n"
+                        "__all__ = ['FlextSampleConstantsExtra']\n"
+                    },
+                    source_project=workspace.rope_project,
+                ),
+                additional_source_folders=None,
+            ):
+                tm.that(workspace.rope_project.source_text(path), eq=rendered)
+                tm.fail(render(), has="Inconsistent class MRO:")
+            tm.that(tm.ok(render()), eq=rendered)
+        tm.that(provider.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=rendered)
 
     @c.Tests.MARK.slow
     def test_part_declaring_the_domain_beside_members_composes_whole(
