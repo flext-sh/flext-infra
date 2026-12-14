@@ -1,16 +1,8 @@
-# Release v0.12.6
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.7
 
 ## Scope
 
-- Release version: 0.12.6
+- Release version: 0.12.7
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,10 @@
 
 ## Pull requests since last release
 
+- fix(make): align governed members to gitlinks before upg resolves locks (#3263)
+- chore(release): v0.12.6 (#3228)
+- docs: clarify Ruff repair policy and MRO CI applicability (#3262)
+- feat(workspace): publish native APIs required by AI Hub and Quality (#3261)
 - feat(testing): publish native runner annotations (#3260)
 - fix(testing): preserve native staging and planned bootstrap facades (#3250)
 - fix(codemod): detect indexed sys.path deletion (#3252)
