@@ -24,7 +24,7 @@ and remain concrete. Scope is declared per source module, not by analyzer exclus
 
 ## MRO membership admission
 
-**Revision 2026-12-13.2 — Marlon Costa
+**Revision 2026-12-14.1 (supersedes 2026-12-13.2) — Marlon Costa
 <marlon.costa@datacosmos.com.br>, Datacosmos.**
 
 The packaged
@@ -62,6 +62,15 @@ snapshot regeneration records their diagnostic-only output; it must not invent
 replacement bytes. The existing CI contract step explicitly selects the slow
 consumer cases, the two remaining engine parities, the public Rope capture
 migration and the exact enforcement catalog check when their owners change.
+
+Explicit file selection does not bypass applicability. Under `CI=Y`, the
+[collection hook](../../../tests/conftest.py) applies the
+[configured fixture exclusions](../../../src/flext_infra/config/tooling.yaml).
+The four MRO cases use `mod_workspace`, which that policy excludes; they need
+a separate native receipt from a context where they are applicable. Report their
+actual item outcomes separately from the engine-parity and capture cases.
+A successful CI step or a path in its selection does not prove every case ran.
+
 The capture proof preserves its original expected bytes, excluded consumer
 and planning side-effect boundary after the duplicate native rule was retired.
 It does not claim runtime equivalence of the CLI adapters. The reduced fix census
