@@ -507,25 +507,20 @@ class FlextInfraUtilitiesGitRepo:
             f"current worktree is absent from Git's canonical registry: {caller_root}",
         )
 
-    @classmethod
+    @staticmethod
     def _validated_primary_root(
-        cls,
         primary_root: Path,
+        repo: _git.FlextInfraGitNative.git.Repo,
     ) -> p.Result[Path]:
-        """Prove the resolved primary root is a real Git checkout.
+        """Validate the primary root using its already open Git handle.
 
         Returns:
-            The resulting ``p.Result[Path]``.
+            The exact root or the native validation failure.
 
         """
-        primary_repo = cls._open_repo(primary_root)
-        if primary_repo.failure:
-            return r[Path].fail(
-                f"invalid primary worktree: {primary_root}: {primary_repo.error}",
-            )
         try:
             resolved_top = Path(
-                primary_repo.value.git.rev_parse(
+                repo.git.rev_parse(
                     "--show-toplevel",
                     kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
                 ).strip(),
@@ -542,25 +537,17 @@ class FlextInfraUtilitiesGitRepo:
         return r[Path].ok(primary_root)
 
     @classmethod
-    def _git_primary_worktree_root_path(cls, repository_path: Path) -> p.Result[Path]:
-        """Resolve the primary worktree from Git's shared storage topology.
+    def _git_primary_worktree_root_path(
+        cls, repository_path: Path, repo: _git.FlextInfraGitNative.git.Repo
+    ) -> p.Result[Path]:
+        """Resolve primary topology on the caller's repository handle.
 
         Returns:
-            The resulting ``p.Result[Path]``.
+            The validated primary root or a Git failure.
 
         """
-        opened = cls._open_repo(repository_path)
-        if opened.failure:
-            return r[Path].from_failure(opened)
-        repo = opened.value
         try:
-            common_dir = Path(
-                repo.git.rev_parse(
-                    c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
-                    "--git-common-dir",
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
-                ).strip(),
-            ).resolve()
+            common_dir = Path(repo.common_dir).resolve()
             configured_output = repo.git.config(
                 "--path",
                 "--get",
@@ -582,7 +569,17 @@ class FlextInfraUtilitiesGitRepo:
             primary = r[Path].ok(common_dir.parent)
         else:
             primary = cls._primary_from_registry(repo, common_dir, repository_path)
-        return primary.flat_map(cls._validated_primary_root)
+        if primary.failure:
+            return primary
+        if primary.value == Path(repo.working_dir).resolve():
+            return cls._validated_primary_root(primary.value, repo)
+        opened = cls._open_repo(primary.value)
+        if opened.failure:
+            return r[Path].fail(
+                f"invalid primary worktree: {primary.value}: {opened.error}",
+            )
+        with opened.value as other:
+            return cls._validated_primary_root(primary.value, other)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitRepo"]

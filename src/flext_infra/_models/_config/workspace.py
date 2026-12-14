@@ -180,6 +180,10 @@ class FlextInfraModelsConfigWorkspace:
             ],
             m.Field(description="Declared candidate worktrees and recovery surfaces"),
         ] = ()
+        usage_inventory_command: Annotated[
+            Sequence[str],
+            m.Field(description="Read-only host inventory for production usage analysis"),
+        ] = ()
         workspace_inventory_command: Annotated[
             Sequence[str],
             m.Field(

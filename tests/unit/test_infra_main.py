@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from flext_infra import FlextInfraCli
 from tests import c, m, p, t, tm, u
@@ -125,6 +126,15 @@ class TestsFlextInfraInfraMain:
             m.Cli.RunRequest(check=False),
         )
         tm.that(result.value.exit_code, eq=37)
+
+    @staticmethod
+    @c.Tests.MARK.skipif(sys.platform == "win32", reason="POSIX executable mode")
+    def test_run_non_executable_command(tmp_path: Path) -> None:
+        """An existing non-executable file has shell status 126."""
+        command = tmp_path / "denied"
+        command.touch(mode=0o600)
+        status = FlextInfraCli.infra_main(["run", "--", str(command)])
+        tm.that(status, eq=126)
 
     @staticmethod
     def test_run_missing_command_never_logs_arguments(

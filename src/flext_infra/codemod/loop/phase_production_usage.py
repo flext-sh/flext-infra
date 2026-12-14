@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from collections.abc import Mapping
+from functools import cache
 from pathlib import Path
 from time import perf_counter
 
@@ -20,6 +21,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     """Compose native renames and retirements against one Rope candidate."""
 
     name = "production-usage"
+
+    def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
+        self._consumer_roots = consumer_roots
 
     def plan(
         self,
@@ -46,6 +50,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]] = defaultdict(
             set
         )
+        self._test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = defaultdict(list)
+        self._mixed: set[tuple[Path, int]] = set()
         self._locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = {}
         self._assignments: set[tuple[Path, int]] = set()
         self._classes: dict[tuple[Path, int], tuple[Path, int]] = {}
@@ -92,6 +98,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             and path.suffix == ".py"
             and not sources[path].startswith(c.Infra.AUTOGEN_MARKER)
         ]
+        self._fixtures: dict[Path, set[str]] = {}
         for path in paths:
             if c.Infra.DIR_TESTS in path.parts:
                 self._collect_tests(path)
@@ -99,18 +106,104 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             member = u.Infra.workspace_source(rope_workspace.snapshot, path).member
             if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
                 self._collect_production(path)
+        self._external = self._consumer_reads(root)
+        self._consumers: dict[str, p.Infra.RopeSourceModule] = {}
         self._index = rope_workspace.reference_files(
-            frozenset(name for name, _, _ in self._definitions.values())
+            frozenset(name for name, _, _ in self._definitions.values()).union(
+                *self._fixtures.values()
+            )
         )
+        self._orphans = {
+            path for path, names in self._fixtures.items()
+            if names.isdisjoint(self._external)
+            and names.isdisjoint(self._registrations)
+            and all(set(self._index.get(name, ())) <= {path} for name in names)
+        }
         for key in self._definitions:
             self._classify(key)
         self._resolve(started)
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
             tuple(
                 self._publish(path)
-                for path in sorted(self._changes.keys() | self._retired_imports.keys())
+                for path in sorted(
+                    self._changes.keys() | self._retired_imports.keys() | self._orphans
+                )
             )
         )
+
+    @staticmethod
+    @cache
+    def _external_names(source: str) -> frozenset[str]:
+        """Index immutable consumer text once across all selected producers."""
+        module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+            None, source
+        )
+        index = module.get_source_binding_index()
+        return index.accessed_names().union(
+            imported
+            for layout in index.import_layouts()
+            for imported, _, _ in layout.aliases
+        )
+
+    def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
+        """Collect possible production reads outside the writable workspace."""
+        reads: dict[str, list[str]] = defaultdict(list)
+        names = {name for name, _, _ in self._definitions.values()}.union(
+            *self._fixtures.values()
+        )
+        members = set(self._workspace.snapshot.members)
+        projects = u.Infra.import_project_roots(root, include_consumers=True)
+        roots = set(projects)
+        inputs = (
+            _utilities.FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+                projects[0]
+            ).unwrap()
+        )
+        inventory = _utilities.FlextInfraUtilitiesWorkspaceInventory
+        for guest in inventory.discover_external_consumers(
+            projects[0], inputs, usage_only=True
+        ).unwrap():
+            roots.add(guest.root)
+        for consumer in self._consumer_roots:
+            roots.update(u.Infra.import_project_roots(consumer.resolve()))
+        for consumer in sorted(roots - members):
+            for target in u.Infra.ast_grep_scan_targets(consumer):
+                path = consumer / target
+                if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
+                    continue
+                state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+                if state.content is None:
+                    message = f"Missing consumer source: {path}"
+                    raise ValueError(message)
+                source = state.content.decode(c.DEFAULT_ENCODING)
+                for name in names.intersection(self._external_names(source)):
+                    reads[name].append(source)
+        return reads
+
+    def _external_reference(self, path: Path, name: str, offset: int) -> bool:
+        """Ask Rope whether a consumer binds or may bind this declaration."""
+        if name not in self._external:
+            return False
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        project = self._workspace.rope_project
+        binding = runtime.runtime_callable("rope.base.evaluate", "eval_location")(
+            self._module(path), offset
+        )
+        if not isinstance(binding, p.Infra.RopePyName):
+            return True
+        finder = runtime.create_occurrence_finder(
+            project, name, binding, imports=True, in_hierarchy=True, include_unsure=True
+        )
+        for source in self._external[name]:
+            if source not in self._consumers:
+                self._consumers[source] = (
+                    _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                        project, source
+                    )
+                )
+            if any(finder.find_occurrences(pymodule=self._consumers[source])):
+                return True
+        return False
 
     def _register(self, member: Path, config: object) -> None:
         """Protect plugin targets loaded by metadata outside Python call sites."""
@@ -143,9 +236,40 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             raise ValueError(message)
         return module
 
+    @classmethod
+    def _fixture_declaration(cls, node: ast.stmt) -> bool:
+        """Recognize declaration-only alias fixtures without runtime registration."""
+        if isinstance(node, ast.ClassDef):
+            return not (node.bases or node.keywords or node.decorator_list) and all(
+                cls._fixture_declaration(item) for item in node.body
+            )
+        if isinstance(node, ast.If):
+            return (
+                isinstance(node.test, ast.Name)
+                and node.test.id == "TYPE_CHECKING"
+                and not node.orelse
+                and all(cls._fixture_declaration(item) for item in node.body)
+            )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return not node.name.startswith(("test", "pytest_", "__")) and cls._eligible(node)
+        return isinstance(node, (ast.TypeAlias, ast.Import, ast.ImportFrom)) or (
+            isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        )
+
     def _collect_tests(self, path: Path) -> None:
         """Identify complete removable test units in the native module."""
-        module = self._module(path).get_ast()
+        native = self._module(path)
+        module = native.get_ast()
+        if (
+            path.parent.name == "fixtures"
+            and not path.stem.startswith(("test", "__"))
+            and path.stem != "conftest"
+            and path not in self._entrypoints
+            and any(isinstance(node, ast.TypeAlias) for node in ast.walk(module))
+            and all(self._fixture_declaration(node) for node in module.body)
+        ):
+            names = native.get_source_binding_index().direct_definition_names()
+            self._fixtures[path] = {path.stem, *names}
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
         for owner in (module, *self._suites[path]):
             for node in owner.body:
@@ -364,6 +488,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if not hits or any(hit.unsure for hit in hits):
             self._unknown.add(key)
             return
+        if self._external_reference(path, name, offset):
+            self._unknown.add(key)
+            return
         module = self._module(path)
         owner = module.get_scope().get_inner_scope_for_offset(offset).parent
         local: list[p.Infra.RopeLocation] = []
@@ -376,8 +503,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 return
             elif file in self._sources and self._import_site(file, name, hit.offset):
                 self._imports[key].add(file)
-            elif (case := self._cases.get((file, hit.lineno))) and case[2] == name:
-                self._tests[key].add((file, case[0], case[1]))
+            elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
+                self._test_hits[key].append(hit)
+                if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
+                    self._tests[key].add((file, case[0], case[1]))
+                else:
+                    self._mixed.add(key)
             else:
                 self._link(key, file, hit)
                 if (
@@ -408,12 +539,19 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         self, key: tuple[Path, int], file: Path, hit: p.Infra.RopeLocation
     ) -> None:
         """Only a production root can make a dependency cycle live."""
-        if file not in self._sources or c.Infra.DIR_TESTS in file.parts:
+        if file not in self._sources:
             self._unknown.add(key)
             return
         module = self._module(file)
         context = module.get_source_binding_index().context_at(hit.offset)
         scope = context.structural_scope
+        # Closures disappear with their enclosing declaration. A call in
+        # a nested helper is an edge from that declaration, not a new root.
+        while (
+            (file, scope.get_start()) not in self._definitions
+            and scope.parent is not None
+        ):
+            scope = scope.parent
         caller = (file, scope.get_start())
         if (file, hit.lineno) in self._assignments:
             caller = (file, hit.lineno)
@@ -451,7 +589,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     def _resolve(self, started: float) -> None:
         """Propagate real entry points before applying any edits."""
         self._propagate()
-        renamed = removed = 0
+        # A mixed case cannot justify public visibility. Preserve it if deletion
+        # would also discard independent checks, and rename live uses with Rope.
+        if blocked := self._mixed - self._live:
+            self._unknown.update(blocked)
+            self._propagate()
+        renamed = 0
+        removed = len(self._orphans)
         for key, (name, _, end) in self._definitions.items():
             path, line = key
             if key not in self._live:
@@ -473,7 +617,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             elif (
                 key in self._locals
                 and key not in self._unknown
-                and self._rename(path, name, self._locals[key])
+                and self._rename(path, name, self._locals[key] + self._test_hits[key])
             ):
                 renamed += 1
             else:
@@ -553,42 +697,44 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         resource = self._workspace.resource(path)
         if not hits or resource is None or name.startswith("_"):
             return False
+        edits: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
+        resources: dict[Path, p.Infra.RopeResource] = {}
+        for hit in hits:
+            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+            if file is None or hit.resource is None:
+                return False
+            resources[file] = hit.resource
+            edits[file].append(
+                m.Infra.SourceRewrite(start=hit.region[0], end=hit.region[1], text="_" + name)
+            )
         changes = u.Infra.rename_changes(
             self._workspace.rope_project,
             resource,
-            min(hit.offset for hit in hits),
+            min(hit.offset for hit in hits if hit.resource == resource),
             "_" + name,
             options=m.Infra.RopeRenameOptions(
-                resources=(resource,), in_hierarchy=False, docs=False
+                resources=tuple(resources.values()), in_hierarchy=False, docs=False
             ),
         )
-        if len(changes.changes) != 1:
+        pending = {res: file for file, res in resources.items()}
+        for change in changes.changes:
+            if not isinstance(change, p.Infra.RopeChangeContents):
+                return False
+            file = pending.pop(change.resource, None)
+            if file is None or u.Infra.content_change(
+                resources[file], self._sources[file], edits[file]
+            ).new_contents != change.new_contents:
+                return False
+        if pending:
             return False
-        change = changes.changes[0]
-        if (
-            not isinstance(change, p.Infra.RopeChangeContents)
-            or change.resource != resource
-        ):
-            return False
-        edits = [
-            m.Infra.SourceRewrite(
-                start=hit.region[0], end=hit.region[1], text="_" + name
+        for file, replacements in edits.items():
+            self._changes[file].extend(
+                edit for edit in replacements
+                if not any(
+                    not other.text and other.start <= edit.start < other.end
+                    for other in self._changes[file]
+                )
             )
-            for hit in hits
-        ]
-        if (
-            u.Infra.content_change(resource, self._sources[path], edits).new_contents
-            != change.new_contents
-        ):
-            return False
-        self._changes[path].extend(
-            edit
-            for edit in edits
-            if not any(
-                not other.text and other.start <= edit.start < other.end
-                for other in self._changes[path]
-            )
-        )
         return True
 
     def _retire(self, path: Path, first: int, last: int) -> None:
@@ -638,6 +784,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if resource is None:
             message = f"Missing Rope resource for {path}"
             raise ValueError(message)
+        if path in self._orphans:
+            item = self._workspace.snapshot.sources[path]
+            return m.Infra.CodegenFilePlan(
+                project=item.member, path=path, before=item.state,
+                desired_content=None, desired_mode=None, owner=self.name,
+            )
         edits = self._changes[path]
         bindings = self._module(path).get_source_binding_index()
         for layout in bindings.assignment_layouts(name="__all__"):

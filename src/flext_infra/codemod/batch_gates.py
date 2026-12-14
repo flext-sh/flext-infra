@@ -24,8 +24,6 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         cls,
         root: Path,
         report: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
-        *,
-        exact_replacements: bool = False,
     ) -> p.Result[bool]:
         """Publish the admitted native report only under its original input CAS.
 
@@ -50,9 +48,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         )
         if verified.failure:
             return r[bool].from_failure(verified)
-        return FlextInfraModReplacements.publish(
-            root, cls.authored(report), exact_replacements=exact_replacements
-        )
+        return FlextInfraModReplacements.publish(root, cls.authored(report))
 
     @classmethod
     def _native_scan_report(
@@ -113,8 +109,6 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         root: Path,
         report: p.Infra.ModScanReport,
         publication: p.Infra.ModScanPublication,
-        *,
-        exact_replacements: bool,
     ) -> p.Result[p.Infra.ModScanReport]:
         """Publish full evidence before any authorized source replacement.
 
@@ -131,11 +125,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
             return r[p.Infra.ModScanReport].from_failure(receipt)
         cls._report_evidence(receipt.value)
         if publication.command == c.Infra.ModScanCommand.APPLY and report.actionable:
-            published = cls.apply_report(
-                root,
-                report,
-                exact_replacements=exact_replacements,
-            )
+            published = cls.apply_report(root, report)
             if published.failure:
                 return r[p.Infra.ModScanReport].from_failure(published)
         return r[p.Infra.ModScanReport].ok(report)
@@ -240,7 +230,6 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                 repositories=tuple(project.name for project in plan.project_rule_ids),
                 rule_ids=tuple(rules_by_id),
             ),
-            exact_replacements=False,
         )
 
     @classmethod

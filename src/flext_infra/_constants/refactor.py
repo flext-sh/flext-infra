@@ -140,10 +140,10 @@ class FlextInfraConstantsRefactor:
     they import pytest/hypothesis directly (ADR-028 Decision 10 ruling). The
     module set is read from the installed distributions, never listed.
     """
-    IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
-        "ImportError",
-        "ModuleNotFoundError",
-    })
+    IMPORT_LAW_GUARD_ERRORS: ClassVar[tuple[type[ImportError], ...]] = (
+        ImportError,
+        ModuleNotFoundError,
+    )
     "Exceptions whose handlers make a ``try`` around imports an import guard."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."

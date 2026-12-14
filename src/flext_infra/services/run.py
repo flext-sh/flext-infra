@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,7 +32,10 @@ class FlextInfraRunService:
 
         """
         if not shutil.which(command[0]):
-            u.fatal("Command not found or not executable")
+            if shutil.which(command[0], mode=os.F_OK):
+                u.fatal("Command is not executable")
+                return c.Infra.PROCESS_COMMAND_DENIED_EXIT_CODE
+            u.fatal("Command not found")
             return c.Infra.PROCESS_COMMAND_NOT_FOUND_EXIT_CODE
         prefix = self.scope(config.Infra.execution_budget)
         u.Infra.apply_verb_budget()

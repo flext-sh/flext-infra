@@ -556,6 +556,18 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeSourceBindingIndex(Protocol):
         """Native source binding index, including PEP 695 type parameters."""
 
+        def direct_definition_names(self) -> frozenset[str]: ...
+
+        def quoted_annotation_lines(self) -> tuple[int, ...]: ...
+
+        def import_guard_edits(
+            self, exceptions: tuple[type[BaseException], ...]
+        ) -> tuple[tuple[int, int, tuple[str, ...]], ...]: ...
+
+        def import_contexts(self) -> tuple[
+            tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, bool, bool], ...
+        ]: ...
+
         def quoted_annotation_references(
             self, name: str
         ) -> Sequence[object]: ...
@@ -567,6 +579,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             *,
             class_metadata: bool = False,
         ) -> tuple[str, ...] | None: ...
+
+        def runtime_generic_alias_edits(self) -> tuple[tuple[int, int, str], ...]: ...
+
+        def runtime_alias_import_edits(
+            self, route: Callable[[str, str, str], str | None]
+        ) -> tuple[tuple[int, int, str], ...]: ...
 
         def accessed_names(self) -> frozenset[str]: ...
 
@@ -613,6 +631,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             name: str | None = None,
             resolve_values: bool = False,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceAssignmentLayout, ...]: ...
+
+        def context_for_node(
+            self, node: FlextInfraProtocolsRopeRuntime.RopeAstNode
+        ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingContext | None: ...
 
         def context_at(
             self, offset: int

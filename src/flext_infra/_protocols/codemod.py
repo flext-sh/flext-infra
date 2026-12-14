@@ -324,6 +324,11 @@ class FlextInfraProtocolsCodemod:
             ...
 
         @property
+        def variants(self) -> Mapping[t.NonEmptyStr, str]:
+            """Alternative templates governed by this rule."""
+            ...
+
+        @property
         def goal(self) -> str:
             """Native Rope replacement."""
             ...

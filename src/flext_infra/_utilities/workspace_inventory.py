@@ -21,6 +21,8 @@ class FlextInfraUtilitiesWorkspaceInventory:
         cls,
         root: Path,
         inputs: p.Infra.CodegenInputs,
+        *,
+        usage_only: bool = False,
     ) -> p.Result[tuple[p.Infra.ExternalConsumerSpec, ...]]:
         """Read selected host identities, retaining the first native failure.
 
@@ -30,6 +32,8 @@ class FlextInfraUtilitiesWorkspaceInventory:
         """
         result = r[tuple[p.Infra.ExternalConsumerSpec, ...]]
         command = inputs.spec.repository.workspace_inventory_command
+        if usage_only:
+            command = inputs.spec.repository.usage_inventory_command
         if not command:
             return result.ok(())
         executed = u.Cli.run(
@@ -42,7 +46,9 @@ class FlextInfraUtilitiesWorkspaceInventory:
         if executed.failure:
             return result.from_failure(executed)
         try:
-            return cls._collect_consumers(root, executed.value.stdout)
+            return cls._collect_consumers(
+                root, executed.value.stdout, usage_only=usage_only
+            )
         except (e.PydanticValidationError, OSError) as exc:
             return result.fail(
                 f"public host workspace inventory is invalid: {exc}",
@@ -53,6 +59,8 @@ class FlextInfraUtilitiesWorkspaceInventory:
     def _collect_consumers(
         root: Path,
         payload: str,
+        *,
+        usage_only: bool = False,
     ) -> p.Result[tuple[p.Infra.ExternalConsumerSpec, ...]]:
         """Parse host ingress once and elect governing guests in inventory order.
 
@@ -76,7 +84,7 @@ class FlextInfraUtilitiesWorkspaceInventory:
             external_root = entry.path.resolve(strict=True)
             if external_root.is_relative_to(workspace_root):
                 continue
-            if entry.project_profile == "unclassified":
+            if not usage_only and entry.project_profile == "unclassified":
                 return result.fail(
                     "host governing project has no declared governance profile: "
                     f"{entry.project_id}"
@@ -91,7 +99,8 @@ class FlextInfraUtilitiesWorkspaceInventory:
                     f"host governing checkout is not a directory: {external_root}"
                 )
             own_flext = (
-                entry.project_profile is c.Infra.ProjectKind.INTERNAL_FLEXT
+                not usage_only
+                and entry.project_profile is c.Infra.ProjectKind.INTERNAL_FLEXT
                 and entry.upstream_project_id is None
             )
             consumers.append(

@@ -219,6 +219,11 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
+        def usage_inventory_command(self) -> Sequence[str]:
+            """Read-only host inventory for production usage analysis."""
+            ...
+
+        @property
         def workspace_inventory_command(self) -> Sequence[str]:
             """Structural member projected from the owning model.
 
