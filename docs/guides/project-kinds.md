@@ -3,6 +3,7 @@
 <!-- Revision 2026-11-28.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 <!-- Revision 2026-11-29.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: explicit curated documentation scopes. -->
 <!-- Revision 2026-11-29.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: named complete validation on demand. -->
+<!-- Revision 2026-12-13.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos: planned auxiliary facade bootstrap. -->
 
 <!-- TOC START -->
 
@@ -134,6 +135,14 @@ ai-hub run -- make tests
 
 Request `make check-full` and `make tests-full` separately when complete
 qualification is requested or required by the active acceptance.
+
+When scaffold artifacts already declare an auxiliary root such as `tests`,
+composition admits that root from the candidate plan before its directory exists.
+It uses the existing templates and MRO, with no manual directory-creation pass.
+The generated public consumer must collect and execute its cases, and repeated
+generation must reach a fixed point. The
+[testing standard](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/standards/testing.md#test-facade-mro)
+owns the public boundary; a scaffold file alone is not execution evidence.
 
 `codegen init` runs before the consumed distribution is installed, so it does not seed
 test facades: those compose the distribution's facades and are seeded by

@@ -461,37 +461,51 @@ class TestsFlextInfraReleaseCheckoutCredentials:
     @c.Tests.MARK.slow
     def test_reusable_ci_checks_requested_commit_with_canonical_gates(self) -> None:
         """The called workflow validates the supplied SHA, not its event SHA."""
-        spec = u.CodegenTestSupport.Ci.workflow_spec(
+        spec = u.Tests.Ci.workflow_spec(
             dist="example-workspace",
             make_profile=c.Infra.MakeProfile.STANDALONE,
             repository_branch="candidate-line",
-            ci_trigger_branches=u.CodegenTestSupport.Ci.ci_trigger_branches(
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches(
                 "candidate-line",
             ),
         )
         rendered = tm.ok(
             u.Cli.template_render(self.release_template.with_name("ci.yml.j2"), spec),
         )
-        document = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+        document = u.json_mapping_adapter().validate_python(
             tm.ok(u.Cli.yaml_parse(rendered)),
         )
-        triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+        triggers = u.json_mapping_adapter().validate_python(
             document[c.ParserBooleanToken.ON]
         )
-        call = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["workflow_call"])
-        inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(call["inputs"])
-        ref = u.Cli.JSON_MAPPING_ADAPTER.validate_python(inputs["ref"])
+        call = u.json_mapping_adapter().validate_python(triggers["workflow_call"])
+        inputs = u.json_mapping_adapter().validate_python(call["inputs"])
+        ref = u.json_mapping_adapter().validate_python(inputs["ref"])
         tm.that(ref["type"], eq="string")
         tm.that(ref["default"], eq="")
-        jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
-        ci = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["ci"])
+        jobs = u.json_mapping_adapter().validate_python(document["jobs"])
+        proof = u.json_mapping_adapter().validate_python(jobs["proof"])
+        tm.that(
+            proof["if"],
+            eq="${{ github.event_name == 'pull_request' "
+            "&& github.event.pull_request.draft == false && inputs.ref == '' }}",
+        )
+        ci = u.json_mapping_adapter().validate_python(jobs["ci"])
+        tm.that(ci["needs"], eq="proof")
+        tm.that(
+            ci["if"],
+            eq="${{ !cancelled() && needs.proof.result != 'failure' "
+            "&& needs.proof.outputs.proven != 'true' "
+            "&& github.event_name != 'issue_comment' "
+            "&& (github.event_name != 'pull_request' "
+            "|| github.event.pull_request.draft == false) }}",
+        )
         steps = u.json_list_adapter().validate_python(ci["steps"])
-        checkout = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
-        checkout_inputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(checkout["with"])
+        checkout = u.json_mapping_adapter().validate_python(steps[0])
+        checkout_inputs = u.json_mapping_adapter().validate_python(checkout["with"])
         tm.that(checkout_inputs["ref"], eq="${{ inputs.ref || github.sha }}")
         commands = [
-            u.Cli.JSON_MAPPING_ADAPTER.validate_python(step).get("run")
-            for step in steps
+            u.json_mapping_adapter().validate_python(step).get("run") for step in steps
         ]
         for step in spec.make.workflow:
             if "ci" not in step.contexts:

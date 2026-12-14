@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.2 supersedes 2026-12-13.1.
+Revision 2026-12-13.4 supersedes 2026-12-13.3.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -1103,6 +1103,10 @@ evidence. Ordinary type holders retain recursive namespace discovery, including
 empty holders and nested type declarations. This boundary does not remove an
 entity or any model/protocol field from its owning projection. Unresolved native
 ancestry still fails classification with its original cause.
+Alias-only composer election reads the elected module's existing AST, without
+rereading and reparsing its source. It retains the direct-module class filter;
+conditional declarations, candidate overlays and unchanged provider identities
+keep their existing public behavior.
 Within one synchronous supplier-discovery invocation and its unchanged native
 project, recursive discovery may reuse a nested class's classification only when
 the current parent-scope binding resolves to that exact native owner. The caller
@@ -5306,13 +5310,12 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-CI keeps three cache scopes, each keyed by OS, architecture and the content hash
-of `uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`; the tool and
-analysis keys add the Python runtime. The Mise and tool scopes restore only an
-exact key. Their writer is the scheduled or dispatched CI run on the integration
-or default branch; GitHub runs a schedule on the latest commit of the default
-branch, with the cron from `branch_policy.tool_cache_refresh_cron` in
-`codegen.yaml`. The analysis scope (`make.clean.analysis_cache_dirs`, the Testmon
+CI keeps three cache scopes keyed by OS and architecture. Mise adds hashes of
+`mise.lock` and `.mise.toml`; tool and analysis scopes also track `uv.lock`,
+`pyproject.toml` and the Python runtime. Mise and tool scopes restore only an
+exact key. Only direct manual CI on the integration or default branch, without
+a ref override, writes those scopes. The analysis scope
+(`make.clean.analysis_cache_dirs`, the Testmon
 database and the configuration receipts) restores by lock-hash prefix and is
 saved by every CI run, pull requests included, under a key that ends with the
 tested revision. Docs and Release only restore. A pull request restores caches
@@ -5325,8 +5328,11 @@ cleanup beyond the automatic steps. Before saving, a successful setup minimizes
 the tool caches with `uv cache prune --ci` and `mise prune --yes` on the
 disposable GitHub-hosted runner. A restored Testmon database that fails SQLite
 `PRAGMA quick_check` is deleted with the other analysis paths before any gate
-reads it. When setup fails on a restored tool or Mise cache, the job deletes
-that exact key so the next run starts cold. After saving, each scope deletes
+reads it. After failed setup, eviction deletes only listed IDs matching a
+restored key and the run's ref. Empty listings do no work; API failures remain
+failures. Setup failure does not prove cache corruption. The
+[hosted tool cache boundaries](make-provisioning.md#hosted-tool-cache-boundaries)
+record the ownership and operational validation limits. After saving, each scope deletes
 the older entries of the same ref whose key differs from the one just saved.
 An existing key is immutable. A reusable call passes `inputs.ref` and keeps its
 caller's `github.workflow_ref`, so it cannot become a second tool writer.
@@ -5965,6 +5971,14 @@ findings with captured states between complete physical verification barriers.
 AST replacements publish through the authenticated file-plan boundary, then reuse
 the import normalizer on only the rewritten files. Unused imports and formatting
 are normalized before the next mod check; normalization failures remain blocking.
+Native scanner output stages inside the artifact store declared by
+`c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH`. Publication and retention use that same
+owner; atomic publication still rejects different filesystems. Each temporary
+directory context owns its stage cleanup. Retention removes only expired,
+unreferenced regular files and never enters or deletes staging directories owned
+by another operation. Exercise the real scan, published bytes and retained stage
+through the public API under the
+[native proof procedure](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#tests-and-snapshots).
 Failed AST or semantic passes retain accepted writes for fix-forward. They propagate
 the operation's failure or first exception without restoring an earlier repository
 inventory. Each publication still validates its planned files and expected source

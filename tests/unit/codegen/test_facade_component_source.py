@@ -81,6 +81,74 @@ class TestsFlextInfraFacadeComponentSource:
         tm.that(rendered, has="class FlextSampleConstants")
         tm.that("provider-only-marker" in rendered, eq=False)
 
+    @c.Tests.MARK.parametrize(
+        ("declaration", "expected_names"),
+        [
+            u.Tests.param(
+                'class Composer:\n    """Published aliases."""\n    Part = Part\n',
+                ("Part",),
+                id="direct-alias-with-docstring",
+            ),
+            u.Tests.param(
+                "class Composer(Part):\n    Part = Part\n",
+                ("Composer", "Part"),
+                id="direct-base",
+            ),
+            u.Tests.param(
+                "class Composer:\n    Part = Part\n"
+                "    def deliver(self) -> str:\n        return 'part'\n",
+                ("Composer", "Part"),
+                id="direct-behavior",
+            ),
+            u.Tests.param(
+                "if True:\n    class Composer:\n        Part = Part\n",
+                ("Composer", "Part"),
+                id="conditional-alias",
+            ),
+        ],
+    )
+    def test_declarations_follow_candidate_ast_and_restore_provider_identity(
+        self,
+        tmp_path: Path,
+        declaration: str,
+        expected_names: tuple[str, ...],
+    ) -> None:
+        """Candidate ASTs preserve selection, unchanged owners and physical sources."""
+        root, directory, _facade = self._sample_family(
+            tmp_path,
+            {"Part": "    pass\n"},
+            "class FlextSampleConstants:\n    pass",
+        )
+        composer = directory / "composer.py"
+        prefix = "from flext_sample._constants.part import Part\n"
+        suffix = "__all__ = ['Composer']\n"
+        original = f"{prefix}class Composer:\n    Part = Part\n{suffix}"
+        composer.write_text(original, encoding=c.DEFAULT_ENCODING)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            before = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in before), eq=("Part",))
+            provider = before[0][1]
+            declared = u.Infra.workspace_declared_sources(
+                root,
+                (),
+                {composer: f"{prefix}{declaration}{suffix}"},
+                source_project=project,
+            )
+            with project.source_view(
+                declared_files=declared, additional_source_folders=None
+            ):
+                changed = u.Infra.facade_component_declarations(project, directory)
+                tm.that(
+                    tuple(owner.get_name() for _path, owner in changed),
+                    eq=expected_names,
+                )
+                tm.that(dict(changed)[directory / "part.py"] is provider, eq=True)
+            restored = u.Infra.facade_component_declarations(project, directory)
+            tm.that(tuple(owner.get_name() for _path, owner in restored), eq=("Part",))
+            tm.that(restored[0][1] is provider, eq=True)
+        tm.that(composer.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+
     @staticmethod
     def _sample_family(
         tmp_path: Path, parts: dict[str, str], facade: str
