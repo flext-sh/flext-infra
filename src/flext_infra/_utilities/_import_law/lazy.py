@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
+from textwrap import fill
 
 from flext_infra import _models, c, p, u
 from flext_infra._utilities import _rope
@@ -177,7 +178,7 @@ class _Bindings:
                 and (alias or name) != receiver
                 and uses
                 and all(
-                    self._deferred(ref)
+                    (self._deferred(ref) or ref.context.role == "type-alias-value")
                     and ref.context.environment.lookup(receiver)
                     is self.scope.lookup(receiver)
                     for ref in uses
@@ -367,6 +368,34 @@ class _Bindings:
             if call.context.access == "read"
         )
 
+    def _singleton_type(
+        self,
+        assignment: p.Infra.RopeSourceAssignmentLayout,
+        factories: Mapping[tuple[int, int], str],
+    ) -> str | None:
+        """Keep the declared protocol when a concrete class owns the factory.
+
+        Returns:
+            The public type name, or None for an unresolved factory.
+
+        """
+        if assignment.value is None or len(assignment.targets) != 1:
+            return None
+        factory = factories.get(assignment.value)
+        if not factory or not factory.isidentifier():
+            return None
+        binding = self.scope.lookup(factory)
+        if binding is None or not isinstance(
+            binding.get_object(), p.Infra.RopeSourceClass
+        ):
+            return None
+        owner = (
+            self.source[slice(*assignment.annotation)]
+            if assignment.annotation is not None
+            else factory
+        )
+        return owner if all(part.isidentifier() for part in owner.split(".")) else None
+
     def singleton(
         self, leaf: str, routes: Mapping[str, tuple[str, ...]]
     ) -> list[p.Infra.SourceRewrite]:
@@ -380,13 +409,11 @@ class _Bindings:
             if len(assignments) != 1:
                 continue
             assignment = assignments[0]
-            if assignment.annotation is None or assignment.value is None:
+            owner = self._singleton_type(assignment, factories)
+            if owner is None or assignment.value is None:
                 continue
-            owner = self.source[slice(*assignment.annotation)]
             value = self.source[slice(*assignment.value)]
             start, end = assignment.region
-            if not owner.isidentifier() or factories.get(assignment.value) != owner:
-                continue
             if any(
                 not start <= ref.start < end for ref in self.index.name_references(name)
             ):
@@ -403,7 +430,20 @@ class _Bindings:
             )
             if assignment.attribute_docstring is not None:
                 left, end = assignment.attribute_docstring
-                edits.append(rewrite(start=left, end=left, text="    "))
+                doc = self.source[left:end]
+                if (
+                    doc.startswith(('"""', "'''"))
+                    and doc.endswith(doc[:3])
+                    and "\n" not in doc
+                    and "\\" not in doc
+                ):
+                    doc = fill(
+                        doc,
+                        break_long_words=False,
+                        break_on_hyphens=False,
+                        subsequent_indent="    ",
+                    )
+                edits.append(rewrite(start=left, end=end, text="    " + doc))
             edits.append(
                 rewrite(
                     start=end,
