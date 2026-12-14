@@ -1075,9 +1075,11 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             ):
                 captured = u.Infra.load_codegen_inputs(project_root)
                 local = captured.fold(
-                    on_failure=lambda _: r[p.Infra.WorkspaceSpec].from_failure(captured),
-                    on_success=lambda local_inputs: self._member_local_workspace(
-                        planning[0], repository, project_root, inputs=local_inputs
+                    on_failure=lambda _, captured=captured: r.from_failure(captured),
+                    on_success=lambda inputs, repo=repository, root=project_root: (
+                        self._member_local_workspace(
+                            planning[0], repo, root, inputs=inputs
+                        )
                     ),
                 )
                 if local.failure:
