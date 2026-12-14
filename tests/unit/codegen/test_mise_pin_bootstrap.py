@@ -443,6 +443,82 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(shown.stdout, has=": trusted")
 
     @c.Tests.MARK.slow
+    def test_old_bootstrap_never_decides_the_lock_it_cannot_read(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The operation provisions its declared reader before any locked read.
+
+        Premise (flext-zb2bm, flext-ldif PR #324 CI run 49025100401): the
+        committed mise.lock was written by the declared release while the
+        pre-existing bootstrap Mise came from an older pin, so the bootstrap
+        refused the lock ("unsupported lockfile version 5; this mise supports
+        up to version 4") and setup failed before provisioning anything. The
+        stand-in bootstrap reports an old version and refuses every other
+        call, like that release. The official installer is a local stand-in
+        that publishes the real declared release, so no network is involved.
+        """
+        self._project(tmp_path)
+        selector = config.Infra.codegen.toolchain.mise_selector
+        lock = u.Tests.repo_mise_lock()
+        lock_path = tmp_path / "mise.lock"
+        lock_path.write_text(lock, encoding=c.DEFAULT_ENCODING)
+        pin = u.Tests.pinned_mise_version(lock, selector)
+        real_mise = tm.not_none(shutil.which("mise"))
+        bootstrap = tmp_path / "home" / ".local" / "bin"
+        bootstrap.mkdir(parents=True)
+        (bootstrap / "mise").write_text(
+            "#!/bin/sh\n"
+            'for argument in "$@"; do\n'
+            '  if [ "$argument" = --version ]; then\n'
+            "    printf '0.0.1 old-bootstrap\\n'\n"
+            "    exit 0\n"
+            "  fi\n"
+            "done\n"
+            "printf 'mise ERROR unsupported lockfile version 5; this mise "
+            "supports up to version 4\\n' >&2\n"
+            "exit 1\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (bootstrap / "mise").chmod(0o755)
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        (tools / "curl").write_text(
+            "#!/bin/sh\n"
+            'while [ "$#" -gt 0 ]; do\n'
+            '  if [ "$1" = -o ]; then output="$2"; shift; fi\n'
+            "  shift\n"
+            "done\n"
+            'cat > "$output" <<\'INSTALLER\'\n'
+            "#!/bin/sh\n"
+            f"cp '{real_mise}' \"$MISE_INSTALL_PATH\"\n"
+            'chmod +x "$MISE_INSTALL_PATH"\n'
+            "INSTALLER\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (tools / "curl").chmod(0o755)
+        environment = {
+            **self.environment(tmp_path),
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+        }
+
+        setup = tm.ok(
+            u.Tests.run_isolated_make(["setup"], cwd=tmp_path, env=environment)
+        )
+
+        tm.that(
+            u.Cli.process_succeeded(setup.outcome),
+            eq=True,
+            msg=setup.stdout + setup.stderr,
+        )
+        tm.that((tmp_path / "recovered.txt").read_text(), eq="recovered")
+        tm.that(
+            (tmp_path / "runtime-mise-version.txt").read_text().split()[0],
+            eq=pin,
+        )
+        tm.that(lock_path.read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
+
+    @c.Tests.MARK.slow
     def test_fresh_setup_provisions_before_the_native_workspace_reader(
         self,
         tmp_path: Path,
@@ -475,10 +551,13 @@ class TestsFlextInfraMisePinBootstrap:
 
         output = setup.stdout + setup.stderr
         tm.that(output, lacks="Cannot resolve the physical workspace")
-        tm.that(
-            output,
-            has=f"Failed to install {config.Infra.codegen.toolchain.mise_selector}@",
+        report = m.Infra.WorkspaceOperationReport.model_validate_json(
+            (
+                root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
+            ).read_bytes()
         )
+        tm.that(len(report.receipts), eq=1)
+        tm.that(report.receipts[0].stage, eq="tool-install")
 
     @c.Tests.MARK.parametrize(
         ("pin", "acquires"),
