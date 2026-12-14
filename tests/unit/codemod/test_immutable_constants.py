@@ -9,16 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, t, tm
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConstantsImmutable:
     """Observe exact scalar types and construction identity after public plans."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_integer_returns_and_frozenset_predicates_reach_fixed_point(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -130,7 +131,7 @@ class TestsFlextInfraConstantsImmutable:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_reassigned_and_mutable_owners_are_not_candidates(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,

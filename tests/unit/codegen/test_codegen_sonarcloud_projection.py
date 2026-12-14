@@ -9,6 +9,7 @@ from __future__ import annotations
 from difflib import unified_diff
 from pathlib import Path
 
+import flext_infra
 from tests import FlextInfraCodegenConform, c, m, tm, u
 
 
@@ -16,7 +17,7 @@ class TestsFlextInfraCodegenSonarcloudProjection:
     """Keep the committed scope synchronized with owned rule-test declarations."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sonarcloud_projection_matches_owned_catalogs() -> None:
         """Compare the committed bytes with the public renderer's real output."""
         root = Path(__file__).resolve().parents[3]

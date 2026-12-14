@@ -9,6 +9,7 @@ from __future__ import annotations
 from difflib import unified_diff
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 from tests.unit.pyproject_conform_topology_support import (
@@ -21,7 +22,7 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
 ):
     """Prove overlay-owned development entries are preserved and re-derived."""
 
-    @c.Tests.MARK.parametrize("attached", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_retired_development_requirements_do_not_reappear(
         self,
         *,
@@ -88,7 +89,9 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             eq=(requirement,),
         )
 
-    @c.Tests.MARK.parametrize("group", ["dev", "codegen"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "group", ["dev", "codegen"]
+    )
     def test_overlay_keeps_authored_requirements_after_derived_slots(
         self,
         group: str,
@@ -309,8 +312,12 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize("group", ["dev", "codegen"])
-    @c.Tests.MARK.parametrize("include_floor", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "group", ["dev", "codegen"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "include_floor", [False, True]
+    )
     def test_overlay_keeps_authored_trivia_beside_removed_derived_entries(
         cls,
         group: str,

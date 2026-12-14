@@ -9,12 +9,13 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitNoStandins:
@@ -28,7 +29,7 @@ class TestsFlextInfraLazyInitNoStandins:
     )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_initializer_is_a_pure_map_installed_last(
         tmp_path: Path,
     ) -> None:
@@ -48,7 +49,7 @@ class TestsFlextInfraLazyInitNoStandins:
         tm.that(content, lacks="public_exports")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_all_literal_equals_the_lazy_map_keys(tmp_path: Path) -> None:
         """``__all__`` is a literal tuple of the ``_LAZY_IMPORTS`` keys, same order."""
         repository_root, package_root = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -78,30 +79,32 @@ class TestsFlextInfraLazyInitNoStandins:
             tm.that(content, lacks=banned)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generator_refuses_a_removed_lazy_name() -> None:
         """Emitted text or a keyword naming a removed name raises, never ships."""
         refuse = u.Infra.lazy_init_refuse_removed
         for name in TestsFlextInfraLazyInitNoStandins.REMOVED_TEXT:
-            with u.Tests.raises(ValueError, match=name):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=name):
                 refuse(f'_LAZY_IMPORTS = {{"{name}": ".owner"}}\n')
-            with u.Tests.raises(ValueError, match=name):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=name):
                 refuse(f"install_lazy_exports(__name__, globals(), {{}}, {name}=1)\n")
         refuse('_LAZY_IMPORTS = {"Public": ".owner"}\n')
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generator_refuses_the_public_exports_keyword() -> None:
         """The removed ``public_exports`` keyword is refused, never emitted."""
         tm.that(c.Infra.LAZY_REMOVED_NAMES, has="public_exports")
-        with u.Tests.raises(ValueError, match="public_exports"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="public_exports"
+        ):
             u.Infra.lazy_init_refuse_removed(
                 "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS, "
                 "public_exports=__all__)\n"
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_export_renders_as_path_and_empty_attribute() -> None:
         """A module export is ``(path, "")``; a member export stays a plain string."""
         rendered = u.Infra.lazy_init_mapping({

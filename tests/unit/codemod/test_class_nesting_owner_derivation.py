@@ -10,13 +10,14 @@ import ast
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from tests import c, t, tm, u
 from tests.unit.codemod.class_nesting_owner_support import (
     TestsFlextInfraClassNestingSupport,
 )
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,11 +26,11 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupport):
     """Modules elect one owner and their consumers follow the moved identities."""
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("stem", "source", "expected"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "atomic_thing",
                 TestsFlextInfraClassNestingSupport.LOOSE_MODULE,
                 (
@@ -42,7 +43,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ),
                 id="loose-members",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "atomic_thing",
                 TestsFlextInfraClassNestingSupport.LOOSE_MODULE,
                 (
@@ -53,7 +54,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ),
                 id="class-variables",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "pair_helpers",
                 '"""Two private helpers."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -62,7 +63,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    class _First:", "    class _Second(_First):"),
                 id="private-classes",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "mode_helpers",
                 '"""Sentinel and helper."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -73,7 +74,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    class {helper}:",),
                 id="published-record",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "step_helpers",
                 '"""Declared owner and loose helpers."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -88,7 +89,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("    @staticmethod\n    def _strip(",),
                 id="declared-owner",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "registry_helpers",
                 '"""Registry annotations."""\n\n'
                 "from __future__ import annotations\n\n"
@@ -158,7 +159,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
         compile(nested, str(module), "exec")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_test_prefix_renames_nested_and_function_local_consumers(
         self,
         tmp_path: Path,
@@ -236,11 +237,11 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("relative_module", "source", "errors"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "tests/test_guard.py",
                 "from typing import TYPE_CHECKING\n"
                 f"if TYPE_CHECKING:\n    {statement}\n"
@@ -254,14 +255,14 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             ))
         ]
         + [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "processor.py",
                 '"""Competing owners."""\n'
                 "class First:\n    pass\nclass Second:\n    pass\n",
                 ("requires exactly one declared module owner",),
                 id="competing-owners",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "processor.py",
                 '"""Immediate suite dependencies."""\n'
                 "class Processor:\n    pass\n\n"
@@ -270,7 +271,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
                 ("definition-time dependencies pin",),
                 id="suite-dependencies",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "{family}/rival_owners.py",
                 '"""Two candidate owners."""\n\n'
                 "from __future__ import annotations\n\n\n"
@@ -311,7 +312,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
             tm.fail(result, has=error)
         tm.that(module.read_text(), eq=source)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_conftest_preserves_directory_scope_hooks_and_generator_teardown(
         self,
         tmp_path: Path,
@@ -392,7 +393,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["setup", "before", "after", "before", "after", "teardown"])
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_free_tests_collect_with_module_marks_and_xunit_teardown(
         self,
         tmp_path: Path,
@@ -455,7 +456,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_existing_instance_fixture_keeps_its_class_visibility(
         self,
         tmp_path: Path,
@@ -498,8 +499,10 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(before, eq=["True"])
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("suppressed", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suppressed", [False, True]
+    )
     def test_strict_helper_prefix_does_not_invent_pytest_suites(
         self,
         tmp_path: Path,
@@ -551,7 +554,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_strict_decorated_module_helper_is_never_collected(
         self, tmp_path: Path
     ) -> None:
@@ -610,9 +613,13 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("directory", ["", "scripts", "examples", "tests", "src"])
-    @c.Tests.MARK.parametrize("stem", ["worker", "__main__"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "directory", ["", "scripts", "examples", "tests", "src"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "stem", ["worker", "__main__"]
+    )
     def test_ordinary_entry_points_keep_runtime_behavior(
         self,
         tmp_path: Path,
@@ -676,8 +683,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("binding", "argument", "accepted"),
         [
             ("from flext_cli import cli", "Command.main()", True),
@@ -713,8 +720,10 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         else:
             tm.fail(planned, has="unsupported module statements: If")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("extra_class", ["", "\nclass _Record:\n    pass\n"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "extra_class", ["", "\nclass _Record:\n    pass\n"]
+    )
     def test_ordinary_unique_owner_is_not_wrapped(
         self,
         tmp_path: Path,
@@ -747,7 +756,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(lines, eq=["value"])
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_modules_keep_distinct_native_binding_identities(
         self,
         tmp_path: Path,
@@ -780,8 +789,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("wildcard", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("wildcard", [False, True])
     def test_native_alias_identity_survives_shadowing_and_same_leaf_modules(
         self,
         tmp_path: Path,
@@ -889,8 +898,8 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         tm.that(residue, eq={})
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer_source", "error"),
         [
             (
@@ -973,7 +982,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         # it escapes the phase boundary raw, before any effect.
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=error),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=error),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CLASS_NESTING,
@@ -983,7 +992,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         for path, source in sources.items():
             tm.that(path.read_text(), eq=source)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_remains_the_only_module_exemption(
         self,
         tmp_path: Path,

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, workspace as workspace_api
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _BindingCase = tuple[
     Path,
@@ -30,8 +31,8 @@ class TestsFlextInfraPortableBindingRewire:
     """Retired supplier modules do not prevent independent consumer rewiring."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "binding",
         [
             (

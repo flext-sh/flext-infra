@@ -366,14 +366,13 @@ Infra:
           # canonical projection shape, so the rule is structurally
           # incompatible with the architecture.
           - non-empty-init-module
-          # make check never deletes information. The lint
-          # repair applies safe fixes only (make.ruff.lint_fix rejects
-          # --unsafe-fixes), and these rules are never auto-fixed at all,
-          # because their fixes delete a diagnostic print, an assignment, a
-          # redefinition, a duplicated key/value/test case or a version block
-          # (print once deleted print(..., file=sys.stderr) from a consumer
-          # script and turned its failures silent). Ruff keeps reporting them;
-          # the author decides. Also guards direct and IDE Ruff runs.
+          # make check never deletes information. Its mandatory lint repair
+          # channel includes --unsafe-fixes; the explicit unfixable policy
+          # above excludes destructive repairs that delete a diagnostic print,
+          # an assignment, a redefinition, a duplicated key/value/test case or
+          # a version block (print once deleted print(..., file=sys.stderr)
+          # from a consumer script and turned its failures silent). Ruff keeps
+          # reporting them; the author decides. Also guards direct and IDE Ruff runs.
           # OPERATOR LAW 2026-10-05 (direct order, OBLIGATORY, NEVER DISABLED
           # AGAIN): `make check` ALWAYS applies Ruff's unsafe fixes — the
           # mandatory lint_fix surface carries --unsafe-fix in codegen.yaml

@@ -11,9 +11,10 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDocumentationLanguage:
@@ -145,18 +146,26 @@ class TestsFlextInfraDocumentationLanguage:
         tm.that(u.Infra.docs_project_mkdocs(self._scope(tmp_path), {}), eq=english)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("language", ["pt", "PT-BR", "fr", "", None, 1])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "language", ["pt", "PT-BR", "fr", "", None, 1]
+    )
     def test_unsupported_locale_fails_before_effects(
         tmp_path: Path, language: t.JsonValue
     ) -> None:
         """Strict authorial and projected ingress refuse unknown language values."""
         project = u.Tests.project_spec("locale-project").model_dump()
         project["documentation_language"] = language
-        with u.Tests.raises(c.ValidationError, match="documentation_language"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="documentation_language"
+        ):
             m.Infra.ProjectSpec.model_validate(project)
-        with u.Tests.raises(ValueError, match="unsupported documentation_language"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="unsupported documentation_language"
+        ):
             u.Infra.docs_documentation_language({"documentation_language": language})
-        with u.Tests.raises(c.ValidationError, match="documentation_language"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            c.ValidationError, match="documentation_language"
+        ):
             m.Infra.DocScope.model_validate({
                 "name": "invalid",
                 "path": tmp_path,
