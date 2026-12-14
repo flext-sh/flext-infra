@@ -49,7 +49,11 @@ class FlextInfraUtilitiesGitWorktreeRoots(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[p.Infra.GitPrimaryRootReport]``.
 
         """
-        primary = cls._git_primary_worktree_root_path(request.repo_root)
+        opened = cls._open_repo(request.repo_root)
+        if opened.failure:
+            return r[p.Infra.GitPrimaryRootReport].from_failure(opened)
+        with opened.value as repo:
+            primary = cls._git_primary_worktree_root_path(request.repo_root, repo)
         if primary.failure:
             return r[p.Infra.GitPrimaryRootReport].from_failure(primary)
         return r[p.Infra.GitPrimaryRootReport].ok(

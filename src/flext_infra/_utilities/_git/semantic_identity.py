@@ -429,14 +429,16 @@ unset -f _flext_git _flext_facts
         opened = cls._open_repo(request.repo_root)
         if opened.failure:
             return r[p.Infra.GitIdentityReport].from_failure(opened)
-        primary_root = None
-        if include_topology:
-            primary = cls._git_primary_worktree_root_path(request.repo_root)
-            if primary.failure:
-                return r[p.Infra.GitIdentityReport].from_failure(primary)
-            primary_root = primary.value
         try:
             with opened.value as repo:
+                primary_root = None
+                if include_topology:
+                    primary = cls._git_primary_worktree_root_path(
+                        request.repo_root, repo
+                    )
+                    if primary.failure:
+                        return r[p.Infra.GitIdentityReport].from_failure(primary)
+                    primary_root = primary.value
                 report = cls._collect_identity_facts(
                     repo,
                     primary_root=primary_root,
@@ -615,7 +617,7 @@ unset -f _flext_git _flext_facts
                 "Git request is not the exact Git worktree root: "
                 f"requested={requested} resolved={working_tree}",
             )
-        primary = cls._git_primary_worktree_root_path(requested)
+        primary = cls._git_primary_worktree_root_path(requested, repo)
         if primary.failure:
             return r[Path].from_failure(primary)
         git_dir = Path(repo.git_dir).resolve()
