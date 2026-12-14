@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- feat(run): apply the host budget to foreground commands (#3248)
 - fix(make): preserve provisioning paths and isolate hook toolchains (#3246)
 - test: generate strict public parameter contracts and branch evidence (#3247)
 - fix(test): enforce pytest strict mode in generated policy and collection (#3245)
