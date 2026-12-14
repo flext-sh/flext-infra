@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.gates import FlextInfraGatesEnforcementCatalog
@@ -61,6 +62,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         }
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_packaged_owners_derive_a_valid_catalog() -> None:
         """Every packaged claim is unique per owner and has an active owner."""
         catalog = tm.ok(u.Infra.enforcement_catalog())
@@ -73,6 +75,9 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that({claim.id for claim in catalog.claims}, eq=active)
 
     @staticmethod
+    # Why (suite budget): the call runs the packaged catalog gate; a loaded
+    # host measured 1.09 s against the 2 s ordinary budget.
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_registry_exposes_the_catalog_gate(tmp_path: Path) -> None:
         """The registered gate passes on the packaged owners."""
         registry = FlextInfraGateRegistry.default()
@@ -88,6 +93,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(execution.issues, length=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_active_rule_claim_enters_the_catalog(tmp_path: Path) -> None:
         """A claim in an active rule's metadata is part of the derived catalog."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -103,6 +109,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(("ENFORCE-900", "fixture-active", True) in claimed, eq=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repeated_claim_fails_as_duplicate(tmp_path: Path) -> None:
         """An owner that claims the same law twice fails the derivation."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -115,6 +122,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="claims it twice")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_claim_of_disabled_owner_fails_as_orphan(tmp_path: Path) -> None:
         """A law claimed only by a switched-off rule has no active owner."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -134,6 +142,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="orphan")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fix_rule_without_a_law_fails_with_its_id(tmp_path: Path) -> None:
         """A fix-bearing rule that claims no law exceeds the declared count."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -150,6 +159,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(error, has="catalog produced 1")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fix_rule_claiming_a_law_derives_the_catalog(tmp_path: Path) -> None:
         """A fix-bearing rule that claims its law leaves nothing unclaimed."""
         cls = TestsFlextInfraEnforcementCatalogGate
@@ -162,6 +172,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         tm.that(owners, eq={"fixture-claimed-fix"})
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_accessor_prefix_util_projects_the_tooling_policy(
         tmp_path: Path,
     ) -> None:

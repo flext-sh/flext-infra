@@ -12,15 +12,12 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping, MutableSequence, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from importlib import import_module
 from inspect import getsource
 from pathlib import Path
 from textwrap import dedent, indent
 from types import ModuleType
 from typing import Annotated, cast, override
 
-from flext_core import resolve_lazy_members
 from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
@@ -189,7 +186,9 @@ class FlextInfraValidateFreshImport(s[bool]):
                         code=(
                             FlextInfraValidateFreshImport._probe_prelude()
                             + f"EntryPoint(name={name!r}, "
-                            f"value={value!r}, group={group!r}).load()\n" + origin_code
+                            f"value={value!r}, group={group!r}).load()\n"
+                            + FlextInfraValidateFreshImport._probe_owners()
+                            + origin_code
                         ),
                     ),
                 )
@@ -235,32 +234,16 @@ class FlextInfraValidateFreshImport(s[bool]):
                 return r[p.Infra.FreshImportProbe].fail(
                     f"missing public export contract for {layout.package_name}",
                 )
-            body = "".join(
-                c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=plan.context.current_pkg
-                )
-                + origin_code
-                + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=tuple(plan.exports), prefix=c.Infra.PKG_ROOT
-                )
-                for plan in owned
+            targets = tuple(
+                (plan.context.current_pkg, tuple(plan.exports)) for plan in owned
             )
         else:
-            body = (
-                c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
-                    package=layout.package_name
-                )
-                + origin_code
-                + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                    exports=(), prefix=c.Infra.PKG_ROOT
-                )
-            )
+            targets = ((layout.package_name, ()),)
         return r[p.Infra.FreshImportProbe].ok(
             m.Infra.FreshImportProbe(
                 subject=layout.package_name,
-                code=(
-                    FlextInfraValidateFreshImport._probe_prelude() + body + origin_code
-                ),
+                code=FlextInfraValidateFreshImport._export_code(targets, origin_code)
+                + origin_code,
             ),
         )
 
@@ -284,11 +267,8 @@ class FlextInfraValidateFreshImport(s[bool]):
             probes.append(
                 m.Infra.FreshImportProbe(
                     subject=package,
-                    code=FlextInfraValidateFreshImport._probe_prelude()
-                    + c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(package=package)
-                    + origin_code
-                    + c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
-                        exports=(), prefix=c.Infra.PKG_ROOT
+                    code=FlextInfraValidateFreshImport._export_code(
+                        ((package, ()),), origin_code
                     ),
                 ),
             )
@@ -311,7 +291,9 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
-        workers = config.Infra.codegen.fresh_import_workers
+        workers = u.Infra.pool_width(
+            config.Infra.codegen.fresh_import_workers, items=len(probes)
+        )
         # The deadline is the target's own policy: a consumer whose import is
         # slower declares it in its config/codegen.yaml layer.
         policy = u.Infra.load_codegen_inputs(self.repository_root)
@@ -343,7 +325,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     u.Cli.error(output.stderr)
             return result
 
-        with ThreadPoolExecutor(max_workers=workers) as executor:
+        with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
@@ -372,14 +354,60 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
 
     @staticmethod
-    def _probe_prelude() -> str:
-        """Project the installed check owners into the consumer's stdin probe.
+    def _export_code(
+        targets: Sequence[tuple[str, Sequence[str]]],
+        origin_code: str,
+    ) -> str:
+        """Render one export probe that snapshots every target before the owners.
 
-        Only canonical packaged source is transferred. The child needs the
-        runtime APIs of Core, never an installation of the Infra tool.
+        Every probed package is imported and its eager-binding snapshot taken
+        while no FLEXT package is loaded by the probe itself. Only then do the
+        check owners load (their ``flext_core`` import resolves letters that
+        bind names on ``flext_core``), followed by the origin gate and each
+        target's name resolution, so the snapshot grades the package's own
+        import and never the check's.
 
         Returns:
-            The self-contained imports and unchanged validation definitions.
+            The complete probe source for the targets.
+
+        """
+        imports = "".join(
+            c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
+                package=package,
+                max_modules=config.Infra.codegen.fresh_import_max_modules,
+                bootstrap_root=c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE,
+                bootstrap_module=c.Infra.LAZY_BOOTSTRAP_MODULE,
+                bootstrap_helpers=c.Infra.LAZY_BOOTSTRAP_HELPERS,
+            )
+            for package, _ in targets
+        )
+        resolutions = "".join(
+            c.Infra.FRESH_IMPORT_EXPORT_RESOLVE_CODE.format(
+                package=package,
+                exports=tuple(exports),
+                prefix=c.Infra.PKG_ROOT,
+                removed=c.Infra.LAZY_REMOVED_NAMES,
+            )
+            for package, exports in targets
+        )
+        return (
+            FlextInfraValidateFreshImport._probe_prelude()
+            + imports
+            + FlextInfraValidateFreshImport._probe_owners()
+            + origin_code
+            + resolutions
+        )
+
+    @staticmethod
+    def _probe_prelude() -> str:
+        """Render the probe's imports that load no FLEXT package.
+
+        The probed package (or entry point) loads right after this prelude,
+        before any check owner, so nothing but the probed code itself can bind
+        its exports or warm its imports.
+
+        Returns:
+            The standard-library and third-party imports of the probe.
 
         """
         return (
@@ -396,14 +424,29 @@ class FlextInfraValidateFreshImport(s[bool]):
             "from pydantic.warnings import UnsupportedFieldAttributeWarning\n"
             "from typing import cast\n"
             "from typing_extensions import TypeForm\n"
-            "from flext_core import c, p, r, resolve_lazy_members, t, u\n"
+        )
+
+    @staticmethod
+    def _probe_owners() -> str:
+        """Project the installed check owners into the consumer's stdin probe.
+
+        Only canonical packaged source is transferred. The child needs the
+        runtime APIs of Core, never an installation of the Infra tool. The
+        owners load after the probed code, because resolving Core's letters
+        binds names on ``flext_core``.
+
+        Returns:
+            The Core import and the unchanged validation definitions.
+
+        """
+        return (
+            "from flext_core import c, p, r, t, u\n"
             + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")
                 for method in (
                     FlextInfraValidateFreshImport.require_complete_models,
-                    FlextInfraValidateFreshImport.require_complete_standin,
                     FlextInfraValidateFreshImport._require_schema_fields,
                 )
             )
@@ -423,9 +466,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         use would. An annotation that stays unresolved (a ``TYPE_CHECKING``-
         only type, a misspelled name) still fails that build, and pydantic's
         own error escapes unchanged naming the unresolved name. Inherited
-        classes belong to their own package's probe. Every deferred member
-        along a reached class's MRO resolves first, so a broken deferred
-        capability fails exactly as its eager import would.
+        classes belong to their own package's probe.
 
         """
         package = module.__name__.partition(".")[0]
@@ -441,8 +482,6 @@ class FlextInfraValidateFreshImport(s[bool]):
             if klass in seen or not klass.__module__.startswith(prefix):
                 continue
             seen.add(klass)
-            resolve_lazy_members(klass)
-            FlextInfraValidateFreshImport.require_complete_standin(klass)
             if vars(klass).get("__pydantic_complete__") is False:
                 incomplete.append(klass)
             pending.extend(
@@ -462,47 +501,6 @@ class FlextInfraValidateFreshImport(s[bool]):
         FlextInfraValidateFreshImport._require_schema_fields(package, seen)
         for klass in owned:
             u.type_adapter(klass).rebuild(raise_errors=True)
-
-    @staticmethod
-    def require_complete_standin(klass: type) -> None:
-        """Fail when a stand-in does not list the runtime namespace of its class.
-
-        A stand-in carries its real class's module and qualified name. Every
-        non-dunder name the real class exposes at runtime, including names
-        bound by unpacking, decorators or ``setattr``, must be exposed by the
-        stand-in, and nothing else (root ADR-018 stand-in composition law,
-        rule 2). A real class is its own counterpart and passes unchanged.
-
-        Raises:
-            AttributeError: If the two runtime namespaces differ.
-
-        """
-        real = sys.modules.get(klass.__module__)
-        if real is None:
-            # A deferred stand-in carries its owner module's name while the lazy
-            # facade has not imported that module yet; the probe resolves the
-            # owner first, exactly as the class's first eager use would.
-            real = import_module(klass.__module__)
-        for part in klass.__qualname__.split("."):
-            real = getattr(real, part)
-        if real is klass:
-            return
-        standin_names, real_names = (
-            {
-                name
-                for name in dir(target)
-                if not (name.startswith("__") and name.endswith("__"))
-            }
-            for target in (klass, real)
-        )
-        if standin_names != real_names:
-            msg = (
-                f"stand-in {klass.__module__}.{klass.__qualname__} differs from "
-                f"its real class: missing {sorted(real_names - standin_names)}, "
-                f"extra {sorted(standin_names - real_names)}; fix: run make check "
-                "(ADR-018 stand-in composition law, rule 2)"
-            )
-            raise AttributeError(msg)
 
     @staticmethod
     def _require_schema_fields(package: str, classes: Iterable[type]) -> None:
@@ -557,11 +555,18 @@ class FlextInfraValidateFreshImport(s[bool]):
                     }
                     | {klass.__name__: klass}
                 )
-                u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
-                    force=True,
-                    raise_errors=True,
-                    _types_namespace=parent_namespace,
-                )
+                inheritance_error: c.PydanticSchemaGenerationError | None = None
+                try:
+                    u.type_adapter(cast(TypeForm[object], probe_subclass)).rebuild(
+                        force=True,
+                        raise_errors=True,
+                        _types_namespace=parent_namespace,
+                    )
+                except c.PydanticSchemaGenerationError as exc:
+                    # The per-field probe below rebuilds each annotation alone,
+                    # names the offending field and raises with its note; the
+                    # inheritance error is kept only when no field is to blame.
+                    inheritance_error = exc
                 fields: Mapping[str, t.FieldInfo] = vars(klass)["__pydantic_fields__"]
                 for name, info in fields.items():
                     if info.annotation is None:
@@ -628,6 +633,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                             "field metadata inside an Annotated alias"
                         )
                         raise
+                if inheritance_error is not None:
+                    raise inheritance_error
         finally:
             sys.modules.pop(probe_module.__name__, None)
 
@@ -679,7 +686,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     )
                 ),
             )
-        return u.Cli.run_raw(
+        return u.Cli.run(
             [
                 str(interpreter),
                 *("-O",) * sys.flags.optimize,
@@ -687,9 +694,10 @@ class FlextInfraValidateFreshImport(s[bool]):
                 "error",
                 "-",
             ],
-            cwd=self.repository_root,
-            timeout=deadline,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                check=False,
+                cwd=self.repository_root,
+                timeout=deadline,
                 env=self._workspace_import_env(source_roots),
                 input_data=source,
             ),

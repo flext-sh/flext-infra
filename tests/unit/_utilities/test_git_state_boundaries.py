@@ -10,16 +10,19 @@ import errno
 import os
 from pathlib import Path
 
-from tests import c, m, tm, u
+import flext_infra
+from tests import m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitStateBoundaries:
     """Keep unsupported flags explicit and retain independently owned gitlinks."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("broken_scratch", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "broken_scratch", [False, True]
+    )
     def test_symlink_checkpoint_preserves_unowned_pid_scratch(
         tmp_path: Path,
         *,
@@ -393,6 +396,115 @@ class TestsFlextInfraGitStateBoundaries:
         ).splitlines()
         tm.ok(indexed in reachable)
         tm.ok(snapshot.head_entries[0].oid in reachable)
+
+    @staticmethod
+    def _undeclared_nested_repository(tmp_path: Path) -> tuple[Path, Path]:
+        source = u.Tests.git_repository(tmp_path)
+        (source / "data").mkdir()
+        (source / "data" / "owned.txt").write_text("baseline\n", encoding="utf-8")
+        u.Tests.git_run(source, "add", "data/owned.txt")
+        u.Tests.git_run(source, "commit", "-m", "baseline")
+        origin = u.Tests.git_repository(tmp_path, "nested-origin")
+        nested = source / "data" / "nested"
+        u.Tests.git_run(tmp_path, "clone", str(origin), str(nested))
+        return source, nested
+
+    @staticmethod
+    def _snapshot_nested(source: Path) -> p.Result[p.Infra.GitWorktreeStateSnapshot]:
+        return u.Infra.git_snapshot_worktree_state(
+            m.Infra.GitWorktreeStateRequest(repo_root=source, paths=(Path("data"),)),
+        )
+
+    def test_clean_published_nested_repository_is_left_out_through_cleanup(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        source, nested = self._undeclared_nested_repository(tmp_path)
+        head = u.Tests.git_capture(nested, "rev-parse", "HEAD").strip()
+        (source / "data" / "owned.txt").write_text("owned change\n", encoding="utf-8")
+
+        snapshot = tm.ok(self._snapshot_nested(source))
+        checkpoint = tm.ok(
+            u.Infra.git_checkpoint_worktree_state(snapshot, "refs/captures/nested"),
+        )
+
+        tm.that(
+            tuple(file.path for file in snapshot.files),
+            eq=(Path("data/owned.txt"),),
+        )
+        tree = u.Tests.git_capture(
+            source,
+            "ls-tree",
+            "-r",
+            "--name-only",
+            checkpoint.worktree_commit,
+        ).splitlines()
+        tm.that(tree, eq=["data/owned.txt"])
+        lane = tmp_path / "lane"
+        u.Tests.git_run(source, "worktree", "add", "--detach", str(lane))
+        tm.ok(u.Infra.git_apply_worktree_checkpoint(checkpoint, lane))
+        tm.that((lane / "data" / "nested").exists(), eq=False)
+        u.Tests.git_run(lane, "commit", "-am", "saved")
+        saved = u.Tests.git_capture(lane, "rev-parse", "HEAD").strip()
+        remote = tmp_path / "retained.git"
+        u.Tests.git_run(source, "init", "--bare", str(remote))
+        u.Tests.git_run(source, "remote", "add", "retained", str(remote))
+        publication = tm.ok(
+            u.Infra.git_publish_worktree_checkpoint(checkpoint, "retained"),
+        )
+
+        tm.ok(
+            u.Infra.git_cleanup_worktree_state(
+                checkpoint,
+                lane,
+                saved,
+                publication=publication,
+            ),
+        )
+
+        tm.that((source / "data" / "owned.txt").read_text(), eq="baseline\n")
+        tm.that(u.Tests.git_capture(nested, "rev-parse", "HEAD").strip(), eq=head)
+        tm.that(
+            u.Tests.git_capture(nested, "status", "--porcelain").strip(),
+            eq="",
+        )
+
+    def test_originless_nested_repository_requires_independent_capture(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        source, nested = self._undeclared_nested_repository(tmp_path)
+        u.Tests.git_run(nested, "remote", "remove", "origin")
+
+        result = self._snapshot_nested(source)
+
+        tm.that(result.failure, eq=True)
+        tm.that(str(result.error), has="nested repository requires independent")
+
+    def test_dirty_nested_repository_requires_independent_capture(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        source, nested = self._undeclared_nested_repository(tmp_path)
+        (nested / "untracked.txt").write_text("dirty\n", encoding="utf-8")
+
+        result = self._snapshot_nested(source)
+
+        tm.that(result.failure, eq=True)
+        tm.that(str(result.error), has="nested repository requires independent")
+
+    def test_unpublished_nested_repository_requires_independent_capture(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        source, nested = self._undeclared_nested_repository(tmp_path)
+        u.Tests.configure_git_identity(nested)
+        u.Tests.git_run(nested, "commit", "--allow-empty", "-m", "unpublished")
+
+        result = self._snapshot_nested(source)
+
+        tm.that(result.failure, eq=True)
+        tm.that(str(result.error), has="nested repository requires independent")
 
     @staticmethod
     def test_remote_drift_refuses_source_cleanup(tmp_path: Path) -> None:

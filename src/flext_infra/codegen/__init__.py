@@ -33,7 +33,24 @@ if TYPE_CHECKING:
     from flext_infra.codegen.version_file import FlextInfraCodegenVersionFile
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCodegenCensus": ".census",
+    "FlextInfraCodegenConform": ".conform",
+    "FlextInfraCodegenConsolidator": ".consolidator",
+    "FlextInfraCodegenExecution": ".execution",
+    "FlextInfraCodegenFixer": ".fixer",
+    "FlextInfraCodegenLayout": ".layout",
+    "FlextInfraCodegenLazyInit": ".lazy_init",
+    "FlextInfraCodegenMakeBootstrap": ".make_bootstrap",
+    "FlextInfraCodegenMiseToolchainProof": ".mise_toolchain_proof",
+    "FlextInfraCodegenMiseToolchainRepair": ".mise_toolchain_repair",
+    "FlextInfraCodegenPyTyped": ".py_typed",
+    "FlextInfraCodegenScaffolder": ".scaffolder",
+    "FlextInfraCodegenVersionFile": ".version_file",
+    "FlextInfraGatesCodegenQuality": ".constants_quality_gate",
+    "FlextInfraStagedPackage": ".staged_package",
+}
+__all__ = (
     "FlextInfraCodegenCensus",
     "FlextInfraCodegenConform",
     "FlextInfraCodegenConsolidator",
@@ -51,25 +68,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraStagedPackage",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCodegenCensus": ".census",
-        "FlextInfraCodegenConform": ".conform",
-        "FlextInfraCodegenConsolidator": ".consolidator",
-        "FlextInfraCodegenExecution": ".execution",
-        "FlextInfraCodegenFixer": ".fixer",
-        "FlextInfraCodegenLayout": ".layout",
-        "FlextInfraCodegenLazyInit": ".lazy_init",
-        "FlextInfraCodegenMakeBootstrap": ".make_bootstrap",
-        "FlextInfraCodegenMiseToolchainProof": ".mise_toolchain_proof",
-        "FlextInfraCodegenMiseToolchainRepair": ".mise_toolchain_repair",
-        "FlextInfraCodegenPyTyped": ".py_typed",
-        "FlextInfraCodegenScaffolder": ".scaffolder",
-        "FlextInfraCodegenVersionFile": ".version_file",
-        "FlextInfraGatesCodegenQuality": ".constants_quality_gate",
-        "FlextInfraStagedPackage": ".staged_package",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

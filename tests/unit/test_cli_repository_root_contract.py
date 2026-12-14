@@ -8,16 +8,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.services import FlextInfraCliRouteService
 from tests import c, m, t, tm, u
 
+# Real CLI route and help rendering dominates this module; measured up to
+# 6.59 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraCliRepositoryRootContract:
     """Tests for ``FlextInfraCliRepositoryRootContract``."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def rendered_makefile(
         tmp_path: Path,
@@ -52,7 +57,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("group", c.HandlerMode.COMMAND, "scope_field", "root_expression"),
         [
             (
@@ -118,7 +123,9 @@ class TestsFlextInfraCliRepositoryRootContract:
         tm.that(FlextInfraCli.infra_main([group, route.name, "--help"]), eq=0)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("initialized", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "initialized", [False, True]
+    )
     def test_repair_mise_platforms_rejects_missing_inputs(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -149,7 +156,7 @@ class TestsFlextInfraCliRepositoryRootContract:
         tm.that(frozenset(root.iterdir()), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("group", c.HandlerMode.COMMAND),
         [
             (c.Infra.CLI_GROUP_CHECK, c.Infra.VERB_RUN),

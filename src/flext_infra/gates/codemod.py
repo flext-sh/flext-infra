@@ -111,7 +111,11 @@ class FlextInfraGatesCodemod(FlextInfraGates):
                 raise RuntimeError(failure)
             return self._failure_gate_execution(project_dir, ctx, failure, started)
         scanned = FlextInfraModGateEngine.native_findings(
-            project_dir, planned.value, targets, runner=self._runner
+            project_dir,
+            planned.value,
+            targets,
+            runner=self._runner,
+            limits=(None, ctx.parallel_share),
         )
         if scanned.failure:
             failure = scanned.error

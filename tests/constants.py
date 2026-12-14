@@ -138,6 +138,7 @@ class TestsFlextInfraConstants(FlextInfraConstants):
             "FILES",
             "FIX",
             "FLEXT_INFRA_PYTHON",
+            "FLEXT_PROVISION_LOCK_HELD",
             "FLEXT_ROOT",
             *FlextInfraConstants.Infra.PYTEST_INHERITED_ENV_REMOVE_KEYS,
             FlextInfraConstants.Infra.ENV_VAR_STANDALONE,
@@ -199,7 +200,7 @@ class TestsFlextInfraConstants(FlextInfraConstants):
 
         CODEGEN_NAMESPACE_FILES: ClassVar[frozenset[str]] = frozenset({
             "__init__.py",
-            "__version__.py",
+            "version.py",
             "py.typed",
         })
 

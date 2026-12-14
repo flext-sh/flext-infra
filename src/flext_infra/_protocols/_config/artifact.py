@@ -497,6 +497,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def fresh_import_max_modules(self) -> int:
+            """Module budget of one package import in the fresh-import probe."""
+            ...
+
+        @property
         def lint_snapshot_workers(self) -> int:
             """Concurrent protected-edit lint snapshot threads."""
             ...
@@ -593,6 +598,11 @@ class FlextInfraProtocolsConfigArtifact:
             example private GHCR OCI dependencies); only these grant the ci job
             packages: read, every other job and distribution stays contents-only.
             """
+            ...
+
+        @property
+        def ci_infra_maintenance(self) -> tuple[t.NonEmptyStr, ...]:
+            """Distributions with explicit native CI maintenance."""
             ...
 
         @property

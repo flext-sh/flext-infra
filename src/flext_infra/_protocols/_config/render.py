@@ -39,6 +39,15 @@ class FlextInfraProtocolsConfigRender:
             ...
 
         @property
+        def additional_test_directories(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Repository-relative native test directories in addition to the Python
+            test root; included as tests, never suppressed.
+            """
+            ...
+
+        @property
         def api_url(self) -> t.NonEmptyStr:
             """SonarCloud web API origin the settings sync writes to."""
             ...

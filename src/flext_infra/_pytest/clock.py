@@ -453,8 +453,13 @@ class FlextInfraPytestClock:
     def _preserve_previous(output: Path, previous_output: Path) -> None:
         """Link the previous regular profile artifact before it is replaced.
 
+        The preservation destination must be the artifact's declared sibling:
+        the same resolved directory and no symlink at the destination, so the
+        link can never escape the directory owning the published artifact.
+
         Raises:
-            OSError: If the previous artifact is not a regular file.
+            OSError: If the previous artifact is not a regular file or the
+                preservation destination is not its declared sibling.
 
         """
         try:
@@ -463,6 +468,11 @@ class FlextInfraPytestClock:
             return
         if not stat.S_ISREG(previous.st_mode):
             msg = "previous profile artifact is not a regular file"
+            raise OSError(errno.EINVAL, msg)
+        if previous_output.is_symlink() or (
+            previous_output.parent.resolve() != output.parent.resolve()
+        ):
+            msg = "profile preservation destination is not the artifact sibling"
             raise OSError(errno.EINVAL, msg)
         os.link(output, previous_output, follow_symlinks=False)
         FlextInfraPytestClock._guard_staging_identity(previous_output, previous)

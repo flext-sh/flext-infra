@@ -36,7 +36,6 @@ if TYPE_CHECKING:
     from flext_infra.gates.project_module import FlextInfraGatesProjectModule
     from flext_infra.gates.pydantic_census import FlextInfraGatesPydanticCensus
     from flext_infra.gates.pyrefly import FlextInfraGatesPyrefly
-    from flext_infra.gates.ruff_base import FlextInfraGatesRuffGate
     from flext_infra.gates.ruff_format import FlextInfraGatesRuffFormat
     from flext_infra.gates.ruff_lint import FlextInfraGatesRuffLint
     from flext_infra.gates.runtime_integrity import FlextInfraGatesRuntimeIntegrity
@@ -44,7 +43,38 @@ if TYPE_CHECKING:
     from flext_infra.gates.smells import FlextInfraGatesSmells
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraDuplicationEvidence": ".duplication_evidence",
+    "FlextInfraDuplicationReport": ".duplication_report",
+    "FlextInfraGates": ".base_gate",
+    "FlextInfraGatesBandit": ".bandit",
+    "FlextInfraGatesCodemod": ".codemod",
+    "FlextInfraGatesConflictMarkers": ".conflict_markers",
+    "FlextInfraGatesCubic": ".cubic",
+    "FlextInfraGatesDeps": ".deps",
+    "FlextInfraGatesDirenv": ".direnv",
+    "FlextInfraGatesDuplication": ".duplication",
+    "FlextInfraGatesEnforcementCatalog": ".enforcement_catalog",
+    "FlextInfraGatesFreshImport": ".fresh_import",
+    "FlextInfraGatesIndexDeclarations": ".index_declarations",
+    "FlextInfraGatesLayout": ".layout",
+    "FlextInfraGatesLocCap": ".loc_cap",
+    "FlextInfraGatesMarkdown": ".markdown",
+    "FlextInfraGatesMarkdownCode": ".markdown_code",
+    "FlextInfraGatesMarkdownFormat": ".markdown_format",
+    "FlextInfraGatesProjectModule": ".project_module",
+    "FlextInfraGatesPydanticCensus": ".pydantic_census",
+    "FlextInfraGatesPyrefly": ".pyrefly",
+    "FlextInfraGatesRuffFormat": ".ruff_format",
+    "FlextInfraGatesRuffLint": ".ruff_lint",
+    "FlextInfraGatesRuntimeIntegrity": ".runtime_integrity",
+    "FlextInfraGatesScanner": ".scanner_gate",
+    "FlextInfraGatesSmells": ".smells",
+    "FlextInfraMarkdownCodeSources": ".markdown_code_sources",
+    "FlextInfraMarkdownGateBase": ".markdown_support",
+    "FlextInfraMarkdownListIndent": ".markdown_list_indent",
+}
+__all__ = (
     "FlextInfraDuplicationEvidence",
     "FlextInfraDuplicationReport",
     "FlextInfraGates",
@@ -67,7 +97,6 @@ __all__: tuple[str, ...] = (
     "FlextInfraGatesPydanticCensus",
     "FlextInfraGatesPyrefly",
     "FlextInfraGatesRuffFormat",
-    "FlextInfraGatesRuffGate",
     "FlextInfraGatesRuffLint",
     "FlextInfraGatesRuntimeIntegrity",
     "FlextInfraGatesScanner",
@@ -77,40 +106,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraMarkdownListIndent",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraDuplicationEvidence": ".duplication_evidence",
-        "FlextInfraDuplicationReport": ".duplication_report",
-        "FlextInfraGates": ".base_gate",
-        "FlextInfraGatesBandit": ".bandit",
-        "FlextInfraGatesCodemod": ".codemod",
-        "FlextInfraGatesConflictMarkers": ".conflict_markers",
-        "FlextInfraGatesCubic": ".cubic",
-        "FlextInfraGatesDeps": ".deps",
-        "FlextInfraGatesDirenv": ".direnv",
-        "FlextInfraGatesDuplication": ".duplication",
-        "FlextInfraGatesEnforcementCatalog": ".enforcement_catalog",
-        "FlextInfraGatesFreshImport": ".fresh_import",
-        "FlextInfraGatesIndexDeclarations": ".index_declarations",
-        "FlextInfraGatesLayout": ".layout",
-        "FlextInfraGatesLocCap": ".loc_cap",
-        "FlextInfraGatesMarkdown": ".markdown",
-        "FlextInfraGatesMarkdownCode": ".markdown_code",
-        "FlextInfraGatesMarkdownFormat": ".markdown_format",
-        "FlextInfraGatesProjectModule": ".project_module",
-        "FlextInfraGatesPydanticCensus": ".pydantic_census",
-        "FlextInfraGatesPyrefly": ".pyrefly",
-        "FlextInfraGatesRuffFormat": ".ruff_format",
-        "FlextInfraGatesRuffGate": ".ruff_base",
-        "FlextInfraGatesRuffLint": ".ruff_lint",
-        "FlextInfraGatesRuntimeIntegrity": ".runtime_integrity",
-        "FlextInfraGatesScanner": ".scanner_gate",
-        "FlextInfraGatesSmells": ".smells",
-        "FlextInfraMarkdownCodeSources": ".markdown_code_sources",
-        "FlextInfraMarkdownGateBase": ".markdown_support",
-        "FlextInfraMarkdownListIndent": ".markdown_list_indent",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

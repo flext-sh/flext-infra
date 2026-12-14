@@ -51,8 +51,10 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         """
         root = root.resolve()
         project = snapshot.engine
+        # The snapshot's engine is this view: list through the cached member
+        # inventory instead of re-walking the checkout on every call.
         paths = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-            snapshot, root, project=project
+            snapshot, root
         )
         resources = tuple(
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
@@ -63,8 +65,12 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             for resource in resources
         )
+        # The digest of the exact bytes each source was authenticated with:
+        # one workspace read per file serves every later epoch check.
         source_digests = tuple(
-            u.Cli.sha256_bytes(project.source_bytes(Path(resource.real_path)))
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(
+                snapshot, Path(resource.real_path)
+            ).digest
             for resource in resources
         )
         source_folders = tuple(
@@ -225,12 +231,6 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
         source = resource.read()
         package = name if path.name == c.Infra.INIT_PY else name.rpartition(".")[0]
         pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        # Requesting a real lazy export loads its elected provider module;
-        # requesting a stand-in (a deferred export) loads nothing until a
-        # member is read, so it adds no runtime edge to its provider.
-        deferred = FlextInfraUtilitiesRopeRuntimeModules.lazy_deferred_exports(
-            path, source
-        )
         return m.Infra.ImportGraphModuleFacts(
             name=name,
             imports=tuple(
@@ -243,15 +243,11 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                     )
                 )
             ),
-            aliases={
-                export: provider
-                for export, provider in (
-                    FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
-                        name, path, source, project=project, pymodule=pymodule
-                    ).items()
+            aliases=dict(
+                FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
+                    name, path, source, project=project, pymodule=pymodule
                 )
-                if export not in deferred
-            },
+            ),
         )
 
     @classmethod

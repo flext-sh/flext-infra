@@ -10,7 +10,8 @@ import shutil
 from pathlib import Path
 from typing import ClassVar
 
-from tests import c, tm, u
+import flext_infra
+from tests import c, m, tm, u
 
 
 class TestsFlextInfraCodemodModelConfigPresetChain:
@@ -43,6 +44,7 @@ class TestsFlextInfraCodemodModelConfigPresetChain:
     )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_relaxed_contract_reaches_the_external_contract_preset(
         tmp_path: Path, infra_project_root: Path
     ) -> None:
@@ -75,14 +77,17 @@ class TestsFlextInfraCodemodModelConfigPresetChain:
 
         for _pass in range(2):
             tm.ok(
-                u.Cli.capture([
-                    c.Infra.SG,
-                    "scan",
-                    "-c",
-                    str(catalog / "sgconfig.yml"),
-                    "--update-all",
-                    str(source.parent),
-                ])
+                u.Cli.run(
+                    [
+                        c.Infra.SG,
+                        "scan",
+                        "-c",
+                        str(catalog / "sgconfig.yml"),
+                        "--update-all",
+                        str(source.parent),
+                    ],
+                    m.Cli.RunRequest(),
+                ).map(lambda output: output.stdout.strip())
             )
 
         converged = source.read_text(encoding=c.DEFAULT_ENCODING)

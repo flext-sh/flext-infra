@@ -10,7 +10,8 @@ import ast
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from tests import c, tm, u
+import flext_infra
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +21,7 @@ class TestsFlextInfraRopeAnalysis:
     """Behavior contract for Rope-backed semantic analysis."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declarations", "base", "body", "expected"),
         [
             ("", "Exception", "pass", ()),
@@ -112,7 +113,7 @@ class TestsFlextInfraRopeAnalysis:
         )
         with u.Infra.open_project(project) as rope_project:
             resource = tm.not_none(u.Infra.fetch_python_resource(rope_project, source))
-            with u.Tests.raises(
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="cyclic facade namespace inheritance"
             ):
                 u.Infra.inherited_facade_namespaces(
@@ -122,7 +123,7 @@ class TestsFlextInfraRopeAnalysis:
                 )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_policy_retains_inherited_public_payload(tmp_path: Path) -> None:
         """The real policy consumer publishes inherited names without changing MRO."""
         project, package = u.Tests.demo_project(tmp_path)
@@ -143,7 +144,7 @@ class TestsFlextInfraRopeAnalysis:
         tm.that(source.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "expected"),
         [
             ("value = object", "object"),
@@ -175,7 +176,7 @@ class TestsFlextInfraRopeAnalysis:
             tm.that(u.Infra.superclass_name(value), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "message"),
         [
             ("def value():\n    pass\n", "not a class or inferred instance"),
@@ -197,11 +198,13 @@ class TestsFlextInfraRopeAnalysis:
             resource = tm.not_none(u.Infra.fetch_python_resource(rope_project, source))
             module = u.Infra.resolve_pymodule(rope_project, resource)
             value = module.get_attribute("value").get_object()
-            with u.Tests.raises((TypeError, ValueError), match=message):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                (TypeError, ValueError), match=message
+            ):
                 u.Infra.superclass_name(value)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "def invalid():\n    pass\nclass Consumer(invalid):\n    pass\n",
@@ -219,11 +222,13 @@ class TestsFlextInfraRopeAnalysis:
         source.write_text(declaration, encoding="utf-8")
         with u.Infra.open_project(project) as rope_project:
             resource = tm.not_none(u.Infra.fetch_python_resource(rope_project, source))
-            with u.Tests.raises(ValueError, match="Unresolved Rope superclass lineage"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="Unresolved Rope superclass lineage"
+            ):
                 u.Infra.resolve_class_info(rope_project, resource)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "suffix"),
         [
             ("from . import Owner as Local", ".inner.leaf.Owner"),
@@ -288,7 +293,9 @@ class TestsFlextInfraRopeAnalysis:
         source.write_text("from .. import Owner\n", encoding="utf-8")
         with u.Infra.open_project(project) as rope_project:
             resource = tm.not_none(u.Infra.fetch_python_resource(rope_project, source))
-            with u.Tests.raises(ImportError, match="beyond top-level package"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ImportError, match="beyond top-level package"
+            ):
                 u.Infra.resolve_declared_module_imports(rope_project, resource)
 
     @staticmethod
@@ -303,5 +310,59 @@ class TestsFlextInfraRopeAnalysis:
         child = u.Infra.ensure_ast_node(source_tree.body[0])
         tm.ok(u.Infra.module_level_node(child, parents))
         # The rejection names the offending runtime type; its prose is not a contract.
-        with u.Tests.raises(TypeError, match=r"\bobject\b"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            TypeError, match=r"\bobject\b"
+        ):
             u.Infra.ensure_ast_node(object())
+
+    @staticmethod
+    def test_native_contract_match_resolves_its_node_kind(tmp_path: Path) -> None:
+        """A rule's kind data admits the native Call match and rejects Name."""
+        project, package = u.Tests.demo_project(tmp_path)
+        source = package / "consumer.py"
+        source.write_text(
+            "def target(value):\n    return value\nvalue: int\nresult = target(1)\n",
+            encoding="utf-8",
+        )
+        with u.Infra.open_project(project) as rope_project:
+            resource = tm.not_none(u.Infra.fetch_python_resource(rope_project, source))
+            module = u.Infra.require_source_module(rope_project.get_pymodule(resource))
+            calls = tuple(
+                u.Infra.semantic_finder(module).get_matches(
+                    "${callee}(${arguments})", {}
+                )
+            )
+            declarations = tuple(
+                u.Infra.semantic_finder(module).get_matches("${field}: ${contract}", {})
+            )
+        admitted = m.Infra.RopeContractRule(
+            id="native-kind-admission",
+            pattern="${callee}(${arguments})",
+            goal="${callee}",
+            arguments={},
+            kind=("Call",),
+        )
+        rejected = admitted.model_copy(update={"kind": ("Name",)})
+        kind_aware_calls = tuple(
+            match for match in calls if isinstance(match, p.Infra.RopeKindAwareMatch)
+        )
+        kind_aware_declarations = tuple(
+            match
+            for match in declarations
+            if isinstance(match, p.Infra.RopeKindAwareMatch)
+        )
+        tm.that(len(kind_aware_calls), eq=len(calls))
+        tm.that(len(kind_aware_declarations), eq=len(declarations))
+        tm.that(tuple(match.get_kind() for match in kind_aware_calls), eq=("Call",))
+        tm.that(
+            tuple(match.get_kind() for match in kind_aware_declarations),
+            eq=("AnnAssign",),
+        )
+        tm.that(
+            all(match.get_kind() in admitted.kind for match in kind_aware_calls),
+            eq=True,
+        )
+        tm.that(
+            any(match.get_kind() in rejected.kind for match in kind_aware_calls),
+            eq=False,
+        )

@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from tests import c, t, tm, u
 
 
@@ -45,19 +46,29 @@ class TestsFlextInfraCiPackageRegistryRead:
             permissions[name] = adapter.validate_python(job)["permissions"]
         return permissions
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_consumer_ci_job_reads_packages(self) -> None:
         """Test declared consumer ci job reads packages."""
         permissions = self._job_permissions(packages_read=True)
 
-        tm.that(permissions["ci"], eq={"contents": "read", "packages": "read"})
+        tm.that(
+            permissions["ci"],
+            eq={"actions": "write", "contents": "read", "packages": "read"},
+        )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_consumer_stays_contents_only(self) -> None:
-        """Test undeclared consumer stays contents only."""
+        """An undeclared consumer reads no packages.
+
+        Beyond contents, the proof job lists CI runs and the ci job manages
+        its own Actions caches (operator order 2026-12-13).
+        """
         permissions = self._job_permissions(packages_read=False)
 
-        for job_permissions in permissions.values():
-            tm.that(job_permissions, eq={"contents": "read"})
+        tm.that(permissions["proof"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["ci"], eq={"actions": "write", "contents": "read"})
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_consumer_docs_jobs_read_packages(self) -> None:
         """Docs generation resolves the same packages as the ci gates."""
         declared = self._job_permissions(packages_read=True, template="docs.yml.j2")
@@ -73,8 +84,13 @@ class TestsFlextInfraCiPackageRegistryRead:
             eq={"contents": "read"},
         )
 
-    @c.Tests.MARK.parametrize("dist", ["flext-infra", "fixture-registry-consumer"])
-    @c.Tests.MARK.parametrize("packages_read", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "dist", ["flext-infra", "fixture-registry-consumer"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "packages_read", [False, True]
+    )
     def test_release_ci_callers_grant_exact_reusable_permissions(
         self,
         dist: t.NonEmptyStr,
@@ -106,7 +122,10 @@ class TestsFlextInfraCiPackageRegistryRead:
                     raise ValueError(msg)
         for name in ("candidate-ci", "version-ci"):
             tm.that(release[name], eq=required)
-        expected_ci_permissions: t.MutableJsonMapping = {"contents": "read"}
+        expected_ci_permissions: t.MutableJsonMapping = {
+            "actions": "write",
+            "contents": "read",
+        }
         if packages_read:
             expected_ci_permissions["packages"] = "read"
         tm.that(called["ci"], eq=expected_ci_permissions)

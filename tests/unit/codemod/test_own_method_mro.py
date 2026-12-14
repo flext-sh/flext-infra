@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -15,6 +16,7 @@ class TestsFlextInfraOwnMethodMro:
     """Preserve lexical identity while making subclass behavior observable."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_subclass_override_and_shadowed_binding_are_preserved(
         tmp_path: Path,
     ) -> None:
@@ -64,6 +66,7 @@ class TestsFlextInfraOwnMethodMro:
         tm.that(second.encode(c.DEFAULT_ENCODING), eq=module.read_bytes())
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_dispatch_preserves_signature_annotations_and_nested_receiver(
         tmp_path: Path,
     ) -> None:
@@ -117,7 +120,8 @@ class TestsFlextInfraOwnMethodMro:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "reason"),
         [
             (
@@ -150,7 +154,7 @@ class TestsFlextInfraOwnMethodMro:
         module.write_text(source, encoding=c.DEFAULT_ENCODING)
         with (
             u.Infra.facade_source_project(root) as (project, _sources),
-            u.Tests.raises(ValueError, match=reason),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=reason),
         ):
             u.Infra.rewrite_own_method_mro_calls(
                 source, source_project=project, file_path=module

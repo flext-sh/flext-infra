@@ -17,9 +17,6 @@ if TYPE_CHECKING:
     from flext_infra._models._config.beads import FlextInfraModelsConfigBeads
     from flext_infra._models._config.contexts import FlextInfraModelsConfigContexts
     from flext_infra._models._config.contract import FlextInfraModelsConfigContract
-    from flext_infra._models._config.external_cache import (
-        FlextInfraExternalCacheDirectorySpec,
-    )
     from flext_infra._models._config.make import FlextInfraModelsConfigMake
     from flext_infra._models._config.make_clean import FlextInfraModelsConfigMakeClean
     from flext_infra._models._config.make_docs import FlextInfraModelsConfigMakeDocs
@@ -38,8 +35,28 @@ if TYPE_CHECKING:
     from flext_infra._models._config.workspace import FlextInfraModelsConfigWorkspace
 
 
-__all__: tuple[str, ...] = (
-    "FlextInfraExternalCacheDirectorySpec",
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraModelsConfig": ".base",
+    "FlextInfraModelsConfigArtifact": ".artifact",
+    "FlextInfraModelsConfigBeads": ".beads",
+    "FlextInfraModelsConfigContexts": ".contexts",
+    "FlextInfraModelsConfigContract": ".contract",
+    "FlextInfraModelsConfigMake": ".make",
+    "FlextInfraModelsConfigMakeClean": ".make_clean",
+    "FlextInfraModelsConfigMakeDocs": ".make_docs",
+    "FlextInfraModelsConfigProvider": ".provider",
+    "FlextInfraModelsConfigRefactorCampaigns": ".refactor_campaigns",
+    "FlextInfraModelsConfigRelease": ".release",
+    "FlextInfraModelsConfigRender": ".render",
+    "FlextInfraModelsConfigRepository": ".repository",
+    "FlextInfraModelsConfigRoot": ".root",
+    "FlextInfraModelsConfigScaffold": ".scaffold",
+    "FlextInfraModelsConfigSonarcloud": ".sonarcloud",
+    "FlextInfraModelsConfigStatic": ".static",
+    "FlextInfraModelsConfigTemplates": ".templates",
+    "FlextInfraModelsConfigWorkspace": ".workspace",
+}
+__all__ = (
     "FlextInfraModelsConfig",
     "FlextInfraModelsConfigArtifact",
     "FlextInfraModelsConfigBeads",
@@ -61,52 +78,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraModelsConfigWorkspace",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraExternalCacheDirectorySpec": ".external_cache",
-        "FlextInfraModelsConfig": ".base",
-        "FlextInfraModelsConfigArtifact": ".artifact",
-        "FlextInfraModelsConfigBeads": ".beads",
-        "FlextInfraModelsConfigContexts": ".contexts",
-        "FlextInfraModelsConfigContract": ".contract",
-        "FlextInfraModelsConfigMake": ".make",
-        "FlextInfraModelsConfigMakeClean": ".make_clean",
-        "FlextInfraModelsConfigMakeDocs": ".make_docs",
-        "FlextInfraModelsConfigProvider": ".provider",
-        "FlextInfraModelsConfigRefactorCampaigns": ".refactor_campaigns",
-        "FlextInfraModelsConfigRelease": ".release",
-        "FlextInfraModelsConfigRender": ".render",
-        "FlextInfraModelsConfigRepository": ".repository",
-        "FlextInfraModelsConfigRoot": ".root",
-        "FlextInfraModelsConfigScaffold": ".scaffold",
-        "FlextInfraModelsConfigSonarcloud": ".sonarcloud",
-        "FlextInfraModelsConfigStatic": ".static",
-        "FlextInfraModelsConfigTemplates": ".templates",
-        "FlextInfraModelsConfigWorkspace": ".workspace",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraExternalCacheDirectorySpec",
-        "FlextInfraModelsConfig",
-        "FlextInfraModelsConfigArtifact",
-        "FlextInfraModelsConfigBeads",
-        "FlextInfraModelsConfigContexts",
-        "FlextInfraModelsConfigContract",
-        "FlextInfraModelsConfigMake",
-        "FlextInfraModelsConfigMakeClean",
-        "FlextInfraModelsConfigMakeDocs",
-        "FlextInfraModelsConfigProvider",
-        "FlextInfraModelsConfigRefactorCampaigns",
-        "FlextInfraModelsConfigRelease",
-        "FlextInfraModelsConfigRender",
-        "FlextInfraModelsConfigRepository",
-        "FlextInfraModelsConfigRoot",
-        "FlextInfraModelsConfigScaffold",
-        "FlextInfraModelsConfigSonarcloud",
-        "FlextInfraModelsConfigStatic",
-        "FlextInfraModelsConfigTemplates",
-        "FlextInfraModelsConfigWorkspace",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

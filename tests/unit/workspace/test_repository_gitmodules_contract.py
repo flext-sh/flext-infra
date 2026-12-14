@@ -8,14 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, tm, u
+from tests import c, m, tm, u
+
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRepositoryGitmodulesContract:
     """Prove the declared .gitmodules contract and its provider identity."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_repository_path_fails_closed(tmp_path: Path) -> None:
         """Return a typed failure for a path that is not a repository directory."""
         result = FlextInfraWorkspaceDetector().detect(tmp_path / "absent")
@@ -23,6 +27,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="not a directory")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_without_origin_fails_closed(tmp_path: Path) -> None:
         """Require an explicit origin before classifying provider ownership."""
         root = tmp_path / "without-origin"
@@ -35,14 +40,19 @@ class TestsFlextInfraRepositoryGitmodulesContract:
                 issue_prefix="without-origin",
             ),
         )
-        tm.ok(u.Cli.run_checked(["git", "remote", "remove", "origin"], cwd=root))
+        tm.ok(
+            u.Cli.run(
+                ["git", "remote", "remove", "origin"], m.Cli.RunRequest(cwd=root)
+            ).map(lambda _: True)
+        )
 
         result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
 
         tm.fail(result, has="No item found with id origin")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("missing_key", "expected_error"),
         [
             ("url", "Git submodule URL is missing"),
@@ -83,6 +93,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has=expected_error)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_duplicate_paths(tmp_path: Path) -> None:
         """Reject two declarations that claim the same checkout path."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "duplicate")
@@ -104,6 +115,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="duplicate Git submodule path")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_malformed_configuration(tmp_path: Path) -> None:
         """Reject syntax that cannot define an exact submodule contract."""
         root = u.Tests.WorktreeFixture.governed_workspace(
@@ -120,7 +132,10 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="failed to read Git submodule declarations")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("declared_path", ["../escape", "/absolute/escape"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declared_path", ["../escape", "/absolute/escape"]
+    )
     def test_gitmodule_rejects_escaping_path(
         tmp_path: Path,
         declared_path: str,
@@ -141,6 +156,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="invalid Git submodule path")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_missing_checkout(tmp_path: Path) -> None:
         """Reject a governed declaration whose checkout is absent."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "missing-checkout")
@@ -151,6 +167,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="governed subproject checkout is missing")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_uninitialized_gitlink_does_not_borrow_parent_origin(
         tmp_path: Path,
     ) -> None:
@@ -168,10 +185,12 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         child_path = Path("fixture-child")
         u.Tests.WorktreeFixture.write_gitmodules(root, (child_path.as_posix(),))
         recorded = tm.ok(
-            u.Cli.capture([c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], cwd=root),
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", c.Infra.GIT_HEAD], m.Cli.RunRequest(cwd=root)
+            ).map(lambda output: output.stdout.strip()),
         ).strip()
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-index",
@@ -179,8 +198,8 @@ class TestsFlextInfraRepositoryGitmodulesContract:
                     "--cacheinfo",
                     f"160000,{recorded},{child_path.as_posix()}",
                 ],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         (root / child_path).mkdir()
 
@@ -189,6 +208,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has=f"governed subproject checkout is missing: {child_path}")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_provider_branch_divergence(tmp_path: Path) -> None:
         """Reject a governed checkout declared on another integration line."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "branch-divergence")
@@ -207,6 +227,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="branch differs from the workspace integration line")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_unmanaged_gitlink_classifies_as_external_dependency(
         tmp_path: Path,
     ) -> None:
@@ -229,28 +250,33 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.that(workspace.external_dependency_paths, eq=(Path("external-fork"),))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_accepts_the_published_integration_branch(
         tmp_path: Path,
     ) -> None:
         """Accept a governed checkout declared on the published integration line."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "integration-line")
-        baseline = tm.ok(u.Cli.capture([c.Infra.GIT, "rev-parse", "HEAD"], cwd=root))
-        tm.ok(
-            u.Cli.run_checked(
-                [c.Infra.GIT, "update-ref", "refs/remotes/origin/develop", baseline],
-                cwd=root,
-            ),
+        baseline = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "rev-parse", "HEAD"], m.Cli.RunRequest(cwd=root)
+            ).map(lambda output: output.stdout.strip())
         )
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
+                [c.Infra.GIT, "update-ref", "refs/remotes/origin/develop", baseline],
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
                 [
                     c.Infra.GIT,
                     "update-ref",
                     "-d",
                     f"refs/remotes/origin/{u.Tests.provider_branch()}",
                 ],
-                cwd=root,
-            ),
+                m.Cli.RunRequest(cwd=root),
+            ).map(lambda _: True),
         )
         _ = u.Tests.WorktreeFixture.attach_member_child(root)
         child_url = u.Tests.WorktreeFixture.governed_repository_url("fixture-child")
@@ -281,6 +307,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_origin_url_divergence(tmp_path: Path) -> None:
         """Reject a checkout whose origin identity differs from its declaration."""
         root = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "url-divergence")
@@ -299,6 +326,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.fail(result, has="subproject origin differs from its .gitmodules URL")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitmodule_rejects_unknown_provider_without_raw_url(
         tmp_path: Path,
     ) -> None:
@@ -321,6 +349,7 @@ class TestsFlextInfraRepositoryGitmodulesContract:
         tm.that(result.error or "", lacks=raw_host_marker)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_detected_provider_identity_normalizes_the_git_suffix() -> None:
         """Accept equivalent provider URLs with or without the clone suffix."""
         suffixed = u.Tests.repository_ref("fixture-project")

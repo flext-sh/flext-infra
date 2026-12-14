@@ -85,6 +85,43 @@ class FlextInfraPytestProfileChild:
         clock = cls.load_clock(clock_module)
         return clock, clock.FlextInfraPytestClock.start_profiler()
 
+    @staticmethod
+    def admit_profile_output(output: Path, root: Path) -> Path:
+        """Admit one launcher artifact under its declared profile root.
+
+        The destination must be absolute and normalized, and its resolved
+        owning directory must stay inside the resolved root. The admitted path
+        is the normalized destination, so every later publication names exactly
+        the location this admission proved.
+
+        Args:
+            output: The artifact destination received from the launcher arguments.
+            root: The declared profile root owning this process's artifacts.
+
+        Returns:
+            The admitted artifact destination.
+
+        Raises:
+            ValueError: If the destination is not an absolute normalized path
+                whose resolved directory stays under the resolved root.
+
+        """
+        if not output.is_absolute():
+            msg = f"profile artifact destination must be absolute: {output}"
+            raise ValueError(msg)
+        normalized = Path(os.path.normpath(output))
+        if normalized != output:
+            msg = f"profile artifact destination must be normalized: {output}"
+            raise ValueError(msg)
+        resolved_root = root.resolve(strict=True)
+        if not normalized.parent.resolve().is_relative_to(resolved_root):
+            msg = (
+                "profile artifact destination must stay under "
+                f"{resolved_root}: {output}"
+            )
+            raise ValueError(msg)
+        return normalized
+
     @classmethod
     def source(cls, clock_module: str, source: str, output: str) -> None:
         """Run the actual probe as an owned script under the process profiler."""
@@ -176,9 +213,17 @@ class FlextInfraPytestProfileChild:
             child_root_env: The injected descendant profile root variable.
             process_directory_env: The injected descendant directory variable.
 
+        Raises:
+            ValueError: If the declared profile root is absent or the artifact
+                destination is not admitted under it.
+
         """
         clock, profile = cls.bootstrap(clock_module)
-        output = Path(sys.argv.pop(1))
+        root = os.environ.get(child_root_env)
+        if root is None:
+            msg = f"profile child root is not declared: {child_root_env}"
+            raise ValueError(msg)
+        output = cls.admit_profile_output(Path(sys.argv.pop(1)), Path(root))
         if cls._startup_retirements:
             atexit.unregister(clock.FlextInfraPytestClock.publish_profile)
             for startup_retire in cls._startup_retirements:

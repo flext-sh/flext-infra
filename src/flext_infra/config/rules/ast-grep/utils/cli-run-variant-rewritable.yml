@@ -1,0 +1,87 @@
+# The shapes of a deprecated variant call (or of a `run` call still passing its
+# deprecated legacy keywords) that rewrite to `u.Cli.run` with the very same
+# behavior, so the fix never guesses:
+#
+# - `u` is bound as the plain facade name in the module (the rewrite emits `u.`);
+# - the command is the first positional argument and every other argument is a
+#   keyword, because each keyword maps onto the RunRequest field of the same
+#   name and a positional `cwd`/`timeout` has no such stable mapping;
+# - no splat (`*x`, `**x`) and no comment inside the call, because the rewrite
+#   re-joins the arguments and would drop or reorder them;
+# - `capture=` becomes the `output` stream mode (TEXT when enabled, INHERIT
+#   when disabled, the same branch when it is a runtime boolean); `options=`
+#   moves into the request because RunRequest inherits every ProcessOptions
+#   field - a literal `m.Cli.ProcessOptions(...)` made only of keywords (or
+#   empty) is unwrapped field by field and `options=None` carries no field;
+#   any other expression may be `None` at runtime, where a `**dict(...)` spread
+#   raises, so it stays with the detection complement;
+# - no multi-line string inside the call, because ast-grep re-indents every
+#   line of a multi-line metavariable to the fix position, which would change
+#   the bytes of a triple-quoted string;
+# - a `request=` keyword beside a legacy one is refused at runtime already
+#   (`u.Cli.run` accepts the request or the legacy keywords, never both), so
+#   the rewrite leaves it to the detection complement.
+#
+# Every other shape stays a finding of the detection complement.
+id: cli-run-variant-rewritable
+language: python
+rule:
+  all:
+    - matches: cli-run-variant-call
+    - has:
+        field: arguments
+        kind: argument_list
+        has:
+          nthChild: 1
+          not:
+            any:
+              - kind: keyword_argument
+              - kind: list_splat
+              - kind: dictionary_splat
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - all:
+                  - nthChild: 2
+                  - not:
+                      kind: keyword_argument
+              - kind: list_splat
+              - kind: dictionary_splat
+              - kind: comment
+              - all:
+                  - kind: keyword_argument
+                  - has:
+                      field: name
+                      regex: "^request$"
+              - all:
+                  - kind: keyword_argument
+                  - has:
+                      field: name
+                      regex: "^options$"
+                  - not:
+                      has:
+                        field: value
+                        any:
+                          - kind: "none"
+                          - all:
+                              - pattern: m.Cli.ProcessOptions($$$FIELDS)
+                              - not:
+                                  has:
+                                    field: arguments
+                                    has:
+                                      nthChild: "n+1"
+                                      not:
+                                        kind: keyword_argument
+    - not:
+        has:
+          stopBy: end
+          kind: string
+          regex: "\\n"
+    - inside:
+        kind: module
+        stopBy: end
+        has:
+          stopBy: end
+          matches: u-imported-from-flext

@@ -9,6 +9,7 @@ from __future__ import annotations
 import runpy
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, p, tm, u
 
 
@@ -16,10 +17,10 @@ class TestsFlextInfraNativeSignatureRemoval:
     """Native plans retain actual calls, annotations and repeatability."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "target", "replacement"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import inspect\n"
                 "def build(value: str, index: str, suffix: str = '!') -> str:\n"
                 "    return value + index + suffix\n"
@@ -32,7 +33,7 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "'b'",
                 id="middle-positional-and-keyword-callers",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import inspect\n"
                 "from rope.base.pyobjectsdef import PyModule\n"
                 "class Owner:\n"
@@ -55,7 +56,7 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "module.get_source_binding_index()",
                 id="native-module-and-required-keyword-only-parameters",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import inspect\n"
                 "def build(value: str, index: str) -> str: return value + index\n"
                 "evidence = (build('a', 'b'), build(value='a', index='b'))\n"
@@ -66,7 +67,7 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "'b'",
                 id="inline-body-and-keyword-callers",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import inspect\n"
                 "def build(value: str, index: str, count: int) -> str:\n"
                 "    if count:\n"
@@ -81,7 +82,7 @@ class TestsFlextInfraNativeSignatureRemoval:
                 "'b'",
                 id="recursive-keyword-caller",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import inspect\n"
                 "def build(value: int, index: str, *, suffix: str = '!') -> str:\n"
                 "    if value:\n"
@@ -98,6 +99,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
         ],
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_used_parameter_retirement_preserves_real_consumer(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         source: str,
@@ -140,15 +142,15 @@ class TestsFlextInfraNativeSignatureRemoval:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "message"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def build(index: str) -> str: return index\n",
                 "parameter still has native body references",
                 id="inline-reference",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def build(index: str):\n"
                 "    def consume():\n"
                 "        return index\n"
@@ -158,6 +160,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             ),
         ],
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_retirement_refuses_unreplaced_native_references(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         source: str,
@@ -173,11 +176,12 @@ class TestsFlextInfraNativeSignatureRemoval:
             replacement="index",
         )
         options = m.Infra.ContractAdmissionOptions(signature_removals=(removal,))
-        with u.Tests.raises(ValueError, match=message):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=message):
             u.Infra.plan_contract_rules(workspace, {path: source}, (), options=options)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_retirement_refuses_parameter_unpacking_write(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -198,7 +202,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         )
         with (
             u.Infra.workspace_planned_source_view(project, {path: source}),
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="parameter still has native body references"
             ),
         ):
@@ -206,6 +210,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unreplaced_parameter_read_is_rejected(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -223,7 +228,7 @@ class TestsFlextInfraNativeSignatureRemoval:
             parameter="index",
             replacement="index",
         )
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="parameter still has native body references"
         ):
             u.Infra.plan_contract_rules(
@@ -235,34 +240,37 @@ class TestsFlextInfraNativeSignatureRemoval:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "body",
         [
-            u.Tests.param("    return index\n", id="direct-read"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "    return index\n", id="direct-read"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "    def read() -> str:\n        return index\n    return read()\n",
                 id="captured-read",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 '    def describe(value: "index") -> str:\n'
                 "        return 'retained'\n"
                 "    return 'retained'\n",
                 id="quoted-parameter-annotation",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "    value: \"index\"\n    return 'retained'\n",
                 id="quoted-local-annotation",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "    index = 'changed'\n    return 'retained'\n",
                 id="write",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "    del index\n    return 'retained'\n",
                 id="delete",
             ),
         ],
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_retirement_preserves_live_body_bindings(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         body: str,
@@ -281,7 +289,7 @@ class TestsFlextInfraNativeSignatureRemoval:
         )
         with (
             u.Infra.workspace_planned_source_view(project, {path: source}),
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="parameter still has native body references"
             ),
         ):

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from flext_infra.codemod import (
     FlextInfraCodemodSnapshotReconciler,
@@ -20,7 +21,7 @@ from flext_infra.codemod import (
 )
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModRuleFixtureSnapshots:
@@ -63,7 +64,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(elected, empty=False)
         return declared.id, elected
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_protocol_candidates_require_native_semantic_admission(
         self, tmp_path: Path
     ) -> None:
@@ -151,8 +152,8 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(sorted(names), eq=sorted(expected))
             tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("scenario", "expected"),
         [("red", ["FixtureModels"]), ("green", ...)],
     )
@@ -202,7 +203,10 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(names, eq=expected)
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @c.Tests.MARK.parametrize("relative_catalog", ["policy", "nested/native/policy"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "relative_catalog", ["policy", "nested/native/policy"]
+    )
     def test_native_snapshots_follow_declared_catalog_root(
         self,
         tmp_path: Path,
@@ -236,7 +240,8 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             _ = ast.parse(fixed)
         tm.fail((tmp_path / c.Infra.CODEMOD_CONFIG_RELPATH).exists())
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "rule_id",
         [
             "rewire-test-assert-truth",
@@ -246,7 +251,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             "rewire-test-assert-instance-message",
         ],
     )
-    @c.Tests.MARK.parametrize("value", [1, None])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("value", [1, None])
     def test_assert_snapshot_preserves_native_guard_execution(
         self, rule_id: str, value: int | None
     ) -> None:
@@ -283,15 +288,21 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             "else:\n    print(('ok', events))\n"
         )
         original = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", prefix + source + suffix))
+            u.Cli.run(
+                (sys.executable, "-c", prefix + source + suffix),
+                m.Cli.RunRequest(check=False),
+            )
         )
         converted = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", prefix + rewritten + suffix))
+            u.Cli.run(
+                (sys.executable, "-c", prefix + rewritten + suffix),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(converted.stdout, eq=original.stdout)
         tm.that(converted.stderr, eq=original.stderr)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_contract_review_fixtures_preserve_assertions_and_syntax(
         self,
         tmp_path: Path,
@@ -348,7 +359,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(published, eq=source)
             _ = ast.parse(published)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tautology_detection_preserves_runtime_and_unrelated_fixes(
         self, installed_dependency_path: Path
     ) -> None:
@@ -418,7 +429,9 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(published, eq=source.replace("value = foo(1)", "value = bar(1)"))
             tm.that(published, has=assertion)
             _ = ast.parse(published)
-            outcome = tm.ok(u.Cli.run_raw((sys.executable, str(sample))))
+            outcome = tm.ok(
+                u.Cli.run((sys.executable, str(sample)), m.Cli.RunRequest(check=False))
+            )
             tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
             after = tm.ok(
                 FlextInfraModGateEngine.scan(tmp_path, fix=False, selection=selected)
@@ -427,9 +440,9 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             tm.that(after.detection_only, eq=before.detection_only)
             tm.that(after.entries[0].replacement, eq=None)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("operator", ["==", "!="])
-    @c.Tests.MARK.parametrize("verdict", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("operator", ["==", "!="])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verdict", [True, False])
     def test_native_assertions_preserve_comparison_evaluation(
         self,
         tmp_path: Path,
@@ -485,11 +498,16 @@ class TestsFlextInfraModRuleFixtureSnapshots:
                 "else:\n    tm.that(verdict, truth=True)\n"
                 f"tm.that(events, eq={expected_events!r})\n"
             )
-            outcome = tm.ok(u.Cli.run_raw((sys.executable, "-c", source)))
+            outcome = tm.ok(
+                u.Cli.run((sys.executable, "-c", source), m.Cli.RunRequest(check=False))
+            )
             tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
             tm.that(outcome.stderr, eq="")
 
-    @c.Tests.MARK.parametrize("collection", ["dict", c.Action.LIST])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "collection", ["dict", c.Action.LIST]
+    )
     def test_typing_collection_fixes_preserve_runtime_values(
         self,
         tmp_path: Path,
@@ -559,7 +577,11 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             fixed = tm.instance(snapshot["fixed"], str)
             _ = ast.parse(fixed)
             if "class Payload(m.ArbitraryTypesModel):" in fixed:
-                outcome = tm.ok(u.Cli.run_raw((sys.executable, "-c", fixed)))
+                outcome = tm.ok(
+                    u.Cli.run(
+                        (sys.executable, "-c", fixed), m.Cli.RunRequest(check=False)
+                    )
+                )
                 tm.that(outcome.exit_code, eq=0, msg=outcome.stderr)
                 tm.that(outcome.stderr, eq="")
                 runtime_consumers += 1
@@ -739,6 +761,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         return package, rule
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_rule_preserves_unselected_owner_snapshots(
         self, tmp_path: Path
     ) -> None:
@@ -788,6 +811,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         )
         tm.that(snapshot.read_bytes(), eq=before)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sibling_fixture_drift_never_blocks_a_selected_run(
         self, tmp_path: Path
     ) -> None:
@@ -826,6 +850,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule, other)),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_refresh_records_what_verification_then_accepts(
         self,
         tmp_path: Path,
@@ -866,6 +891,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
             empty=True,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_rule_output_fails_verification_without_rewriting(
         self,
         tmp_path: Path,
@@ -897,7 +923,10 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(self._snapshot(tmp_path).read_text(encoding="utf-8"), has="qux(1)")
         tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
 
-    @c.Tests.MARK.parametrize("residue", ["removed-rule", "deleted-case"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "residue", ["removed-rule", "deleted-case"]
+    )
     def test_snapshot_residue_fails_verification_until_refreshed(
         self,
         tmp_path: Path,
@@ -941,7 +970,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
         tm.that(changes, eq=(expected,))
         tm.ok(FlextInfraModGateEngine.validate_rule_fixtures(tmp_path, (rule,)))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_refresh_route_dry_run_fails_until_applied(
         self,
         installed_dependency_path: Path,

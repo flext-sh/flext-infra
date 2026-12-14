@@ -10,10 +10,13 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from flext_infra import c, config, deps, m, p, r, t, u
+from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
-from flext_infra.codemod import FlextInfraCodemodSnapshotReconciler
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
+from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
+from flext_infra.deps.phases import (
+    FlextInfraEnsurePyreflyConfigPhase,
+    FlextInfraToolTablesPhase,
+)
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -148,27 +151,42 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         root = render_inputs.target.root
-        python_plans = tuple(
-            plan
+        sources = {
+            plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
             for plan in planned
             if plan.path.suffix == c.Infra.EXT_PYTHON
             and plan.desired_content is not None
-        )
-        sources = {
-            plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
-            for plan in python_plans
-            if plan.desired_content is not None
         }
         tooling = render_inputs.tooling_runtime
         if tooling is None:
             msg = "Python source rendering requires resolved tooling context"
             raise ValueError(msg)
-        parsed = u.Cli.toml_mapping_from_text_result(tooling.configuration).unwrap()
-        payload: t.MutableJsonMapping = dict(parsed)
         tool_config = tooling.document
         if tool_config is None:
             msg = "Python source rendering requires elected tooling inputs"
             raise ValueError(msg)
+        payload: t.MutableJsonMapping = dict(
+            u.Cli.toml_mapping_from_text_result(tooling.configuration).unwrap()
+        )
+        analyzer_changes = FlextInfraEnsurePyreflyConfigPhase(
+            tool_config, codegen=render_inputs.codegen
+        ).apply_payload(
+            payload,
+            context=m.Infra.PyprojectAnalyzerContext(
+                is_root=True, repository_root=root, project_dir=root
+            ),
+            paths_manager=FlextInfraExtraPathsManager(
+                repository_root=root,
+                analysis_exclusions=tuple(
+                    path.as_posix()
+                    for path in (
+                        *render_inputs.target.external_dependency_paths,
+                        *render_inputs.workspace.external_dependency_paths,
+                    )
+                ),
+            ),
+            source_project=source_project,
+        )
         first_party: list[t.JsonValue] = list(
             FlextInfraToolTablesPhase.first_party_namespaces(
                 path=root,
@@ -179,10 +197,27 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         isort = u.Cli.toml_mapping_ensure_path(
             payload, (c.Infra.TOOL, c.Infra.RUFF, c.Infra.LINT_SECTION, c.Infra.ISORT)
         )
-        if first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN):
+        project = render_inputs.target.project
+        production: list[t.JsonValue] = list(
+            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+                path=root,
+                planned_sources=tuple(sources),
+                repository_namespace_packages=(
+                    () if project is None else project.repository_namespace_packages
+                ),
+                source_project=source_project,
+            )
+        )
+        deptry = u.Cli.toml_mapping_ensure_path(payload, (c.Infra.TOOL, c.Infra.DEPTRY))
+        if (
+            first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN)
+            and production == deptry.get(c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE)
+            and not analyzer_changes
+        ):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
-        return (deps.FlextInfraPyprojectModernizer.tooling_context_from_payload)(
+        deptry[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = production
+        return (FlextInfraPyprojectModernizer.tooling_context_from_payload)(
             payload,
             project_kind=tooling.project_kind,
             tool_config=tool_config,
@@ -213,9 +248,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         document = u.Cli.toml_read_document(
             render_inputs.target.root / c.PYPROJECT_FILENAME,
         )
-        if document.failure:
-            return r[tuple[str, ...]].from_failure(document)
-        return u.Infra.direct_source_names(document.value)
+        return document.flat_map(u.Infra.direct_source_names)
 
     @classmethod
     def compose_project_artifact(
@@ -739,15 +772,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 m.Infra.SonarcloudRenderSpec.model_validate({
                     "sonarcloud": (codegen.sonarcloud),
                     "tests_dir": (c.Infra.DIR_TESTS),
-                    "rule_test_dirs": (
-                        FlextInfraCodemodSnapshotReconciler.project_test_directories(
-                            target.root,
-                            project=target.project,
-                            excluded_roots=tuple(
-                                target.root / member for member in members
-                            ),
-                        )
-                    ),
                     "workspace_subprojects": members,
                 }),
             )
@@ -1019,6 +1043,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 ),
                 "system_packages": (tuple(codegen.ci_system_packages.get(dist, ()))),
                 "packages_read": (dist in codegen.ci_package_registry_read),
+                "infra_maintenance": (dist in codegen.ci_infra_maintenance),
                 "docs_site_publish": (dist not in codegen.docs_site_unpublished),
             }),
         )
@@ -1036,23 +1061,17 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         if destination == c.Infra.MAKEFILE_FILENAME:
-            makefile = self._makefile_render_spec(
+            return self._makefile_render_spec(
                 render_inputs.target,
                 render_inputs.workspace,
                 render_inputs.codegen,
                 tuple(render_inputs.managed_artifacts.resolution.artifacts.Mise.tools),
             )
-            if makefile.failure:
-                return r[p.BaseModel].from_failure(makefile)
-            return r[p.BaseModel].ok(makefile.value)
         if destination == c.Infra.CUSTOM_MAKE_FILENAME:
             # Existing repositories project custom routes from the same typed
             # Make contract as Makefile; they do not require scaffold-only
             # project metadata.
-            make_context = self.make_render_context(render_inputs)
-            if make_context.failure:
-                return r[p.BaseModel].from_failure(make_context)
-            return r[p.BaseModel].ok(make_context.value)
+            return self.make_render_context(render_inputs)
         return None
 
     def _project_or_pass_context(
@@ -1093,7 +1112,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             The resulting ``p.Result[p.Infra.MakefileRenderSpec]``.
 
         """
-        pytest = config.Infra.tooling.tools.pytest
         workspace_profile = target.make_profile is c.Infra.MakeProfile.WORKSPACE
         order = (
             u.Infra.workspace_dependency_order(target.root, workspace.subprojects)
@@ -1111,7 +1129,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "bootstrap_report_relative_path": (
                     c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
                 ),
-                "pytest": (pytest),
                 "release_verbs": (self._release_product_verbs(target.repository)),
                 "dist": (target.repository.distribution),
                 "infra_cli": (config.Infra.name),
@@ -1120,7 +1137,9 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "package": (target.repository.package),
                 "analyzer_roots": (
                     tuple(
-                        config.Infra.tooling.tools.pyrefly.path_rules.env_dirs,
+                        FlextInfraExtraPathsManager.pyrefly_path_rules(
+                            target.root
+                        ).env_dirs,
                     )
                 ),
                 "workspace_repositories": (
@@ -1139,23 +1158,20 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     self._declared_environment_imports(target, workspace)
                 ),
                 "makefile_custom_include": (c.Infra.MAKEFILE_CUSTOM_INCLUDE),
-                "repository_root_rel": (self._repository_root_rel(workspace)),
                 "workspace_subprojects": (
                     tuple(item.path.as_posix() for item in workspace.subprojects)
                 ),
                 "uv_link_mode": (self.link_mode(target.repository, codegen.toolchain)),
+                "provision_lock_path": "/".join((
+                    *c.Infra.GATE_ADMISSION_STATE_PARTS,
+                    c.Infra.GATE_ADMISSION_PROVISION_LOCK,
+                )),
                 "mise_selector": (codegen.toolchain.mise_selector),
                 "mise_version": (codegen.toolchain.mise_version),
                 "mise_install_tools": ((
                     *codegen.toolchain.mise_install_keys,
                     *project_mise_tools,
                 )),
-                "executor_installs_project": (
-                    u.Infra.dep_name(target.repository.distribution)
-                    in u.Infra.installed_runtime_closure(
-                        codegen.infra_repository.distribution,
-                    )
-                ),
                 "runtime_supplies_infra": (
                     u.Infra.dep_name(codegen.infra_repository.distribution)
                     in {
@@ -1184,7 +1200,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "script_dispatch": (target.repository.script_dispatch),
                 "verb_groups": (target.repository.verb_groups),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
-                "timeout_exit_code": (c.Infra.PROCESS_TIMEOUT_EXIT_CODE),
                 "timeout_command": (c.Infra.TIMEOUT_COMMAND),
                 "timeout_kill_after_seconds": (c.Infra.TIMEOUT_KILL_AFTER_SECONDS),
             }),

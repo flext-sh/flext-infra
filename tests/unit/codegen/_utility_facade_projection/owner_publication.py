@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Literal
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
@@ -18,12 +19,14 @@ from tests import c, m, p, tm, u
 class UtilityFacadeOwnerPublication:
     """Exercise public facade publication and native contract identities."""
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "binding", ["canonical", "foreign", "renamed", "duplicate", "annotation"]
     )
-    @c.Tests.MARK.parametrize("model", [False, True])
-    @c.Tests.MARK.parametrize("constructor", ["ConfigDict", "m.ConfigDict"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("model", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "constructor", ["ConfigDict", "m.ConfigDict"]
+    )
     def test_explicit_owner_config_requires_canonical_metadata(
         self,
         tmp_path: Path,
@@ -99,7 +102,7 @@ class UtilityFacadeOwnerPublication:
     # (run_lazy_init_probe) by contract; 1.89 s call uncovered and 3.50 s under
     # coverage at load 14.6, and the canonical gate timed out at the 2 s
     # ordinary call budget while the child was still running.
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_retires_exports_moved_into_class_owners(
         self,
         tmp_path: Path,
@@ -133,10 +136,12 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("family", tuple(u.Infra.facade_families()))
-    @c.Tests.MARK.parametrize("nested", [False, True])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "family", tuple(u.Infra.facade_families())
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "publication",
         [
             (origin, source_root)
@@ -261,7 +266,7 @@ class UtilityFacadeOwnerPublication:
             )
         tm.that(repeated, eq=rendered)
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -284,14 +289,20 @@ class UtilityFacadeOwnerPublication:
                     + "assert type(payload.item) is base\n"
                     + "assert payload.model_dump() == {'item': {'value': 9}}\n",
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
-    @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
-    @c.Tests.MARK.parametrize("stale_base", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "family", ["c", "m", "p", "u"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "stale_base", [False, True]
+    )
     def test_explicit_class_bindings_preserve_authored_upstream_contract(
         self,
         tmp_path: Path,
@@ -348,7 +359,7 @@ class UtilityFacadeOwnerPublication:
             eq=rendered,
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -370,14 +381,20 @@ class UtilityFacadeOwnerPublication:
                         "assert not hasattr(facade.Sample, 'SampleFacadeContracts')\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
-    @c.Tests.MARK.parametrize("family", ["c", "m", "p", "u"])
-    @c.Tests.MARK.parametrize("mode", ["explicit", "aggregate", "generated"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "family", ["c", "m", "p", "u"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", ["explicit", "aggregate", "generated"]
+    )
     def test_publication_selection_preserves_upstream_and_new_components(
         self,
         native_consumer: p.Tests.NativeConsumer,
@@ -483,8 +500,11 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
-    @c.Tests.MARK.parametrize("family", ["c", "t", "p", "m", "u"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "family", ["c", "t", "p", "m", "u"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid",
         [
             "Other = missing",
@@ -550,7 +570,10 @@ class UtilityFacadeOwnerPublication:
             tm.that(projected.count(" import Owner\n"), eq=1)
             tm.that(projected, has="class PublicFacade:\n", lacks="class PublicFacade(")
 
-    @c.Tests.MARK.parametrize("family", ["c", "t", "m", "p", "u"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "family", ["c", "t", "m", "p", "u"]
+    )
     def test_unselected_inherited_sdk_contract_keeps_real_mro(
         self,
         tmp_path: Path,
@@ -607,7 +630,10 @@ class UtilityFacadeOwnerPublication:
             cwd=root,
         )
 
-    @c.Tests.MARK.parametrize("header", ["plain", "protocol", "commented"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "header", ["plain", "protocol", "commented"]
+    )
     def test_long_protocol_owner_bases_are_canonical_before_publication(
         self,
         tmp_path: Path,
@@ -681,7 +707,7 @@ class UtilityFacadeOwnerPublication:
             tm.not_none(u.Infra.render_utility_facade(package, family="p")), eq=rendered
         )
         output = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -700,12 +726,14 @@ class UtilityFacadeOwnerPublication:
                         "    assert getattr(p.Sample, name) is getattr(owner, name)\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env={"PYTHONPATH": str(package.parent)}),
+                m.Cli.RunRequest(
+                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                ),
             ),
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_source_bootstrap_protocol_facade_reuses_canonical_holder_mro(
         self,
         tmp_path: Path,
@@ -772,8 +800,11 @@ class UtilityFacadeOwnerPublication:
             eq=rendered,
         )
 
-    @c.Tests.MARK.parametrize("length_delta", [0, 16])
-    @c.Tests.MARK.parametrize("parenthesized", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("length_delta", [0, 16])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "parenthesized", [False, True]
+    )
     def test_published_import_width_preserves_mro_and_lazy_exports(
         self,
         tmp_path: Path,
@@ -870,15 +901,14 @@ class UtilityFacadeOwnerPublication:
             + str(package.parent),
         }
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             )
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
@@ -895,8 +925,7 @@ class UtilityFacadeOwnerPublication:
                         "print(repr(tuple(item.__name__ for item in u.__mro__)))\n"
                     ),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             )
         )
         tm.that(
@@ -916,7 +945,7 @@ class UtilityFacadeOwnerPublication:
         )
         tm.ok(result.stdout.endswith(consumer.stdout))
         checked = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     c.Infra.RUFF,
                     c.Infra.CHECK,
@@ -928,7 +957,7 @@ class UtilityFacadeOwnerPublication:
                     str(facade),
                     str(package / c.Infra.INIT_PY),
                 ),
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             )
         )
         tm.that(
@@ -944,7 +973,7 @@ class UtilityFacadeOwnerPublication:
             f"owner: type[{owner}] = {owner}\n",
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-m",
@@ -956,8 +985,7 @@ class UtilityFacadeOwnerPublication:
                     sys.executable,
                     str(consumer_path),
                 ),
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=environment),
+                m.Cli.RunRequest(check=False, cwd=root, env=environment),
             ),
         )
         tm.that(

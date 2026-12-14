@@ -16,11 +16,10 @@ if TYPE_CHECKING:
     from flext_infra._base.projects import FlextInfraBaseProjects
 
 
-__all__: tuple[str, ...] = ("FlextInfraBasePayload", "FlextInfraBaseProjects")
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraBasePayload": ".payload",
+    "FlextInfraBaseProjects": ".projects",
+}
+__all__ = ("FlextInfraBasePayload", "FlextInfraBaseProjects")
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {"FlextInfraBasePayload": ".payload", "FlextInfraBaseProjects": ".projects"},
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

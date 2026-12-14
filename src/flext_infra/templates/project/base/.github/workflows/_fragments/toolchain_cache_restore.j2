@@ -1,20 +1,51 @@
-
-      # Why: the cache keeps Mise's installs and downloads but never its shims.
+{% from "_fragments/toolchain_cache_paths.j2" import cache_scopes, cache_lock_hash, cache_prefix, cache_suffix, cache_paths with context %}
+      # Select direct children. Archiving either parent would recursively
+      # include excluded entries. Keep uv's built wheels and skip Git clones.
+      # The cache keeps Mise's installs and downloads but never its shims.
       # A restored shim points at the Mise binary of an earlier run, which Mise
       # treats as unmanaged ("not replacing unmanaged file in shims directory",
       # one warning per tool); Mise regenerates the shims from mise.lock.
-      # The key is the content hash of the locks that decide what is
-      # installed: one immutable entry per lock state, never one per run, so
-      # duplicate generations never consume the repository cache quota.
-      # Only that exact key restores. A prefix fallback restored the previous
-      # lock state, whose superseded installs and wheels the next save kept:
-      # the entry grew with every lock change until its restore filled the
-      # runner disk. A lock change
-      # installs cold and saves exactly the new state.
-      - name: Restore tool caches
-        id: tool-cache
+      # Python-only changes keep the locked Mise installs reusable.
+      # Use one immutable entry per scope and lock state, never per run.
+      # A prefix restore carried superseded wheels and installs into each
+      # subsequent save until the archive filled the runner disk. On a
+      # miss provision that scope cold and save only the exact new state.
+      # The Python cache also tracks Mise because it owns the interpreter.
+{#- Only CI analyses; other readers skip the analysis state. #}
+{%- for scope, label in cache_scopes if scope != "analysis-cache" or analysis_cache | default(false) %}
+      - name: Restore {{ label }}
+        id: {{ scope }}
         uses: {{ github_actions["cache"].repository }}/restore@{{ github_actions["cache"].version }}
         with:
           path: |
-{% include "_fragments/toolchain_cache_paths.j2" %}
-          key: {% raw %}${{ runner.os }}-{% endraw %}{{ python_version }}{% raw %}-tools-${{ hashFiles('uv.lock', 'mise.lock', 'pyproject.toml', '.mise.toml') }}{% endraw %}
+{{ cache_paths(scope) }}
+          key: {{ cache_prefix(scope) }}{{ cache_suffix(scope) }}
+{%- if scope == "analysis-cache" %}
+          # Incremental analysis state moves with the code: every run saves
+          # under its own commit and a run restores the newest entry of the
+          # same lock state its ref can read (its own PR first, then the base
+          # branch). Pyrefly and Testmon revalidate it against the sources.
+          restore-keys: |
+            {{ cache_prefix(scope) }}{% raw %}${{ {% endraw %}{{ cache_lock_hash }}{% raw %} }}-{% endraw %}
+{%- endif %}
+{%- endfor %}
+{%- if analysis_cache | default(false) %}
+      # A restored Testmon database is SQLite: quick_check proves it readable
+      # in milliseconds. A corrupt one is deleted with the rest of the analysis
+      # state, so this run starts cold and saves a sound entry that supersedes
+      # it. Tool archives need no check: actions/cache treats an archive that
+      # fails to extract as a miss, uv verifies locked hashes, and Mise marks
+      # an interrupted install incomplete and reinstalls it.
+      - name: Validate analysis caches
+        if: {% raw %}${{ steps.analysis-cache.outputs.cache-matched-key != '' }}{% endraw %}
+{%- if superproject %}
+        working-directory: {{ superproject.path }}
+{%- endif %}
+        env:
+          TESTMON_DATABASE: {{ make.testmon_cache.database_filename }}
+        run: |
+          if [ -f "${TESTMON_DATABASE}" ] && ! python3 -I -c 'import sqlite3, sys; sys.exit(sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True).execute("PRAGMA quick_check").fetchone()[0] != "ok")' "${TESTMON_DATABASE}"; then
+            echo "::warning::Restored analysis cache is corrupt; this run starts cold"
+            rm -rf {{ (make.clean.analysis_cache_dirs | list + [make.testmon_cache.database_filename, make.testmon_cache.config_receipts_directory]) | join(" ") }}
+          fi
+{%- endif %}

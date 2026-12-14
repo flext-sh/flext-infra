@@ -8,16 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraCli, transformers
+import flext_infra
+from flext_infra import FlextInfraCli
+from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraTestAssertionCutover:
     """Rewrite every bare assert through the public semantic planner."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bare_truth_uses_truth_matcher_and_adds_tm_import(
         tmp_path: Path,
     ) -> None:
@@ -34,6 +37,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="assert value")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_equality_merges_into_existing_tests_import(tmp_path: Path) -> None:
         """Equality becomes ``eq`` and ``tm`` joins the canonical import."""
         updated = u.Tests.semantic_cutover_source(
@@ -48,6 +52,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="assert value")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inequality_uses_ne(tmp_path: Path) -> None:
         """Inequality becomes ``ne``."""
         updated = u.Tests.semantic_cutover_source(
@@ -60,6 +65,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="tm.that(value, ne=expected)")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_none_identity_uses_none_matcher(tmp_path: Path) -> None:
         """``is None`` and ``is not None`` become the ``none`` matcher."""
         updated = u.Tests.semantic_cutover_source(
@@ -73,6 +79,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="tm.that(other, none=False)")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_membership_uses_has_and_lacks(tmp_path: Path) -> None:
         """Membership becomes ``has`` and ``lacks`` on the container."""
         updated = u.Tests.semantic_cutover_source(
@@ -86,6 +93,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="tm.that(items, lacks=other)")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_isinstance_uses_type_matcher(tmp_path: Path) -> None:
         """Type checks become the ``is_``/``not_`` matcher, not narrowing."""
         updated = u.Tests.semantic_cutover_source(
@@ -100,6 +108,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="isinstance(")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_negation_uses_false_truth(tmp_path: Path) -> None:
         """A negated predicate becomes ``truth=False``."""
         updated = u.Tests.semantic_cutover_source(
@@ -112,6 +121,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="tm.that(value, truth=False)")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_assert_message_is_preserved(tmp_path: Path) -> None:
         """The assert message becomes the matcher's ``msg``."""
         updated = u.Tests.semantic_cutover_source(
@@ -124,6 +134,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has='tm.that(value, truth=True, msg="message")')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_without_assert_is_untouched(tmp_path: Path) -> None:
         """A module without asserts keeps its canonical imports."""
         planned = u.Tests.semantic_cutover_plan(
@@ -136,6 +147,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(planned.value, eq=())
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_comprehension_membership_is_not_top_level(tmp_path: Path) -> None:
         """An ``in`` inside a comprehension is not the assert's operator."""
         updated = u.Tests.semantic_cutover_source(
@@ -156,6 +168,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="has=not [d for d")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_hash_inside_string_is_not_a_comment(tmp_path: Path) -> None:
         """A ``#`` inside a string literal stays part of the operand."""
         updated = u.Tests.semantic_cutover_source(
@@ -168,6 +181,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has='tm.that(value, eq="a#b")')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_compound_expressions_keep_their_meaning(tmp_path: Path) -> None:
         """Boolean, negated and chained comparisons stay whole predicates."""
         updated = u.Tests.semantic_cutover_source(
@@ -182,6 +196,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="tm.that(low < value < high, truth=True)")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_multiline_assert_is_rewritten(tmp_path: Path) -> None:
         """A multi-line assert becomes one matcher over its whole statement."""
         updated = u.Tests.semantic_cutover_source(
@@ -196,6 +211,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="assert ")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tm_import_follows_a_parenthesized_import(tmp_path: Path) -> None:
         """The ``tm`` import lands after a multi-line import, never inside it."""
         updated = u.Tests.semantic_cutover_source(
@@ -209,6 +225,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, lacks="(\nfrom tests import tm")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unformattable_literal_is_split_to_fit(tmp_path: Path) -> None:
         """The public publisher splits a newly long literal before consumption."""
         source = u.Tests.semantic_cutover_assertion("unformattable")
@@ -226,7 +243,7 @@ class TestsFlextInfraTestAssertionCutover:
         u.Tests.provision_checkout(tmp_path)
         before = tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
                 (
                     m.Infra.CodegenFilePlan(
                         project=tmp_path,
@@ -269,6 +286,7 @@ class TestsFlextInfraTestAssertionCutover:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_names_keep_their_type_through_typed_helpers(
         tmp_path: Path,
     ) -> None:
@@ -291,6 +309,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has="        tm.that(rendered, is_=dict)\n")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_non_string_message_stays_lazy_through_reject(tmp_path: Path) -> None:
         """A non-string assert message is raised lazily, never coerced."""
         updated = u.Tests.semantic_cutover_source(
@@ -306,6 +325,7 @@ class TestsFlextInfraTestAssertionCutover:
         tm.that(updated, has='    tm.that(value, eq=expected, msg=f"{value}")\n')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_comments_are_never_lost(tmp_path: Path) -> None:
         """A trailing comment stays; an assert with an inner comment is kept."""
         updated = u.Tests.semantic_cutover_source(

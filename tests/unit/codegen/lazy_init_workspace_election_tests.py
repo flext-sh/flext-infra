@@ -9,9 +9,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from tests import c, p, tm, u
+import flext_infra
+from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+    flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
+]
 
 
 class TestsFlextInfraLazyInitWorkspaceElection:
@@ -40,7 +44,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
         )
         u.Tests.provision_checkout(workspace)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     u.Tests.managed_uv(),
                     "pip",
@@ -54,8 +58,8 @@ class TestsFlextInfraLazyInitWorkspaceElection:
                         for argument in ("--editable", root)
                     ),
                 ),
-                cwd=workspace,
-            )
+                m.Cli.RunRequest(cwd=workspace),
+            ).map(lambda _: True)
         )
 
     @staticmethod
@@ -106,6 +110,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_plan_uses_installed_sibling_without_publishing_it(
         self,
         tmp_path: Path,
@@ -205,5 +210,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             parent=f"{child.name}_absent",
             class_name="FlextWsChildConstants",
         )
-        with u.Tests.raises(AssertionError, match="resolves nowhere"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            AssertionError, match="resolves nowhere"
+        ):
             _ = self._run_plan(workspace, child_repo, check_only=True)

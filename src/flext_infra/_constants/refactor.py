@@ -43,6 +43,10 @@ class FlextInfraConstantsRefactor:
         / "mod-findings.json"
     )
     "Canonical single-file evidence snapshot for the latest mod scan."
+    MOD_NATIVE_ARTIFACT_RELATIVE_PATH: ClassVar[Path] = (
+        MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+    )
+    "Content-addressed native artifacts and their operation staging."
     MOD_NATIVE_STAGE_RELATIVE_PATH: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "codemod" / "native"
     )
@@ -618,6 +622,8 @@ class FlextInfraConstantsRefactor:
     CODEMOD_ROPE_ACCESSOR_MIGRATIONS_RELPATH: ClassVar[Path] = (
         CODEMOD_ROPE_RULES_RELPATH / "accessor-migrations.yaml"
     )
+    CLI_RUNTIME_MIGRATION_RULE_PREFIX: ClassVar[str] = "infra-cli-runtime-migration"
+    "Rule-id prefix of the retired u.Cli runtime shapes the loop migrates."
     # Static enforcement catalog: one row per enforcement law and its owners.
     # Rope restructure argument that binds a capture to one qualified identity.
     ROPE_NAME_CONSTRAINT_PREFIX: ClassVar[str] = "name="
@@ -773,6 +779,8 @@ class FlextInfraConstantsRefactor:
         "_tests.py",
     })
     "Pytest module suffixes exempt from production loose-object structure checks."
+    NAMESPACE_PYTEST_CONFTEST_MODULE: ClassVar[str] = "conftest.py"
+    "Pytest plugin module whose public names are hooks and fixtures."
 
     ACCESSOR_WARNING_PREFIXES: ClassVar[frozenset[str]] = frozenset({
         "get_",

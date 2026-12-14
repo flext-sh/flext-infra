@@ -47,6 +47,24 @@ class FlextInfraRuntimeDependencyCollector:
             or self._python.parent != scan.venv_bin
         ):
             return result.fail("dependency collector belongs to another scan runtime")
+        declaration = u.Infra.load_repository_declaration_inputs(project_root)
+        if declaration.failure:
+            return result.from_failure(declaration)
+        return self._collect_runtime_inputs(project_root, scan, declaration.value)
+
+    def _collect_runtime_inputs(
+        self,
+        project_root: Path,
+        scan: p.Infra.DeptryScan,
+        declaration: p.Infra.RepositoryDeclarationInputs,
+    ) -> p.Result[p.Infra.RuntimeDependencyInputs]:
+        """Collect native runtime proof after repository policy admission.
+
+        Returns:
+            Installed supplier and declared usage evidence for the selected target.
+
+        """
+        result = r[p.Infra.RuntimeDependencyInputs]
         context = FlextInfraWorkspaceDetector.resolution_context(project_root).unwrap()
         observed = FlextInfraBindingService.consumer_package_environment(
             consumer_root=project_root,
@@ -71,10 +89,9 @@ class FlextInfraRuntimeDependencyCollector:
             consumer_root=project_root,
             python=self._python,
         ).unwrap()
-        declarations = u.Infra.document_requirement_lines(document).unwrap()
         authored: Mapping[str, str] = {
             u.Infra.requirement_identity(item): item
-            for item in declarations
+            for item in u.Infra.document_requirement_lines(document).unwrap()
             if u.Infra.active_requirement(item, environment=markers) is not None
         }
         providers = self._collect_providers(
@@ -125,7 +142,18 @@ class FlextInfraRuntimeDependencyCollector:
                 "loaded_plugins": (
                     self.pytest_plugin_distributions(unused_distributions)
                 ),
+                "declared_runtime_requirements": tuple(
+                    u.Infra.requirement_identity(requirement)
+                    for requirement in (
+                        declaration.spec.project.runtime_dependency_overlay
+                        if declaration.spec.project is not None
+                        else ()
+                    )
+                    if u.Infra.active_requirement(requirement, environment=markers)
+                    is not None
+                ),
                 "inputs": ((
+                    *declaration.sources,
                     scan.settings,
                     u.Cli.atomic_read_binary_file_state(
                         context.pyproject_path,

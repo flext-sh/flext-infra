@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -16,7 +17,7 @@ class TestsFlextInfraSuiteMiseStateIsolation:
     """A trust write inside a test never reaches the user's Mise store."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_trust_written_by_a_test_stays_in_session_state(tmp_path: Path) -> None:
         """A trust write lands in the session state, never in the user's store.
 
@@ -33,10 +34,10 @@ class TestsFlextInfraSuiteMiseStateIsolation:
         )
 
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.MISE, "trust", str(config)],
-                options=m.Cli.ProcessOptions(env=dict(os.environ)),
-            )
+                m.Cli.RunRequest(env=dict(os.environ)),
+            ).map(lambda _: True)
         )
 
         session_entries = [

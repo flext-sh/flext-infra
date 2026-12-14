@@ -174,16 +174,6 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return min(candidate_lines) if candidate_lines else default_line
 
     @staticmethod
-    def node_kind(node: p.AttributeProbe) -> str:
-        """Return an AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
-
-        Returns:
-            An AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
-
-        """
-        return type(node).__name__
-
-    @staticmethod
     def walk_ast_nodes(root: t.Infra.RopeAstNode) -> Sequence[t.Infra.RopeAstNode]:
         """Return every AST node reachable from ``root``, ``root`` included.
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, codemod
 from tests import c, m, p, t, tm, u
 
@@ -63,14 +64,18 @@ class TestsFlextInfraBatchReplacements:
         return report, consumer
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_admitted_report_publishes_the_real_consumer(mod_workspace: Path) -> None:
         """Reuse admitted bytes through the same public CAS publisher."""
         report, consumer = TestsFlextInfraBatchReplacements._scanned_consumer(
             mod_workspace
         )
         tm.ok(codemod.FlextInfraModGateEngine.apply_report(mod_workspace, report))
-        output = tm.ok(u.Cli.run_raw((sys.executable, "-I", str(consumer))))
+        output = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-I", str(consumer)), m.Cli.RunRequest(check=False)
+            )
+        )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="after")
         published = consumer.read_bytes()
@@ -78,8 +83,10 @@ class TestsFlextInfraBatchReplacements:
         tm.that(consumer.read_bytes(), eq=published)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mutation", ["source-change", "source-remove"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mutation", ["source-change", "source-remove"]
+    )
     def test_admitted_report_rejects_changed_destination(
         mod_workspace: Path,
         mutation: str,
@@ -140,6 +147,7 @@ class TestsFlextInfraBatchReplacements:
             entries=(finding,),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utf8_replacements_use_engine_byte_offsets(self, tmp_path: Path) -> None:
         """Test utf8 replacements use engine byte offsets."""
         root = u.Tests.git_repository(tmp_path)
@@ -149,6 +157,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=original.replace(b"before", b"after"))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_removed_references_leave_no_type_only_import_scaffold(
         self,
         tmp_path: Path,
@@ -183,6 +192,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_text(), has='value = "after"')
         tm.that(path.read_text(), has='__all__ = ("value",)')
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_reexport_and_side_effect_import_survive_normalization(
         self,
         tmp_path: Path,
@@ -211,6 +221,7 @@ class TestsFlextInfraBatchReplacements:
         )
         tm.that(output.stdout, has="survives")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generator_findings_remain_visible_and_unmodified(
         self,
         tmp_path: Path,
@@ -227,8 +238,8 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_bytes(), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("selected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("selected", [False, True])
     def test_generator_evidence_never_blocks_authored_rewrites(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -331,7 +342,8 @@ class TestsFlextInfraBatchReplacements:
             generated.read_bytes(), eq=sources["generated"].encode(c.DEFAULT_ENCODING)
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
         [b'value = "before"\n\n', b'value = "third-party"\n'],
     )
@@ -354,6 +366,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=changed)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_actionable_snapshot_is_rejected(self, tmp_path: Path) -> None:
         """Test missing actionable snapshot is rejected."""
         root = u.Tests.git_repository(tmp_path)
@@ -363,7 +376,8 @@ class TestsFlextInfraBatchReplacements:
         invalid = report.model_copy(update={"entries": (finding,)})
         tm.fail(codemod.FlextInfraModReplacements.publish(root, invalid))
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("original", "replacement", "accepted"),
         [
             (b"value = before\n", c.ParserBooleanToken.ONE, True),
@@ -400,6 +414,7 @@ class TestsFlextInfraBatchReplacements:
             tm.that(result.error, has="F821")
             tm.that(path.read_bytes(), eq=original)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_one_regressive_rule_rejects_the_whole_candidate(
         self, tmp_path: Path
     ) -> None:
@@ -424,6 +439,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(bad.read_bytes(), eq=bad_before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_emptied_statement_publishes_formatter_clean_file(
         tmp_path: Path,
     ) -> None:
@@ -474,13 +490,14 @@ class TestsFlextInfraBatchReplacements:
             eq=b'"""Demo."""\n\n\ndef t() -> None:\n    assert True\n',
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("replacement", "accepted"),
         [
             (b"from pathlib import Path\nvalue = Path('after')", True),
             (b"value = Path('after')", False),
         ],
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_owns_its_import_bindings(
         self, tmp_path: Path, replacement: bytes, *, accepted: bool
     ) -> None:
@@ -504,7 +521,8 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_bytes(), eq=published)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("seeded", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("seeded", [True, False])
     def test_admit_judges_seed_created_module_against_seed_bytes(
         tmp_path: Path, *, seeded: bool
     ) -> None:

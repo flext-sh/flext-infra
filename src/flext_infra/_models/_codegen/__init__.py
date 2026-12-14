@@ -22,7 +22,15 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCodegen": ".base",
+    "FlextInfraModelsCodegenFix": ".fix",
+    "FlextInfraModelsCodegenLazyInit": ".lazy_init",
+    "FlextInfraModelsCodegenPipeline": ".pipeline",
+    "FlextInfraModelsCodegenScaffold": ".scaffold",
+    "FlextInfraModelsCodegenTransaction": ".transaction",
+}
+__all__ = (
     "FlextInfraCodegen",
     "FlextInfraModelsCodegenFix",
     "FlextInfraModelsCodegenLazyInit",
@@ -31,24 +39,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraModelsCodegenTransaction",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCodegen": ".base",
-        "FlextInfraModelsCodegenFix": ".fix",
-        "FlextInfraModelsCodegenLazyInit": ".lazy_init",
-        "FlextInfraModelsCodegenPipeline": ".pipeline",
-        "FlextInfraModelsCodegenScaffold": ".scaffold",
-        "FlextInfraModelsCodegenTransaction": ".transaction",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraCodegen",
-        "FlextInfraModelsCodegenFix",
-        "FlextInfraModelsCodegenLazyInit",
-        "FlextInfraModelsCodegenPipeline",
-        "FlextInfraModelsCodegenScaffold",
-        "FlextInfraModelsCodegenTransaction",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

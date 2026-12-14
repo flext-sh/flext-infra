@@ -43,7 +43,11 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
                 *pyrefly.env_dirs,
                 *pyrefly.workspace_include_child_env_dirs,
                 *pyrefly.project_shared_search_paths,
-                *(entry.root for entry in pyrefly.diagnostic_path_exceptions),
+                *(
+                    entry.root
+                    for entry in pyrefly.diagnostic_path_exceptions
+                    if not entry.is_file_name_glob
+                ),
             )
         )
         root = repository_root.resolve()
@@ -85,12 +89,14 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
         document: p.Infra.ToolConfigDocument,
         checker: str,
         project_root: Path | None,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[tuple[str, Mapping[str, str]]]:
         """Resolve each authorized exception root to one checker's native levels.
 
-        Roots are relative to the project that declares them. Without an
-        on-disk project (a pre-write scaffold) the declarations render as
-        written; with one, every declared root must exist.
+        Roots are relative to the project that declares them. Without a
+        project root (a declaration-only scaffold) the declarations render as
+        written; with one, every root must exist in the selected source view.
 
         Returns:
             Declaration-ordered roots paired with the checker's rule levels;
@@ -109,7 +115,17 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
             raise ValueError(msg)
         resolved: list[tuple[str, Mapping[str, str]]] = []
         for entry in entries:
-            if project_root is not None and not (project_root / entry.root).exists():
+            if (
+                project_root is not None
+                and not entry.is_file_name_glob
+                and not (
+                    (project_root / entry.root).exists()
+                    if source_project is None
+                    else source_project.source_query(
+                        project_root / entry.root, "exists"
+                    )
+                )
+            ):
                 msg = (
                     f"diagnostic exception root {entry.root!r} does not exist "
                     f"in {project_root}"

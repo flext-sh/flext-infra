@@ -10,13 +10,16 @@ from pathlib import Path
 from typing import Literal
 
 from flext_cli import c, m, t
-from pydantic_settings import SettingsConfigDict as PydanticSettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    SettingsConfigDict as PydanticSettingsConfigDict,
+)
 
 
 class FlextInfraModelsSettings:
     """Private namespace for validated settings payloads."""
 
-    class InfraSettings(m.BaseSettings):
+    class InfraSettings(BaseSettings):
         """Validated process-start settings owned by flext-infra."""
 
         # Validate every external alias before singleton export.
@@ -34,6 +37,13 @@ class FlextInfraModelsSettings:
             default=False,
             validation_alias="FLEXT_STANDALONE",
             description="Force standalone mode and skip workspace auto-detection.",
+        )
+        git_command_timeout_seconds: int = m.Field(
+            default=120,
+            ge=1,
+            le=3600,
+            validation_alias="FLEXT_INFRA_GIT_COMMAND_TIMEOUT_SECONDS",
+            description="Deadline in seconds for bounded native Git commands.",
         )
         repository_root: Path | None = m.Field(
             default=None,
@@ -93,7 +103,7 @@ class FlextInfraModelsSettings:
             description="uv launcher path resolved for dependency orchestration.",
         )
         toolchain_repair_tool: t.NonEmptyStr | None = m.Field(
-            None,
+            default=None,
             validation_alias="FLEXT_INFRA_TOOLCHAIN_REPAIR_TOOL",
             description=(
                 "Explicit declared tool selected by codegen mise-repair; unset refuses "

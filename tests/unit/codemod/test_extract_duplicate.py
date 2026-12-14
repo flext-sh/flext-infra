@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraCodemodExtract
 from tests import c, m, t, tm, u
 
@@ -87,12 +88,12 @@ class TestsFlextInfraExtractDuplicate:
         outcome = tm.ok(
             u.Cli.run(
                 [sys.executable, "-c", probe],
-                cwd=root,
-                options=m.Cli.ProcessOptions(env=env),
+                m.Cli.RunRequest(cwd=root, env=env),
             ),
         )
         return outcome.stdout.strip()
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_safe_block_is_extracted_without_changing_behavior(
         self,
         tmp_path: Path,
@@ -123,6 +124,7 @@ class TestsFlextInfraExtractDuplicate:
         )
         tm.that(extracted, eq=original)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unsafe_block_is_skipped(self) -> None:
         """A block whose return crosses the boundary is never extracted."""
         span = self._block_span(_UNSAFE_SOURCE, _UNSAFE_BLOCK)
@@ -131,6 +133,7 @@ class TestsFlextInfraExtractDuplicate:
             eq=None,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_plan_project_reads_report_and_is_idempotent(self, tmp_path: Path) -> None:
         """The phase consumes the truthful report and reaches a fixed point."""
         span = self._block_span(_SAFE_SOURCE, _SAFE_BLOCK)

@@ -14,9 +14,10 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenFixer
-from tests import c, p, tm, u
+from tests import m, p, tm, u
 
 
 def _write_import_fixture(
@@ -82,14 +83,17 @@ class TestsFlextInfraCodegenFixerCycleProof:
     """Behavior contract for the fixer's cycle proof and import rebinding."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_repository_propagates_discovery_failure(tmp_path: Path) -> None:
         """A missing repository cannot produce a successful empty fix report."""
         missing = tmp_path / "missing"
-        with u.Tests.raises(RuntimeError, match=str(missing)):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match=str(missing)
+        ):
             FlextInfraCodegenFixer(repository_root=missing).fix_workspace()
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_auto_fix_flags_modules_in_a_runtime_cycle(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -117,7 +121,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(flagged, has="cycle_pkg.beta")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_auto_fix_passes_an_acyclic_tree(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -138,6 +142,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that([result for result in results if _reports_import_cycle(result)], eq=[])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_package_root_import_binds_own_package_symbol_to_own_package(
         tmp_path: Path,
     ) -> None:
@@ -169,17 +174,24 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(path.read_text(encoding="utf-8"), eq=original)
         path.write_text(edits[0].updated_source, encoding="utf-8")
         output = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-I",
-                "-c",
-                "import sys; sys.path.insert(0, sys.argv[1]); import bind_pkg.consumer",
-                str(project / "src"),
-            ))
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    (
+                        "import sys; sys.path.insert(0, sys.argv[1]); import "
+                        "bind_pkg.consumer"
+                    ),
+                    str(project / "src"),
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_package_root_import_preserves_foreign_package_identity(
         tmp_path: Path,
     ) -> None:

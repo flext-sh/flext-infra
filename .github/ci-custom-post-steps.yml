@@ -1,6 +1,213 @@
       # Copyright (c) 2026 Datacosmos. All rights reserved.
       # SPDX-License-Identifier: MIT
-      # Revision 2026-12-01.1; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Revision 2026-12-13.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
+      # Keep slow Make contracts out of the general lane. Reuse this job's
+      # checkout and tools for the affected PRs only.
+      - name: Verify changed Make provisioning contracts
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MAKE_CONTRACTS: >-
+            tests/unit/codegen/test_ci_infra_maintenance.py
+            tests/unit/codegen/test_ci_tool_cache_reuse.py::TestsFlextInfraCiToolCacheReuse::test_only_manual_base_ci_writes_tool_caches
+            tests/unit/codegen/test_release_checkout_credentials.py::TestsFlextInfraReleaseCheckoutCredentials::test_reusable_ci_checks_requested_commit_with_canonical_gates
+            tests/unit/codegen/private_dependency_auth_tests.py::TestsFlextInfraCodegenPrivateDependencyAuth::test_setup_jobs_scope_the_minted_token_to_declared_repositories
+            tests/unit/codegen/makefile_bootstrap_soundness_tests.py::TestsFlextInfraMakefileBootstrapSoundness::test_every_native_sync_clears_the_caller_environment
+            tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
+            tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
+            tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_waits_for_the_host_provision_lock
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nested_provisioning_runs_inside_the_held_lock
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_without_flock_fails_before_effects
+            tests/unit/codegen/test_codegen_make_verb_contract.py::TestsFlextInfraCodegenMakeVerbContract::test_help_reads_the_unhooked_catalog_once
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_treats_governed_paths_as_literals
+            tests/unit/codegen/test_workspace_root_setup_submodules.py::TestsFlextInfraWorkspaceRootSetupSubmodules::test_setup_rejects_repeated_management_before_initializing
+            tests/unit/codegen/test_codegen_catalog_extensions.py::TestsFlextInfraCodegenCatalogExtensions::test_setup_provisions_only_and_check_owns_conformance
+            tests/unit/workspace/test_setup_integration.py::TestsFlextInfraSetupIntegration::test_native_prek_preserves_foreign_sections_and_stops_on_failure
+            tests/unit/workspace/test_setup_integration.py::TestsFlextInfraSetupIntegration::test_pre_push_uses_the_invoking_worktree_and_replays_stdin
+            tests/unit/codegen/test_utility_facade_projection.py::TestsFlextInfraUtilityFacadeProjection::test_type_facade_imports_its_owner_through_the_family_package
+        run: |
+          set -f
+          set -- Makefile .envrc .github/ci-custom-post-steps.yml
+          set -- "$@" src/flext_infra/codegen/_conform/scaffold_plan.py
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_token.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_git_auth.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/toolchain_cache_save.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/_models/_config/artifact.py
+          set -- "$@" src/flext_infra/_models/codegen_render.py src/flext_infra/config/codegen.yaml
+          set -- "$@" src/flext_infra/_utilities/_pyproject/overlay.py
+          set -- "$@" src/flext_infra/workspace/setup_integration.py src/flext_infra/_utilities/mise_binary.py
+          set -- "$@" tests/unit/codegen/_utility_facade_projection/planning.py
+          for node in $MAKE_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Make provisioning unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$MAKE_CONTRACTS"
+      - name: Verify changed testing and codemod contracts
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PYTEST_CONTRACTS: >-
+            tests/unit/validate/pytest_collection_manifest_tests.py
+            tests/unit/test_facades_defer_heavy_capabilities.py
+            tests/unit/_utilities/test_pytest_surface.py
+            tests/unit/validate/pytest_markdown_module_tests.py
+            tests/unit/codegen/test_codegen_pytest_parameters.py
+            tests/unit/codegen/test_codegen_conform_progress.py
+            tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
+            tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_unchanged_facade_revalidates_candidate_provider
+            tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_namespace_normalization_matches_published_sources
+            tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_production_namespaces_reach_tooling_context
+            tests/unit/deps/test_diagnostic_path_exceptions.py::TestsFlextInfraDepsDiagnosticPathExceptions::test_candidate_exception_root_uses_planned_presence
+            tests/unit/deps/test_modernizer_main.py::TestsFlextInfraDepsModernizerMain::test_conform_source_rejects_invalid_toml
+            tests/unit/deps/test_modernizer_pyrefly.py::TestsFlextInfraModernizerPyrefly::test_render_context_includes_live_roots_the_scaffold_never_creates
+            tests/unit/deps/test_modernizer_workspace.py::TestsFlextInfraDepsModernizerWorkspace::test_main_applies_only_selected_projects
+            tests/unit/codegen/test_codegen_editor.py::TestsFlextInfraCodegenEditor::test_editor_surface_publishes_the_full_conform_manifest
+            tests/unit/codegen/test_codegen_ci_matrix_artifacts.py::TestsFlextInfraCodegenCiMatrixArtifacts::test_ci_failure_upload_includes_its_hidden_report_paths
+            tests/unit/docs/generator_tests.py::TestsFlextInfraDocsGenerator::test_public_top_level_modules_own_generated_module_pages
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_first_plan_admits_only_new_declared_internal_root
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_observes_native_installation_provenance
+            tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_excludes_editable_checkout_paths
+            tests/unit/validate/pytest_runner_coverage_tests.py
+            tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
+            tests/unit/codemod/test_scan_artifact_store.py
+            tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
+            tests/unit/codemod/test_engine_parity.py
+            tests/unit/check/enforcement_catalog_gate_tests.py::TestsFlextInfraEnforcementCatalogGate::test_packaged_owners_derive_a_valid_catalog
+        run: |
+          set -f
+          set -- pyproject.toml .github/ci-custom-post-steps.yml src/flext_infra/_pytest
+          set -- "$@" src/flext_infra/_utilities/pytest_plugin.py
+          set -- "$@" src/flext_infra/_utilities/pytest_surface.py
+          set -- "$@" src/flext_infra/pytest.py src/flext_infra/utilities.py
+          set -- "$@" src/flext_infra/validate/_pytest_runner/command.py
+          set -- "$@" src/flext_infra/config/tooling.yaml config/tooling.yaml src/flext_infra/codegen/scaffolder.py
+          set -- "$@" src/flext_infra/_utilities/facade_components.py
+          set -- "$@" src/flext_infra/codegen/_conform/execute.py
+          set -- "$@" src/flext_infra/codegen/_conform/plan.py src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/deps src/flext_infra/_utilities/native_tooling.py
+          set -- "$@" src/flext_infra/docs src/flext_infra/_utilities/_docs src/flext_infra/_protocols/base.py
+          set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipt_globs.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/gate_receipts_upload.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/workspace/environment_provenance.py uv.lock
+          set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
+          set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
+          set -- "$@" tests/fixtures/infra.py
+          set -- "$@" src/flext_infra/config/rules/ast-grep/rules/rewire-mro-membership-to-issubclass.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/rewire-mro-membership-to-issubclass-test.yml
+          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/__snapshots__/rewire-mro-membership-to-issubclass-snapshot.yml
+          set -- "$@" config/rules/rope/contracts.yaml src/flext_infra/_constants/check.py
+          set -- "$@" src/flext_infra/_utilities/_codemod/rules.py src/flext_infra/_utilities/_codemod/native_cascade.py
+          set -- "$@" src/flext_infra/codemod/batch_apply.py src/flext_infra/codemod/_gates/findings.py
+          set -- "$@" tests/fixtures/mro-membership
+          for node in $PYTEST_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Testing and codemod contracts unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$PYTEST_CONTRACTS"
+      - name: Verify generated standalone consumers
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          CONSUMER_CONTRACTS: >-
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
+        run: |
+          set -f
+          set -- Makefile .envrc pyproject.toml uv.lock mise.lock .mise.toml .python-version
+          set -- "$@" .github/ci-custom-post-steps.yml config src/flext_infra
+          set -- "$@" tests/fixtures/infra.py tests/fixtures/provisioning.py tests/fixtures/workspace.py
+          set -- "$@" tests/_utilities ':(glob)tests/*.py' tests/unit/codegen/conform_support.py
+          for node in $CONSUMER_CONTRACTS; do set -- "$@" "${node%%::*}"; done
+          if git diff --quiet "$PR_BASE" HEAD -- "$@"; then
+            echo "Generated standalone consumers unchanged"
+            exit 0
+          else
+            result=$?
+            if [ "$result" -ne 1 ]; then exit "$result"; fi
+          fi
+          make tests TESTS="$CONSUMER_CONTRACTS"
+      - name: Verify native protocol projection convergence
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        timeout-minutes: 10
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          targets=(
+            src/flext_infra/_protocols/_config/artifact.py
+            src/flext_infra/_protocols/codegen_render.py
+            src/flext_infra/_protocols/census.py
+          )
+          owners=(
+            src/flext_infra/_models/_config/artifact.py
+            src/flext_infra/_models/codegen_render.py
+            src/flext_infra/_models/census.py
+            src/flext_infra/_utilities/protocol_models.py
+            src/flext_infra/_utilities/_protocol_models
+            .github/ci-custom-post-steps.yml
+          )
+          if git diff --quiet "$PR_BASE" HEAD -- "${targets[@]}" "${owners[@]}"; then
+            echo "Protocol projection inputs unchanged"
+            exit 0
+          else
+            result=$?
+            if [[ "$result" -ne 1 ]]; then exit "$result"; fi
+          fi
+          result=0
+          .venv/bin/python - "${targets[@]}" <<'PY' || result=$?
+          import hashlib
+          import sys
+          from pathlib import Path
+
+          from flext_infra import u
+
+          root = Path.cwd()
+          targets = tuple(Path(value) for value in sys.argv[1:])
+          snapshots = []
+          for passage in range(3):
+              with u.Infra.facade_source_project(root) as binding:
+                  projected = u.Infra.protocol_model_sources_from_source(
+                      root, binding[0], package_name="flext_infra"
+                  ).unwrap()
+              for relative in targets:
+                  source = projected[relative]
+                  if passage < 2:
+                      u.Cli.atomic_write_text_file(root / relative, source).unwrap()
+                  elif (root / relative).read_bytes() != source.encode():
+                      raise RuntimeError(f"Native protocol drift in {relative}")
+              snapshots.append(tuple((root / path).read_bytes() for path in targets))
+          if snapshots[0] != snapshots[1]:
+              raise RuntimeError("Native protocol generation did not converge")
+          for relative, content in zip(targets, snapshots[1], strict=True):
+              print(f"{relative} sha256={hashlib.sha256(content).hexdigest()}")
+          print("Two native generations and read-only parity passed")
+          PY
+          git --no-pager diff HEAD -- "${targets[@]}"
+          if [[ "$result" -ne 0 ]]; then exit "$result"; fi
+          exclusions=()
+          for path in "${targets[@]}"; do
+            exclusions+=(":(top,literal,exclude)$path")
+          done
+          git diff --exit-code HEAD -- . "${exclusions[@]}"
+          git diff --cached --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+          git diff --exit-code HEAD -- "${targets[@]}"
       # A manual dispatch is the explicit opt-in for the full native test
       # inventory. The complete checker phase is the operator-reserved
       # on-demand local form and never runs in CI (operator 2026-12-01).

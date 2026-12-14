@@ -34,7 +34,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         )
     )
 
-    _rope_repository_root: Path = m.PrivateAttr()
+    _rope_repository_root: Path
     _rope_project: t.Infra.RopeProject | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
@@ -50,7 +50,7 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         default_factory=lambda: None,
     )
     _resource_cache: MutableMapping[str, t.Infra.RopeFile | None] = m.PrivateAttr(
-        default_factory=dict[str, t.Infra.RopeFile | None],
+        default_factory=dict,
     )
     _name_index: (
         MutableMapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]] | None

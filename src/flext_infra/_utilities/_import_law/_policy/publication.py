@@ -731,7 +731,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         """
         runtime = FlextInfraUtilitiesRopeRuntime
         for expression, expected in rule.bindings.items():
-            identity = runtime.qualified_name(project, expected)
+            identity = runtime.republished_name(
+                runtime.qualified_name(project, expected)
+            )
             root = expression.split(".", 1)[0]
             root_name = runtime.expression_name(scope, root)
             if root_name is None:
@@ -743,7 +745,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 )
                 if binding is None:
                     continue
-                actual = binding
+                actual = runtime.republished_name(binding)
             else:
                 actual = runtime.expression_name(scope, expression)
             if not runtime.same_name(identity, actual):

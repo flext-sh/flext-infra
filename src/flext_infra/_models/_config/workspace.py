@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, ClassVar, Literal, Self
+from warnings import warn
 
 from flext_cli import m
 
@@ -204,14 +205,50 @@ class FlextInfraModelsConfigWorkspace:
             use_enum_values=False, extra="forbid"
         )
 
+        deferred_instances: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                deprecated=True,
+                description=(
+                    "Deprecated for at most one week from 2026-12-13: the "
+                    "removed stand-in declaration is accepted so older "
+                    "checkouts validate; it has no effect"
+                ),
+            ),
+        ] = ()
+
+        @m.field_validator("deferred_instances")
+        @classmethod
+        def _warn_deferred_instances(cls, values: tuple[str, ...]) -> tuple[str, ...]:
+            """Report the removed key once per declaration.
+
+            Returns:
+                The accepted values, unchanged and inert.
+
+            """
+            if values:
+                warn(
+                    "deferred_instances is removed and ignored; delete it from "
+                    "the configuration (compat window ends one week after "
+                    "2026-12-13)",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
+            return values
+
         beads_enabled: Annotated[
             bool,
             m.Field(description="Repository participates in the Beads contract"),
         ] = True
         gascity_enabled: Annotated[
             bool,
-            m.Field(description="Repository consumes the Gas City runtime contract"),
-        ] = True
+            m.Field(
+                description=(
+                    "Repository consumes the Gas City runtime contract; opt-in "
+                    "only, never a default or a prerequisite"
+                ),
+            ),
+        ] = False
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -243,24 +280,6 @@ class FlextInfraModelsConfigWorkspace:
         duplication_trees: Annotated[
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Own additional duplication-analysis trees"),
-        ] = ()
-        deferred_instances: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                description=(
-                    "Own configuration roots whose validation is costly: each "
-                    "export is published as a stand-in built on first attribute read"
-                ),
-            ),
-        ] = ()
-        deferred_facades: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(
-                description=(
-                    "Own root facade classes beyond the namespace families whose "
-                    "in-package bases are published as stand-ins"
-                ),
-            ),
         ] = ()
         examples_module: Annotated[
             t.NonEmptyStr | None,
@@ -296,29 +315,6 @@ class FlextInfraModelsConfigWorkspace:
             ],
             m.Field(description="Own ordered `make help` sections"),
         ] = ()
-
-        @m.field_validator("deferred_instances", "deferred_facades")
-        @classmethod
-        def _validate_deferred_instances(
-            cls, values: tuple[str, ...]
-        ) -> tuple[str, ...]:
-            """Require each deferred root to be a unique identifier.
-
-            Returns:
-                The declared export names, in declared order.
-
-            Raises:
-                ValueError: If a name is not an identifier or repeats.
-
-            """
-            invalid = [value for value in values if not value.isidentifier()]
-            if invalid:
-                msg = f"deferred roots must be identifiers: {invalid}"
-                raise ValueError(msg)
-            if len(set(values)) != len(values):
-                msg = "deferred roots must be unique"
-                raise ValueError(msg)
-            return values
 
         @m.model_validator(mode="after")
         def _validate_consumer_declaration(self) -> Self:
@@ -393,8 +389,6 @@ class FlextInfraModelsConfigWorkspace:
 
     class DependencyGroupInclude(m.ContractModel):
         """One native PEP 735 inclusion at its original array position."""
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         include_group: t.NonEmptyStr = m.Field(
             alias="include-group", description="Referenced dependency group"
@@ -522,7 +516,7 @@ class FlextInfraModelsConfigWorkspace:
             description="PEP 621 distribution name",
         )
         dependencies: Sequence[str] = m.Field(
-            (),
+            default=(),
             validation_alias=m.AliasPath("project", "dependencies"),
             description="PEP 621 runtime requirements",
         )
@@ -620,7 +614,7 @@ class FlextInfraModelsConfigWorkspace:
                     "shape: repository-local Dolt server owned by Beads."
                 ),
             ),
-        ] = True
+        ] = False
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
         """One explicitly excluded workspace-relative path."""
@@ -892,11 +886,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(
                 description=(
                     "Gas City runtime-contract participation resolved from the "
-                    "matched repository policy overlay; True when the checkout "
-                    "declares no manifest or no overlay."
+                    "repository declaration; opt-in only, False when the "
+                    "checkout declares no explicit participation."
                 ),
             ),
-        ] = True
+        ] = False
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),

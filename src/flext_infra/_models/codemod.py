@@ -108,22 +108,16 @@ class FlextInfraModelsCodemod:
         """Authenticate an occurrence against native UTF-8 capture coordinates."""
 
         text: Annotated[str, m.Field(description="Exact captured source text")]
-        start_byte: Annotated[
-            int,
-            m.Field(
-                ge=0,
-                validation_alias=m.AliasPath("range", "byteOffset", "start"),
-                description="Inclusive UTF-8 byte offset",
-            ),
-        ]
-        end_byte: Annotated[
-            int,
-            m.Field(
-                ge=0,
-                validation_alias=m.AliasPath("range", "byteOffset", "end"),
-                description="Exclusive UTF-8 byte offset",
-            ),
-        ]
+        start_byte: int = m.Field(
+            ge=0,
+            validation_alias=m.AliasPath("range", "byteOffset", "start"),
+            description="Inclusive UTF-8 byte offset",
+        )
+        end_byte: int = m.Field(
+            ge=0,
+            validation_alias=m.AliasPath("range", "byteOffset", "end"),
+            description="Exclusive UTF-8 byte offset",
+        )
 
     class CodemodBindingSnapshot(FlextInfraModelsBase.FrozenArbitrary):
         """Closed descriptor-authenticated sources used by occurrence admission."""
@@ -136,8 +130,8 @@ class FlextInfraModelsCodemod:
         @m.field_validator("states")
         @classmethod
         def unique_inputs(
-            cls, states: tuple[m.Cli.AtomicFileState, ...]
-        ) -> tuple[m.Cli.AtomicFileState, ...]:
+            cls, states: tuple[p.Cli.AtomicFileState, ...]
+        ) -> tuple[p.Cli.AtomicFileState, ...]:
             """Store each authenticated input once; conflicting identities fail.
 
             Returns:
@@ -147,7 +141,7 @@ class FlextInfraModelsCodemod:
                 ValueError: If binding source snapshots disagree.
 
             """
-            indexed: MutableMapping[Path, m.Cli.AtomicFileState] = {}
+            indexed: MutableMapping[Path, p.Cli.AtomicFileState] = {}
             for state in states:
                 previous = indexed.setdefault(state.path, state)
                 if previous is not state and previous != state:
@@ -299,6 +293,14 @@ class FlextInfraModelsCodemod:
             Sequence[FlextInfraModelsCodemod.RopeContractScopeTarget],
             m.Field(min_length=1, description="Exact distribution/module target pairs"),
         ]
+        files: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="File globs a source path must match; empty admits all",
+        )
+        ignores: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="File globs excluded even when files admits",
+        )
 
         @m.model_validator(mode="after")
         def _unique_targets(self) -> Self:
@@ -445,6 +447,10 @@ class FlextInfraModelsCodemod:
         ] = m.Field(
             default=(),
             description="Native Rope lexical scopes admitting a match",
+        )
+        kind: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
+            default=(),
+            description="Native node kinds admitting a match",
         )
         implementation_owner: (
             t.DocumentInput[tuple[t.NonEmptyStr, t.NonEmptyStr]] | None

@@ -69,10 +69,9 @@ class FlextInfraConstantsConfig:
         STANDALONE = "standalone"
 
     class CacheHomeEnvironment(StrEnum):
-        """XDG and user-home keys that locate the shared external tool caches."""
+        """XDG key of the tool cache home the test session isolates."""
 
         DATA_HOME = "XDG_CACHE_HOME"
-        USER_HOME = "HOME"
 
     @unique
     class GateKind(StrEnum):

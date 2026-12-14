@@ -54,6 +54,39 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
             raise ValueError(msg)
 
     @classmethod
+    def _state_checkpoint_reference(cls, root: Path, checkpoint_ref: str) -> None:
+        if not checkpoint_ref.startswith("refs/") or checkpoint_ref.startswith((
+            c.Infra.GIT_REFS_HEADS,
+            c.Infra.GIT_REFS_TAGS,
+            c.Infra.GIT_REFS_REMOTES,
+        )):
+            msg = "checkpoint requires a dedicated non-branch Git reference"
+            raise ValueError(msg)
+        cls._repo(root).git.check_ref_format(checkpoint_ref)
+
+    @classmethod
+    def _state_checkpoint_at(
+        cls,
+        snapshot: p.Infra.GitWorktreeStateSnapshot,
+        checkpoint_ref: str,
+        commitish: str,
+    ) -> p.Infra.GitWorktreeStateCheckpoint:
+        repo = cls._repo(snapshot.repo_root)
+        oid = repo.git.rev_parse("--verify", f"{commitish}^{{commit}}")
+        commit = repo.commit(oid)
+        match commit.parents:
+            case [_, indexed, *_]:
+                return m.Infra.GitWorktreeStateCheckpoint.model_validate({
+                    "snapshot": snapshot,
+                    "checkpoint_ref": checkpoint_ref,
+                    "index_commit": indexed.hexsha,
+                    "worktree_commit": commit.hexsha,
+                })
+            case _:
+                msg = "existing checkpoint has incompatible parent topology"
+                raise ValueError(msg)
+
+    @classmethod
     def _state_checkpoint(
         cls,
         snapshot: p.Infra.GitWorktreeStateSnapshot,
@@ -62,31 +95,15 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
 
         cls._state_require_original(snapshot)
         repo = cls._repo(snapshot.repo_root)
-        if not checkpoint_ref.startswith("refs/") or checkpoint_ref.startswith((
-            c.Infra.GIT_REFS_HEADS,
-            c.Infra.GIT_REFS_TAGS,
-            c.Infra.GIT_REFS_REMOTES,
-        )):
-            msg = "checkpoint requires a dedicated non-branch Git reference"
-            raise ValueError(msg)
-        repo.git.check_ref_format(checkpoint_ref)
+        cls._state_checkpoint_reference(snapshot.repo_root, checkpoint_ref)
         existing = repo.git.for_each_ref(
             "--format=%(refname)",
             checkpoint_ref,
         ).splitlines()
         if checkpoint_ref in existing:
-            commit = repo.commit(checkpoint_ref)
-            match commit.parents:
-                case [_, indexed, *_]:
-                    checkpoint = m.Infra.GitWorktreeStateCheckpoint.model_validate({
-                        "snapshot": (snapshot),
-                        "checkpoint_ref": (checkpoint_ref),
-                        "index_commit": (indexed.hexsha),
-                        "worktree_commit": (commit.hexsha),
-                    })
-                case _:
-                    msg = "existing checkpoint has incompatible parent topology"
-                    raise ValueError(msg)
+            checkpoint = cls._state_checkpoint_at(
+                snapshot, checkpoint_ref, checkpoint_ref
+            )
             cls._state_validate_checkpoint(checkpoint)
             return checkpoint
         for file in snapshot.files:

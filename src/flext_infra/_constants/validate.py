@@ -167,6 +167,8 @@ class FlextInfraConstantsSharedInfra:
     # --- Dunder names (was: class Dunders) ---
     DUNDER_ALL: ClassVar[str] = "__all__"
     DUNDER_VERSION: ClassVar[str] = "__version__"
+    VERSION_MODULE: ClassVar[str] = "version"
+    "Per-package module that owns ``__version__``; plain name, never the dunder."
     DUNDER_INIT: ClassVar[str] = "__init__"
     DUNDER_PYCACHE: ClassVar[str] = "__pycache__"
 
@@ -203,6 +205,10 @@ class FlextInfraConstantsSharedInfra:
     DEFAULT_SRC_DIR: ClassVar[str] = "src"
 
     # --- Fresh-process import probe templates ---
+    # The prelude imports only the standard library and the third-party
+    # validators: no FLEXT package loads before every probed package's import
+    # and eager-binding snapshot, so a check owner's own import can never bind
+    # a probed package's exports and grade the probe instead of the package.
     FRESH_IMPORT_PRELUDE: ClassVar[str] = (
         "import importlib, sys\n"
         "from importlib.metadata import EntryPoint\n"
@@ -212,18 +218,58 @@ class FlextInfraConstantsSharedInfra:
         FlextInfraConstantsCheck.PYTEST_PROFILE_CLOCK_MODULE
     )
     FRESH_IMPORT_EXPORT_IMPORT_CODE: ClassVar[str] = (
+        "_modules_before = set(sys.modules)\n"
         "module = importlib.import_module({package!r})\n"
+        "_modules_loaded = set(sys.modules) - _modules_before\n"
+        "if len(_modules_loaded) > {max_modules!r}:\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: the import added {{len(_modules_loaded)}} '\n"
+        "        'modules, over the {max_modules!r} budget'\n"
+        "    )\n"
+        "_eager = [n for n in getattr(module, '__all__', ()) if n in vars(module)]\n"
+        # Only Core publishes the installer it uses to attach the lazy hooks.
+        # Inspect the already loaded owner without resolving a single export.
+        "if module.__name__ == {bootstrap_root!r}:\n"
+        "    _owner = sys.modules.get({bootstrap_module!r})\n"
+        "    _lazy = vars(module).get('_LAZY_IMPORTS')\n"
+        "    if _owner is not None and isinstance(_lazy, dict):\n"
+        "        _eager = [n for n in _eager if not (\n"
+        "            n in {bootstrap_helpers!r} and n not in _lazy\n"
+        "            and callable(vars(module)[n])\n"
+        "            and vars(module)[n] is vars(_owner).get(n)\n"
+        "        )]\n"
+        "if _eager:\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: pre-discovery bound {{_eager[:5]}} '\n"
+        "        'before the first access'\n"
+        "    )\n"
     )
     # The origin gate runs between the import and the name resolution: a
     # module loaded from outside this checkout must fail with the origin
     # error naming the foreign path, never with a phantom-attribute error
     # raised while resolving a stale export name.
-    # After the exports resolve, every pydantic class reachable from them must
-    # be complete at import: a deferred annotation would need the banned
-    # ``model_rebuild`` or fail at first use.
+    # After the exports resolve, the initializer contract holds: the published
+    # names are the literal __all__ tuple and no removed lazy machinery is
+    # bound, so nothing resolves through a stand-in or a deferred table.
+    # Finally, every pydantic class reachable from them must be complete at
+    # import: a deferred annotation would need the banned ``model_rebuild`` or
+    # fail at first use.
+    # Each resolution re-reads its own probed package, because the imports of
+    # every probed package run first, before the check owners load.
     FRESH_IMPORT_EXPORT_RESOLVE_CODE: ClassVar[str] = (
+        "module = sys.modules[{package!r}]\n"
         "for name in (*{exports!r}, *getattr(module, '__all__', ())):\n"
         "    getattr(module, name)\n"
+        "if not isinstance(getattr(module, '__all__', ()), tuple):\n"
+        "    raise ImportError(\n"
+        "        f'{{module.__name__}}: __all__ is not the literal tuple'\n"
+        "    )\n"
+        "for removed_name in {removed!r}:\n"
+        "    if removed_name in vars(module):\n"
+        "        raise ImportError(\n"
+        "            f'{{module.__name__}}: removed lazy machinery '\n"
+        "            f'{{removed_name}} is published'\n"
+        "        )\n"
         "FlextInfraValidateFreshImport.require_complete_models(module, {prefix!r})\n"
     )
     # Synthetic concat keeps the placeholder out of one plain literal: the

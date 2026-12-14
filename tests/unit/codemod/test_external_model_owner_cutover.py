@@ -8,29 +8,36 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, p, tm, u
+
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraExternalModelOwnerCutover:
     """Only eligible external holders receive a path-derived native rename."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("type_import", "type_export", "public_exports", "deferred_exports"),
         [
-            u.Tests.param("", "", "('AiHubModelPipeline',)", "", id="lazy-only-eager"),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "", "", "('AiHubModelPipeline',)", "", id="lazy-only-eager"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "",
                 "",
                 "('AiHubModelPipeline',)",
                 "    deferred_members=('AiHubModelPipeline',),\n",
                 id="lazy-only-deferred",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from typing import TYPE_CHECKING\n",
                 "if TYPE_CHECKING:\n"
                 "    from .model_pipeline import AiHubModelPipeline\n"
@@ -39,7 +46,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "",
                 id="type-checking-eager",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from typing import TYPE_CHECKING\n",
                 "if TYPE_CHECKING:\n"
                 "    from .model_pipeline import AiHubModelPipeline\n"
@@ -48,7 +55,9 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    deferred_members=('AiHubModelPipeline',),\n",
                 id="type-checking-deferred",
             ),
-            u.Tests.param("", "", None, "", id="native-renderer"),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                "", "", None, "", id="native-renderer"
+            ),
         ],
     )
     def test_external_model_holder_renames_consumers_and_lazy_export(
@@ -127,7 +136,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
                         "AiHubModelPipeline",
                     ),
                 },
-                eager_dunders={},
             )
             with u.Infra.codemod_workspace_snapshot(root) as snapshot:
                 model = u.Infra.lazy_init_run(
@@ -170,7 +178,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
             tm.that(updated[path], eq=source)
         tm.that(fixed, empty=True)
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def independent_publication_checkout(
         tmp_path: Path,
@@ -296,21 +304,24 @@ class TestsFlextInfraExternalModelOwnerCutover:
         return root, package
 
     @staticmethod
-    @c.Tests.MARK.parametrize("deferred", [False, True], ids=["eager", "deferred"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "deferred", [False, True], ids=["eager", "deferred"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("installer_import", "installer_call"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as publication",
                 "publication.install_lazy_exports",
                 id="root-module",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from flext_core import install_lazy_exports",
                 "install_lazy_exports",
                 id="direct-function",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from flext_core.lazy import install_lazy_exports as publish",
                 "publish",
                 id="function-alias",
@@ -365,10 +376,11 @@ class TestsFlextInfraExternalModelOwnerCutover:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("initializer_source", "refusal", "import_installer"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {\n"
                 "        'AiHubModelPipeline': '.model_pipeline',\n"
@@ -380,7 +392,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="published-destination",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from .._models.foreign import AiHubModelPipeline "
                 "as AiHubProtocolsModelPipeline\n"
                 "install_lazy_exports(\n"
@@ -392,7 +404,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="namespace-destination",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "routes = {'AiHubModelPipeline': '.model_pipeline'}\n"
                 "payload = routes\n"
                 "install_lazy_exports(__name__, globals(), routes)\n",
@@ -400,7 +412,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="shared-mapping",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "names = ('AiHubModelPipeline',)\n"
                 "payload = names\n"
                 "install_lazy_exports(\n"
@@ -411,7 +423,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="shared-metadata",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "outside = {}\n"
                 "install_lazy_exports(\n"
                 "    module_name=__name__, module_globals=outside,\n"
@@ -421,7 +433,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="foreign-namespace",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    'foreign', globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n",
@@ -429,7 +441,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="foreign-module-name",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "__name__ = 'foreign'\n"
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
@@ -438,7 +450,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="shadowed-module-name",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def globals():\n"
                 "    return {}\n"
                 "install_lazy_exports(\n"
@@ -448,7 +460,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="shadowed-globals",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    __name__, globals(),\n"
                 "    {'AiHubModel' + 'Pipeline': '.model_pipeline'},\n"
@@ -457,7 +469,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="opaque-mapping-key",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n"
@@ -468,7 +480,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="later-conditional-all",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n"
@@ -477,7 +489,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="later-deleted-all",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
                 ")\n"
@@ -489,7 +501,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="later-global-all-without-source-binding",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "__all__ = ('AiHubModelPipeline',)\n"
                 "def finish():\n"
                 "    global __all__\n"
@@ -502,7 +514,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="earlier-helper-writes-installed-all",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def globals():\n"
                 "    return {}\n"
                 "install_lazy_exports(\n"
@@ -513,7 +525,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="globals-imported-after-use",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "def publish(*args):\n"
                 "    return args\n"
                 "publish(\n"
@@ -524,7 +536,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="installer-imported-after-shadowed-call",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from flext_core.lazy import install_lazy_exports as publish\n"
                 "publish(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
@@ -535,7 +547,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="installer-rebound-after-use",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 (
                     "import flext_core.lazy as lazy\n"
                     "lazy.install_lazy_exports(\n"
@@ -547,7 +559,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 False,
                 id="singleton-import-module",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 (
                     "from flext_core import lazy\n"
                     "lazy.install_lazy_exports(\n"
@@ -559,7 +571,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 False,
                 id="singleton-from-module",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 (
                     "from flext_core import lazy as publication\n"
                     "publication.install_lazy_exports(\n"
@@ -571,7 +583,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 False,
                 id="singleton-from-module-alias",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as lazy\n"
                 "provider_alias = lazy\n"
                 "def foreign_install(*args, **kwargs):\n"
@@ -584,7 +596,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="installer-member-rebound-through-module-alias",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as lazy\n"
                 "import ai_hub._models.foreign as foreign\n"
                 "provider_alias = lazy\n"
@@ -597,7 +609,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="installer-member-receiver-rebound-after-write",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as lazy\n"
                 "provider_alias = lazy\n"
                 "def replace_installer():\n"
@@ -610,7 +622,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="installer-member-write-in-helper",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as publication\n"
                 "publication.install_lazy_exports = False\n"
                 "publication.install_lazy_exports(\n"
@@ -620,7 +632,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="from-imported-installer-module-member-rebound",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "import flext_core as publication\n"
                 "import ai_hub._models.foreign as foreign\n"
                 "publication = foreign\n"
@@ -631,7 +643,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="from-imported-installer-module-rebound",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from .._models.foreign import *\n"
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
@@ -643,7 +655,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="wildcard-namespace-destination",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from .._models.foreign import AiHubModelPipeline\n"
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
@@ -652,7 +664,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 True,
                 id="masked-foreign-original",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "from flext_core.lazy import *\n"
                 "install_lazy_exports(\n"
                 "    __name__, globals(), {'AiHubModelPipeline': '.model_pipeline'},\n"
@@ -699,7 +711,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
 
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=refusal),
+            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=refusal),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.EXTERNAL_MODEL_OWNER,
@@ -710,6 +722,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
             tm.that(path.read_bytes(), eq=source.encode(c.DEFAULT_ENCODING))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_model_rename_preserves_literal_shared_by_another_project(
         tmp_path: Path,
     ) -> None:
@@ -758,7 +771,9 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 replacement_name="AiHubProtocolsModelPipeline",
                 reason="Use the owning protocols namespace in the class name",
             )
-            with u.Tests.raises(ValueError, match="literal is shared"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="literal is shared"
+            ):
                 planner.plan_native_candidates(
                     (rope.rope_project, consumer), sources, (decision,)
                 )

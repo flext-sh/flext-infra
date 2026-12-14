@@ -17,7 +17,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
 from flext_cli import u
@@ -175,6 +175,21 @@ class FlextInfraUtilitiesCodemodScopes:
             The document with every referenced catalog utility embedded.
 
         """
+        return cls._embed_referenced_utilities(document, catalog, catalog)
+
+    @classmethod
+    def _embed_referenced_utilities(
+        cls,
+        document: t.JsonMapping,
+        source: Mapping[str, t.JsonMapping],
+        selected: Collection[str],
+    ) -> t.JsonMapping:
+        """Embed the selected utilities a document references, transitively.
+
+        Returns:
+            The document with every selected utility embedded.
+
+        """
         local = document.get("utils")
         utils: dict[str, t.JsonValue] = (
             dict(local) if isinstance(local, Mapping) else {}
@@ -182,10 +197,10 @@ class FlextInfraUtilitiesCodemodScopes:
         pending = list(cls._matched(document))
         while pending:
             identity = pending.pop()
-            if identity in utils or identity not in catalog:
+            if identity in utils or identity not in selected:
                 continue
-            utils[identity] = dict(catalog[identity])
-            pending.extend(cls._matched(catalog[identity]))
+            utils[identity] = dict(source[identity])
+            pending.extend(cls._matched(source[identity]))
         return {**document, "utils": utils} if utils else document
 
     @classmethod
@@ -209,18 +224,7 @@ class FlextInfraUtilitiesCodemodScopes:
             The document with every binding-sensitive utility embedded.
 
         """
-        local = document.get("utils")
-        utils: dict[str, t.JsonValue] = (
-            dict(local) if isinstance(local, Mapping) else {}
-        )
-        pending = list(cls._matched(document))
-        while pending:
-            identity = pending.pop()
-            if identity in utils or identity not in sensitive:
-                continue
-            utils[identity] = dict(utilities[identity])
-            pending.extend(cls._matched(utilities[identity]))
-        return {**document, "utils": utils} if utils else document
+        return cls._embed_referenced_utilities(document, utilities, sensitive)
 
     @classmethod
     def codemod_binding_sensitive(

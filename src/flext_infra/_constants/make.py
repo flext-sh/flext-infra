@@ -7,8 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra._constants import FlextInfraConstantsConfig
@@ -26,6 +27,18 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         NORMAL = "normal"
         HIGH = "high"
         CRITICAL = "critical"
+
+    class GateAdmissionClass(StrEnum):
+        """Admission class of one heavy route (ADR-032 amendment 2026-12-11).
+
+        ``interactive`` is the commit hook's own traffic (the commit-stage
+        check and its tests); every other route is ``batch``. Each class has
+        its own declared capacity and FIFO, so neither occupies the other's
+        slots.
+        """
+
+        BATCH = "batch"
+        INTERACTIVE = "interactive"
 
     class PytestExecutionMode(StrEnum):
         """Keep test inventory scope distinct from dependency selection.
@@ -99,7 +112,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
-    RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
     """Declared temporary root under which pytest keeps its own basetemp."""
@@ -116,12 +128,31 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     CLI_GROUP_WORKSPACE: ClassVar[str] = "workspace"
 
     # Host-wide heavy-gate admission (FLEXT ADR-032).
-    GATE_ADMISSION_STATE_PARTS: ClassVar[tuple[str, ...]] = ("flext", "gate-admission")
+    # Schema of the queue on disk. Each schema owns its directory
+    # (``gate-admission/v<schema>``): a writer never creates a file in the
+    # directory of another schema, so flext-infra versions that disagree on the
+    # ticket format never read each other's tickets.
+    GATE_ADMISSION_SCHEMA_VERSION: ClassVar[int] = 1
+    GATE_ADMISSION_STATE_PARTS: ClassVar[tuple[str, ...]] = (
+        "flext",
+        "gate-admission",
+        f"v{GATE_ADMISSION_SCHEMA_VERSION}",
+    )
     GATE_ADMISSION_QUEUE_LOCK: ClassVar[str] = "queue.lock"
+    # The host's single provisioning writer lock (generated Make `setup` and
+    # `upg`). The orphan sweep only deletes ticket liveness locks, never it.
+    GATE_ADMISSION_PROVISION_LOCK: ClassVar[str] = "provision.lock"
     GATE_ADMISSION_SEQUENCE_FILE: ClassVar[str] = "sequence"
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
+    GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
+    # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
+    PROC_STAT_START_INDEX: ClassVar[int] = 19
+    # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.
+    PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
+    PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"
+    PROC_CPUINFO_PROCESSOR: ClassVar[str] = "processor"
     GATE_ADMISSION_TICKET_ENV: ClassVar[str] = "FLEXT_GATE_ADMISSION_TICKET"
     GATE_ADMISSION_GENERATION: ClassVar[str] = "gen"
     GATE_ADMISSION_MODIFICATION: ClassVar[str] = "mod"
@@ -135,12 +166,19 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         GATE_ADMISSION_CHECK_CONVERGING,
         GATE_ADMISSION_CHECK_FULL_CONVERGING,
     })
-    GATE_ADMISSION_FULL_GATES: ClassVar[frozenset[str]] = frozenset({
-        VERB_CHECK_FULL,
-        VERB_TEST_FULL,
-        GATE_ADMISSION_MODIFICATION_FULL,
-        GATE_ADMISSION_CHECK_FULL_CONVERGING,
+    # The commit hook's own routes: the commit-stage check (commit-stage gates
+    # only, no convergence) and the incremental tests the hook runs after it.
+    # They form the interactive admission class; every other gate is batch.
+    # The batch gate each interactive form replaces under the hook marker.
+    GATE_ADMISSION_CHECK_COMMIT: ClassVar[str] = "check-commit"
+    GATE_ADMISSION_TESTS_COMMIT: ClassVar[str] = "tests-commit"
+    GATE_ADMISSION_INTERACTIVE_FORMS: ClassVar[Mapping[str, str]] = MappingProxyType({
+        VERB_CHECK: GATE_ADMISSION_CHECK_COMMIT,
+        VERB_TEST: GATE_ADMISSION_TESTS_COMMIT,
     })
+    GATE_ADMISSION_INTERACTIVE_GATES: ClassVar[frozenset[str]] = frozenset(
+        GATE_ADMISSION_INTERACTIVE_FORMS.values()
+    )
     GATE_ADMISSION_PRESSURE_FILE_ENV: ClassVar[str] = (
         "FLEXT_GATE_ADMISSION_PRESSURE_FILE"
     )
@@ -153,7 +191,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_REPEAT_EXEMPT_HOOK_STAGE: ClassVar[str] = "pre-push"
 
     # Memory one concurrent read-only gate may need for a whole-program
-    # analysis; the host's physical memory divided by it caps gate concurrency.
+    # analysis; the execution budget's memory divided by it caps gate
+    # concurrency (whole-program gates run serially inside 8 GiB).
     GATE_MEMORY_RESERVATION_BYTES: ClassVar[int] = 6 * 1024 * 1024 * 1024
     TIMEOUT_COMMAND: ClassVar[str] = "timeout"
     TIMEOUT_KILL_AFTER_SECONDS: ClassVar[int] = 5
@@ -187,7 +226,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     PYTEST_ENV_REPORTS: ClassVar[str] = "FLEXT_PYTEST_REPORTS_RAW"
     PYTEST_ENV_REPOSITORY_ROOT: ClassVar[str] = "PROJECT_ROOT"
     PYTEST_ENV_TARGET: ClassVar[str] = "FLEXT_PYTEST_TARGET_RAW"
-    PYTEST_ENV_TARGET_FILE: ClassVar[str] = "FLEXT_PYTEST_TARGET_FILE"
+    PYTEST_ENV_TARGET_SELECTION: ClassVar[str] = "FLEXT_PYTEST_TARGET_SELECTION"
     PYTEST_ENV_CI: ClassVar[str] = "CI"
     PYTEST_ENV_TESTMON_DATAFILE: ClassVar[str] = "TESTMON_DATAFILE"
     PYTEST_ENV_PYCACHE_PREFIX: ClassVar[str] = "PYTHONPYCACHEPREFIX"

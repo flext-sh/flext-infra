@@ -11,10 +11,11 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsModelProtocolCallableContracts:
@@ -53,7 +54,8 @@ class TestsModelProtocolCallableContracts:
         return root, package
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "base", "expectation"),
         [
             (
@@ -134,6 +136,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_decorated_model_behavior_is_not_projected_as_a_protocol_member(
         tmp_path: Path,
     ) -> None:
@@ -177,6 +180,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_cached_property_member_keeps_its_source_descriptor(
         tmp_path: Path,
     ) -> None:
@@ -205,6 +209,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_root_model_reference_projects_sibling_protocol(
         tmp_path: Path,
     ) -> None:
@@ -233,6 +238,7 @@ class TestsModelProtocolCallableContracts:
         ast.parse(generated, filename="generated-payload.py")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sole_upstream_letter_must_expose_every_reference(
         tmp_path: Path,
     ) -> None:
@@ -271,13 +277,16 @@ class TestsModelProtocolCallableContracts:
 
         with (
             u.Infra.facade_source_project(root) as binding,
-            u.Tests.raises(ValueError, match="no unique upstream package exposing"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="no unique upstream package exposing"
+            ),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("frozen", "typed_config"), [(False, True), (True, True), (True, False)]
     )
     def test_authored_methods_and_copy_port_preserve_native_behavior(
@@ -364,6 +373,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_infra_source_protocol_uses_cli_base_without_core_facade_name(
         tmp_path: Path,
     ) -> None:
@@ -414,6 +424,7 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_protocol_keeps_runtime_base_import_outside_type_checking(
         tmp_path: Path,
     ) -> None:
@@ -470,7 +481,8 @@ class TestsModelProtocolCallableContracts:
         tm.that("Request" in vars(holder), eq=True)
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "failure", "message"),
         [
             (
@@ -513,12 +525,13 @@ class TestsModelProtocolCallableContracts:
         before = {path: path.read_bytes() for path in package.rglob("*.py")}
         with (
             u.Infra.facade_source_project(root) as binding,
-            u.Tests.raises(failure, match=message),
+            flext_infra.FlextInfraTestRunner.nodes.raises(failure, match=message),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_local_copy_override_retains_its_actual_signature(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -557,6 +570,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_model_contracts_have_authenticated_sibling_owners(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -597,6 +611,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_schema_preserves_mutable_structural_field_capabilities(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -650,6 +665,7 @@ class TestsModelProtocolCallableContracts:
         )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_qualified_owner_collision_is_explicit(cls, tmp_path: Path) -> None:
         """Two distinct declarations cannot acquire the same projected identity."""
         root, package = cls._model_workspace(
@@ -665,13 +681,16 @@ class TestsModelProtocolCallableContracts:
         before = {path: path.read_bytes() for path in package.rglob("*.py")}
         with (
             u.Infra.facade_source_project(root) as binding,
-            u.Tests.raises(ValueError, match="competing generated Protocol route"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="competing generated Protocol route"
+            ),
         ):
             u.Infra.protocol_model_sources_from_source(root, binding[0])
         tm.that({path: path.read_bytes() for path in before}, eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("language", "model_text"),
         [
             ("en", "Source-derived structural"),

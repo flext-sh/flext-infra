@@ -148,6 +148,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "ci_trigger_branches": ci_trigger_branches,
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
+                    "infra_maintenance": dist in codegen.ci_infra_maintenance,
                     "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
@@ -266,6 +267,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             profile: c.Infra.MakeProfile,
             *,
             bootstrap: bool = False,
+            makefile_only: bool = False,
             shape: MakeEnvironmentShape | None = None,
         ) -> tuple[Path, Path]:
             """Build the generated Make and activation fixture consumed by real verbs.
@@ -324,29 +326,32 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.initialize_git_repo(project_root, origin_url=repository.url)
             u.Tests.provider(repository.provider)
             baseline = tm.ok(
-                u.Cli.capture(["git", "rev-parse", "HEAD"], cwd=project_root),
+                u.Cli.run(
+                    ["git", "rev-parse", "HEAD"],
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda output: output.stdout.strip()),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "update-ref",
                         f"refs/remotes/origin/{u.Tests.provider_branch()}",
                         baseline,
                     ],
-                    cwd=project_root,
-                ),
+                    m.Cli.RunRequest(cwd=project_root),
+                ).map(lambda _: True),
             )
             repository_root = project_root
             workspace = u.Tests.workspace_spec(
@@ -375,6 +380,14 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     },
                 )
             )
+            if makefile_only:
+                tm.ok(
+                    u.Cli.atomic_write_text_file(
+                        project_root / c.Infra.MAKEFILE_FILENAME,
+                        u.Tests.conform_makefile_text(project_root, workspace),
+                    )
+                )
+                return project_root, repository_root
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,
@@ -458,10 +471,10 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 )
             else:
                 tm.ok(
-                    u.Cli.run_checked(
+                    u.Cli.run(
                         ["direnv", "allow", str(project_root)],
-                        cwd=project_root,
-                    ),
+                        m.Cli.RunRequest(cwd=project_root),
+                    ).map(lambda _: True),
                 )
             return project_root, repository_root
 
@@ -493,15 +506,15 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                 origin_url=u.Tests.repository_ref(root.name, role=profile).url,
             )
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     [
                         "git",
                         "config",
                         "remote.origin.skipDefaultUpdate",
                         c.ParserBooleanToken.TRUE,
                     ],
-                    cwd=root,
-                ),
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
             )
             tm.that((root / ".venv").exists(), truth=False)
             return root

@@ -216,7 +216,6 @@ class FlextInfraRefactorRoutes:
         repeat = config.Infra.gate_admission.repeat
         gate = u.Infra.gate_admission_mod_gate(selection=bool(selection))
         if writes:
-            u.Infra.gate_health_refuse(request.repository_root)
             u.Infra.gate_repeat_refuse(
                 gate,
                 request.repository_root,

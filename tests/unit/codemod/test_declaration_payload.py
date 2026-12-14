@@ -8,16 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
-from tests import c, tm, u
+from tests import tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDeclarationPayload:
     """Exercise semantic identity and inherited declarations without source parsing."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_same_named_declarations_use_captured_occurrence(
         declaration_workspace: tuple[Path, Path],
     ) -> None:
@@ -56,7 +58,8 @@ class TestsFlextInfraDeclarationPayload:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("definition", "accepted"),
         [
             (
@@ -370,7 +373,8 @@ class TestsFlextInfraDeclarationPayload:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("definition", "accepted"),
         [
             ("class Payload(Contract):\n    value: str\n", True),

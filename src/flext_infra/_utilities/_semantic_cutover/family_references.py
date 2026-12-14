@@ -182,6 +182,9 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
         """
         runtime = FlextInfraUtilitiesRopeRuntimeRefactors
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        opaque = tuple(
+            (start, end) for start, end, _metadata in runtime.ignored_regions(source)
+        )
         edits: list[p.Infra.SourceRewrite] = []
         for name, replacement in flatten.names.items():
             member = flatten.wrapper.get_object().get_attribute(name)
@@ -193,6 +196,10 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
                 in_hierarchy=False,
             )
             for occurrence in members.find_occurrences(resource=resource):
+                if any(start <= occurrence.offset < end for start, end in opaque):
+                    # A quoted annotation occurrence is re-encoded whole by the
+                    # quoted-type rewrites, never spliced inside its literal.
+                    continue
                 edit = cls._occurrence_edit(
                     flatten,
                     statements,

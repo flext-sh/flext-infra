@@ -6,15 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, override
 
+import flext_infra
 from flext_infra import r, u as infra_u
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, t, tm, u
+from tests import c, p, tm, u
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from pathlib import Path
 
     import pytest
 
@@ -29,21 +30,30 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
 
         @classmethod
         @override
-        def run_to_file(
+        def run(
             cls,
             cmd: Sequence[str],
-            output_file: t.Cli.TextPath,
-            cwd: t.Cli.TextPath | None = None,
-            timeout: int | None = None,
-            *,
-            options: p.Cli.ProcessOptions | None = None,
-        ) -> p.Result[p.Cli.ProcessOutcome]:
+            request: p.Cli.RunRequest | None = None,
+        ) -> p.Result[p.Cli.CommandOutput]:
             if cls.remaining == 0:
-                return r[p.Cli.ProcessOutcome].fail("scanner stopped by its budget")
+                return r[p.Cli.CommandOutput].fail("scanner stopped by its budget")
             cls.remaining -= 1
-            return infra_u.Cli.run_to_file(
-                cmd, output_file, cwd, timeout, options=options
-            )
+            return infra_u.Cli.run(cmd, request)
+
+    class _RecordThreads(infra_u.Cli):
+        """The real native scan, recording the threads each batch asks for."""
+
+        threads: ClassVar[list[int]] = []
+
+        @classmethod
+        @override
+        def run(
+            cls,
+            cmd: Sequence[str],
+            request: p.Cli.RunRequest | None = None,
+        ) -> p.Result[p.Cli.CommandOutput]:
+            cls.threads.append(int(cmd[cmd.index(c.Infra.SG_THREADS_FLAG) + 1]))
+            return infra_u.Cli.run(cmd, request)
 
     @staticmethod
     def _project(tmp_path: Path) -> Path:
@@ -72,7 +82,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         return root
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_stopped_scan_keeps_completed_batches(
         cls,
         duplicate_project: Path,
@@ -89,7 +99,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
                 plan,
                 targets,
                 runner=cls._StopAfterTwo,
-                scan_batch_files=1,
+                limits=(1, None),
             )
         )
         tm.that(len(stopped.native_failures), eq=1)
@@ -97,6 +107,27 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         tm.that(first, has=" hit=0 miss=4\n")
         tm.ok(FlextInfraModGateEngine.native_findings(root, plan, targets))
         tm.that(capsys.readouterr().err, has=" hit=2 miss=2\n")
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_wave_share_bounds_every_batch_scan(cls, duplicate_project: Path) -> None:
+        """A scan run by a wave worker uses at most the share its wave left."""
+        root = cls._project(duplicate_project)
+        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
+        targets = u.Infra.ast_grep_scan_targets(root)
+        cls._RecordThreads.threads.clear()
+        tm.ok(
+            FlextInfraModGateEngine.native_findings(
+                root,
+                plan,
+                targets,
+                runner=cls._RecordThreads,
+                limits=(1, 1),
+            )
+        )
+        tm.that(len(cls._RecordThreads.threads), gt=0)
+        tm.that(max(cls._RecordThreads.threads), eq=1)
 
 
 __all__: list[str] = ["TestsFlextInfraCodemodScanCacheBatchProgress"]

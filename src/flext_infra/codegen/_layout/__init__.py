@@ -18,21 +18,17 @@ if TYPE_CHECKING:
     from flext_infra.codegen._layout.plan import FlextInfraCodegenLayoutPlan
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraCodegenLayoutApply": ".apply",
+    "FlextInfraCodegenLayoutFiles": ".files",
+    "FlextInfraCodegenLayoutGitignore": ".gitignore",
+    "FlextInfraCodegenLayoutPlan": ".plan",
+}
+__all__ = (
     "FlextInfraCodegenLayoutApply",
     "FlextInfraCodegenLayoutFiles",
     "FlextInfraCodegenLayoutGitignore",
     "FlextInfraCodegenLayoutPlan",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraCodegenLayoutApply": ".apply",
-        "FlextInfraCodegenLayoutFiles": ".files",
-        "FlextInfraCodegenLayoutGitignore": ".gitignore",
-        "FlextInfraCodegenLayoutPlan": ".plan",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

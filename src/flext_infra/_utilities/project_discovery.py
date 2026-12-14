@@ -12,15 +12,13 @@ from operator import attrgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flext_cli import u
-
-from flext_infra import c, config, m, r
+from flext_infra import c, config, m
 from flext_infra._utilities import (
     FlextInfraUtilitiesGit,
     FlextInfraUtilitiesIterationDirectory,
-    FlextInfraUtilitiesMiseBinary,
     FlextInfraUtilitiesProject,
     FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesRuntimeOwner,
 )
 
 if TYPE_CHECKING:
@@ -29,6 +27,7 @@ if TYPE_CHECKING:
 
 class FlextInfraUtilitiesProjectDiscovery(
     FlextInfraUtilitiesProject,
+    FlextInfraUtilitiesRuntimeOwner,
 ):
     """Static helpers for discovering governed project roots in a workspace."""
 
@@ -130,7 +129,11 @@ class FlextInfraUtilitiesProjectDiscovery(
         direct child holding a ``pyproject.toml`` re-entered the scope the
         manifest had just excluded, and lazy-init planned files for a directory
         the transaction has no participant for -- which aborts staging after the
-        phase root already exists on disk.
+        phase root already exists on disk. A Git linked worktree is a second
+        checkout of one repository, never a member of its own: only declared
+        submodules and non-Git project directories are members, and the
+        checkout's own Git facts decide it (worktree directory differs from the
+        shared common directory), never a path name.
 
         Returns:
             Every Python project this repository's Rope workspace owns.
@@ -174,6 +177,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                 else source_project.source_query(child / c.PYPROJECT_FILENAME, "isfile")
             )
             and not cls._is_nonparticipant(child, resolved_root, nonparticipants)
+            and not cls._is_linked_worktree(child)
         )
         return tuple(
             sorted(
@@ -722,7 +726,13 @@ class FlextInfraUtilitiesProjectDiscovery(
             for artifact in config.Infra.codegen.artifacts
             if artifact.source_scan_ignore and not artifact.retired_typing_root
         ) | {c.Infra.GIT_DIR}
-        source_paths = cls._source_scope_paths(directory)
+        source_paths = (
+            cls._source_scope_paths(directory)
+            if source_project is None
+            else source_project.source_scope_inventory(
+                directory, cls._source_scope_paths
+            )
+        )
         source_containers = frozenset(
             parent
             for path in source_paths
@@ -799,6 +809,9 @@ class FlextInfraUtilitiesProjectDiscovery(
     def _source_scope_paths(directory: Path) -> tuple[Path, ...]:
         """Return the one source inventory every discovery of a scope shares.
 
+        A discovery bound to a run's native project asks that project, which
+        answers each scope once per frozen read-only pass
+        (``source_scope_inventory``); unbound discoveries read here directly.
         Git owns the inventory of a checkout. The generator materializes a
         candidate workspace beside the mutation lock, inside the repository Git
         directory, and validates it without a checkout of its own; that
@@ -973,160 +986,6 @@ class FlextInfraUtilitiesProjectDiscovery(
         if runtime_root is None:
             runtime_root = cls.runtime_owner_root(project_root).unwrap()
         return runtime_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
-
-    @classmethod
-    def runtime_owner_root(cls, project_root: Path) -> p.Result[Path]:
-        """Resolve the common native runtime owner without suppressing failures.
-
-        Returns:
-            The elected physical root or the original discovery failure.
-
-        """
-        identity = FlextInfraUtilitiesGit.git_show_toplevel(
-            m.Infra.GitRepoRequest(repo_root=project_root),
-        )
-        if identity.failure:
-            return r[Path].from_failure(identity)
-        git_root = identity.value.repository_root.resolve()
-        submitted = project_root.expanduser().resolve()
-        project = cls.nearest_project_root(git_root, submitted) or git_root
-        return cls._local_runtime_root(project, git_root)
-
-    @classmethod
-    def _local_runtime_root(cls, project_root: Path, git_root: Path) -> p.Result[Path]:
-        """Elect the physical runtime from Git attachment and native UV scope.
-
-        Returns:
-            The declared runtime owner or the original discovery failure.
-
-        """
-        runtime = FlextInfraUtilitiesGit.git_repository_root(
-            m.Infra.GitRepoRequest(repo_root=project_root)
-        )
-        if runtime.failure:
-            return r[Path].from_failure(runtime)
-        attached = runtime.value.repository_root.resolve()
-        if attached != git_root and (attached / c.PYPROJECT_FILENAME).is_file():
-            declarations = FlextInfraUtilitiesGit.git_submodule_declarations(attached)
-            if declarations.failure:
-                return r[Path].from_failure(declarations)
-            if not any(
-                (attached / member.path).resolve() == git_root
-                for member in declarations.value
-            ):
-                return r[Path].fail(
-                    f"attached runtime has no original member declaration: {git_root}"
-                )
-            return r[Path].ok(attached)
-        scope = cls._native_resolution_scope(project_root, git_root)
-        if scope.failure:
-            return r[Path].from_failure(scope)
-        return (
-            cls._native_resolution_owner(project_root, scope.value)
-            if scope.value != project_root
-            else r[Path].ok(project_root)
-        )
-
-    @classmethod
-    def _native_resolution_scope(
-        cls, project_root: Path, git_root: Path
-    ) -> p.Result[Path]:
-        """Authenticate a Python ancestor before requiring its native reader.
-
-        Returns:
-            The native discovery scope or the original ownership failure.
-
-        """
-        enclosing = next(
-            (
-                parent
-                for parent in project_root.parents
-                if (project_root == git_root or parent.is_relative_to(git_root))
-                and (parent / c.PYPROJECT_FILENAME).is_file()
-            ),
-            None,
-        )
-        if enclosing is None:
-            return r[Path].ok(project_root)
-        return cls._enclosing_git_scope(project_root, enclosing)
-
-    @staticmethod
-    def _enclosing_git_scope(project_root: Path, enclosing: Path) -> p.Result[Path]:
-        """Reconcile an enclosing manifest with its authenticated Git ownership.
-
-        Returns:
-            The containing Git scope or the original ownership failure.
-
-        """
-        result_type = r[Path]
-        ownership = FlextInfraUtilitiesGit.git_mutation_scope(
-            m.Infra.GitRepoRequest(repo_root=enclosing),
-        )
-        if ownership.failure:
-            return result_type.from_failure(ownership)
-        if ownership.value.git_dir is None:
-            return result_type.ok(project_root)
-        identity = FlextInfraUtilitiesGit.git_show_toplevel(
-            m.Infra.GitRepoRequest(repo_root=enclosing),
-        )
-        if identity.failure:
-            return result_type.from_failure(identity)
-        scope = identity.value.repository_root.resolve()
-        if not project_root.is_relative_to(scope):
-            return result_type.fail(
-                "native association is outside its containing Git repository",
-            )
-        return result_type.ok(
-            scope if (scope / c.PYPROJECT_FILENAME).is_file() else enclosing,
-        )
-
-    @staticmethod
-    def _native_resolution_owner(
-        project_root: Path, reader_root: Path
-    ) -> p.Result[Path]:
-        """Let managed UV resolve membership, including native exclusions.
-
-        Returns:
-            The authenticated native owner or the original discovery failure.
-
-        """
-        result_type = r[Path]
-        identity = FlextInfraUtilitiesGit.git_show_toplevel(
-            m.Infra.GitRepoRequest(repo_root=reader_root),
-        )
-        if identity.failure:
-            return result_type.from_failure(identity)
-        git_root = identity.value.repository_root.resolve()
-        binary = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
-            c.Infra.UV, reader_root
-        )
-        if binary.failure:
-            return result_type.from_failure(binary)
-        discovered = u.Cli.run_raw(
-            (str(binary.value), "workspace", "dir", "--project", str(project_root)),
-            cwd=project_root,
-            timeout=c.Infra.TIMEOUT_SHORT,
-            options=m.Cli.ProcessOptions(
-                env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
-            ),
-        )
-        if discovered.failure:
-            return result_type.from_failure(discovered)
-        process = discovered.value
-        if not u.Cli.process_succeeded(process.outcome) or process.stderr.strip():
-            return result_type.fail(process.stderr or process.stdout)
-        owner = Path(process.stdout.strip())
-        if (
-            not owner.is_absolute()
-            or not owner.is_dir()
-            or not owner.resolve().is_relative_to(git_root)
-            or not project_root.is_relative_to(owner.resolve())
-        ):
-            return result_type.fail(
-                f"native UV workspace owner leaves the project's Git boundary: {owner}",
-            )
-        return result_type.ok(owner.resolve())
 
     @classmethod
     def runtime_python(

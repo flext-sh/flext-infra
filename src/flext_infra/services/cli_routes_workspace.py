@@ -9,7 +9,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, check, config, docs, infra, m, p, r, t, u, workspace
+from flext_infra import c, config, infra, m, p, r, t, u
+from flext_infra.check import FlextInfraGateRegistry
+from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
+from flext_infra.workspace import (
+    FlextInfraNativeSetup,
+    FlextInfraWorkspaceDetector,
+    FlextInfraWorkspaceEnvironmentProvenance,
+    FlextInfraWorkspaceFleetGaps,
+    FlextInfraWorkspaceFlextEditable,
+    FlextInfraWorkspaceLockCompleteness,
+    FlextInfraWorkspacePropagation,
+    FlextInfraWorkspaceSetupIntegration,
+)
 
 
 class FlextInfraWorkspaceRoutes:
@@ -25,7 +37,7 @@ class FlextInfraWorkspaceRoutes:
             The observation count or the original setup failure.
 
         """
-        return workspace.FlextInfraNativeSetup.qualify_pending(
+        return FlextInfraNativeSetup.qualify_pending(
             params.repository_root,
             params.pending_report,
         )
@@ -40,7 +52,7 @@ class FlextInfraWorkspaceRoutes:
             The eligible count or the original provenance failure.
 
         """
-        selected = workspace.FlextInfraWorkspaceEnvironmentProvenance.editable_members(
+        selected = FlextInfraWorkspaceEnvironmentProvenance.editable_members(
             params.repository_root,
         )
         if selected.failure:
@@ -80,8 +92,13 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(
             c.Infra.VERB_NATIVE_GATE, params.repository_root, budget
         ):
-            result = u.Cli.run_raw(
-                params.argv, cwd=params.repository_root, capture=False
+            result = u.Cli.run(
+                params.argv,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=params.repository_root,
+                    output=c.Cli.ProcessOutputMode.INHERIT,
+                ),
             )
         if result.failure:
             return r[int].from_failure(result)
@@ -102,10 +119,14 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        gate = {
-            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-        }.get(execution_mode, c.Infra.VERB_TEST)
+        # The commit hook's incremental tests admit in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        gate = u.Infra.gate_admission_commit_gate(
+            {
+                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+            }.get(execution_mode, c.Infra.VERB_TEST)
+        )
         if full:
             u.Infra.gate_repeat_refuse(
                 gate,
@@ -150,7 +171,7 @@ class FlextInfraWorkspaceRoutes:
 
     @staticmethod
     def _detect_workspace(
-        params: workspace.FlextInfraWorkspaceDetector,
+        params: FlextInfraWorkspaceDetector,
     ) -> p.Result[str]:
         """Expose the detected profile's wire value through the CLI transport.
 
@@ -158,7 +179,7 @@ class FlextInfraWorkspaceRoutes:
             The profile string or the unchanged detection failure.
 
         """
-        return workspace.FlextInfraWorkspaceDetector.execute_command(params).map(
+        return FlextInfraWorkspaceDetector.execute_command(params).map(
             lambda profile: profile.value,
         )
 
@@ -218,9 +239,7 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(loaded)
         inputs = loaded.value
         make = inputs.spec.make
-        spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-            root, inputs=inputs
-        )
+        spec = FlextInfraWorkspaceDetector.load_workspace_spec(root, inputs=inputs)
         if spec.failure:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects
@@ -247,7 +266,7 @@ class FlextInfraWorkspaceRoutes:
             None
             if complete
             else u.Infra.gate_admission_check_budget(
-                check.FlextInfraGateRegistry(
+                FlextInfraGateRegistry(
                     project_gates=make.project_check_gates
                 ).check_budget_seconds(
                     make.check_gates_default,
@@ -259,8 +278,10 @@ class FlextInfraWorkspaceRoutes:
         )
         # A converging check writes the workspace, so its admission gate is a
         # mutating one and serializes with other mutating routes per workspace.
-        admission_gate = u.Infra.gate_admission_check_gate(
-            complete=complete, converge=converge
+        # The commit hook's primary check admits in the interactive class
+        # (ADR-032 amendment 2026-12-11 item 3).
+        admission_gate = u.Infra.gate_admission_commit_gate(
+            u.Infra.gate_admission_check_gate(complete=complete, converge=converge)
         )
         if complete:
             u.Infra.gate_repeat_refuse(
@@ -276,9 +297,15 @@ class FlextInfraWorkspaceRoutes:
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
         # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health.
-        for covered in (root, *(root / member.path for member in members)):
-            u.Infra.gate_health_record(covered, "check", success=result.success)
+        # heavy verbs (``make mod`` in a member) read this run's health. The
+        # commit hook and CI cover the invoked repository only.
+        covered = (
+            (root,)
+            if params.scope == c.Infra.CodegenConformScope.SELF
+            else (root, *(root / member.path for member in members))
+        )
+        for project in covered:
+            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod
@@ -295,14 +322,17 @@ class FlextInfraWorkspaceRoutes:
             timeout or signal preserved.
 
         """
-        outcome = u.Cli.run_raw(
+        outcome = u.Cli.run(
             (c.Infra.MAKE, "-C", str(root), c.Infra.MAKE_TARGET_CONVERGE_ALL),
-            cwd=root,
-            timeout=(
-                config.Infra.gate_admission.converge.budget_seconds
-                + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+            m.Cli.RunRequest(
+                check=False,
+                cwd=root,
+                timeout=(
+                    config.Infra.gate_admission.converge.budget_seconds
+                    + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
+                ),
+                output=c.Cli.ProcessOutputMode.INHERIT,
             ),
-            capture=False,
         )
         if outcome.failure:
             return r[int].from_failure(outcome)
@@ -326,6 +356,12 @@ class FlextInfraWorkspaceRoutes:
             params.phase == c.Infra.CheckPhase.COMPLETE
             and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
         )
+        # Lock freshness is the read-only prerequisite of every check phase and
+        # context (FLEXT ADR-030): after convergence the declarations must still
+        # match the committed lock, which only `make upg` writes.
+        fresh = FlextInfraWorkspaceLockCompleteness.verify_lock(root)
+        if fresh.failure:
+            return r[bool].from_failure(fresh)
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)
@@ -342,7 +378,7 @@ class FlextInfraWorkspaceRoutes:
         )
         if conformed.failure:
             return r[bool].from_failure(conformed)
-        for service in (docs.FlextInfraDocValidator, docs.FlextInfraDocAuditor):
+        for service in (FlextInfraDocValidator, FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,
                 output_dir=make.docs.reports_dir,
@@ -374,12 +410,12 @@ class FlextInfraWorkspaceRoutes:
         )
 
         def runtime_identity(gates: Sequence[str]) -> p.Result[str]:
-            return check.FlextInfraGateRegistry(
+            return FlextInfraGateRegistry(
                 project_gates=inputs.spec.make.project_check_gates
             ).runtime_identity(
                 gates,
                 installed_identity=(
-                    workspace.FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
+                    FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
                 ),
             )
 
@@ -390,83 +426,25 @@ class FlextInfraWorkspaceRoutes:
             read_runtime_identity=runtime_identity,
         ).map(lambda report: report.process.raw_return_code)
 
-    @staticmethod
-    def _attestation_context(
-        workspace_path: str,
-    ) -> p.Result[p.Infra.WorkspaceRuntimeContext]:
-        """Elect the runtime context for one attestation request.
-
-        Returns:
-            The elected runtime context or its first election failure.
-
-        """
-        return workspace.FlextInfraWorkspaceDetector.resolution_context(
-            Path(workspace_path).expanduser().resolve()
-        )
-
-    @classmethod
-    def _create_gate_attestation(
-        cls,
-        params: p.Infra.GateAttestationCreateRequest,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Sign one original receipt without publishing repository state.
-
-        Returns:
-            The signed stage proof or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(context)
-        return u.Infra.git_create_gate_attestation(params, context.value)
-
-    @classmethod
-    def _verify_gate_attestation(
-        cls,
-        params: p.Infra.GateAttestationVerifyRequest,
-    ) -> p.Result[p.Infra.GateAttestationReport]:
-        """Verify one signed stage proof against the elected live runtime.
-
-        Returns:
-            The verified stage proof or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateAttestationReport].from_failure(context)
-        return u.Infra.git_verify_gate_attestation(params, context.value)
-
     @classmethod
     def _verify_tree_attestation(
         cls,
         params: p.Infra.GateTreeAttestationVerifyRequest,
     ) -> p.Result[p.Infra.GateTreeAttestationReport]:
-        """Verify that signed proofs cover every required gate of one tree.
+        """Verify that signed v4 tags cover every required gate of one tree.
 
         Returns:
-            One verified proof per gate, or every refusal reason.
+            The proving tag per gate, or every refusal reason.
 
         """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateTreeAttestationReport].from_failure(context)
-        return u.Infra.git_verify_tree_attestation(params, context.value)
-
-    @classmethod
-    def _admit_gate_candidate(
-        cls,
-        params: p.Infra.GateCandidateAdmissionRequest,
-    ) -> p.Result[p.Infra.GateCandidateAdmissionReport]:
-        """Admit one exact candidate against a signed stage proof.
-
-        Returns:
-            The admission decision or the original verification failure.
-
-        """
-        context = cls._attestation_context(params.workspace)
-        if context.failure:
-            return r[p.Infra.GateCandidateAdmissionReport].from_failure(context)
-        return u.Infra.git_admit_gate_candidate(params, context.value)
+        lane = Path(params.workspace).expanduser().resolve()
+        resolved = u.Infra.git_revision_tree(lane, params.revision)
+        if resolved.failure:
+            return r[p.Infra.GateTreeAttestationReport].from_failure(resolved)
+        tree = resolved.value
+        return u.Infra.git_verify_tree_attestation(
+            tree, lane, tuple(params.expected_gates)
+        ).map(lambda tags: m.Infra.GateTreeAttestationReport(tree_sha=tree, tags=tags))
 
     @staticmethod
     def release_routes() -> tuple[p.Cli.ResultCommandRoute, ...]:
@@ -512,31 +490,10 @@ class FlextInfraWorkspaceRoutes:
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(
-                name="create-gate-attestation",
-                help_text="Sign one original receipt as an immutable stage proof",
-                model_cls=m.Infra.GateAttestationCreateRequest,
-                handler=cls._create_gate_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="verify-gate-attestation",
-                help_text="Verify one signed stage proof against the live runtime",
-                model_cls=m.Infra.GateAttestationVerifyRequest,
-                handler=cls._verify_gate_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
                 name="verify-tree-attestation",
                 help_text="Prove every required gate of one tree from signed tags",
                 model_cls=m.Infra.GateTreeAttestationVerifyRequest,
                 handler=cls._verify_tree_attestation,
-                success_formatter=cls._payload_json_formatter,
-            ),
-            m.Cli.ResultCommandRoute(
-                name="admit-gate-candidate",
-                help_text="Admit an exact candidate against a signed stage proof",
-                model_cls=m.Infra.GateCandidateAdmissionRequest,
-                handler=cls._admit_gate_candidate,
                 success_formatter=cls._payload_json_formatter,
             ),
             m.Cli.ResultCommandRoute(
@@ -546,8 +503,8 @@ class FlextInfraWorkspaceRoutes:
                     "open PRs, unmerged branches, violation counts, standards "
                     "presence) and publish the receipt"
                 ),
-                model_cls=workspace.FlextInfraWorkspaceFleetGaps,
-                handler=workspace.FlextInfraWorkspaceFleetGaps.execute_command,
+                model_cls=FlextInfraWorkspaceFleetGaps,
+                handler=FlextInfraWorkspaceFleetGaps.execute_command,
                 success_formatter=cls._payload_json_formatter,
             ),
             *u.Infra.result_routes((
@@ -555,14 +512,14 @@ class FlextInfraWorkspaceRoutes:
                     "authorize-environments",
                     "Authorize existing direnv projections in governed local checkouts",
                     m.Infra.WorkspaceRequest,
-                    workspace.FlextInfraWorkspaceSetupIntegration.authorize_environments,
+                    FlextInfraWorkspaceSetupIntegration.authorize_environments,
                     None,
                 ),
                 (
                     "install-hooks",
                     "Install or retire setup's managed local Git hook sections",
                     m.Infra.WorkspaceRequest,
-                    workspace.FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    FlextInfraWorkspaceSetupIntegration.install_hooks,
                     None,
                 ),
                 (
@@ -628,34 +585,34 @@ class FlextInfraWorkspaceRoutes:
                         "--flext-root remove the receipt"
                     ),
                     m.Infra.FlextEditableRequest,
-                    workspace.FlextInfraWorkspaceFlextEditable.execute_request,
+                    FlextInfraWorkspaceFlextEditable.execute_request,
                     None,
                 ),
                 (
                     "verify-environment",
                     "Verify live workspace editable provenance",
                     m.Infra.WorkspaceRequest,
-                    workspace.FlextInfraWorkspaceEnvironmentProvenance.execute_request,
+                    FlextInfraWorkspaceEnvironmentProvenance.execute_request,
                     "workspace editable provenance verified",
                 ),
                 (
                     "verify-lock",
                     "Verify the committed uv.lock carries every referenced package",
                     m.Infra.WorkspaceRequest,
-                    workspace.FlextInfraWorkspaceLockCompleteness.execute_request,
+                    FlextInfraWorkspaceLockCompleteness.execute_request,
                     "lock completeness verified",
                 ),
                 (
                     "detect",
                     "Detect workspace or standalone mode",
-                    workspace.FlextInfraWorkspaceDetector,
+                    FlextInfraWorkspaceDetector,
                     cls._detect_workspace,
                     None,
                 ),
                 (
                     "propagate",
                     "Publish this workspace's flext-infra to every member",
-                    workspace.FlextInfraWorkspacePropagation,
+                    FlextInfraWorkspacePropagation,
                     infra.workspace_propagate,
                     None,
                 ),

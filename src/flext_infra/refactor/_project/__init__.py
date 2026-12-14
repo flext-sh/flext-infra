@@ -20,17 +20,13 @@ if TYPE_CHECKING:
     )
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraRefactorProjectClassifierDeps": ".classifier_deps",
+    "FlextInfraRefactorProjectClassifierFamily": ".classifier_family",
+}
+__all__ = (
     "FlextInfraRefactorProjectClassifierDeps",
     "FlextInfraRefactorProjectClassifierFamily",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraRefactorProjectClassifierDeps": ".classifier_deps",
-        "FlextInfraRefactorProjectClassifierFamily": ".classifier_family",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

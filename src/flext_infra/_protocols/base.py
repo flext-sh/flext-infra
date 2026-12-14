@@ -256,22 +256,6 @@ class FlextInfraProtocolsBase:
             ...
 
     @runtime_checkable
-    class ExternalCacheDirectory(Protocol):
-        """Shared consumer contract for declared tool cache placement."""
-
-        @property
-        def data_home_environment_variable(self) -> str: ...
-
-        @property
-        def user_home_environment_variable(self) -> str: ...
-
-        @property
-        def home_cache_directory(self) -> Path: ...
-
-        @property
-        def external_storage_directory(self) -> Path: ...
-
-    @runtime_checkable
     class PytestStopController(Protocol):
         """Native distributed controller's mutable stop request."""
 
@@ -335,30 +319,6 @@ class FlextInfraProtocolsBase:
             sources: Mapping[Path, str],
             decisions: Sequence[FlextInfraProtocolsRefactor.SemanticRenameDecision],
         ) -> tuple[Mapping[Path, str | None], tuple[tuple[Path, Path], ...]]: ...
-
-    @runtime_checkable
-    class GateAttestationRuntimeContext(Protocol):
-        """Read-only elected resolution inputs the toolchain trust anchor hashes.
-
-        The attestation layer never resolves the workspace itself: the caller
-        elects the current runtime context once at the workspace boundary and
-        provides it explicitly, keeping the dependency direction downward.
-        """
-
-        @property
-        def runtime_root(self) -> Path:
-            """Physical runtime owner of the elected resolution input."""
-            ...
-
-        @property
-        def pyproject_path(self) -> Path:
-            """Declaration file the resolver elected."""
-            ...
-
-        @property
-        def lock_path(self) -> Path:
-            """Lock file the resolver elected."""
-            ...
 
     @runtime_checkable
     class RuleDeltaSpec(Protocol):
@@ -522,6 +482,9 @@ class FlextInfraProtocolsBase:
             declared_files: tuple[
                 FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
             ] = (),
+            source_project: (
+                FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
+            ) = None,
         ) -> p.Result[FlextInfraProtocolsDocsGeneration.DocsGenerationBundle]:
             """Freeze one configured inventory and its consumed inputs."""
             ...

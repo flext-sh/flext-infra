@@ -8,13 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, tm, u
+import flext_infra
+from tests import c, m, tm, u
+
+# Real codemod projection work dominates this module; measured up to 2.62 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodGeneratedModuleUtility:
     """A rule matching ``generated-module`` reaches generated files only."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_module_utility_selects_only_generator_projections(
         tmp_path: Path,
     ) -> None:
@@ -58,14 +64,17 @@ class TestsFlextInfraCodemodGeneratedModuleUtility:
             f"value = 1\n{c.Infra.AUTOGEN_HEADER}\n", encoding=c.DEFAULT_ENCODING
         )
         matched = tm.ok(
-            u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(catalog / "sgconfig.yml"),
-                "--files-with-matches",
-                str(sources),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--files-with-matches",
+                    str(sources),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
         )
         tm.that(
             {Path(line).name for line in matched.splitlines()},

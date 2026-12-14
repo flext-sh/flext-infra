@@ -78,7 +78,8 @@ class FlextInfraModelsConfigProvider:
             m.Field(
                 min_length=1,
                 description=(
-                    "Branches whose pushes trigger the generated CI workflow. "
+                    "Base branches whose pull requests trigger the generated CI "
+                    "workflow; their pushes run no CI. "
                     "Config owns this list: the renderer adds only the repository's "
                     "own integration branch, so no fleet name is hardcoded in code."
                 ),

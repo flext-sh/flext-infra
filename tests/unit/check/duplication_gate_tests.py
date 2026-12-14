@@ -9,12 +9,17 @@ from __future__ import annotations
 from collections.abc import Generator
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.gates import FlextInfraGatesDuplication
 from tests import c, m, p, t, tm, u
 
+# Real duplication scanning dominates this module; measured up to 4.62 s at
+# load5 55 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
-@c.Tests.MARK.usefixtures("_ci_context")
+
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("_ci_context")
 class TestsFlextInfraDuplicationGate:
     """Exercise observable gate behavior with the real setup-provisioned tool.
 
@@ -22,7 +27,7 @@ class TestsFlextInfraDuplicationGate:
     host a unit test never reaches, so it is typed NOT EXECUTED there.
     """
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def _ci_context() -> Generator[None]:
         ci = config.Infra.codegen.make.ci
@@ -46,6 +51,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
     def _ctx(root: Path) -> p.Infra.GateContext:
         return m.Infra.GateContext(repository_root=root, reports_dir=root / "reports")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_workspace_scope_is_a_blocking_failure(self, tmp_path: Path) -> None:
         """Test empty workspace scope is a blocking failure."""
         project = tmp_path / "missing-project"
@@ -135,6 +141,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             )
         return root
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_trees_enter_the_scan_and_fail_on_clones(
         self,
         tmp_path: Path,
@@ -150,6 +157,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             has="charts/values.yaml",
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_trees_stay_outside_the_scan(self, tmp_path: Path) -> None:
         """Without a declaration the canonical Python discovery owns the scope."""
         root = self._governed_with_declared_trees(tmp_path, declare_trees=False)
@@ -200,6 +208,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         u.Tests.declare_workspace_projects(root, ("fixture-dup", "fixture-dup-extra"))
         return root
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_scan_never_reaches_a_prefix_named_sibling(
         self,
         tmp_path: Path,
@@ -265,6 +274,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             (package / "second.py").write_text(block, encoding="utf-8")
         return root
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlapping_scope_never_reports_a_file_as_its_own_clone(
         self,
         tmp_path: Path,
@@ -300,6 +310,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             has="charts/values.yaml",
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_language_clones_stay_outside_the_scan(
         self,
         tmp_path: Path,
@@ -329,7 +340,8 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.ok(execution.result.passed)
         tm.that(execution.issues, eq=())
 
-    @c.Tests.MARK.parametrize("same_file", (False, True))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("same_file", (False, True))
     def test_python_clone_is_reported(self, tmp_path: Path, *, same_file: bool) -> None:
         """Distinct clone spans block within one file and across files."""
         root = self._governed_with_python_clone(tmp_path, same_file=same_file)
@@ -416,6 +428,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             )
         return root
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fleet_scope_reports_a_cross_project_clone(self, tmp_path: Path) -> None:
         """Two declared members sharing a block are one cross-project finding."""
         root = self._governed_with_fleet_members(tmp_path, enable_fleet=True)
@@ -427,6 +440,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.that(text, has="peer-alpha")
         tm.that(text, has="peer-beta")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fleet_disabled_ignores_member_projects(self, tmp_path: Path) -> None:
         """An explicit fleet=false keeps member projects out of scope."""
         root = self._governed_with_fleet_members(tmp_path, enable_fleet=False)
@@ -439,6 +453,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             msg="; ".join(issue.formatted for issue in execution.issues),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_default_fleet_scope_follows_typed_overrides(self, tmp_path: Path) -> None:
         """An omitted fleet declaration follows the canonical typed default."""
         root = self._governed_with_fleet_members(tmp_path, enable_fleet=None)
@@ -494,6 +509,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             )
         return project, external
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_comparison_root_clone_is_a_project_finding(self, tmp_path: Path) -> None:
         """A declared external root joins the scan; the clone stays project-owned."""
         project, _external = self._comparison_workspace(
@@ -518,6 +534,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         ).get("runs")
         tm.ok(isinstance(runs, list) and len(runs) >= 1)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_comparison_root_degrades_with_a_recorded_note(
         self, tmp_path: Path
     ) -> None:
@@ -533,6 +550,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.ok(execution.result.passed)
         tm.that(execution.raw_output, has="comparison roots skipped (absent)")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_comparison_root_keeps_project_isolated(
         self, tmp_path: Path
     ) -> None:
@@ -553,6 +571,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         text = " ".join(f"{issue.file} {issue.message}" for issue in execution.issues)
         tm.fail("external-library" in text)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlapping_comparison_root_never_double_scans(
         self, tmp_path: Path
     ) -> None:
@@ -621,6 +640,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         )
         return u.Cli.json_as_mapping(mapping.get("counts", {}))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_project_overlay_glob_skips_the_declared_surface(
         self, tmp_path: Path
     ) -> None:
@@ -640,6 +660,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         )
         tm.that(self._rendered_jscpd_config(root).get("ignore"), has="**/first.py")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preamble_only_clone_is_retained_evidence_not_a_failure(
         self, tmp_path: Path
     ) -> None:
@@ -701,6 +722,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
             eq=1,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bodies_above_floor_with_import_overlap_still_block(
         self, tmp_path: Path
     ) -> None:
@@ -738,6 +760,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.fail(execution.result.passed)
         tm.that(self._assessment_counts(root).get("unresolved"), eq=1)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_project_overlay_keeps_the_canonical_render(
         self, tmp_path: Path
     ) -> None:
@@ -750,6 +773,7 @@ def normalize_records(records: list[str]) -> tuple[str, ...]:
         tm.fail("project overlay merged" in execution.raw_output)
         tm.fail("**/first.py" in str(self._rendered_jscpd_config(root).get("ignore")))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_malformed_project_overlay_fails_closed(self, tmp_path: Path) -> None:
         """An overlay key the schema forbids blocks the gate with its cause."""
         root = self._governed_with_python_clone(tmp_path, same_file=False)

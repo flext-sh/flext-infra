@@ -60,6 +60,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
                         + f"\n{c.Infra.CODEMOD_SNAPSHOT_REFRESH_HINT}",
                     )
             with tempfile.TemporaryDirectory(
+                dir=root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH,
                 prefix="mod-rule-fixtures-",
             ) as temp_dir:
                 temp_root = Path(temp_dir) / config_root.name
@@ -113,6 +114,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
             if not owner_is_governed:
                 continue
             with tempfile.TemporaryDirectory(
+                dir=root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH,
                 prefix="mod-rule-snapshots-",
             ) as temp_dir:
                 temp_root = Path(temp_dir) / config_root.name
@@ -187,7 +189,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         for rule in rules:
             owner = FlextInfraCodemodSnapshotReconciler.config_root(rule)
             rules_by_owner.setdefault(owner, []).append(rule)
-        scratch = Path(tempfile.gettempdir())
+        scratch = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         owners: list[tuple[Path, Sequence[Path], bool]] = []
         for config_root, owner_rules in sorted(rules_by_owner.items()):
             if scratch.resolve().is_relative_to(config_root.resolve()):
@@ -201,6 +203,8 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
                     for governed_root in governed_roots
                 ),
             ))
+        if owners:
+            u.Cli.ensure_dir(scratch).unwrap()
         return tuple(owners)
 
     @staticmethod
@@ -313,9 +317,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         ))
         sensitive = u.Infra.codemod_binding_sensitive(bodies)
         for rule in sorted(source_rules):
-            documents = u.Cli.yaml_parse_documents(
-                u.Cli.files_read_text(rule).unwrap()
-            ).unwrap()
+            documents = u.Cli.yaml_load_documents(rule).unwrap()
             temp_rule = temp_root / rule.relative_to(config_root)
             rendered: list[t.JsonMapping] = []
             for document in documents:
@@ -339,9 +341,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         """Replace each staged multi-document utility file with one file per id."""
         for directory in util_dirs:
             for utility in sorted(directory.rglob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-                documents = u.Cli.yaml_parse_documents(
-                    u.Cli.files_read_text(utility).unwrap()
-                ).unwrap()
+                documents = u.Cli.yaml_load_documents(utility).unwrap()
                 if len(documents) <= 1:
                     continue
                 temp_utility = temp_root / utility.relative_to(config_root)
@@ -370,9 +370,7 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
             if not directory.is_dir():
                 continue
             for utility in sorted(directory.rglob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-                for document in u.Cli.yaml_parse_documents(
-                    u.Cli.files_read_text(utility).unwrap()
-                ).unwrap():
+                for document in u.Cli.yaml_load_documents(utility).unwrap():
                     body = document.get("rule")
                     if isinstance(body, Mapping):
                         bodies[str(document["id"])] = body

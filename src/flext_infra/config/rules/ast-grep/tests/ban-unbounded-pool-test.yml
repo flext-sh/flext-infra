@@ -1,0 +1,27 @@
+id: ban-unbounded-pool
+# `valid` MUST NOT match: the budgeted helpers, strings and comments.
+valid:
+- pool = u.Infra.bounded_pool(requested, items=len(jobs))
+- width = u.Infra.pool_width(requested, per_worker_gib=gib)
+- cpus = u.Infra.process_cpus()
+- message = "ThreadPoolExecutor and os.cpu_count are banned"
+- "# never call os.process_cpu_count() here"
+- run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(len(jobs)))
+- run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(wave_width))
+# `invalid` MUST match: every unbounded pool and every direct CPU count.
+invalid:
+- pool = ThreadPoolExecutor(max_workers=4)
+- pool = ProcessPoolExecutor()
+- pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(tools))
+- pool = futures.ProcessPoolExecutor(max_workers=cpus)
+- cpus = os.cpu_count()
+- cpus = os.process_cpu_count() or 1
+- cpus = multiprocessing.cpu_count()
+- pool = multiprocessing.Pool(4)
+- pool = multiprocessing.pool.ThreadPool(4)
+- run_in_signal_wave(jobs, max_workers=len(jobs))
+- run_in_signal_wave(jobs, max_workers=4)
+- run_in_signal_wave(jobs, max_workers=self._gate_parallelism(len(jobs)))
+- run_in_signal_wave(jobs, max_workers=wave_width)
+- run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(1) + 9)
+- run_in_signal_wave(jobs, max_workers=u.Infra.pool_width(1) + len(jobs))

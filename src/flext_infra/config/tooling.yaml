@@ -1,6 +1,6 @@
 Infra:
   tooling:
-    # EXTERMINATED: mypy/pyright removed from fleet. Kept for local compatibility only. DO NOT ADD NEW RULES.
+    # mypy/pyright are retired from the fleet: no table is projected for them.
     # Canonical validated native tooling policy; diagnostics remain blocking.
     raw-check-receipt-suffix: .raw.log
     derived-tool-roots: [ deptry, pyrefly, pytest, ruff, vulture ]
@@ -11,44 +11,6 @@ Infra:
     # Native options are free key/value pairs, grouped by their tool table.
     # The same catalog drives modernization and every projected template.
     settings:
-      # Passive local compatibility only; use in managed development is discouraged.
-      mypy:
-      - [ plugins, [ pydantic.mypy ] ]
-      - [ allow_redefinition, true ]
-      - [ check_untyped_defs, true ]
-      - [ extra_checks, true ]
-      - [ follow_untyped_imports, true ]
-      - [ local_partial_types, true ]
-      - [ no_implicit_reexport, true ]
-      - [ show_traceback, true ]
-      - [ strict_equality, true ]
-      - [ warn_redundant_casts, true ]
-      - [ warn_return_any, true ]
-      - [ warn_unreachable, true ]
-      - [ warn_unused_ignores, true ]
-      - [ follow_imports, normal ]
-      pydantic-mypy:
-      - [ init_forbid_extra, true ]
-      - [ init_typed, true ]
-      - [ warn_required_dynamic_aliases, true ]
-      pyright:
-      - [ pythonPlatform, Linux ]
-      - [ reportCallIssue, error ]
-      - [ reportConstantRedefinition, error ]
-      - [ reportIncompatibleMethodOverride, error ]
-      - [ reportInconsistentConstructor, error ]
-      - [ reportMissingImports, error ]
-      - [ reportMissingModuleSource, error ]
-      - [ reportPrivateUsage, error ]
-      - [ reportUnnecessaryCast, error ]
-      - [ reportUnnecessaryComparison, error ]
-      - [ reportUnnecessaryIsInstance, error ]
-      - [ reportUnusedClass, error ]
-      - [ reportUnusedFunction, error ]
-      - [ reportUnusedImport, error ]
-      - [ reportUnusedVariable, error ]
-      - [ typeCheckingMode, strict ]
-      - [ useLibraryCodeForTypes, true ]
       codespell:
       - [ check-filenames, true ]
       - [ ignore-words-list, 'crate,nd' ]
@@ -142,6 +104,7 @@ Infra:
       - [ optional_dependencies_dev_groups, [ dev ] ]
       coverage.run:
       - [ source, [ src ] ]
+      - [ branch, true ]
       - [ omit, [ "*/dependency_injector/providers.pyx", "*/protocols.py", "*/_protocols/*" ] ]
       coverage.report:
       - [ show_missing, true ]
@@ -169,10 +132,11 @@ Infra:
       - [ asyncio_default_fixture_loop_scope, function ]
       - [ python_files, [ "*_test.py", "*_tests.py", "test_*.py" ] ]
       - [ testpaths, [ tests ] ]
-      - [ minversion, "8.0" ]
+      - [ minversion, "9.1.1" ]
       - [ python_classes, [ "Test*" ] ]
-      - [ filterwarnings, [ error, "once::pytest.PytestAssertRewriteWarning" ] ]
-      - [ addopts, [ --benchmark-disable, --strict-markers, --markdown-docs, --durations=10 ] ]
+      - [ empty_parameter_set_mark, fail_at_collect ]
+      - [ filterwarnings, [ error ] ]
+      - [ addopts, [ --benchmark-disable, --strict, --markdown-docs, --durations=10 ] ]
       - [ timeout, 20 ]
       # POSIX signal delivery fails the item loudly; the thread mechanism calls
       # os._exit(1) and silently kills the xdist worker. pytest-timeout falls
@@ -402,14 +366,13 @@ Infra:
           # canonical projection shape, so the rule is structurally
           # incompatible with the architecture.
           - non-empty-init-module
-          # make check never deletes information. The lint
-          # repair applies safe fixes only (make.ruff.lint_fix rejects
-          # --unsafe-fixes), and these rules are never auto-fixed at all,
-          # because their fixes delete a diagnostic print, an assignment, a
-          # redefinition, a duplicated key/value/test case or a version block
-          # (print once deleted print(..., file=sys.stderr) from a consumer
-          # script and turned its failures silent). Ruff keeps reporting them;
-          # the author decides. Also guards direct and IDE Ruff runs.
+          # make check never deletes information. Its mandatory lint repair
+          # channel includes --unsafe-fixes; the explicit unfixable policy
+          # above excludes destructive repairs that delete a diagnostic print,
+          # an assignment, a redefinition, a duplicated key/value/test case or
+          # a version block (print once deleted print(..., file=sys.stderr)
+          # from a consumer script and turned its failures silent). Ruff keeps
+          # reporting them; the author decides. Also guards direct and IDE Ruff runs.
           # OPERATOR LAW 2026-10-05 (direct order, OBLIGATORY, NEVER DISABLED
           # AGAIN): `make check` ALWAYS applies Ruff's unsafe fixes — the
           # mandatory lint_fix surface carries --unsafe-fix in codegen.yaml
@@ -552,15 +515,17 @@ Infra:
           cosmos-docgen:
             workers: 4
           # dc-finan measured 2026-11-13 (20 cores, shared host): cold suite,
-          # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. The critical
-          # path is two suites still spawning `python -m`; their in-process
-          # cure lowers the run and then this ceiling is re-measured.
+          # 528 passed + 104 subtests, -n 8 289 s, -n 16 183 s. Operator order
+          # 2026-12-10 caps every run at execution_budget.max_parallel, so the
+          # ceiling is that cap; the in-process cure of the two suites that
+          # still spawn `python -m` is what lowers the run now.
           dc-finan:
-            workers: 16
-          # The measured ceiling for this suite; higher ceilings regressed the
-          # cold run because per-window dispatch overhead dominates.
-          flext-infra:
             workers: 4
+          # Two workers on the 2-vCPU agent execution budget (operator
+          # decision 2026-12-12 to reduce runner parallelism from 4; heavy
+          # cases carry slow). Serial execution exceeds the member suite clock.
+          flext-infra:
+            workers: 2
           # flext-tests slow phase measured 2026-10-02 (load ~7, 20 cores):
           # 34 slow items, 89.4s of call time across 32 of them; every item
           # passes, but each pytester case boots a child pytest with the full
@@ -592,14 +557,8 @@ Infra:
         # generated reports, and local runtime state a second time. Executable
         # documentation and auxiliary surfaces remain covered by explicit tests
         # and their lint/Markdown gates rather than duplicate pytest discovery.
-        # pytest applies filterwarnings last-entry-wins; the conform phase +
-        # tomlsort alpha-sort filterwarnings, so any override MUST sort AFTER
-        # "error" to survive re-conform. Only module::/once:: sort after 'error'
-        # ('m'/'o' > 'e'); default::/always::/ignore:: get reordered before it and
-        # lose. flext-core's static-time enforcement is switched off (operator
-        # order 2026-10-25; it migrates to flext-infra's declarative rules), so
-        # no core enforcement warning category is filtered here; every other
-        # warning stays fatal.
+        # Keep native execution warnings fatal. Collection records warning events
+        # separately and rejects them before suite dispatch.
         standard-markers:
         - "smoke: public-interface smoke tests"
         - "unit: unit tests"

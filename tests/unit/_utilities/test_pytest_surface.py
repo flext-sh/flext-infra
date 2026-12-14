@@ -6,13 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import tm, u
+from importlib.metadata import entry_points
+
+import flext_infra
+from tests import c, tm, u
 
 
 class TestsFlextInfraUtilitiesPytestSurface:
     """Both pytest fixture call forms keep pytest's runtime and static contract."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bare_form_value() -> int:
         """Provide a value through the bare decorator form.
@@ -23,7 +26,9 @@ class TestsFlextInfraUtilitiesPytestSurface:
         """
         return 1
 
-    @u.Tests.fixture(scope="class", name="factory_form_value")
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(
+        scope="class", name="factory_form_value"
+    )
     @staticmethod
     def factory_form() -> int:
         """Provide a renamed class-scoped value through the factory form.
@@ -33,6 +38,16 @@ class TestsFlextInfraUtilitiesPytestSurface:
 
         """
         return 2
+
+    @staticmethod
+    def test_native_plugin_registration_resolves_by_its_owned_module() -> None:
+        """Native metadata loads the hook exposed by the public utility owner."""
+        module = u.Infra.pytest_addoption.__module__
+        name = u.Infra.pytest_plugin_name(module)
+        (plugin,) = entry_points(
+            group=c.Infra.PYTEST_PLUGIN_ENTRY_POINT_GROUP, name=name
+        )
+        tm.that(plugin.load().pytest_addoption is u.Infra.pytest_addoption, truth=True)
 
     @staticmethod
     def test_both_call_forms_register_pytest_fixtures(

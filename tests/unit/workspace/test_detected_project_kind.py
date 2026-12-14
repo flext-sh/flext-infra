@@ -8,13 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, infra, m, t, tm, u
+
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDetectedProjectKind:
     """Exercise the public configuration boundary against real project inputs."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_change_updates_kind_without_yaml_changes(
         tmp_path: Path,
     ) -> None:
@@ -31,6 +35,7 @@ class TestsFlextInfraDetectedProjectKind:
         tm.that(after.sources, eq=before.sources)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_imports_identify_a_flext_consumer(tmp_path: Path) -> None:
         """Native source imports establish consumption independently of metadata."""
         u.Tests.write_native_resolution_project(tmp_path, "import-consumer")
@@ -47,6 +52,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_owned_probe_ignores_unparseable_module(tmp_path: Path) -> None:
         """The imports-only probe treats a broken module as declaring nothing."""
         u.Tests.write_native_resolution_project(tmp_path, "broken-probe")
@@ -62,6 +68,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_shared_source_project_fails_loud_on_unparseable_candidate(
         tmp_path: Path,
     ) -> None:
@@ -73,7 +80,7 @@ class TestsFlextInfraDetectedProjectKind:
         u.Tests.initialize_git_repo(tmp_path)
         with (
             infra.rope_workspace(tmp_path) as workspace,
-            u.Tests.raises(
+            flext_infra.FlextInfraTestRunner.nodes.raises(
                 u.Infra.exception_type("rope.base.exceptions", "ModuleSyntaxError")
             ),
         ):
@@ -82,6 +89,7 @@ class TestsFlextInfraDetectedProjectKind:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_composition_uses_child_dependency_facts(tmp_path: Path) -> None:
         """An ordinary workspace is governed when its composed child uses FLEXT."""
         u.Tests.write_native_resolution_project(tmp_path, "ordinary-workspace")
@@ -101,6 +109,7 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_distinct_native_upstream_preserves_fork_governance(tmp_path: Path) -> None:
         """A third-party fork is proven by its actual native upstream identity."""
         u.Tests.write_native_resolution_project(tmp_path, "upstream-project")
@@ -116,8 +125,8 @@ class TestsFlextInfraDetectedProjectKind:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "kind",
         tuple(
             kind
@@ -125,7 +134,9 @@ class TestsFlextInfraDetectedProjectKind:
             if kind is not c.Infra.ProjectKind.CONSUMER
         ),
     )
-    @c.Tests.MARK.parametrize("policy_key", ["kind", "unrelated_invalid"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "policy_key", ["kind", "unrelated_invalid"]
+    )
     def test_write_containment_retains_native_kind_and_strict_policy_loading(
         tmp_path: Path,
         kind: c.Infra.ProjectKind,
@@ -188,7 +199,9 @@ class TestsFlextInfraDetectedProjectKind:
                     tm.that(tm.ok(captured).kind, eq=kind)
                     tm.that(tm.ok(policy), eq=tm.ok(ordinary).spec)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
-            with u.Tests.raises(ValueError, match="third-party fork"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="third-party fork"
+            ):
                 u.Infra.contained_write_targets(root, (target,), authority=root)
             return
         tm.that(
@@ -197,7 +210,9 @@ class TestsFlextInfraDetectedProjectKind:
         )
         foreign = tmp_path / "different-authority"
         if kind is c.Infra.ProjectKind.INTERNAL:
-            with u.Tests.raises(ValueError, match="outside the selected root"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="outside the selected root"
+            ):
                 u.Infra.contained_write_targets(root, (target,), authority=foreign)
         else:
             tm.that(
@@ -208,11 +223,14 @@ class TestsFlextInfraDetectedProjectKind:
         outside.write_text("external\n", encoding=c.DEFAULT_ENCODING)
         alias = root / "escape.yaml"
         alias.symlink_to(outside)
-        with u.Tests.raises(ValueError, match="escapes its declared project root"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="escapes its declared project root"
+        ):
             u.Infra.contained_write_targets(root, (alias,), authority=root)
         tm.that(outside.read_text(encoding=c.DEFAULT_ENCODING), eq="external\n")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_text_retirement_publishes_once_and_preserves_other_fields(
         tmp_path: Path,
     ) -> None:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tf, tm, u
 
 
@@ -17,7 +18,7 @@ class TestsFlextInfraInfraVersioning:
     """Behavior contract for test_infra_versioning."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "expected"),
         [
             ("1.2.3", (1, 2, 3)),
@@ -33,7 +34,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.parse_semver(version), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "version",
         ["1.2", "a.b.c", "1.2.3-beta", "1.2.3-dev", "1.2.3.rc0"],
         ids=[
@@ -54,7 +55,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.parse_semver("1.2.3"), is_=tuple)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "bump_type", "expected"),
         [
             ("1.2.3", "major", "2.0.0"),
@@ -73,7 +74,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.bump_version(version, bump_type), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("version", "bump_type", "error"),
         [
             ("1.2.3", "invalid", "invalid bump type"),
@@ -95,7 +96,7 @@ class TestsFlextInfraInfraVersioning:
         tm.ok(u.Infra.bump_version("1.2.3", "major"), is_=str)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected", "error"),
         [
             ('[project]\nversion = "1.2.3"\n', "1.2.3", ""),
@@ -131,8 +132,8 @@ class TestsFlextInfraInfraVersioning:
         tm.fail(result)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected", "error"),
         [
             ('[project]\nversion = "1.0.0"\n', "2.0.0", ""),
@@ -176,6 +177,34 @@ class TestsFlextInfraInfraVersioning:
     def test_render_project_version_rejects_invalid_document() -> None:
         """An unparseable pyproject fails before any rendering."""
         tm.fail(u.Infra.render_project_version("[project\n", "1.0.1"), has="invalid")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "kind", ["editable", "virtual"]
+    )
+    def test_expected_release_lock_preserves_the_resolution(
+        tmp_path: Path, kind: str
+    ) -> None:
+        """Only the local root changes, including when a member shares its version."""
+        lock = tmp_path / c.Infra.UV_LOCK_FILENAME
+        member = (
+            '[[package]]\nname = "leaf"\nversion = "1.0.0"\n'
+            'source = { editable = "leaf" }\n'
+        )
+        root = (
+            '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+            f'source = {{ {kind} = "." }}\n'
+            'dependencies = [{ name = "leaf" }]\n'
+        )
+        original = member + root
+        lock.write_text(original, encoding="utf-8")
+        guard = tm.ok(u.Infra.expected_release_lock(tmp_path, "demo", "1.0.1"))
+        expected = member + root.replace('"1.0.0"', '"1.0.1"')
+        tm.that(guard, eq=expected.encode())
+        tm.that(lock.read_text(encoding="utf-8"), eq=original)
+        tm.fail(u.Infra.expected_release_lock(tmp_path, "leaf", "1.0.1"), has="root")
+        lock.write_text(original + root, encoding="utf-8")
+        tm.fail(u.Infra.expected_release_lock(tmp_path, "demo", "1.0.1"), has="root")
 
     @staticmethod
     def test_version_plan_publishes_through_shared_codegen_publisher(

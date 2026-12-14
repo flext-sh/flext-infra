@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import config, gates
+import flext_infra
+from flext_infra import config
+from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -19,7 +21,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
     """Literal files retain native scope; discovery retains artifact exclusions."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_literal_excluded_stub_preserves_native_scope_and_config(
         real_python_package: Path,
         suite_runtime_root: Path,
@@ -62,7 +64,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
             u.Infra.pyrefly_target_args(project, targets, selected_files=()),
             eq=(*targets, c.Infra.PYREFLY_PROJECT_EXCLUDES_FLAG, "**/excluded/**"),
         )
-        gate = gates.FlextInfraGatesPyrefly(project)
+        gate = FlextInfraGatesPyrefly(project)
         valid = gate.check_files((selected,), project, context)
         tm.that(valid.result.passed, eq=True, msg=str(valid.issues))
         selected.write_text('value: int = "incorrect"\n', encoding="utf-8")
@@ -91,7 +93,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_targets_keep_configured_excludes(
         real_python_package: Path,
         suite_runtime_root: Path,
@@ -123,7 +125,7 @@ class TestsFlextInfraPyreflyExplicitTargets:
             runtime_root=suite_runtime_root,
             reports_dir=reports,
         )
-        gate = gates.FlextInfraGatesPyrefly(project)
+        gate = FlextInfraGatesPyrefly(project)
 
         excluded = gate.check(project, context)
 

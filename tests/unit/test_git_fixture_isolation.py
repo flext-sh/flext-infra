@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
 class TestsFlextInfraGitFixtureIsolation:
     """Tests for ``FlextInfraGitFixtureIsolation``."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def locked_provider(tmp_path: Path) -> tuple[Path, str, Path]:
         """Give a standalone producer a real provider commit and native lock.
@@ -66,13 +67,16 @@ class TestsFlextInfraGitFixtureIsolation:
     ) -> None:
         """A real locked commit cannot satisfy a different declared Git ref."""
         producer, requirement, storage = locked_provider
-        with u.Tests.raises(ValueError, match="differs from its locked Git source"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked Git source"
+        ):
             u.Tests.locked_dependency_project(
                 producer, storage, f"{requirement}-different"
             )
         tm.that(storage.exists(), eq=False)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_locked_dependency_reuse_rejects_modified_source(
         locked_provider: tuple[Path, str, Path],
     ) -> None:
@@ -88,7 +92,9 @@ class TestsFlextInfraGitFixtureIsolation:
         source.write_text(
             "IDENTITY = 'modified-provider'\n", encoding=c.DEFAULT_ENCODING
         )
-        with u.Tests.raises(ValueError, match="differs from its locked checkout"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="differs from its locked checkout"
+        ):
             u.Tests.locked_dependency_project(producer, storage, requirement)
 
     @staticmethod
@@ -98,7 +104,11 @@ class TestsFlextInfraGitFixtureIsolation:
         """Test initialize git repo ignores inherited git local environment."""
         poison = tmp_path / "poison"
         poison.mkdir()
-        tm.ok(u.Cli.run_checked(["git", "init", "-b", "main"], cwd=poison))
+        tm.ok(
+            u.Cli.run(["git", "init", "-b", "main"], m.Cli.RunRequest(cwd=poison)).map(
+                lambda _: True
+            )
+        )
         target = tmp_path / "target"
         target.mkdir()
         poisoned_environment = {
@@ -112,12 +122,11 @@ class TestsFlextInfraGitFixtureIsolation:
 
         tm.ok((target / c.GIT_DIR_NAME).is_dir())
         resolved = tm.ok(
-            u.Cli.capture(
+            u.Cli.run(
                 ["git", "rev-parse", "--show-toplevel"],
-                cwd=target,
-                options=m.Cli.ProcessOptions(
-                    remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS,
+                m.Cli.RunRequest(
+                    cwd=target, remove_env_keys=c.Tests.GIT_LOCAL_ENV_KEYS
                 ),
-            ),
+            ).map(lambda output: output.stdout.strip()),
         )
         tm.that(Path(resolved).resolve(), eq=target.resolve())

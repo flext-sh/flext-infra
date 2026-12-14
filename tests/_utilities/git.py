@@ -6,9 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import atexit
+import shutil
+import tempfile
 import venv
 from collections.abc import Mapping, Sequence
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 
 from flext_infra import u
@@ -63,7 +66,7 @@ class TestsFlextInfraUtilitiesGit:
         arguments = (
             ("switch", branch) if local_exists else ("switch", "--create", branch)
         )
-        tm.ok(u.Cli.run_checked([c.Infra.GIT, *arguments], cwd=repo_root))
+        tm.ok(u.Cli.run([c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=repo_root)))
         return branch
 
     @staticmethod
@@ -73,18 +76,37 @@ class TestsFlextInfraUtilitiesGit:
         current = tm.ok(
             u.Infra.git_current_branch(m.Infra.GitRepoRequest(repo_root=repo_root)),
         ).text
-        run = u.Cli.run_checked
-        tm.ok(run([c.Infra.GIT, "switch", "--create", branch], cwd=repo_root))
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", "--create", branch],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
         change = repo_root / "CHANGES.md"
         with change.open("a", encoding="utf-8") as handle:
             handle.write(f"{subject}\n")
-        tm.ok(run([c.Infra.GIT, "add", "CHANGES.md"], cwd=repo_root))
-        tm.ok(run([c.Infra.GIT, "commit", "-m", f"work: {subject}"], cwd=repo_root))
-        tm.ok(run([c.Infra.GIT, "switch", current], cwd=repo_root))
         tm.ok(
-            run(
+            u.Cli.run(
+                [c.Infra.GIT, "add", "CHANGES.md"],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "commit", "-m", f"work: {subject}"],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "switch", current],
+                m.Cli.RunRequest(cwd=repo_root),
+            ),
+        )
+        tm.ok(
+            u.Cli.run(
                 [c.Infra.GIT, "merge", "--no-ff", "-m", subject, branch],
-                cwd=repo_root,
+                m.Cli.RunRequest(cwd=repo_root),
             ),
         )
 
@@ -173,7 +195,9 @@ class TestsFlextInfraUtilitiesGit:
             The repository-local Git variables a fixture must not inherit.
 
         """
-        declared = u.Cli.capture([c.Infra.GIT, "rev-parse", "--local-env-vars"])
+        declared = u.Cli.run(
+            [c.Infra.GIT, "rev-parse", "--local-env-vars"], m.Cli.RunRequest()
+        ).map(lambda output: output.stdout.strip())
         tm.ok(declared)
         return tuple(declared.value.split())
 
@@ -196,14 +220,14 @@ class TestsFlextInfraUtilitiesGit:
         permitting the file transport for a local bare origin.
         """
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 [c.Infra.GIT, *command],
-                cwd=repo_root,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    cwd=repo_root,
                     env=overrides,
                     remove_env_keys=TestsFlextInfraUtilitiesGit.isolated_git_keys(),
                 ),
-            ),
+            ).map(lambda _: True),
         )
 
     @staticmethod
@@ -227,6 +251,30 @@ class TestsFlextInfraUtilitiesGit:
         tm.that(identity.head_oid is None, eq=True)
 
     @staticmethod
+    @cache
+    def _git_skeleton() -> Path:
+        """Build one initialized Git skeleton reused by every fixture repository.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        root = Path(tempfile.mkdtemp(prefix="flext-git-skeleton-"))
+        atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
+        bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
+        bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
+        # A throwaway fixture repository pays no durability or housekeeping.
+        for key, value in (
+            ("core.fsync", "none"),
+            ("gc.auto", "0"),
+            ("maintenance.auto", "false"),
+        ):
+            bootstrap(root, ("config", key, value))
+        bootstrap(root, ("config", "user.email", "tests@flext.local"))
+        bootstrap(root, ("config", "user.name", "Flext Tests"))
+        return root
+
+    @staticmethod
     def initialize_git_repo(repo_root: Path, origin_url: str | None = None) -> None:
         """Initialize and commit a deterministic Git fixture.
 
@@ -247,9 +295,26 @@ class TestsFlextInfraUtilitiesGit:
         """
         baseline_branch = TestsFlextInfraUtilitiesProjectFixture.provider_branch()
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
-        bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
-        bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
-        bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
+        git_dir = repo_root / c.Infra.GIT_DIR
+        if not git_dir.exists() and not git_dir.is_symlink():
+            repo_root.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(
+                TestsFlextInfraUtilitiesGit._git_skeleton() / c.Infra.GIT_DIR,
+                git_dir,
+                symlinks=True,
+            )
+        else:
+            # An existing checkout keeps the same throwaway configuration;
+            # its .git may be an empty directory, so init makes it a real repo.
+            bootstrap(repo_root, ("init", "-b", c.Infra.GIT_MAIN))
+            for key, value in (
+                ("core.fsync", "none"),
+                ("gc.auto", "0"),
+                ("maintenance.auto", "false"),
+            ):
+                bootstrap(repo_root, ("config", key, value))
+            bootstrap(repo_root, ("config", "user.email", "tests@flext.local"))
+            bootstrap(repo_root, ("config", "user.name", "Flext Tests"))
         declared_origin = origin_url or str(repo_root)
         existing_origin = TestsFlextInfraUtilitiesGit._read_origin_url(
             repo_root,
@@ -313,13 +378,16 @@ class TestsFlextInfraUtilitiesGit:
 
         A stdlib venv built from the base interpreter with nothing installed,
         at the path the production owner resolves for that declared root: an
-        environment independent of the runner's. Returns its interpreter.
+        environment independent of the runner's. Like ``python -m venv`` and
+        ``uv venv``, it carries its own Git ignore marker, so the fixture
+        checkout's Git inventory never lists the environment's files.
+        Returns its interpreter.
 
         Returns:
             The resulting ``Path``.
 
         """
-        venv.EnvBuilder(with_pip=False, symlinks=True).create(
+        venv.EnvBuilder(with_pip=False, symlinks=True, scm_ignore_files={"git"}).create(
             u.Infra.runtime_environment_dir(runtime_root, runtime_root=runtime_root),
         )
         return u.Infra.runtime_python(runtime_root)
@@ -366,7 +434,10 @@ class TestsFlextInfraUtilitiesGit:
 
         """
         result = tm.ok(
-            u.Cli.run_raw([c.Infra.GIT, "remote", "get-url", remote], cwd=repo_root),
+            u.Cli.run(
+                [c.Infra.GIT, "remote", "get-url", remote],
+                m.Cli.RunRequest(check=False, cwd=repo_root),
+            ),
         )
         if not u.Cli.process_succeeded(result.outcome):
             return ""
@@ -380,7 +451,11 @@ class TestsFlextInfraUtilitiesGit:
             The resulting ``bool``.
 
         """
-        return tm.ok(u.Cli.run_checked(["git", *args], cwd=repo_root))
+        return tm.ok(
+            u.Cli.run(["git", *args], m.Cli.RunRequest(cwd=repo_root)).map(
+                lambda _: True
+            )
+        )
 
     @staticmethod
     def git_capture(repo_root: Path, *args: str) -> str:
@@ -390,7 +465,11 @@ class TestsFlextInfraUtilitiesGit:
             The resulting ``str``.
 
         """
-        return tm.ok(u.Cli.capture(["git", *args], cwd=repo_root))
+        return tm.ok(
+            u.Cli.run(["git", *args], m.Cli.RunRequest(cwd=repo_root)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
 
 
 __all__: list[str] = ["TestsFlextInfraUtilitiesGit"]

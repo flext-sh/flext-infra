@@ -69,6 +69,10 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         Returns:
             The resulting ``p.Result[p.Infra.ModScanReport]``.
 
+        Raises:
+            AttributeError: If the utilities facade lacks the scan ruleset
+                owner; the message names the resolved facade and its MRO.
+
         """
         rules_by_id = {rule.id: rule for rule in plan.rules}
         root = root.resolve()
@@ -76,7 +80,12 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         native_targets = tuple(
             target for target in targets if Path(target).suffix != ".pyi"
         )
-        with tempfile.TemporaryDirectory(prefix="mod-native-catalog-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="mod-native-catalog-",
+            dir=u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap(),
+        ) as directory:
             reports: list[p.Infra.ModScanReport] = []
             for project, project_targets in u.Infra.project_targets(
                 plan, native_targets
@@ -96,6 +105,12 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                     ruleset = u.Infra.codemod_stage_scan_ruleset(
                         u.Infra.project_plan(plan, project), stage
                     )
+                except AttributeError as exc:
+                    exc.add_note(
+                        f"utilities={u!r}; "
+                        f"mro={[base.__name__ for base in u.__mro__[:5]]}"
+                    )
+                    raise
                 except ValueError as exc:
                     reports.append(
                         cls.recounted(()).model_copy(
@@ -323,9 +338,13 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         targets: Sequence[str],
         *,
         runner: p.Cli.CommandRunner = u.Cli,
-        scan_batch_files: int | None = None,
+        limits: tuple[int | None, int | None] = (None, None),
     ) -> p.Result[p.Infra.ModScanReport]:
         """Scan targets with every elected ruleset; check and mod share this route.
+
+        ``limits`` is ``(scan_batch_files, parallel_share)``: the targets per
+        native batch and the width the calling wave left to this scan; ``None``
+        selects the configured batch size and the whole execution budget.
 
         Returns:
             Every elected native and owned-path finding, or the first failure.
@@ -342,7 +361,8 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                 sorted(plan.project_rule_ids, key=cls._path_depth, reverse=True)
             ),
             runner=runner,
-            scan_batch_files=scan_batch_files,
+            scan_batch_files=limits[0],
+            parallel_share=limits[1],
         )
         scanned = cls._native_scan_report(root, plan, targets, context)
         if scanned.failure:

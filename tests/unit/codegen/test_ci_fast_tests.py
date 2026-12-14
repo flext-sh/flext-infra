@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
@@ -20,6 +21,7 @@ class TestsFlextInfraCiFastTests:
         / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ci_approves_setup_check_and_tests_in_order(self) -> None:
         """Operator decision 2026-11-22: CI always runs the fast tests."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(

@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
 import shlex
 import time
 from collections.abc import Callable, Sequence
@@ -14,8 +13,9 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+from flext_infra import c, config, m, p, r
 from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
@@ -337,36 +337,36 @@ class FlextInfraUtilitiesIterationWorkspace:
 
     @staticmethod
     def machine_worker_capacity(worker_memory_gb: int) -> int:
-        """Derive how many workers this process's CPUs and physical memory hold.
+        """Derive how many workers the execution budget holds.
 
-        CPU capacity is the process-scoped count (the cgroup affinity the
-        process actually gets); memory capacity divides physical memory by the
-        declared per-worker budget.
+        The pool width bounds the budget's ``max_parallel`` by the process CPUs
+        (the cgroup affinity the process actually gets) and by the budget memory
+        over the declared per-worker memory.
 
         Args:
             worker_memory_gb: Physical memory one worker needs, in GiB.
 
         Returns:
-            The smaller of the CPU and memory capacities.
+            The width of a pool of such workers inside the execution budget.
 
         Raises:
-            ValueError: If CPU or physical memory capacity is unavailable, or if
-                physical memory cannot hold one worker.
+            ValueError: If the budget memory, or the host physical memory when
+                smaller, cannot hold one worker.
 
         """
-        cpu_count = os.process_cpu_count()
-        page_size = os.sysconf("SC_PAGE_SIZE")
-        pages = os.sysconf("SC_PHYS_PAGES")
-        if cpu_count <= 0 or page_size <= 0 or pages <= 0:
-            msg = "CPU or physical memory capacity is unavailable"
-            raise ValueError(msg)
-        memory_workers = (
-            (page_size * pages) // c.Infra.BYTES_PER_GIB // worker_memory_gb
+        budget = config.Infra.execution_budget
+        memory_gib = min(
+            budget.memory_gib, FlextInfraUtilitiesBase.physical_memory_gib()
         )
-        if memory_workers <= 0:
-            msg = f"physical memory cannot hold one {worker_memory_gb} GiB worker"
+        if memory_gib < worker_memory_gb:
+            msg = (
+                f"memory {memory_gib} GiB (execution budget bounded by the host "
+                f"physical memory) cannot hold one {worker_memory_gb} GiB worker"
+            )
             raise ValueError(msg)
-        return min(cpu_count, memory_workers)
+        return FlextInfraUtilitiesBase.pool_width(
+            budget.max_parallel, per_worker_gib=worker_memory_gb
+        )
 
     @classmethod
     def iter_python_files(

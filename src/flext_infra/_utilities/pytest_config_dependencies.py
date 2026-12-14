@@ -10,9 +10,11 @@ of the whole inventory:
   that test (the ``open`` audit event);
 - a typed config leaf (``root.namespace.file.section``) read from the project
   package's ``config`` singleton is a dependency on that leaf's receipt, a
-  one-line digest of its value that the controller refreshes before Testmon
-  compares fingerprints, so an edit that leaves the value unchanged (a
-  comment) selects nothing;
+  one-line digest of its value that the controller refreshes at session
+  start. Testmon already compared fingerprints in its own configure, before
+  any receipt could be refreshed, so it compares twice: the recorder discards
+  that first decision and Testmon decides again on the fresh receipts; an
+  edit that leaves the value unchanged (a comment) selects nothing;
 - a child process outside the declared config-insensitive programs reads
   config Testmon cannot observe, so its test depends on every config file.
 
@@ -38,6 +40,7 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
@@ -45,7 +48,11 @@ from flext_infra import FlextInfraConfig, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPytest,
+    FlextInfraUtilitiesPytestCollection,
 )
+
+if TYPE_CHECKING:
+    from testmon.testmon_core import TestmonData
 
 
 class FlextInfraUtilitiesPytestConfigDependencies:
@@ -59,6 +66,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         conftests included) and before collection imports any test module, so
         a conftest that configures settings before the package is imported
         keeps that order.
+
+        Raises:
+            TypeError: If ``config.testmon_data`` is present but is not
+                Testmon's data.
+
         """
         receipts = config.getoption(c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION)
         if receipts is None:
@@ -75,6 +87,19 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         recorder.bind()
         config.pluginmanager.register(recorder)
         config.add_cleanup(recorder.unbind)
+        testmon_data = getattr(config, "testmon_data", None)
+        if recorder.controller and testmon_data is not None:
+            # Testmon put its data on the config, so it is already imported:
+            # the module read binds no new import here, and importing this
+            # recorder (composed by ``u``) never loads Testmon.
+            testmon_core = import_module("testmon.testmon_core")
+            if not isinstance(testmon_data, testmon_core.TestmonData):
+                msg = (
+                    "config.testmon_data must be Testmon's data, not "
+                    f"{type(testmon_data).__qualname__}"
+                )
+                raise TypeError(msg)
+            recorder.refresh_selection(config, testmon_data)
 
     class ConfigDependencyRecorder:
         """Record config reads per test and name them in Testmon's batches."""
@@ -151,6 +176,42 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             sys.addaudithook(self.audit)
             self.armed = True
 
+        def refresh_selection(
+            self,
+            config: t.Infra.Pytest.Config,
+            testmon_data: TestmonData,
+        ) -> None:
+            """Let Testmon's selection see this session's receipt refresh.
+
+            Testmon decides stability, and its selecting plugin copies that
+            decision, in its own ``pytest_configure``: before the session
+            start that binds this recorder (the package config can only be
+            imported after every conftest has configured). That decision
+            compared the previous run's receipts. The leaf receipts now hold
+            the current values: forget the receipt files Testmon already
+            read, let it decide again and replace the plugin's copy. Testmon
+            registers its selecting plugin whenever it holds data; its absence
+            is checked and raises.
+
+            Raises:
+                RuntimeError: If Testmon holds data but registered no selecting
+                    plugin.
+
+            """
+            prefix = self.relative(self.receipts) + os.sep
+            cache = testmon_data.source_tree.cache
+            for name in tuple(cache):
+                if name.startswith(prefix):
+                    del cache[name]
+            testmon_data.determine_stable()
+            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
+            if config.pluginmanager.get_plugin(name) is None:
+                msg = f"Testmon holds data but registered no {name} plugin"
+                raise RuntimeError(msg)
+            config.pluginmanager.unregister(name=name)
+            selecting = import_module("testmon.pytest_testmon").TestmonSelect
+            config.pluginmanager.register(selecting(config, testmon_data), name)
+
         def unbind(self) -> None:
             """Stop observing; the process-wide audit hook stays inert."""
             self.armed = False
@@ -214,7 +275,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 )
                 fields = {name: frozenset({receipt}) for name, receipt in owned.items()}
                 reads[id(node)] = (fields, whole)
-                union_fields, union_whole = unions.get(type(node), ({}, frozenset()))
+                no_reads: t.Infra.ConfigLeafReads = ({}, frozenset())
+                union_fields, union_whole = unions.get(type(node), no_reads)
                 unions[type(node)] = (
                     {
                         name: union_fields.get(name, frozenset())

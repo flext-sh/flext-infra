@@ -69,11 +69,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def pytest(self) -> FlextInfraProtocolsDepsToolConfig.PytestConfig:
-            """Typed pytest execution policy."""
-            ...
-
-        @property
         def environment_directory(self) -> t.NonEmptyStr:
             """Runtime-root-local development environment."""
             ...
@@ -143,11 +138,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative workspace root path."""
-            ...
-
-        @property
         def workspace_subprojects(self) -> tuple[str, ...]:
             """Declared workspace subproject paths."""
             ...
@@ -169,6 +159,11 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def mise_selector(self) -> t.NonEmptyStr:
             """Mise backend selector the mise.lock pin is read from."""
+            ...
+
+        @property
+        def provision_lock_path(self) -> t.NonEmptyStr:
+            """Host provision lock path relative to the per-user state home."""
             ...
 
         @property
@@ -202,16 +197,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def uv_lock_filename(self) -> t.NonEmptyStr:
             """Committed native uv lock of the runtime root."""
-            ...
-
-        @property
-        def executor_installs_project(self) -> bool:
-            """Structural member projected from the owning model.
-
-            The project belongs to the infrastructure distribution's runtime
-            closure, so the upgrade executor installs the project's locked non-
-            editable build instead of excluding it.
-            """
             ...
 
         @property
@@ -269,11 +254,6 @@ class FlextInfraProtocolsConfigContexts:
             ...
 
         @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
-            ...
-
-        @property
         def timeout_command(self) -> t.NonEmptyStr:
             """Wall-time limiter executable."""
             ...
@@ -295,11 +275,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Generated Make command contract."""
-            ...
-
-        @property
-        def timeout_exit_code(self) -> int:
-            """Wall-time limiter timeout exit code."""
             ...
 
         @property
@@ -342,11 +317,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def ruff_delegated_rules(self) -> t.StrTuple:
             """Native rules checked by elected canonical owners."""
-            ...
-
-        @property
-        def repository_root_rel(self) -> t.NonEmptyStr:
-            """Relative path to the declared workspace root."""
             ...
 
         @property
@@ -527,6 +497,11 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def packaged_data_excludes(self) -> Sequence[str]:
             """Validated files excluded from packaged data roots."""
+            ...
+
+        @property
+        def packaged_data_sources(self) -> Sequence[str]:
+            """Directory prefixes remapping packaged data into the package."""
             ...
 
         @property

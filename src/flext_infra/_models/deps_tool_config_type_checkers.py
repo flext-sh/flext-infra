@@ -53,6 +53,22 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
             ),
         ]
 
+        @property
+        def is_file_name_glob(self) -> bool:
+            """Tell whether the root is the one admitted glob, ``**/<file-name>``.
+
+            Returns:
+                True when the root is ``**/`` followed by one plain file name.
+
+            """
+            prefix, _, name = self.root.partition("/")
+            return (
+                prefix == "**"
+                and bool(name)
+                and "/" not in name
+                and not any(token in name for token in "*?[")
+            )
+
         @m.model_validator(mode="after")
         def _validate_scope(self) -> Self:
             """Keep the root project-relative and each checker rule single-valued.
@@ -66,17 +82,19 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
 
             """
             path = PurePosixPath(self.root)
+            glob = self.is_file_name_glob
             violations = (
                 path.is_absolute(),
                 not path.parts,
                 ".." in path.parts,
                 path.as_posix() != self.root,
-                any(token in self.root for token in "*?["),
+                any(token in self.root for token in "*?[") and not glob,
             )
             if any(violations):
                 msg = (
                     f"diagnostic exception root {self.root!r} must be a "
-                    "normalized project-relative path, not a glob"
+                    "normalized project-relative path, or a ``**/<file-name>`` "
+                    "glob naming one file name in any directory"
                 )
                 raise ValueError(msg)
             keys = [(change.checker, change.rule) for change in self.changes]
@@ -89,10 +107,12 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
         """Pyrefly execution and path policy; native options live in settings."""
 
         findings_exit_codes: tuple[int, ...] = m.Field(
-            (), alias="findings-exit-codes", description="Native diagnostic statuses"
+            default=(),
+            alias="findings-exit-codes",
+            description="Native diagnostic statuses",
         )
         ruling_disabled_rules: tuple[t.NonEmptyStr, ...] = m.Field(
-            (),
+            default=(),
             alias="ruling-disabled-rules",
             strict=False,
             description=(
@@ -105,15 +125,17 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
             """Path resolution rules loaded from YAML."""
 
             source_dir: str = m.Field(
-                "src", alias="source-dir", description="Primary source directory name."
+                default="src",
+                alias="source-dir",
+                description="Primary source directory name.",
             )
             project_root: str = m.Field(
-                ".",
+                default=".",
                 alias="project-root",
                 description="Project root path entry used in search-path.",
             )
             env_dirs: Sequence[str] = m.Field(
-                (),
+                default=(),
                 alias="env-dirs",
                 description="Canonical directories used to build project-includes.",
             )
@@ -123,12 +145,12 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
                 description="Whether root pyrefly should include child projects.",
             )
             workspace_include_child_env_dirs: Sequence[str] = m.Field(
-                (),
+                default=(),
                 alias="workspace-include-child-env-dirs",
                 description="Child env dirs included by root pyrefly when enabled.",
             )
             project_shared_search_paths: Sequence[str] = m.Field(
-                (),
+                default=(),
                 alias="project-shared-search-paths",
                 description=(
                     "Additional shared workspace paths for declared_repository pyrefly "
@@ -139,7 +161,7 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
                 (FlextInfraModelsDepsToolConfigTypeCheckers.DiagnosticPathException),
                 ...,
             ] = m.Field(
-                (),
+                default=(),
                 alias="diagnostic-path-exceptions",
                 description=(
                     "Authorized rule exceptions; each entry renders its Pyrefly "

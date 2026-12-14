@@ -12,6 +12,12 @@ valid:
   from typing import ClassVar
   class B:
       model_config: ClassVar[c.ConfigDict] = c.ConfigDict(frozen=True)
+# Settings configuration is outside this rule: FlextSettingsConfig constructs it.
+- |
+  from flext_cli import c, m, t
+  from typing import ClassVar
+  class Settings:
+      model_config: ClassVar[c.SettingsConfigDict] = c.SettingsConfigDict(env_prefix="APP_")
 # `invalid` MUST match: the constants spelling in a module that imports `m`.
 invalid:
 - |
@@ -28,8 +34,3 @@ invalid:
           frozen=True,
           extra="forbid",
       )
-- |
-  from flext_cli import c, m, t
-  from typing import ClassVar
-  class Settings:
-      model_config: ClassVar[c.SettingsConfigDict] = c.SettingsConfigDict(env_prefix="APP_")

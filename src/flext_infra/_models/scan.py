@@ -236,7 +236,7 @@ class FlextInfraModelsScan:
         repositories: Annotated[
             MutableMapping[Path, str],
             m.Field(description="One ownership election per file"),
-        ] = m.Field(default_factory=dict[Path, str])
+        ] = m.Field(default_factory=dict)
         runner: Annotated[
             t.Port[p.Cli.CommandRunner] | None,
             m.Field(
@@ -253,6 +253,15 @@ class FlextInfraModelsScan:
                 description=(
                     "Targets per native scan batch; absent selects the configured "
                     "codegen batch size"
+                ),
+            ),
+        ] = None
+        parallel_share: Annotated[
+            t.PositiveInt | None,
+            m.Field(
+                description=(
+                    "Width the calling wave left to this scan (its worker share); "
+                    "absent lets the scan use the whole execution budget"
                 ),
             ),
         ] = None

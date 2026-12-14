@@ -9,9 +9,11 @@ from __future__ import annotations
 from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
+from typing import Literal
 
 from flext_cli import t
 
+from flext_infra import c
 from flext_infra._protocols import (
     FlextInfraProtocolsRefactorAstGrep,
     FlextInfraProtocolsRopeRuntime,
@@ -24,6 +26,15 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
 
     type RopeSourceMemberResolverFactory = Callable[
         [], FlextInfraProtocolsRopeRuntime.RopeSourceMemberResolver
+    ]
+
+    type FacadeMemberKindCache = MutableMapping[
+        int,
+        tuple[
+            FlextInfraProtocolsRopeRuntime.RopePyName
+            | FlextInfraProtocolsRopeRuntime.RopePyObject,
+            c.Infra.FacadeMemberKind,
+        ],
     ]
 
     type FacadeMemberScope = tuple[
@@ -44,6 +55,9 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeSourcePath = Path
     type RopeImplementationPaths = frozenset[RopeSourcePath]
     type RopeMutablePaths = set[RopeSourcePath]
+    type RopeSourceInputKind = Literal["read", "state", "isfile", "isdir", "listdir"]
+    type RopeSourceInputs = set[tuple[RopeSourceInputKind, RopeSourcePath]]
+    type RopeSourceInputAnswer = str | bool | tuple[str, ...] | None
     type RopeCallableSignature = tuple[
         Sequence[str],
         Sequence[str],

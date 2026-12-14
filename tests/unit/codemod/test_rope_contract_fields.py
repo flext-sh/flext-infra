@@ -9,9 +9,10 @@ from __future__ import annotations
 import runpy
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,8 +27,11 @@ class TestsFlextInfraRopeFieldContracts:
     SCOPE = u.Tests.contract_rule_targets("pydantic-annotated-factory")[:1]
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "changes"),
         [
             ("values: list[str] = Field(default_factory=list)", False),
@@ -113,8 +117,11 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "values: list[Domain.Item] = Field(default_factory=list)",
@@ -174,7 +181,10 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), contains=declaration)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_own_class_contract_keeps_its_native_factory(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -203,7 +213,10 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_already_bound_mutable_outer_contract_stays_native(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -228,9 +241,12 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize("minimum", [0, 1])
-    @c.Tests.MARK.parametrize("alias", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("minimum", [0, 1])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("alias", [False, True])
     def test_readonly_factory_preserves_full_field_validation_and_freshness(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         minimum: int,
@@ -301,8 +317,11 @@ class TestsFlextInfraRopeFieldContracts:
         runpy.run_path(str(path))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("contract", "factory", "native"),
         [
             ("tuple[str, ...]", c.Action.LIST, "tuple"),
@@ -365,8 +384,13 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize("factory", ["tuple", "frozenset"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "factory", ["tuple", "frozenset"]
+    )
     def test_strict_native_immutable_factory_is_not_a_raw_mutable_violation(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         factory: str,
@@ -386,8 +410,11 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("origin", "factory", "changes"),
         [
             ("Sequence", c.Action.LIST, True),
@@ -427,8 +454,13 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize("declaration", ["Contract =", "type Contract ="])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration", ["Contract =", "type Contract ="]
+    )
     def test_rebound_type_alias_cannot_prove_a_deferred_factory_contract(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         declaration: str,
@@ -453,8 +485,13 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize("factory", ["list[str]", "lambda: ['consumer']"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "factory", ["list[str]", "lambda: ['consumer']"]
+    )
     def test_typed_constructor_and_authored_callback_keep_distinct_behavior(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         factory: str,
@@ -477,7 +514,10 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_readonly_deferred_outer_owner_keeps_native_field_resolution(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -503,8 +543,11 @@ class TestsFlextInfraRopeFieldContracts:
         tm.ok("contract_factory=lambda: TypeForm(" in updated)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "marker",
         [
             "AfterValidator",
@@ -514,7 +557,7 @@ class TestsFlextInfraRopeFieldContracts:
             "GetPydanticSchema",
         ],
     )
-    @c.Tests.MARK.parametrize("alias", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("alias", [False, True])
     def test_effectful_metadata_alias_rejects_additional_native_validation(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         marker: str,
@@ -583,7 +626,7 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(before[1], eq=(("python", {"consumer": "field"}),))
         tm.that(before[2], eq=("marker", "marker"))
         tm.that(before[3], eq=(("json", None), ("python", {"consumer": "field"})))
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="additional validation effects are not proven idempotent"
         ):
             u.Infra.plan_semantic_cutover(
@@ -595,8 +638,11 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("definition", "metadata"),
         [
             ("", "Field(min_length=0, description='constraint')"),
@@ -608,7 +654,7 @@ class TestsFlextInfraRopeFieldContracts:
             ("", "MaxLen(8)"),
         ],
     )
-    @c.Tests.MARK.parametrize("alias", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("alias", [False, True])
     def test_native_declarative_metadata_preserves_constraints_and_literal_payloads(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         definition: str,
@@ -650,7 +696,10 @@ class TestsFlextInfraRopeFieldContracts:
         u.Tests.prove_contract_migration(rope_contract_consumer, source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_strict_json_boundary_and_validator_modes_survive_factory_migration(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -686,7 +735,10 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_dependent_factory_preserves_call_order_and_instance_isolation(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -713,8 +765,13 @@ class TestsFlextInfraRopeFieldContracts:
     @staticmethod
     # Outer facades from this project's own declared FLEXT dependencies; a
     # library test never imports a downstream consumer it does not install.
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize("namespace", ["flext_core", "flext_cli"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "namespace", ["flext_core", "flext_cli"]
+    )
     def test_outer_facades_preserve_nested_contracts(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         namespace: str,
@@ -735,7 +792,10 @@ class TestsFlextInfraRopeFieldContracts:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_factory_migration_cannot_repeat_annotation_effects(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -754,7 +814,9 @@ class TestsFlextInfraRopeFieldContracts:
         workspace, path = rope_contract_consumer
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
         before = runpy.run_path(str(path))["evidence"]
-        with u.Tests.raises(ValueError, match="authored evaluation cannot repeat"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="authored evaluation cannot repeat"
+        ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
                 rope_workspace=workspace,
@@ -764,8 +826,11 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "field_argument",
         ["default=default_value()", "default_factory=factory_value()"],
     )
@@ -794,7 +859,9 @@ class TestsFlextInfraRopeFieldContracts:
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
         before = runpy.run_path(str(path))["evidence"]
-        with u.Tests.raises(ValueError, match=r"annotation.*reorder"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"annotation.*reorder"
+        ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
                 rope_workspace=rope,
@@ -803,7 +870,10 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_unrelated_field_factory_is_not_a_pydantic_field(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -826,7 +896,10 @@ class TestsFlextInfraRopeFieldContracts:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("rope_contract_consumer", SCOPE, indirect=True)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "rope_contract_consumer", SCOPE, indirect=True
+    )
     def test_existing_cli_facade_and_unrelated_field_info_are_preserved(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:

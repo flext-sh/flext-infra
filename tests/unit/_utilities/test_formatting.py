@@ -10,10 +10,11 @@ import re
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesformatting:
@@ -45,11 +46,15 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=untouched)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
-                normalized + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
-            ))
+            u.Cli.run(
+                (
+                    sys.executable,
+                    "-c",
+                    normalized
+                    + f"\nassert accepts({needle!r})\nassert not accepts('')\n",
+                ),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 
@@ -101,7 +106,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(published, has=untouched)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("multiline", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_publication_formats_disjoint_edits_and_retains_authored_debt(
         tmp_path: Path,
         *,
@@ -154,16 +159,19 @@ class TestsFlextInfraUtilitiesformatting:
             eq=source,
         )
         executed = tm.ok(
-            u.Cli.run_raw((
-                sys.executable,
-                "-c",
+            u.Cli.run(
                 (
-                    "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
-                    "assert namespace['first'](7) == 7; "
-                    "assert namespace['second'](9) == 9"
+                    sys.executable,
+                    "-c",
+                    (
+                        "import runpy, sys; namespace = runpy.run_path(sys.argv[1]); "
+                        "assert namespace['first'](7) == 7; "
+                        "assert namespace['second'](9) == 9"
+                    ),
+                    str(path),
                 ),
-                str(path),
-            ))
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
 
@@ -225,11 +233,56 @@ class TestsFlextInfraUtilitiesformatting:
         document = tool_config_document.model_copy(
             update={"settings": {**tool_config_document.settings, "ruff": ()}}
         )
-        with u.Tests.raises(KeyError, match="line-length"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            KeyError, match="line-length"
+        ):
             u.Infra.native_tool_setting(document, "ruff", "line-length", int)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("width_factor", [1, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
+    def test_generated_initializer_keeps_upstream_imports_in_one_pass(
+        tmp_path: Path, *, rewrite: bool
+    ) -> None:
+        """One normalization of a generated initializer reaches its fixed point.
+
+        The initializer's ``TYPE_CHECKING`` imports mirror its literal
+        ``_LAZY_IMPORTS`` and its literal ``__all__`` names every one of them,
+        so the unused-import repair keeps an upstream letter import and a
+        second pass changes no byte, for a new initializer and for a rewrite
+        of one that bound nothing.
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / c.Infra.INIT_PY
+        candidate = (
+            f"{c.Infra.AUTOGEN_HEADER}\n"
+            '"""Package."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from flext_core import r\n\n"
+            '_LAZY_IMPORTS: dict[str, str] = {"r": "flext_core"}\n'
+            '__all__ = ("r",)\n'
+        )
+        normalized = tm.ok(
+            u.Infra.normalize_source(
+                root,
+                path,
+                candidate,
+                before_source="" if rewrite else None,
+            )
+        )
+        tm.that(normalized, has="    from flext_core import r\n")
+        tm.that(
+            tm.ok(
+                u.Infra.normalize_source(
+                    root, path, normalized, before_source=normalized
+                )
+            ),
+            eq=normalized,
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
     def test_staged_formatting_uses_destination_policy_without_publication(
         tmp_path: Path,
         width_factor: int,
@@ -282,10 +335,13 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(normalized, has=values_line)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", preserved + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", preserved + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
-        with u.Tests.raises(SyntaxError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
             u.Infra.normalize_source(root, path, "values = [\n")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
@@ -381,7 +437,10 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=normalized)
         tm.fail(missing.exists())
         output = tm.ok(
-            u.Cli.run((sys.executable, "-c", normalized + "print(sum(values))\n"))
+            u.Cli.run(
+                (sys.executable, "-c", normalized + "print(sum(values))\n"),
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(output.stdout.strip(), eq="3")
 

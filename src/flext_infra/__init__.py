@@ -9,22 +9,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_core.lazy import defer_lazy_instances, install_lazy_exports
+from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_cli import d, e, h, r, x
 
-    from flext_infra.__version__ import (
-        FlextInfraVersion,
-        __author__,
-        __author_email__,
-        __description__,
-        __license__,
-        __title__,
-        __url__,
-        __version__,
-        __version_info__,
-    )
     from flext_infra._config import FlextInfraConfig, config
     from flext_infra._settings import FlextInfraSettings, settings
     from flext_infra.api import FlextInfra, infra
@@ -36,21 +25,84 @@ if TYPE_CHECKING:
     from flext_infra.constants import FlextInfraConstants, c
     from flext_infra.cprofile import FlextInfraFlextInfraCprofile
     from flext_infra.git import FlextInfraGitService
+    from flext_infra.make_contract import FlextInfraConfigMakeContract
     from flext_infra.models import FlextInfraModels, m
     from flext_infra.preview import FlextInfraFlextInfraPreview
     from flext_infra.promoted import FlextInfraPromoted
     from flext_infra.protocols import FlextInfraProtocols, p
     from flext_infra.pytest import FlextInfraFlextInfraPytest
     from flext_infra.pytest_profile import FlextInfraPytestProfile
+    from flext_infra.syntax_tree import FlextInfraSyntaxTree
+    from flext_infra.test_runner import FlextInfraTestRunner
     from flext_infra.typings import FlextInfraTypes, t
     from flext_infra.utilities import FlextInfraUtilities, u
+    from flext_infra.version import (
+        FlextInfraVersion,
+        __author__,
+        __author_email__,
+        __description__,
+        __license__,
+        __title__,
+        __url__,
+        __version__,
+        __version_info__,
+    )
     from flext_infra.worktree import FlextInfraWorktreeService
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfra": ".api",
+    "FlextInfraCli": ".cli",
+    "FlextInfraConfig": "._config",
+    "FlextInfraConfigMakeContract": ".make_contract",
+    "FlextInfraConstants": ".constants",
+    "FlextInfraFlextInfraConfig": ".config",
+    "FlextInfraFlextInfraConform": ".conform",
+    "FlextInfraFlextInfraCprofile": ".cprofile",
+    "FlextInfraFlextInfraPreview": ".preview",
+    "FlextInfraFlextInfraPytest": ".pytest",
+    "FlextInfraGitService": ".git",
+    "FlextInfraModels": ".models",
+    "FlextInfraProjectSelectionServiceBase": ".base_selection",
+    "FlextInfraPromoted": ".promoted",
+    "FlextInfraProtocols": ".protocols",
+    "FlextInfraPytestProfile": ".pytest_profile",
+    "FlextInfraServiceBase": ".base",
+    "FlextInfraSettings": "._settings",
+    "FlextInfraSyntaxTree": ".syntax_tree",
+    "FlextInfraTestRunner": ".test_runner",
+    "FlextInfraTypes": ".typings",
+    "FlextInfraUtilities": ".utilities",
+    "FlextInfraVersion": ".version",
+    "FlextInfraWorktreeService": ".worktree",
+    "__author__": ".version",
+    "__author_email__": ".version",
+    "__description__": ".version",
+    "__license__": ".version",
+    "__title__": ".version",
+    "__url__": ".version",
+    "__version__": ".version",
+    "__version_info__": ".version",
+    "c": ".constants",
+    "config": "._config",
+    "d": "flext_cli",
+    "e": "flext_cli",
+    "h": "flext_cli",
+    "infra": ".api",
+    "m": ".models",
+    "p": ".protocols",
+    "r": "flext_cli",
+    "s": ".base",
+    "settings": "._settings",
+    "t": ".typings",
+    "u": ".utilities",
+    "x": "flext_cli",
+}
+__all__ = (
     "FlextInfra",
     "FlextInfraCli",
     "FlextInfraConfig",
+    "FlextInfraConfigMakeContract",
     "FlextInfraConstants",
     "FlextInfraFlextInfraConfig",
     "FlextInfraFlextInfraConform",
@@ -65,6 +117,8 @@ __all__: tuple[str, ...] = (
     "FlextInfraPytestProfile",
     "FlextInfraServiceBase",
     "FlextInfraSettings",
+    "FlextInfraSyntaxTree",
+    "FlextInfraTestRunner",
     "FlextInfraTypes",
     "FlextInfraUtilities",
     "FlextInfraVersion",
@@ -93,62 +147,4 @@ __all__: tuple[str, ...] = (
     "x",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfra": ".api",
-        "FlextInfraCli": ".cli",
-        "FlextInfraConfig": "._config",
-        "FlextInfraConstants": ".constants",
-        "FlextInfraFlextInfraConfig": ".config",
-        "FlextInfraFlextInfraConform": ".conform",
-        "FlextInfraFlextInfraCprofile": ".cprofile",
-        "FlextInfraFlextInfraPreview": ".preview",
-        "FlextInfraFlextInfraPytest": ".pytest",
-        "FlextInfraGitService": ".git",
-        "FlextInfraModels": ".models",
-        "FlextInfraProjectSelectionServiceBase": ".base_selection",
-        "FlextInfraPromoted": ".promoted",
-        "FlextInfraProtocols": ".protocols",
-        "FlextInfraPytestProfile": ".pytest_profile",
-        "FlextInfraServiceBase": ".base",
-        "FlextInfraSettings": "._settings",
-        "FlextInfraTypes": ".typings",
-        "FlextInfraUtilities": ".utilities",
-        "FlextInfraVersion": ".__version__",
-        "FlextInfraWorktreeService": ".worktree",
-        "__author__": ".__version__",
-        "__author_email__": ".__version__",
-        "__description__": ".__version__",
-        "__license__": ".__version__",
-        "__title__": ".__version__",
-        "__url__": ".__version__",
-        "__version_info__": ".__version__",
-        "c": ".constants",
-        "config": "._config",
-        "d": "flext_cli",
-        "e": "flext_cli",
-        "h": "flext_cli",
-        "infra": ".api",
-        "m": ".models",
-        "p": ".protocols",
-        "r": "flext_cli",
-        "s": ".base",
-        "settings": "._settings",
-        "t": ".typings",
-        "u": ".utilities",
-        "x": "flext_cli",
-    },
-    public_exports=__all__,
-)
-
-defer_lazy_instances(
-    __name__,
-    globals(),
-    {"config": "._config", "settings": "._settings"},
-    ("config", "settings"),
-)
-
-if not TYPE_CHECKING:
-    from flext_infra.__version__ import __version__
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

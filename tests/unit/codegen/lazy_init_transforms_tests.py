@@ -9,7 +9,8 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-from tests import c, p, tm, u
+import flext_infra
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,6 +20,7 @@ class TestsFlextInfraLazyInitTransforms:
     """Behavior tests for generated lazy-init transform output."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_subpackage_initializer_is_lazy(tmp_path: Path) -> None:
         """Private implementation packages retain a lazy FLEXT facade."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -54,10 +56,11 @@ class TestsFlextInfraLazyInitTransforms:
             ),
         )
         tm.that(init_content, has="FlextDemoUtilitiesMapper")
-        tm.that(init_content, has="__all__: tuple[str, ...]")
+        tm.that(init_content, has="__all__ = (")
         tm.that(init_content, has="install_lazy_exports(")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_source_packages_exclude_test_named_modules(tmp_path: Path) -> None:
         """A parent never republishes declarations of test-named child modules."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -104,6 +107,7 @@ class TestsFlextInfraLazyInitTransforms:
             tm.that(parent_content, lacks=class_name)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_version_exports_are_explicit_runtime_reexports(
         tmp_path: Path,
     ) -> None:
@@ -113,7 +117,7 @@ class TestsFlextInfraLazyInitTransforms:
             project_name="flext-demo",
             package_name="flext_demo",
         )
-        (package_root / "__version__.py").write_text(
+        (package_root / "version.py").write_text(
             "from __future__ import annotations\n\n"
             '__version__ = "1.0.0"\n'
             "__version_info__ = (1, 0, 0)\n\n"
@@ -129,7 +133,7 @@ class TestsFlextInfraLazyInitTransforms:
         tm.that(result, eq=0)
         source_root = repository_root / c.Infra.DEFAULT_SRC_DIR
         imported: p.Cli.CommandOutput = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -139,12 +143,12 @@ class TestsFlextInfraLazyInitTransforms:
                         "{flext_demo.__version_info__}')"
                     ),
                 ],
-                cwd=source_root,
+                m.Cli.RunRequest(check=False, cwd=source_root),
             ),
         )
         tm.ok(u.Cli.process_succeeded(imported.outcome))
         tm.that(imported.stdout.strip(), eq="1.0.0|(1, 0, 0)")
         # flext-wkii.17 (Codex): version-only roots publish one static initializer.
-        tm.that(content, has="__all__: tuple[str, ...]")
+        tm.that(content, has='__all__ = ("__version__", "__version_info__")')
         tm.that(content, has='"__version__"')
         tm.that(content, has='"__version_info__"')

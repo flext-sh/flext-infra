@@ -24,7 +24,15 @@ if TYPE_CHECKING:
     from flext_infra.deps.phases.tool_tables import FlextInfraToolTablesPhase
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraConsolidateGroupsPhase": ".consolidate_groups",
+    "FlextInfraEnsurePackagingPhase": ".ensure_packaging",
+    "FlextInfraEnsurePyreflyConfigPhase": ".ensure_pyrefly",
+    "FlextInfraEnsureRuffConfigPhase": ".ensure_ruff",
+    "FlextInfraInjectCommentsPhase": ".inject_comments",
+    "FlextInfraToolTablesPhase": ".tool_tables",
+}
+__all__ = (
     "FlextInfraConsolidateGroupsPhase",
     "FlextInfraEnsurePackagingPhase",
     "FlextInfraEnsurePyreflyConfigPhase",
@@ -33,16 +41,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraToolTablesPhase",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraConsolidateGroupsPhase": ".consolidate_groups",
-        "FlextInfraEnsurePackagingPhase": ".ensure_packaging",
-        "FlextInfraEnsurePyreflyConfigPhase": ".ensure_pyrefly",
-        "FlextInfraEnsureRuffConfigPhase": ".ensure_ruff",
-        "FlextInfraInjectCommentsPhase": ".inject_comments",
-        "FlextInfraToolTablesPhase": ".tool_tables",
-    },
-    public_exports=__all__,
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

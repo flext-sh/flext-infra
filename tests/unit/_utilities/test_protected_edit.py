@@ -10,10 +10,11 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra, settings
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 def _provision_edited_sample(
@@ -37,10 +38,12 @@ def _provision_edited_sample(
     return project_config, py_file, original, updated
 
 
-@c.Tests.MARK.usefixtures("provisioned_workspace")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("provisioned_workspace")
 class TestsFlextInfraUtilitiesProtectedEdit:
     @staticmethod
-    @c.Tests.MARK.parametrize("mode", ["empty", "malformed", "signal", "timeout"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", ["empty", "malformed", "signal", "timeout"]
+    )
     def test_native_lint_failure_never_becomes_a_diagnostic_zero(
         tmp_path: Path,
         mode: str,
@@ -52,8 +55,9 @@ class TestsFlextInfraUtilitiesProtectedEdit:
             "signal": "import os, signal; os.kill(os.getpid(), signal.SIGTERM)",
             "timeout": "import time; time.sleep(30)",
         }
-        executed = u.Cli.run_raw(
-            (sys.executable, "-c", programs[mode]), cwd=tmp_path, timeout=1
+        executed = u.Cli.run(
+            (sys.executable, "-c", programs[mode]),
+            m.Cli.RunRequest(check=False, cwd=tmp_path, timeout=1),
         )
         receipt = u.Infra.lint_gate_result(c.Infra.RUFF, executed)
         tm.that(receipt.errors, eq=())
@@ -84,11 +88,12 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tmp_path: Path,
     ) -> None:
         """A tool that never launched stops the gate with its original exception."""
-        executed = u.Cli.run_raw(
-            (str(tmp_path / "absent-lint-executable"),), cwd=tmp_path, timeout=1
+        executed = u.Cli.run(
+            (str(tmp_path / "absent-lint-executable"),),
+            m.Cli.RunRequest(check=False, cwd=tmp_path, timeout=1),
         )
         cause = tm.not_none(executed.exception)
-        with u.Tests.raises(type(cause)) as raised:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(type(cause)) as raised:
             u.Infra.lint_gate_result(c.Infra.RUFF, executed)
         tm.ok(raised.value is cause)
 
@@ -113,7 +118,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tm.ok(recovered[c.Infra.RUFF].output is not None)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("inherited", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("inherited", [False, True])
     def test_valid_configuration_changes_reobserve_unchanged_source(
         tmp_path: Path,
         *,
@@ -163,7 +168,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
             tm.fail(u.Cli.process_succeeded(receipt.output.outcome))
         tm.that(u.Infra.lint_new_errors(snapshot, snapshot), eq={})
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def provisioned_workspace(
         tmp_path: Path,
@@ -176,7 +181,9 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         u.Tests.provision_checkout(tmp_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(c.ProcessingMode.BATCH, [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.ProcessingMode.BATCH, [False, True]
+    )
     def test_callback_failure_preserves_written_source(
         tmp_path: Path,
         *,
@@ -218,7 +225,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
                     ),
                 )
 
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="protected edit callback failed"
         ) as caught:
             protected_write()
@@ -226,7 +233,9 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tm.that(py_file.read_text(encoding=c.DEFAULT_ENCODING), eq=updated)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(c.ProcessingMode.BATCH, [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.ProcessingMode.BATCH, [False, True]
+    )
     def test_invalid_ruff_configuration_reports_failure_and_preserves_source(
         tmp_path: Path,
         *,
@@ -271,8 +280,10 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tm.that(py_file.read_text(encoding=c.DEFAULT_ENCODING), eq=updated)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(c.ProcessingMode.BATCH, [False, True])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        c.ProcessingMode.BATCH, [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("introduced", "nonfixable"),
         [(False, False), (True, False), (True, True)],
     )
@@ -374,7 +385,9 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         tm.that(commands["pyrefly"], has=str(config_path))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("gate", [c.Infra.RUFF, c.Infra.PYREFLY])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate", [c.Infra.RUFF, c.Infra.PYREFLY]
+    )
     def test_preview_source_writes_preserves_live_sources(
         source_preview_workspace: tuple[Path, Path],
         gate: str,
@@ -458,7 +471,7 @@ class TestsFlextInfraUtilitiesProtectedEdit:
             compile(content, str(candidate), "exec")
             return content
 
-        with u.Tests.raises(SyntaxError) as raised:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as raised:
             preview.preview_sources(
                 tmp_path,
                 {py_file.resolve(): invalid},
@@ -494,7 +507,9 @@ class TestsFlextInfraUtilitiesProtectedEdit:
         self._assert_protected_source_write(tests_dir / "test_placeholder.py", tmp_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("collectable", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "collectable", [False, True]
+    )
     def test_protected_source_write_reports_failed_test_validation(
         tmp_path: Path,
         *,

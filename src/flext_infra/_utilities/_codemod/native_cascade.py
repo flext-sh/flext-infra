@@ -15,7 +15,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import concurrent.futures
 import difflib
 import shutil
 import tempfile
@@ -202,7 +201,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             ruleset.config,
             rule_ids=ruleset.rule_ids,
             targets=(".",),
-            update_all=True,
+            flags=(c.Infra.SG_UPDATE_ALL,),
         )
         current = cls._preview_contents(preview)
         seen = {frozenset(current.items())}
@@ -212,7 +211,10 @@ class FlextInfraUtilitiesCodemodNativeCascade:
         pass_ceiling = max(len(ruleset.rule_ids) + 1, c.Infra.NATIVE_CASCADE_MAX_PASSES)
         changed: tuple[Path, ...] = ()
         for _run in range(pass_ceiling):
-            executed = u.Cli.run_raw((str(binary), *command[1:]), cwd=preview).unwrap()
+            executed = u.Cli.run(
+                (str(binary), *command[1:]),
+                m.Cli.RunRequest(check=False, cwd=preview),
+            ).unwrap()
             if not u.Cli.process_succeeded(executed.outcome):
                 msg = (
                     f"ast-grep native stage {ruleset.provider} failed "
@@ -258,9 +260,12 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             ruleset.config,
             rule_ids=ruleset.rule_ids,
             targets=tuple(path.as_posix() for path in paths),
-            json_stream=True,
+            flags=(c.Infra.SG_JSON_STREAM,),
         )
-        executed = u.Cli.run_raw((str(binary), *command[1:]), cwd=preview).unwrap()
+        executed = u.Cli.run(
+            (str(binary), *command[1:]),
+            m.Cli.RunRequest(check=False, cwd=preview),
+        ).unwrap()
         return frozenset(
             str(u.Cli.json_as_mapping(u.Cli.json_loads(line).unwrap())["ruleId"])
             for line in (executed.stdout or "").splitlines()
@@ -295,9 +300,11 @@ class FlextInfraUtilitiesCodemodNativeCascade:
                 stage.select,
             )
 
-        workers = config.Infra.codegen.lint_snapshot_workers
+        workers = FlextInfraUtilitiesBase.pool_width(
+            config.Infra.codegen.lint_snapshot_workers, items=len(originals)
+        )
         pending = iter(originals.items())
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        with FlextInfraUtilitiesBase.bounded_pool(workers) as pool:
             while batch := tuple(islice(pending, workers)):
                 futures = tuple(
                     (relative, pool.submit(repair, relative, original))

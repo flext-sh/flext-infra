@@ -9,17 +9,17 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-@c.Tests.MARK.unit
+@flext_infra.FlextInfraTestRunner.nodes.mark.unit
 class TestsFlextInfraPytestWorkerCeiling:
     """Public contract of the tagged worker ceiling and its resolution."""
 
@@ -33,9 +33,13 @@ class TestsFlextInfraPytestWorkerCeiling:
     @staticmethod
     def test_exactly_one_form_is_required() -> None:
         """Both or neither form set is rejected."""
-        with u.Tests.raises(ValueError, match="exactly one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="exactly one"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({})
-        with u.Tests.raises(ValueError, match="exactly one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="exactly one"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({
                 "workers": 4,
                 "cpu_fraction": "1/4",
@@ -44,14 +48,16 @@ class TestsFlextInfraPytestWorkerCeiling:
     @staticmethod
     def test_cpu_fraction_shape_is_validated() -> None:
         """Non-fraction strings are rejected at validation."""
-        with u.Tests.raises(ValueError, match="cpu_fraction"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cpu_fraction"
+        ):
             m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "quarter"})
 
     @staticmethod
     def test_fraction_resolves_from_the_process_cpu_count() -> None:
         """A 1/4 ceiling resolves to max(1, cpus//4) of the process count."""
         ceiling = m.Infra.PytestWorkerCeiling.model_validate({"cpu_fraction": "1/4"})
-        cpus = os.process_cpu_count()
+        cpus = u.Infra.process_cpus()
         expected = max(1, cpus // 4)
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(ceiling, cpus)
         tm.that(resolved, eq=expected)
@@ -70,7 +76,7 @@ class TestsFlextInfraPytestWorkerCeiling:
         ceiling = m.Infra.PytestWorkerCeiling.model_validate({"workers": 3})
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
             ceiling,
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         tm.that(resolved, eq=3)
 
@@ -79,7 +85,7 @@ class TestsFlextInfraPytestWorkerCeiling:
         """The fleet-wide default (int) resolves unchanged."""
         resolved = FlextInfraPytestRunner.resolve_worker_ceiling(
             2,
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         tm.that(resolved, eq=2)
 
@@ -94,16 +100,20 @@ class TestsFlextInfraPytestWorkerCeiling:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declared_name",
         (None, *config.Infra.tooling.tools.pytest.parallel_worker_overrides),
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "serialize", (False, True), ids=("budget", "serial")
     )
     def test_project_budget_respects_declared_and_machine_capacity(
         cached_runner_project: Path,
         declared_name: str | None,
+        *,
+        serialize: bool,
     ) -> None:
-        """Exercise the default and every current override through native xdist."""
-        policy = config.Infra.tooling.tools.pytest
+        """Elect incremental and coverage workers from declared and machine budgets."""
         runner = (
             u.Tests.PytestRunner.runner_for(cached_runner_project)
             if declared_name is None
@@ -111,11 +121,12 @@ class TestsFlextInfraPytestWorkerCeiling:
                 cached_runner_project, declared_name
             )
         )
+        policy = runner.pytest_policy()
         declared = runner.resolve_worker_ceiling(
             policy.parallel_workers
             if declared_name is None
             else policy.parallel_worker_overrides[declared_name],
-            os.process_cpu_count(),
+            u.Infra.process_cpus(),
         )
         capacity = u.Infra.machine_worker_capacity(policy.parallel_worker_memory_gb)
         budget = runner.parallel_worker_budget(policy)
@@ -124,12 +135,15 @@ class TestsFlextInfraPytestWorkerCeiling:
             cached_runner_project
             / config.Infra.codegen.make.testmon_cache.reports_directory
         )
-        command = runner.build_command(report)
-        workers = command[command.index("-n") + 1]
-        tm.that(workers, eq=str(budget) if budget > 1 else "0")
+        for command in (
+            runner.build_command(report, serialize=serialize),
+            runner.build_coverage_command(report, serialize=serialize),
+        ):
+            workers = command[command.index("-n") + 1]
+            tm.that(workers, eq=str(budget) if budget > 1 and not serialize else "0")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("workers", (1, 3))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("workers", (1, 3))
     def test_project_overlay_declares_its_own_ceiling(
         cached_runner_project: Path,
         workers: int,

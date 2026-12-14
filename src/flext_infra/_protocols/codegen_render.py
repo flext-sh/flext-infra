@@ -226,7 +226,7 @@ class FlextInfraProtocolsCodegenRender:
             """Structural member projected from the owning model.
 
             Governed subproject repositories consumed by workspace-scoped workflow
-            templates (docs paths, dependabot directories).
+            templates (docs paths).
             """
             ...
 
@@ -239,13 +239,10 @@ class FlextInfraProtocolsCodegenRender:
         def has_devcontainer(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether the rendered repository ships a .devcontainer directory.
-            Dependabot only accepts a devcontainers ecosystem entry when one exists;
-            declaring it for a repository without that directory makes GitHub reject
-            the whole manifest, which silently disables EVERY ecosystem in it,
-            security updates included. Derived from the repository on disk rather
-            than declared, because the directory is the fact and a second
-            declaration could disagree with it.
+            Whether the rendered repository ships a .devcontainer directory. The
+            Renovate devcontainers group is projected only when one exists. Derived
+            from the repository on disk rather than declared, because the directory
+            is the fact and a second declaration could disagree with it.
             """
             ...
 
@@ -253,8 +250,8 @@ class FlextInfraProtocolsCodegenRender:
         def dependency_cooldown_days(self) -> int:
             """Structural member projected from the owning model.
 
-            Fleet supply-chain cooldown (codegen.toolchain SSOT) rendered as
-            default-days into every dependabot ecosystem entry.
+            Fleet supply-chain cooldown (codegen.toolchain SSOT) rendered as the
+            Renovate minimumReleaseAge.
             """
             ...
 
@@ -331,6 +328,11 @@ class FlextInfraProtocolsCodegenRender:
             Grant the ci job packages: read because this distribution's gates
             resolve GitHub Packages; False keeps the job contents-only.
             """
+            ...
+
+        @property
+        def infra_maintenance(self) -> bool:
+            """Enable the declared native CI maintenance jobs."""
             ...
 
         @property
@@ -471,15 +473,6 @@ class FlextInfraProtocolsCodegenRender:
             Project-relative tests directory; conform always materializes it
             (managed tests/fixtures/ci/docker projections), so sonar.tests always
             names a real directory.
-            """
-            ...
-
-        @property
-        def rule_test_dirs(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Repository-relative test directories declared by owned rule catalogs,
-            including their generated snapshots.
             """
             ...
 

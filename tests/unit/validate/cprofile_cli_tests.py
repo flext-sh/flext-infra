@@ -11,29 +11,29 @@ import pstats
 import sys
 from pathlib import Path
 
-from tests import c, m, t, tm, u
+import flext_infra
+from tests import m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileCli:
     """Exercise native CLI processes independently of report rendering."""
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_cli_profiles_retain_each_run_and_measure_startup(tmp_path: Path) -> None:
         """Repeated public CLI launches preserve raw runs including CLI imports."""
         output = tmp_path / "profile.pstats"
         original: bytes | None = None
         for _ in range(2):
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (sys.executable, "-m", "flext_infra", "--help"),
-                    cwd=tmp_path,
-                    options=m.Cli.ProcessOptions(
-                        env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
+                    m.Cli.RunRequest(
+                        cwd=tmp_path, env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
                     ),
-                )
+                ).map(lambda _: True)
             )
             profiles = sorted(tmp_path.glob("profile-*.pstats"))
             if original is None:
@@ -56,8 +56,8 @@ class TestsFlextInfraCProfileCli:
                 tm.that(rendered.getvalue(), has="(<module>)")
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "arguments",
         [("--help",), ("validate", "cprofile-report", "--invalid-profile-option")],
     )
@@ -72,15 +72,19 @@ class TestsFlextInfraCProfileCli:
         occupied = tmp_path / "occupied.pstats"
         occupied.mkdir()
         reference = tm.ok(
-            u.Cli.run_raw(
-                (sys.executable, "-m", "flext_infra", *arguments), cwd=tmp_path
+            u.Cli.run(
+                (sys.executable, "-m", "flext_infra", *arguments),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments),
-                cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                ),
             )
         )
         tm.that(profiled.stdout, eq=reference.stdout)
@@ -93,7 +97,7 @@ class TestsFlextInfraCProfileCli:
             )
 
     @staticmethod
-    @c.Tests.MARK.usefixtures("profiling_enabled")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_profile_publication_failure_keeps_the_original_cli_exception(
         tmp_path: Path,
     ) -> None:
@@ -110,16 +114,19 @@ class TestsFlextInfraCProfileCli:
             "runpy.run_module(module, run_name='__main__')\n"
         )
         reference = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         profiled = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                cwd=tmp_path,
-                env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
+                ),
             )
         )
         tm.fail(u.Cli.process_succeeded(reference.outcome))

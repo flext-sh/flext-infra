@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -161,7 +162,7 @@ class TestsProtocolRetiredModelProjection:
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return len(changed) + len(retired)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_deleted_model_leaves_no_projection_and_converges(
         self, tmp_path: Path
     ) -> None:

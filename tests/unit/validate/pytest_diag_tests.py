@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 
 from defusedxml import ElementTree as DefusedET
 
+import flext_infra
 from flext_infra.validate import FlextInfraPytestDiagExtractor
-from tests import c, e, m, p, t, tm, u
+from tests import c, e, m, p, t, tm
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +24,7 @@ class TestsFlextInfraPytestDiag:
     @staticmethod
     def test_extractor_requires_the_canonical_log_path_field(tmp_path: Path) -> None:
         """Reject an input that supplies no canonical required log path."""
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             FlextInfraPytestDiagExtractor.model_validate({
                 "junit": tmp_path / "junit.xml",
                 "log": tmp_path / "pytest.log",
@@ -98,7 +99,7 @@ class TestsFlextInfraPytestDiag:
         log.write_text("FAILED test_case.py::test_foo")
         missing_xml = tmp_path / "missing.xml"
 
-        with u.Tests.raises(FileNotFoundError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             self._extractor(missing_xml, log).extract(
                 missing_xml,
                 log,
@@ -114,7 +115,7 @@ class TestsFlextInfraPytestDiag:
         bad_xml = tmp_path / "bad.xml"
         bad_xml.write_text("invalid xml content")
 
-        with u.Tests.raises(DefusedET.ParseError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(DefusedET.ParseError):
             self._extractor(bad_xml, log).extract(
                 bad_xml,
                 log,
@@ -203,7 +204,7 @@ class TestsFlextInfraPytestDiag:
         )
         tm.that(slow_report.slow_entries, length_gt=0)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("phase", "capability", "node", "accepted"),
         [
             ("setup", "connectivity", "tests/test_case.py::test_skip", True),
@@ -258,7 +259,7 @@ class TestsFlextInfraPytestDiag:
             '<testsuite name="t" tests="0"/></testsuites>',
         )
 
-        with u.Tests.raises(FileNotFoundError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             self._extractor(junit, tmp_path / "missing.txt").extract(
                 junit,
                 tmp_path / "missing.txt",
@@ -276,7 +277,7 @@ class TestsFlextInfraPytestDiag:
         log_is_dir = tmp_path / "log_is_dir"
         log_is_dir.mkdir()
 
-        with u.Tests.raises(IsADirectoryError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(IsADirectoryError):
             self._extractor(junit, log_is_dir).extract(
                 junit,
                 log_is_dir,
@@ -368,7 +369,9 @@ class TestsFlextInfraPytestDiag:
         log = tmp_path / "log.txt"
         log.write_text("")
 
-        with u.Tests.raises(ValueError, match="not-a-number"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="not-a-number"
+        ):
             self._extractor(junit, log).extract(
                 junit,
                 log,
@@ -376,6 +379,7 @@ class TestsFlextInfraPytestDiag:
                 interrupted=False,
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execute_writes_selected_output_files(self, tmp_path: Path) -> None:
         """Test execute writes selected output files."""
         junit = tmp_path / "junit.xml"
@@ -449,7 +453,7 @@ class TestsFlextInfraPytestDiag:
         tm.that(report.warning_lines[0], contains="enforcement evidence")
         tm.that(report.warning_lines[0], contains=e.SmellViolationError.__module__)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "events",
         [
             "",
@@ -477,7 +481,9 @@ class TestsFlextInfraPytestDiag:
             log,
             options=m.Tests.PytestDiagOptions(events=events),
         )
-        with u.Tests.raises(ValueError, match=r"contains no events|validation error"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"contains no events|validation error"
+        ):
             extractor.extract(
                 junit, log, report_log=extractor.report_log, interrupted=False
             )
@@ -489,7 +495,7 @@ class TestsFlextInfraPytestDiag:
         log = tmp_path / "pytest.log"
         log.write_text("consumer output")
         extractor = self._extractor(junit, log)
-        with u.Tests.raises(FileNotFoundError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             extractor.extract(
                 junit, log, report_log=tmp_path / "missing.jsonl", interrupted=False
             )
@@ -511,13 +517,13 @@ class TestsFlextInfraPytestDiag:
                 '"filename":"test_case.py","lineno":10,"message":"evidence"}\n',
             ),
         )
-        with u.Tests.raises(ValueError, match="zip"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match="zip"):
             extractor.extract(
                 junit, log, report_log=extractor.report_log, interrupted=False
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("phases", "expected"),
         [
             (("setup", "teardown"), "incomplete pytest lifecycle"),
@@ -551,13 +557,13 @@ class TestsFlextInfraPytestDiag:
             encoding="utf-8",
         )
 
-        with u.Tests.raises(ValueError, match=expected):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=expected):
             FlextInfraPytestDiagExtractor.extract_report_log(
                 report_log, interrupted=False
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("finish", "phases", "interrupted"),
         [
             (None, (("setup", "passed"),), True),
@@ -630,7 +636,9 @@ class TestsFlextInfraPytestDiag:
                 eq=phases,
             )
             return
-        with u.Tests.raises(ValueError, match="incomplete pytest lifecycle"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="incomplete pytest lifecycle"
+        ):
             FlextInfraPytestDiagExtractor.extract_report_log(
                 report_log, interrupted=interrupted
             )

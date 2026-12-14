@@ -8,16 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import codemod
+import flext_infra
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticRenameAtomicity:
     """A rename never publishes without the consumer rewire planned with it."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rewire_failure_publishes_no_module_rename(tmp_path: Path) -> None:
         """A stale rewire target aborts the whole candidate before any effect.
 
@@ -46,17 +48,15 @@ class TestsFlextInfraSemanticRenameAtomicity:
         original = f"from {package.name}._facade._module import VALUE\n"
         consumer.write_text(original, encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
-        planned = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
-        )
+        planned = tm.ok(FlextInfraCodemodSemanticApply.plan_module_names(root, seed))
         tm.that(planned.candidate.updates[source], eq=None)
         tm.ok(consumer in planned.candidate.updates)
         injected = original + "# concurrent writer\n"
         consumer.write_text(injected, encoding=c.DEFAULT_ENCODING)
 
-        published = codemod.FlextInfraCodemodSemanticApply.publish_candidate(
+        published = FlextInfraCodemodSemanticApply.publish_candidate(
             root, planned, publish=True
         )
 

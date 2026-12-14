@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.gates import FlextInfraGatesMarkdown
 from flext_infra.refactor import FlextInfraRefactorCensus
@@ -21,14 +22,17 @@ from tests import c, m, tm, u
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = [c.Tests.MARK.integration, c.Tests.MARK.slow]
+pytestmark = [
+    flext_infra.FlextInfraTestRunner.nodes.mark.integration,
+    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
+]
 
 
 class TestsFlextInfraIntegrationInfraIntegration:
     """Integration tests for the public FlextInfra surface."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("name", "declaration"),
         [("helper", "def"), ("_helper", "def"), ("helper", "async def")],
         ids=["function", "private-function", "async-function"],
@@ -127,7 +131,7 @@ class TestsFlextInfraIntegrationInfraIntegration:
         tm.that(initializer.read_text(encoding="utf-8"), eq=reexport_source)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_census_test_only_evidence_does_not_block_unused_classification(
         tmp_path: Path,
     ) -> None:
@@ -147,7 +151,11 @@ class TestsFlextInfraIntegrationInfraIntegration:
             "from flext_evidence.helpers import helper\nuses = (helper, helper)\n",
             encoding="utf-8",
         )
-        status = tm.ok(u.Cli.capture(["git", "status", "--porcelain"], cwd=root))
+        status = tm.ok(
+            u.Cli.run(["git", "status", "--porcelain"], m.Cli.RunRequest(cwd=root)).map(
+                lambda output: output.stdout.strip()
+            )
+        )
         tm.that(status, has=f"?? {c.Infra.DIR_TESTS}/")
 
         report = FlextInfraRefactorCensus(
@@ -188,7 +196,9 @@ class TestsFlextInfraIntegrationInfraIntegration:
         tm.that(restored.projects, eq=report.projects)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("declaration", ["def", "async def"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration", ["def", "async def"]
+    )
     def test_census_definition_only_and_disabled_evidence(
         tmp_path: Path,
         declaration: str,
@@ -388,7 +398,7 @@ class TestsFlextInfraIntegrationInfraIntegration:
         tm.that(parameter.references_count, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.integration
+    @flext_infra.FlextInfraTestRunner.nodes.mark.integration
     def test_markdown_fix_reports_residual_after_repair(tmp_path: Path) -> None:
         """A valid repair survives while an unfixable finding fails the invocation."""
         project_dir = u.Tests.mk_project(
@@ -416,7 +426,7 @@ class TestsFlextInfraIntegrationInfraIntegration:
         )
 
     @staticmethod
-    @c.Tests.MARK.integration
+    @flext_infra.FlextInfraTestRunner.nodes.mark.integration
     def test_markdown_check_retains_normalization_finding(tmp_path: Path) -> None:
         """A native MD013 normalization diagnostic remains visible to callers."""
         project_dir = u.Tests.mk_project(tmp_path, "markdown-normalization")
@@ -450,42 +460,47 @@ class TestsFlextInfraIntegrationInfraIntegration:
         tm.that(execution.issues[0].code, eq="MD013")
 
     @staticmethod
-    @c.Tests.MARK.integration
+    @flext_infra.FlextInfraTestRunner.nodes.mark.integration
     def test_cli_capture_git_current_branch_in_real_repo(tmp_path: Path) -> None:
         """Test git branch detection through the canonical CLI runtime surface."""
         repo_root = tmp_path / "repo"
         repo_root.mkdir()
-        init_result = u.Cli.run_checked(["git", "init"], cwd=repo_root)
+        init_result = u.Cli.run(["git", "init"], m.Cli.RunRequest(cwd=repo_root)).map(
+            lambda _: True
+        )
         tm.ok(init_result)
-        email_result = u.Cli.run_checked(
+        email_result = u.Cli.run(
             ["git", "config", "user.email", "infra@example.com"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda _: True)
         tm.ok(email_result)
-        name_result = u.Cli.run_checked(
+        name_result = u.Cli.run(
             ["git", "config", "user.name", "Infra Test"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda _: True)
         tm.ok(name_result)
         sample_file = repo_root / "README.md"
         _ = sample_file.write_text("infra test\n", encoding="utf-8")
-        add_result = u.Cli.run_checked(["git", "add", "README.md"], cwd=repo_root)
+        add_result = u.Cli.run(
+            ["git", "add", "README.md"], m.Cli.RunRequest(cwd=repo_root)
+        ).map(lambda _: True)
         tm.ok(add_result)
-        commit_result = u.Cli.run_checked(
-            ["git", "commit", "-m", "initial"],
-            cwd=repo_root,
-        )
+        commit_result = u.Cli.run(
+            ["git", "commit", "-m", "initial"], m.Cli.RunRequest(cwd=repo_root)
+        ).map(lambda _: True)
         tm.ok(commit_result)
-        branch_result = u.Cli.capture(
+        branch_result = u.Cli.run(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=repo_root,
-        )
+            m.Cli.RunRequest(cwd=repo_root),
+        ).map(lambda output: output.stdout.strip())
         tm.ok(branch_result)
         tm.that(branch_result.value, ne="")
 
     @staticmethod
-    @c.Tests.MARK.integration
+    @flext_infra.FlextInfraTestRunner.nodes.mark.integration
     def test_command_runner_capture_executes_real_command() -> None:
         """Test u.Cli.capture with a real external command."""
-        capture_result = u.Cli.capture(["python3", "-c", "print('infra-ok')"])
+        capture_result = u.Cli.run(
+            ["python3", "-c", "print('infra-ok')"], m.Cli.RunRequest()
+        ).map(lambda output: output.stdout.strip())
         tm.ok(capture_result, eq="infra-ok")

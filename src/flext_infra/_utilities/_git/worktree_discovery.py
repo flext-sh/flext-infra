@@ -12,11 +12,8 @@ from urllib.parse import urlparse
 
 from git import GitCommandError
 
-from flext_infra import p, r
-from flext_infra._constants import (
-    FlextInfraConstantsCodegenProject,
-    FlextInfraConstantsSharedInfra,
-)
+from flext_infra import c, p, r
+from flext_infra._constants import FlextInfraConstantsCodegenProject
 from flext_infra._utilities import FlextInfraUtilitiesBase
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
@@ -64,41 +61,96 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
     def git_submodule_paths(cls, repository_root: Path) -> p.Result[Sequence[Path]]:
         """Resolve every initialized recursive submodule path.
 
+        The index gitlinks (mode ``160000``) are read with one ``ls-files``
+        per visited repository and mapped through ``.gitmodules`` exactly as
+        ``git submodule status`` maps them: an unmapped gitlink fails. A path
+        is reported when its checkout carries ``.git`` (initialized); Git
+        descends only into initialized, unconflicted submodules that declare
+        their own ``.gitmodules``. ``git submodule status --recursive`` spawned
+        a helper, ``git status`` and ``git describe`` per member only to print
+        paths, which cost 85 processes on the FLEXT superproject.
+
         Returns:
             The resulting ``p.Result[Sequence[Path]]``.
 
-        Raises:
-            ValueError: If malformed git submodule status line.
+        """
+        paths: MutableSequence[Path] = []
+        pending: MutableSequence[Path] = [Path()]
+        while pending:
+            prefix = pending.pop()
+            gitlinks = cls._initialized_gitlinks(repository_root / prefix)
+            if gitlinks.failure:
+                return r[Sequence[Path]].from_failure(gitlinks)
+            for relative_path, conflicted in gitlinks.value:
+                checkout = repository_root / prefix / relative_path
+                paths.append(prefix / relative_path)
+                if not conflicted and (checkout / c.Infra.GITMODULES).is_file():
+                    pending.append(prefix / relative_path)
+        return r[Sequence[Path]].ok(
+            tuple(sorted(paths, key=FlextInfraUtilitiesBase.path_depth_then_text)),
+        )
+
+    @classmethod
+    def _initialized_gitlinks(
+        cls,
+        repository: Path,
+    ) -> p.Result[Sequence[tuple[Path, bool]]]:
+        """Read one repository's initialized gitlinks and their conflict flag.
+
+        Returns:
+            Each initialized gitlink path with whether its index entry is
+            conflicted, in index order.
 
         """
+        result = r[Sequence[tuple[Path, bool]]]
         try:
-            repo = cls._repo(repository_root)
-            status = repo.git.submodule("status", "--recursive")
+            repo = cls._repo(repository)
+            staged = repo.git.ls_files("--stage", "-z")
         except GitCommandError as exc:
-            return r[Sequence[Path]].fail(str(exc), exception=exc)
+            return result.fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[Sequence[Path]].fail(
+            return result.fail(
                 f"failed to discover Git submodules: {exc}",
                 exception=exc,
             )
-        paths: MutableSequence[Path] = []
-        for raw_line in status.splitlines():
-            normalized = raw_line.strip()
-            if not normalized:
-                continue
-            _status_and_sha, separator, remainder = normalized.partition(" ")
-            path_fields = remainder.split(maxsplit=1)
-            if not separator or not path_fields:
-                msg = f"malformed git submodule status line: {raw_line!r}"
-                raise ValueError(msg)
-            relative_path_text = path_fields[0]
-            relative_path = Path(relative_path_text)
-            if (
-                repository_root / relative_path / FlextInfraConstantsSharedInfra.GIT_DIR
-            ).exists():
-                paths.append(relative_path)
-        return r[Sequence[Path]].ok(
-            tuple(sorted(paths, key=FlextInfraUtilitiesBase.path_depth_then_text)),
+        gitlinks: dict[str, bool] = {}
+        for record in filter(None, staged.split("\0")):
+            meta, _, path_text = record.partition("\t")
+            mode, _oid, stage = meta.split()
+            if mode == c.Infra.GIT_GITLINK_MODE_TEXT:
+                gitlinks[path_text] = gitlinks.get(path_text, False) or (
+                    int(stage) != c.Infra.GIT_STAGE_NORMAL
+                )
+        if not gitlinks:
+            return result.ok(())
+        listing = ""
+        if (repository / c.Infra.GITMODULES).is_file():
+            try:
+                listing = repo.git.config(
+                    "--file",
+                    str(repository / c.Infra.GITMODULES),
+                    "--null",
+                    "--get-regexp",
+                    r"^submodule\..*\.path$",
+                    with_exceptions=False,
+                )
+            except (GitCommandError, OSError) as exc:
+                return result.fail(str(exc), exception=exc)
+        mapped = {
+            entry.partition("\n")[2].strip() for entry in listing.split("\0") if entry
+        }
+        unmapped = next((path for path in gitlinks if path not in mapped), None)
+        if unmapped is not None:
+            return result.fail(
+                f"no submodule mapping found in .gitmodules for path "
+                f"'{unmapped}' in {repository}",
+            )
+        return result.ok(
+            tuple(
+                (Path(path), conflicted)
+                for path, conflicted in gitlinks.items()
+                if (repository / path / c.Infra.GIT_DIR).exists()
+            ),
         )
 
 

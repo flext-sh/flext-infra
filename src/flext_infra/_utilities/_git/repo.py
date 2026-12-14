@@ -26,8 +26,8 @@ from git import (
     Repo,
 )
 
-from flext_infra import c, m, p, r
-from flext_infra._utilities._git.worktree_io import FlextInfraUtilitiesGitWorktreeIO
+from flext_infra import c, m, p, r, settings
+from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeIO
 
 
 class FlextInfraUtilitiesGitRepo:
@@ -116,6 +116,7 @@ class FlextInfraUtilitiesGitRepo:
         detached = False
         bare = False
         locked = False
+        prunable: str | None = None
         for line in (*porcelain.splitlines(), ""):
             if line.startswith("worktree "):
                 path = (
@@ -129,8 +130,10 @@ class FlextInfraUtilitiesGitRepo:
                 detached = True
             elif line == "bare":
                 bare = True
-            elif line.startswith("locked"):
+            elif line == "locked" or line.startswith("locked "):
                 locked = True
+            elif line == "prunable" or line.startswith("prunable "):
+                prunable = line.removeprefix("prunable").strip()
             elif not line and path is not None:
                 entries.append(
                     m.Infra.GitWorktreeEntry(
@@ -140,6 +143,7 @@ class FlextInfraUtilitiesGitRepo:
                         detached=detached,
                         bare=bare,
                         locked=locked,
+                        prunable=prunable,
                     ),
                 )
                 path = None
@@ -148,6 +152,7 @@ class FlextInfraUtilitiesGitRepo:
                 detached = False
                 bare = False
                 locked = False
+                prunable = None
         return tuple(entries)
 
     @classmethod
@@ -168,23 +173,18 @@ class FlextInfraUtilitiesGitRepo:
 
         """
         entries = cls._registered_worktree_entries(porcelain)
-        common_dir = Path(
-            repo.git.rev_parse(
-                c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
-                "--git-common-dir",
-            ).strip(),
-        ).resolve()
+        # One native rev-parse answers both storage facts of this checkout.
+        common_dir, git_dir = cls._rev_parse_paths(
+            repo,
+            c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
+            "--git-common-dir",
+            "--git-dir",
+        )
         if not entries:
             msg = "Git worktree registry is empty"
             raise ValueError(msg)
         if entries[0].bare or entries[0].path != common_dir:
             return entries
-        git_dir = Path(
-            repo.git.rev_parse(
-                c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
-                "--git-dir",
-            ).strip(),
-        ).resolve()
         primary_repo = repo
         configured_primary: Path | None = None
         if git_dir != common_dir:
@@ -195,6 +195,7 @@ class FlextInfraUtilitiesGitRepo:
                     "--path",
                     "--get",
                     "core.worktree",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip()
             except GitCommandError as exc:
                 if exc.status != c.Infra.GIT_EXIT_NEGATIVE:
@@ -214,25 +215,23 @@ class FlextInfraUtilitiesGitRepo:
                 common_dir, configured
             ).unwrap()
             primary_repo = cls._repo(configured_primary)
-        checkout = Path(
-            primary_repo.git.rev_parse("--show-toplevel").strip(),
-        ).resolve()
-        primary_git_dir = Path(
-            primary_repo.git.rev_parse(
-                c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
-                "--git-dir",
-            ).strip(),
-        ).resolve()
-        primary_common_dir = Path(
-            primary_repo.git.rev_parse(
-                c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
-                "--git-common-dir",
-            ).strip(),
-        ).resolve()
+        # The primary checkout's own facts come from one native rev-parse.
+        inside_output, *primary_paths = primary_repo.git.rev_parse(
+            "--is-inside-work-tree",
+            "--show-toplevel",
+            c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
+            "--git-dir",
+            "--git-common-dir",
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+        ).splitlines()
+        checkout, primary_git_dir, primary_common_dir = (
+            Path(line.strip()).resolve() for line in primary_paths
+        )
         primary_backpointer = Path(
             repo.git.rev_parse(
                 "--resolve-git-dir",
                 str(checkout / c.Infra.GIT_DIR),
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip(),
         ).resolve()
         if cls._primary_storage_facts_disagree(
@@ -242,7 +241,7 @@ class FlextInfraUtilitiesGitRepo:
             primary_git_dir=primary_git_dir,
             primary_common_dir=primary_common_dir,
         ) or cls._primary_binding_disagrees(
-            primary_repo=primary_repo,
+            inside_work_tree=inside_output.strip() == c.ParserBooleanToken.TRUE,
             common_dir=common_dir,
             primary_backpointer=primary_backpointer,
             checkout=checkout,
@@ -276,8 +275,25 @@ class FlextInfraUtilitiesGitRepo:
         )
 
     @staticmethod
+    def _rev_parse_paths(repo: Repo, *queries: str) -> tuple[Path, ...]:
+        """Answer several path queries with one native ``git rev-parse``.
+
+        Returns:
+            One resolved path per query that prints a line, in argument order.
+
+        """
+        return tuple(
+            Path(line.strip()).resolve()
+            for line in repo.git.rev_parse(
+                *queries,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            ).splitlines()
+        )
+
+    @staticmethod
     def _primary_binding_disagrees(
-        primary_repo: Repo,
+        *,
+        inside_work_tree: bool,
         common_dir: Path,
         primary_backpointer: Path,
         checkout: Path,
@@ -293,8 +309,7 @@ class FlextInfraUtilitiesGitRepo:
         return (
             primary_backpointer != common_dir
             or (configured_primary is not None and checkout != configured_primary)
-            or primary_repo.git.rev_parse("--is-inside-work-tree").strip()
-            != c.ParserBooleanToken.TRUE
+            or not inside_work_tree
         )
 
     @classmethod
@@ -411,17 +426,26 @@ class FlextInfraUtilitiesGitRepo:
         try:
             git_dir = Path(
                 repo.git.rev_parse(
-                    c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS, "--git-dir"
+                    c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
+                    "--git-dir",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
             caller_root = Path(
-                repo.git.rev_parse("--show-toplevel").strip(),
+                repo.git.rev_parse(
+                    "--show-toplevel",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                ).strip(),
             ).resolve()
             entries = (
                 ()
                 if git_dir == common_dir
                 else cls._registered_worktree_entries(
-                    repo.git.worktree(c.Action.LIST, "--porcelain"),
+                    repo.git.worktree(
+                        c.Action.LIST,
+                        "--porcelain",
+                        kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                    ),
                 )
             )
         except GitCommandError as exc:
@@ -464,7 +488,10 @@ class FlextInfraUtilitiesGitRepo:
             )
         try:
             resolved_top = Path(
-                primary_repo.value.git.rev_parse("--show-toplevel").strip(),
+                primary_repo.value.git.rev_parse(
+                    "--show-toplevel",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                ).strip(),
             ).resolve()
         except GitCommandError as exc:
             return r[Path].fail(
@@ -494,6 +521,7 @@ class FlextInfraUtilitiesGitRepo:
                 repo.git.rev_parse(
                     c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
                     "--git-common-dir",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
             configured_output = repo.git.config(
@@ -501,6 +529,7 @@ class FlextInfraUtilitiesGitRepo:
                 "--get",
                 "core.worktree",
                 with_exceptions=False,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip()
         except GitCommandError as exc:
             return r[Path].fail(str(exc), exception=exc)
@@ -516,9 +545,7 @@ class FlextInfraUtilitiesGitRepo:
             primary = r[Path].ok(common_dir.parent)
         else:
             primary = cls._primary_from_registry(repo, common_dir, repository_path)
-        if primary.failure:
-            return primary
-        return cls._validated_primary_root(primary.value)
+        return primary.flat_map(cls._validated_primary_root)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitRepo"]

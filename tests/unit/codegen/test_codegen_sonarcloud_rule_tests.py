@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import (
     FlextInfraCodegenConform,
     FlextInfraCodemodSnapshotReconciler,
@@ -52,7 +53,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         )
         return rules / "sample.yml", cases / "sample-test.yml"
 
-    @c.Tests.MARK.parametrize("source_directory", (c.Infra.DEFAULT_SRC_DIR, "."))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source_directory", (c.Infra.DEFAULT_SRC_DIR, ".")
+    )
     def test_declared_yaml_tests_preserve_main_code_and_member_scope(
         self,
         tmp_path: Path,
@@ -96,7 +99,6 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         spec = m.Infra.SonarcloudRenderSpec(
             sonarcloud=config.Infra.codegen.sonarcloud,
             tests_dir=c.Infra.DIR_TESTS,
-            rule_test_dirs=test_dirs,
             workspace_subprojects=(
                 member.name,
                 nested_member.relative_to(tmp_path).as_posix(),
@@ -122,11 +124,22 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         tm.that(properties["sonar.sources"], eq=".")
         tm.that(
             properties["sonar.tests"].split(","),
-            eq=[c.Infra.DIR_TESTS, own_tests],
+            eq=[
+                c.Infra.DIR_TESTS,
+                *config.Infra.codegen.sonarcloud.additional_test_directories,
+            ],
         )
         tm.that(
             properties["sonar.test.inclusions"].split(","),
-            eq=[f"{c.Infra.DIR_TESTS}/**/*.py", f"{own_tests}/**"],
+            eq=[
+                f"{c.Infra.DIR_TESTS}/**/*.py",
+                *(
+                    f"{directory}/**"
+                    for directory in (
+                        config.Infra.codegen.sonarcloud.additional_test_directories
+                    )
+                ),
+            ],
         )
         tm.that(properties["sonar.exclusions"].split(","), has=f"{member.name}/**")
         tm.that(properties["sonar.cpd.exclusions"].split(","), has=f"{member.name}/**")
@@ -139,7 +152,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("catalog_kind", ("absent", "production", "empty"))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "catalog_kind", ("absent", "production", "empty")
+    )
     def test_catalogs_without_tests_add_no_test_scope(
         tmp_path: Path,
         catalog_kind: str,
@@ -166,7 +181,9 @@ class TestsFlextInfraCodegenSonarcloudRuleTests:
             eq=(),
         )
         if catalog_kind == "production":
-            with u.Tests.raises(TypeError, match="testConfigs contract"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                TypeError, match="testConfigs contract"
+            ):
                 FlextInfraCodemodSnapshotReconciler.fixture_directories(
                     catalog.parent,
                 )

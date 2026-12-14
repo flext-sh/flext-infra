@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, t, tm, u
+
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreeRegistryIdentity:
@@ -23,7 +26,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         u.Tests.initialize_git_repo(source)
         u.Tests.initialize_git_repo(parent)
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "-c",
@@ -33,13 +36,13 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(source),
                     "member",
                 ),
-                cwd=parent,
-            ),
+                m.Cli.RunRequest(cwd=parent),
+            ).map(lambda _: True),
         )
         primary = parent / "member"
         linked = tmp_path / "linked"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "worktree",
@@ -48,20 +51,20 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(linked),
                     c.Infra.GIT_HEAD,
                 ),
-                cwd=primary,
-            ),
+                m.Cli.RunRequest(cwd=primary),
+            ).map(lambda _: True),
         )
         common = Path(
             tm.ok(
-                u.Cli.capture(
+                u.Cli.run(
                     (
                         c.Infra.GIT,
                         "rev-parse",
                         c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
                         "--git-common-dir",
                     ),
-                    cwd=linked,
-                ),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda output: output.stdout.strip()),
             ).strip(),
         )
         return primary, linked, common
@@ -69,7 +72,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
     @staticmethod
     def _set_primary(common: Path, linked: Path, value: str) -> None:
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "config",
@@ -78,11 +81,12 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     "core.worktree",
                     value,
                 ),
-                cwd=linked,
-            ),
+                m.Cli.RunRequest(cwd=linked),
+            ).map(lambda _: True),
         )
 
-    @c.Tests.MARK.parametrize("absolute", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("absolute", [False, True])
     def test_linked_submodule_authenticates_its_configured_primary(
         self, tmp_path: Path, *, absolute: bool
     ) -> None:
@@ -93,9 +97,10 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         config_before = (common / "config").read_bytes()
         pointer_before = (primary / c.Infra.GIT_DIR).read_bytes()
         registry_before = tm.ok(
-            u.Cli.capture(
-                (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"), cwd=linked
-            ),
+            u.Cli.run(
+                (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"),
+                m.Cli.RunRequest(cwd=linked),
+            ).map(lambda output: output.stdout.strip()),
         )
 
         from_linked = tm.ok(
@@ -122,14 +127,16 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         tm.that((primary / c.Infra.GIT_DIR).read_bytes(), eq=pointer_before)
         tm.that(
             tm.ok(
-                u.Cli.capture(
-                    (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"), cwd=linked
-                ),
+                u.Cli.run(
+                    (c.Infra.GIT, "worktree", c.Action.LIST, "--porcelain"),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda output: output.stdout.strip()),
             ),
             eq=registry_before,
         )
 
-    @c.Tests.MARK.parametrize("attached", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_member_lane_uses_its_governing_superproject_declaration(
         self, tmp_path: Path, *, attached: bool
     ) -> None:
@@ -188,7 +195,10 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         path.parent.mkdir(exist_ok=True)
         tm.ok(u.Cli.yaml_dump(path, {"Infra": {"codegen": dict(delta)}}))
 
-    @c.Tests.MARK.parametrize("has_own_declaration", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "has_own_declaration", [False, True]
+    )
     def test_declared_branch_ignores_unconsumed_policy(
         self, tmp_path: Path, *, has_own_declaration: bool
     ) -> None:
@@ -214,6 +224,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         if not has_own_declaration:
             tm.fail(u.Infra.resolve_integration_branch(root), has="integration_branch")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_published_policy_requires_the_exact_declared_ref(
         self, tmp_path: Path
     ) -> None:
@@ -239,6 +250,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             eq=explicit,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_follow_superproject_uses_parents_branch_declaration(
         self, tmp_path: Path
     ) -> None:
@@ -265,7 +277,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
         tm.that(tm.ok(u.Infra.resolve_integration_branch(linked)), eq=branch)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         [
             "missing-config",
@@ -282,7 +295,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         primary, linked, common = self._attached(tmp_path)
         if defect == "missing-config":
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (
                         c.Infra.GIT,
                         "config",
@@ -291,8 +304,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                         "--unset",
                         "core.worktree",
                     ),
-                    cwd=linked,
-                ),
+                    m.Cli.RunRequest(cwd=linked),
+                ).map(lambda _: True),
             )
         elif defect == "empty-config":
             self._set_primary(common, linked, "")
@@ -313,7 +326,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         tm.ok(linked.is_dir())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("bare", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("bare", [False, True])
     def test_regular_and_bare_registries_preserve_native_identity(
         tmp_path: Path, *, bare: bool
     ) -> None:
@@ -325,14 +339,14 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         if bare:
             owner = tmp_path / "bare"
             tm.ok(
-                u.Cli.run_checked(
+                u.Cli.run(
                     (c.Infra.GIT, "clone", "--bare", str(source), str(owner)),
-                    cwd=tmp_path,
-                ),
+                    m.Cli.RunRequest(cwd=tmp_path),
+                ).map(lambda _: True),
             )
         linked = tmp_path / "linked"
         tm.ok(
-            u.Cli.run_checked(
+            u.Cli.run(
                 (
                     c.Infra.GIT,
                     "worktree",
@@ -341,8 +355,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     str(linked),
                     c.Infra.GIT_HEAD,
                 ),
-                cwd=owner,
-            ),
+                m.Cli.RunRequest(cwd=owner),
+            ).map(lambda _: True),
         )
 
         report = tm.ok(

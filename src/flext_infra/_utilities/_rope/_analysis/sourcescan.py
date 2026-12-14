@@ -18,6 +18,7 @@ from typing import ClassVar
 from rope.base import ast
 
 from flext_infra import c, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
@@ -161,9 +162,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 TypeError: The node is not a native definition node.
 
             """
-            if not isinstance(
-                node, (ast.AsyncFunctionDef, ast.ClassDef, ast.FunctionDef, ast.Module)
-            ):
+            if not isinstance(node, c.Infra.AST_SCOPE_OWNER_TYPES):
                 msg = "docstring requires a native definition node"
                 raise TypeError(msg)
             return ast.get_docstring(node)
@@ -226,7 +225,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                                     if isinstance(expression, ast.Subscript)
                                     else expression,
                                 )
-                                if isinstance(base, ast.Name | ast.Attribute)
+                                if isinstance(base, c.Infra.AST_NAME_REFERENCE_TYPES)
                             ),
                             child.lineno,
                         ))
@@ -352,6 +351,10 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         values = source_module.get_source_binding_index().assignment_string_sequence(
             name, class_metadata=name == c.Infra.DUNDER_ALL
         )
+        if not values and name == c.Infra.DUNDER_ALL:
+            return FlextInfraUtilitiesPythonModel.python_model_exports_source(
+                source_module.source_code
+            )
         return () if values is None else values
 
     @staticmethod
@@ -614,25 +617,13 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             else ""
         )
         args = getattr(node, "args", ()) or ()
-        if function_name in {"MappingProxyType", "build_lazy_import_map"} and args:
+        if function_name == "MappingProxyType" and args:
             first_arg = args[0]
             if FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(first_arg):
                 return FlextInfraUtilitiesRopeAnalysisSourceScan.mapping_entries_refs(
                     first_arg,
                 )
-        if function_name != "merge_lazy_imports":
-            return ((), ())
-        entries: list[tuple[str, Sequence[str]]] = []
-        refs: list[str] = []
-        for argument in args:
-            if not FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(argument):
-                continue
-            next_entries, next_refs = (
-                FlextInfraUtilitiesRopeAnalysisSourceScan.mapping_entries_refs(argument)
-            )
-            entries.extend(next_entries)
-            refs.extend(next_refs)
-        return (tuple(entries), tuple(dict.fromkeys(refs)))
+        return ((), ())
 
     @staticmethod
     def _dict_entries_refs(
@@ -781,73 +772,8 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 and value.args
             ):
                 value = value.args[0]
-            if (
-                isinstance(value, ast.Call)
-                and isinstance(value.func, ast.Name)
-                and value.func.id == "build_lazy_import_map"
-                and value.args
-            ):
-                inner = value.args[0]
-                if (
-                    isinstance(inner, ast.Call)
-                    and isinstance(inner.func, ast.Name)
-                    and inner.func.id == "MappingProxyType"
-                    and inner.args
-                ):
-                    inner = inner.args[0]
-                value = (
-                    FlextInfraUtilitiesRopeAnalysisSourceScan._expanded_lazy_import_map(
-                        inner,
-                    )
-                )
             return value if isinstance(value, ast.Dict) else None
         return None
-
-    @staticmethod
-    def _expanded_lazy_import_map(mapping: ast.expr) -> ast.expr | None:
-        """Expand the declared ``module: alias-tuple`` build input.
-
-        ``build_lazy_import_map`` receives the authoring shape — one entry
-        per module mapping to its export aliases — while the installer
-        consumes the resolved shape, one entry per alias pointing back at
-        its module. The scanner reads the authoring shape and expands it
-        statically, so a generated module declares exactly what it
-        installs and the declared-mapping invariant holds for the idiom
-        the base template emits.
-
-        Returns:
-            The expanded literal dict node, or None when the input is not
-            a static string mapping.
-
-        """
-        if not isinstance(mapping, ast.Dict):
-            return None
-        keys: list[ast.expr | None] = []
-        values: list[ast.expr] = []
-        for module_key, aliases in zip(mapping.keys, mapping.values, strict=True):
-            if not isinstance(module_key, ast.Constant) or not isinstance(
-                module_key.value,
-                str,
-            ):
-                return None
-            if not isinstance(aliases, c.Infra.AST_SEQUENCE_DISPLAY_TYPES):
-                return None
-            for alias in aliases.elts:
-                if not isinstance(alias, ast.Constant) or not isinstance(
-                    alias.value,
-                    str,
-                ):
-                    return None
-                keys.append(ast.Constant(value=alias.value))
-                values.append(
-                    ast.Tuple(
-                        elts=[
-                            ast.Constant(value=module_key.value),
-                            ast.Constant(value=""),
-                        ],
-                    ),
-                )
-        return ast.Dict(keys=keys, values=values)
 
     @staticmethod
     def _first_call(source: str, function_name: str) -> ast.Call | None:
@@ -884,6 +810,17 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         if call is None:
             return None
         return next((item.value for item in call.keywords if item.arg == keyword), None)
+
+    @classmethod
+    def lazy_export_names_source(cls, source: str) -> Sequence[str]:
+        """Return the export names an initializer's ``_LAZY_IMPORTS`` literal declares.
+
+        Returns:
+            The declared export names, empty when the module installs no map.
+
+        """
+        entries, _refs = cls.lazy_import_mapping_source(source)
+        return tuple(name for _module, names in entries for name in names)
 
     @classmethod
     def lazy_public_exports_source(cls, source: str) -> tuple[Sequence[str], str]:

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import c, t, tm, u
+import flext_infra
+from tests import c, m, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,14 +39,17 @@ class TestsFlextInfraRuleCatalogScope:
             plan, project.parent / "native-stage"
         )
         tm.ok(
-            u.Cli.capture([
-                c.Infra.SG,
-                "scan",
-                "-c",
-                str(staged.config),
-                "--update-all",
-                str(project / "src"),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(staged.config),
+                    "--update-all",
+                    str(project / "src"),
+                ],
+                m.Cli.RunRequest(),
+            ).map(lambda output: output.stdout.strip())
         )
 
     @staticmethod
@@ -72,7 +76,7 @@ class TestsFlextInfraRuleCatalogScope:
         u.Tests.provision_checkout(project)
         return project, rule
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     def prepared_catalog_checkout(self, tmp_path: Path) -> tuple[Path, Path]:
         """Provision the inputs for a comparison of two real rule plans.
 
@@ -84,6 +88,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.ok(u.Infra.codemod_target_environment(project))
         return project, rule
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utility_only_generated_provider_drives_catalog_scope(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
@@ -140,6 +145,7 @@ class TestsFlextInfraRuleCatalogScope:
         tm.that(selected.read_text(encoding=c.DEFAULT_ENCODING), eq="owned(7)\n")
         tm.that(excluded.read_text(encoding=c.DEFAULT_ENCODING), eq="only(7)\n")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_parameterized_utility_keeps_argument_captures_and_formal_shadow(
         self, prepared_catalog_checkout: tuple[Path, Path]
     ) -> None:
@@ -200,17 +206,24 @@ class TestsFlextInfraRuleCatalogScope:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_fresh_consumer_builds_the_same_typed_rules(
         expected_catalog_rule: tuple[Path, Path],
     ) -> None:
-        """A fresh process derives the same public plan from authored sources."""
+        """A fresh process derives the same public plan from authored sources.
+
+        The proof needs a cold interpreter that composes the whole
+        ``flext_infra`` facade stack (``u.Infra`` resolves every utility mixin
+        and the config models). That costs 1.5 to 2.3 s of wall time (measured)
+        before the catalog is read, so it is a genuinely slow capability.
+        """
         project, expected_path = expected_catalog_rule
         _ = u.Tests.run_lazy_init_probe(
             """
 import sys
 from pathlib import Path
 
-from flext_infra import c, m, u
+
 
 expected = m.Infra.CodemodRule.model_validate_json(
     Path(sys.argv[2]).read_text(encoding="utf-8")
@@ -237,7 +250,7 @@ assert observed_payload == expected_payload, [
         )
 
 
-@u.Tests.fixture
+@flext_infra.FlextInfraTestRunner.nodes.fixture
 def expected_catalog_rule(
     prepared_catalog_checkout: tuple[Path, Path], tmp_path: Path
 ) -> tuple[Path, Path]:

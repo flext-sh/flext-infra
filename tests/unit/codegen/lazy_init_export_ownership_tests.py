@@ -10,15 +10,17 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from tests import c, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitOwnership:
     """Validate public owner boundaries, collisions and native identity."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_regeneration_does_not_inherit_its_stale_publication(
         tmp_path: Path,
     ) -> None:
@@ -52,6 +54,7 @@ class TestsFlextInfraLazyInitOwnership:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_staticmethod_reexport_retains_assignment_owner(tmp_path: Path) -> None:
         """Resolve an explicit imported descriptor without requiring Rope inference."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -69,8 +72,7 @@ class TestsFlextInfraLazyInitOwnership:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository), eq=0)
-        generated = u.Tests.generated_init(package)
+        generated = u.Tests.LazyInit.generated(repository, package)
         tm.that(
             u.Tests.run_lazy_init_probe(
                 f"from {package.name} import execute\n"
@@ -85,6 +87,7 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(u.Tests.generated_init(package), eq=generated)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_rejects_symbols_from_deep_descendant_packages(
         tmp_path: Path,
     ) -> None:
@@ -108,8 +111,7 @@ class TestsFlextInfraLazyInitOwnership:
             encoding=c.DEFAULT_ENCODING,
         )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        exports_content = u.Tests.generated_init(package_root)
+        exports_content = u.Tests.LazyInit.generated(repository_root, package_root)
 
         tm.that(exports_content, lacks="FlextDemoHttpTransport")
         tm.that(
@@ -141,6 +143,7 @@ class TestsFlextInfraLazyInitOwnership:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_independent_packages_accept_same_export_name_without_warnings(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -160,12 +163,10 @@ class TestsFlextInfraLazyInitOwnership:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
-        captured = capsys.readouterr()
-        tm.that(captured.out + captured.err, lacks="WARN:")
+        u.Tests.LazyInit.assert_converges_quietly(repository_root, capsys)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unpublished_module_homonyms_do_not_compete_for_exports(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -178,13 +179,13 @@ class TestsFlextInfraLazyInitOwnership:
                 encoding=c.DEFAULT_ENCODING,
             )
 
-        tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
-        tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
-        captured = capsys.readouterr()
-        tm.that(captured.out + captured.err, lacks="WARN:")
+        u.Tests.LazyInit.assert_converges_quietly(repository_root, capsys)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("export_names", [("Shared",), ("Shared", "Other")])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "export_names", [("Shared",), ("Shared", "Other")]
+    )
     def test_duplicate_public_export_fails_before_generation(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -229,6 +230,7 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(after, lacks="Shared")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_facade_letter_fails_before_generation(
         tmp_path: Path,
     ) -> None:
@@ -264,7 +266,8 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(after, lacks='"c"')
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "modules",
         [("holder_part_01", "holder_part_99"), ("api", "_api")],
     )
@@ -286,6 +289,7 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(u.Tests.generated_init(package), eq=before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_facade_requires_explicit_publication_of_private_owners(
         tmp_path: Path,
     ) -> None:
@@ -383,7 +387,8 @@ class TestsFlextInfraLazyInitOwnership:
         tm.that(tuple(path.read_bytes() for path in initializers), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "modules",
         [("holder_part_99", "holder_part_01"), ("foundation", "runtime")],
     )

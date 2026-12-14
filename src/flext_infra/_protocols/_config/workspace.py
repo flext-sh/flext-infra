@@ -98,6 +98,16 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
+        def dependency_groups(
+            self,
+        ) -> Mapping[
+            str,
+            tuple[str | FlextInfraProtocolsConfigWorkspace.DependencyGroupInclude, ...],
+        ]:
+            """PEP 735 dependency groups (dev, codegen, ...)."""
+            ...
+
+        @property
         def name(self) -> t.NonEmptyStr:
             """PEP 621 distribution name."""
             ...
@@ -229,13 +239,26 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
+        def deferred_instances(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Deprecated for at most one week from 2026-12-13: the removed stand-in
+            declaration is accepted so older checkouts validate; it has no effect.
+            """
+            ...
+
+        @property
         def beads_enabled(self) -> bool:
             """Repository participates in the Beads contract."""
             ...
 
         @property
         def gascity_enabled(self) -> bool:
-            """Repository consumes the Gas City runtime contract."""
+            """Structural member projected from the owning model.
+
+            Repository consumes the Gas City runtime contract; opt-in only, never a
+            default or a prerequisite.
+            """
             ...
 
         @property
@@ -278,24 +301,6 @@ class FlextInfraProtocolsConfigWorkspace:
         @property
         def duplication_trees(self) -> tuple[t.NonEmptyStr, ...]:
             """Own additional duplication-analysis trees."""
-            ...
-
-        @property
-        def deferred_instances(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Own configuration roots whose validation is costly: each export is
-            published as a stand-in built on first attribute read.
-            """
-            ...
-
-        @property
-        def deferred_facades(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            Own root facade classes beyond the namespace families whose in-package
-            bases are published as stand-ins.
-            """
             ...
 
         @property
@@ -734,9 +739,9 @@ class FlextInfraProtocolsConfigWorkspace:
         def gascity_enabled(self) -> bool:
             """Structural member projected from the owning model.
 
-            Gas City runtime-contract participation resolved from the matched
-            repository policy overlay; True when the checkout declares no manifest
-            or no overlay.
+            Gas City runtime-contract participation resolved from the repository
+            declaration; opt-in only, False when the checkout declares no explicit
+            participation.
             """
             ...
 

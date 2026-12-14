@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -15,6 +16,7 @@ class TestsFlextInfraManagedConflictRecovery:
     """Prove conflict recovery remains bounded by the document SSOT."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_managed_tool_paths_retain_declared_subtree_boundaries() -> None:
         """Classify the source segment without promoting ownership to its parent."""
         spec = m.Infra.ManagedFileSpec(
@@ -48,6 +50,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_regeneration_preserves_custom_siblings_of_a_managed_subtree() -> None:
         """The real declaration keeps CUSTOM siblings beside the namespace table."""
         owned = u.Cli.toml_dot_path(*c.Infra.CONFORM_NAMESPACE_TABLE)
@@ -66,7 +69,10 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.that(tm.ok(u.Infra.pyproject_regeneration_source(recovered)), eq=recovered)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("render_owned", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "render_owned", [True, False]
+    )
     def test_overlay_preserves_inline_custom_and_replaces_entire_owned_subtree(
         *,
         render_owned: bool,
@@ -118,9 +124,14 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("closing_quotes", [0, 1, 2])
-    @c.Tests.MARK.parametrize("delimiter", ['"""', "'''"])
-    @c.Tests.MARK.parametrize("newline", ["\n", "\r\n"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "closing_quotes", [0, 1, 2]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "delimiter", ['"""', "'''"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("newline", ["\n", "\r\n"])
     def test_tooling_regeneration_preserves_custom_multiline_values(
         delimiter: str,
         newline: str,
@@ -156,6 +167,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_table_the_conform_pipeline_writes_is_recoverable() -> None:
         """Whatever the owner writes, the owner must be able to recover.
 
@@ -176,6 +188,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_generated_pyproject_section_declares_recovery() -> None:
         """A section the owner renders must be recoverable, or a merge dead-ends.
 
@@ -222,6 +235,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_recovers_the_lint_policy_section() -> None:
         """Keep the owner's current lint projection over an absorbed base."""
         content = (
@@ -249,6 +263,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_recovers_only_configured_toml_section() -> None:
         """Keep the current projection for a configured owner section."""
         content = (
@@ -286,6 +301,7 @@ class TestsFlextInfraManagedConflictRecovery:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_conflict_outside_configured_toml_section() -> None:
         """Fail closed when the canonical owner did not declare the section."""
         content = (
@@ -302,6 +318,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.fail(result, has="outside owner-declared TOML sections: project")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preserves_clean_document_bytes() -> None:
         """Leave documents without conflict markers byte-identical."""
         content = '[tool.uv]\nlink-mode = "copy"\n'
@@ -313,6 +330,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.that(recovered, eq=content)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_recovery_tracks_content_and_section_ownership_changes() -> None:
         """Repeated reads never reuse validity or recovery for different inputs."""
         clean = '[tool.fixture]\nvalue = "first"\n'
@@ -347,6 +365,7 @@ class TestsFlextInfraManagedConflictRecovery:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_recovers_identical_managed_multiline_assignments() -> None:
         """Regeneration can read identical duplicated projection assignments."""
         assignment = 'value = [\n  "first",\n  "second",\n]\n'
@@ -361,6 +380,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_divergent_managed_assignments() -> None:
         """A duplicate with unique content requires adjudication, not a choice."""
         result = u.Infra.recover_managed_toml(
@@ -370,6 +390,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.fail(result, has="divergent managed TOML assignment")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preserves_unmanaged_duplicate_assignments() -> None:
         """An undeclared table stays untouched and remains invalid for its owner."""
         content = '[tool.custom]\nvalue = "first"\nvalue = "first"\n'
@@ -383,6 +404,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.that(u.Cli.toml_mapping_from_text(recovered), none=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preserves_distinct_array_table_assignments() -> None:
         """Repeated array tables own distinct assignments, not duplicate keys."""
         content = (
@@ -400,6 +422,7 @@ class TestsFlextInfraManagedConflictRecovery:
         tm.that(u.Cli.toml_mapping_from_text(recovered), none=False)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_preserves_valid_commented_table_headers() -> None:
         """Valid external TOML syntax is never rewritten by managed recovery."""
         content = (

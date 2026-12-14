@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
@@ -14,7 +15,9 @@ class TestsFlextInfraAuditorCommandSyntax:
     """Prove which documented command forms the audit accepts or rejects."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("tool", ["uv", "mkdocs", "ruff", "pyrefly", "pre-commit"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "tool", ["uv", "mkdocs", "ruff", "pyrefly", "pre-commit"]
+    )
     def test_tool_filename_is_not_a_command(tool: str) -> None:
         """Filename prefixes remain prose; actual tool invocations are rejected."""
         for content, expected in (
@@ -106,7 +109,9 @@ class TestsFlextInfraAuditorCommandSyntax:
             description="An operation with a named file input.",
             arguments=("FILE",),
         )
-        with u.Tests.raises(ValueError, match="No closing quotation"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="No closing quotation"
+        ):
             u.Infra.docs_command_contract_content_issues(
                 "```bash\nmake with-input FILE='unterminated\n```\n",
                 relative_path="docs/guides/testing.md",
@@ -114,7 +119,9 @@ class TestsFlextInfraAuditorCommandSyntax:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", ["MATCH", "UNDECLARED_ARGUMENT"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["MATCH", "UNDECLARED_ARGUMENT"]
+    )
     def test_allowed_input_does_not_hide_a_later_forbidden_selector(name: str) -> None:
         """All documented assignments are checked after an accepted input."""
         verb = m.Infra.MakeVerbSpec(
@@ -165,7 +172,9 @@ Make surfaces and documentation are changed at their canonical owner.
         tm.that(issues[0].message, has="invented Make selector")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("value", ["Y", "N", "", "invalid"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "value", ["Y", "N", "", "invalid"]
+    )
     def test_rejects_legacy_apply_flag_on_a_declared_verb(value: str) -> None:
         """The exterminated `APPLY` flag is rejected in documented commands."""
         verb = next(spec.name for spec in config.Infra.codegen.make.verbs)

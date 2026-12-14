@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.gates import FlextInfraGatesRuffLint
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitGeneration:
@@ -32,12 +33,15 @@ class TestsFlextInfraLazyInitGeneration:
     def _ruff(*arguments: str) -> None:
         """Run one Ruff command with the project configuration and expect success."""
         result = tm.ok(
-            u.Cli.run_raw([
-                c.Infra.RUFF,
-                *arguments,
-                "--config",
-                str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
-            ])
+            u.Cli.run(
+                [
+                    c.Infra.RUFF,
+                    *arguments,
+                    "--config",
+                    str(Path(__file__).resolve().parents[3] / c.PYPROJECT_FILENAME),
+                ],
+                m.Cli.RunRequest(check=False),
+            )
         )
         tm.that(
             u.Cli.process_succeeded(result.outcome),
@@ -46,7 +50,8 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "class Original: pass\ns = Original\n",
@@ -72,12 +77,16 @@ class TestsFlextInfraLazyInitGeneration:
         TestsFlextInfraLazyInitGeneration._apply(repository)
         generated = u.Tests.generated_init(package)
 
-        tm.that(generated, has=f"from {package.name}.provider import Original, s")
+        tm.that(
+            generated,
+            has=f"from {package.name}.provider import Original, s",
+        )
         tm.that(generated, lacks="s = Original")
         tm.that(generated, has='"s": ".provider"')
         compile(generated, "__init__.py", "exec")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_owner_import_beyond_the_line_length_stays_static(tmp_path: Path) -> None:
         """An owner import longer than the line length is wrapped, never bound.
 
@@ -114,6 +123,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_class_owned_test_root_installs_lazy_exports(tmp_path: Path) -> None:
         """A class-owned ``__all__`` publishes lazily and passes the Ruff gate."""
         repository, _ = u.Tests.create_lazy_init_workspace(
@@ -157,15 +167,16 @@ class TestsFlextInfraLazyInitGeneration:
         tm.that(init_path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_initializer_carries_static_and_lazy_contracts(
         tmp_path: Path,
     ) -> None:
-        """The root publishes module exports and eager version, never children."""
+        """The root publishes module exports and the version entry, never children."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
         (package / "api.py").write_text(
             "class Demo: pass\n__all__ = ['Demo']\n", encoding=c.DEFAULT_ENCODING
         )
-        (package / "__version__.py").write_text(
+        (package / "version.py").write_text(
             "__version__ = '1.0.0'\n__all__ = ['__version__']\n",
             encoding=c.DEFAULT_ENCODING,
         )
@@ -183,29 +194,28 @@ class TestsFlextInfraLazyInitGeneration:
         tm.that(
             content,
             has=[
-                f"    from {package.name}.__version__ import __version__\n",
+                f"    from {package.name}.version import __version__\n",
                 f"    from {package.name}.api import Demo\n",
-                '__all__: tuple[str, ...] = ("Demo", "__version__")',
+                "__all__ = (",
                 '"Demo": ".api"',
+                '"__version__": ".version"',
                 "install_lazy_exports(",
             ],
         )
         tm.that(content, lacks=["services as services", '"services": ".services"'])
         runtime_prefix = content.split("if TYPE_CHECKING:", maxsplit=1)[0]
         tm.that(runtime_prefix, lacks=f"from {package.name}.api import Demo")
-        tm.that(runtime_prefix, lacks=f"from {package.name}.__version__ import")
+        tm.that(runtime_prefix, lacks=f"from {package.name}.version import")
         tm.that(
             content.split("install_lazy_exports(", maxsplit=2)[-1],
-            has=(
-                "if not TYPE_CHECKING:\n"
-                f"    from {package.name}.__version__ import __version__\n"
-            ),
+            lacks="__version__ import",
         )
         tm.that(content, lacks="DemoRunner")
         tm.that(u.Tests.generated_init(services), has='"DemoRunner": ".runner"')
 
     @staticmethod
-    @c.Tests.MARK.parametrize("width_offset", [-1, 0, 1])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width_offset", [-1, 0, 1])
     def test_wrapped_contracts_are_formatter_fixed_points(
         tmp_path: Path, width_offset: int
     ) -> None:
@@ -237,6 +247,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlong_mapping_entry_keeps_its_trailing_comma(tmp_path: Path) -> None:
         """An exploded mapping entry carries the comma COM812 requires."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -269,6 +280,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_never_publishes_private_entries(tmp_path: Path) -> None:
         """No private child declaration reaches the facade root's contract."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -285,11 +297,12 @@ class TestsFlextInfraLazyInitGeneration:
         TestsFlextInfraLazyInitGeneration._apply(repository)
         content = u.Tests.generated_init(package)
 
-        tm.that(content, has='__all__: tuple[str, ...] = ("Demo",)')
+        tm.that(content, has=['"Demo": ".api"', "__all__ = ("])
         tm.that(content, lacks=["DemoConversion", "_utilities"])
         tm.that(u.Tests.generated_init(private), has='"DemoConversion"')
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_letters_import_their_classes_and_instances(tmp_path: Path) -> None:
         """Class and instance letters both import by name from their module."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -317,6 +330,7 @@ class TestsFlextInfraLazyInitGeneration:
         tm.that("\n".join(lines), lacks="s = FlextDemoServiceBase")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_package_resolves_its_exports_lazily(tmp_path: Path) -> None:
         """Resolve each package's own exports lazily from its declaring modules."""
         repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
@@ -350,6 +364,7 @@ class TestsFlextInfraLazyInitGeneration:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tests_root_renders_only_its_facade_contract(tmp_path: Path) -> None:
         """Test facades publish runtime aliases, never collected test classes."""
         repository, _ = u.Tests.create_lazy_init_workspace(

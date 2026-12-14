@@ -16,7 +16,9 @@ from time import monotonic
 
 import pytest
 
-from flext_infra import config, validate
+import flext_infra
+from flext_infra import config
+from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
 from tests import c, m, t, tm, u
 
 
@@ -24,10 +26,13 @@ class TestsFlextInfraPytestProfile:
     """Exercise the real profiling child transport and its receipt binding."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("handler", ["default", "raise", "return"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "handler", ["default", "raise", "return"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         c.HandlerType.EVENT, ["tempfile.mkstemp", "marshal.dumps"]
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sigterm_during_publication_never_reenters_snapshot(
         tmp_path: Path, handler: str, event: str
     ) -> None:
@@ -85,7 +90,10 @@ class TestsFlextInfraPytestProfile:
             "assert not tuple(output.parent.glob('.current.pstats.*.tmp'))\n"
         )
         result = tm.ok(
-            u.Cli.run_raw((sys.executable, "-c", script, str(output)), cwd=tmp_path)
+            u.Cli.run(
+                (sys.executable, "-c", script, str(output)),
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            )
         )
         tm.that(
             result.outcome.raw_return_code,
@@ -97,6 +105,7 @@ class TestsFlextInfraPytestProfile:
             tm.that(result.stdout.count("native-handler"), eq=1)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_interrupted_publication_preserves_the_previous_readable_profile(
         tmp_path: Path,
     ) -> None:
@@ -129,9 +138,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(output)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.that(
@@ -141,6 +150,7 @@ class TestsFlextInfraPytestProfile:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_startup_transfers_finalization_to_launcher(tmp_path: Path) -> None:
         """Startup and launcher share one profiler and publish the elected output."""
         output = tmp_path / "suite.pstats"
@@ -168,9 +178,9 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(tmp_path)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             )
         )
         tm.ok(u.Cli.process_succeeded(result.outcome), msg=result.stderr)
@@ -178,11 +188,16 @@ class TestsFlextInfraPytestProfile:
         tm.that(tuple(tmp_path.glob("*.pstats")), eq=(output,))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("cause", ["exception", "exit", "success"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "cause", ["exception", "exit", "success"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_launcher_publication_failure_preserves_first_cause(
         tmp_path: Path, cause: str
     ) -> None:
         """A failed final artifact cannot hide a native failure or accept success."""
+        capture = tmp_path / "capture"
+        capture.mkdir()
         script = (
             c.Infra.PYTEST_PROFILE_BOOTSTRAP
             + "profile_parent = Path(sys.argv[1]).parent\n"
@@ -202,14 +217,18 @@ class TestsFlextInfraPytestProfile:
             + c.Infra.PYTEST_PROFILE_LAUNCHER
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
-                    str(tmp_path / "missing" / "suite.pstats"),
+                    str(capture / "suite.pstats"),
                 ),
-                cwd=tmp_path,
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=tmp_path,
+                    env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)},
+                ),
             )
         )
         tm.that(result.outcome.raw_return_code, eq=7 if cause == "exit" else 1)
@@ -220,6 +239,7 @@ class TestsFlextInfraPytestProfile:
             tm.that(result.stderr, has="profile publication failed")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_immutable_profile_is_linked_before_public_replacement(
         tmp_path: Path,
     ) -> None:
@@ -240,9 +260,9 @@ class TestsFlextInfraPytestProfile:
             "assert pstats.Stats(str(immutable)).get_stats_profile().func_profiles\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output), str(immutable)),
-                cwd=tmp_path,
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
             ),
         )
         tm.that(
@@ -252,8 +272,10 @@ class TestsFlextInfraPytestProfile:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("interruption", ["signal", "timeout"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "interruption", ["signal", "timeout"]
+    )
     def test_native_termination_keeps_a_readable_profile_checkpoint(
         tmp_path: Path,
         interruption: str,
@@ -285,7 +307,15 @@ class TestsFlextInfraPytestProfile:
             "--collect-only",
         )
         if interruption == "timeout":
-            process = tm.ok(u.Cli.process_start(command, cwd=tmp_path))
+            process = tm.ok(
+                u.Cli.process_start(
+                    command,
+                    cwd=tmp_path,
+                    options=m.Cli.ProcessOptions(
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)}
+                    ),
+                )
+            )
             try:
                 ready = tm.ok(
                     process.stdout_read_until(
@@ -306,7 +336,17 @@ class TestsFlextInfraPytestProfile:
                     tm.ok(process.kill())
                     tm.ok(process.wait(timeout=deadline))
         else:
-            result = tm.ok(u.Cli.run_raw(command, cwd=tmp_path, timeout=deadline))
+            result = tm.ok(
+                u.Cli.run(
+                    command,
+                    m.Cli.RunRequest(
+                        check=False,
+                        cwd=tmp_path,
+                        timeout=deadline,
+                        env={c.Infra.PYTEST_PROFILE_CHILD_ROOT_ENV: str(tmp_path)},
+                    ),
+                )
+            )
             tm.that(result.outcome.raw_return_code, eq=-signal.SIGTERM)
             tm.fail(result.outcome.timed_out)
             tm.that(result.outcome.forwarded_signal, eq=None)
@@ -318,7 +358,7 @@ class TestsFlextInfraPytestProfile:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_profiler_owns_workload_after_startup_handoff(
         cached_runner_project: Path,
         record_property: Callable[[str, str], None],
@@ -371,7 +411,7 @@ class TestsFlextInfraPytestProfile:
         )
         runner = u.Tests.PytestRunner.runner_for(
             cached_runner_project,
-            target_file=target,
+            target_selection=(str(target),),
         )
         output = (
             cached_runner_project
@@ -380,7 +420,8 @@ class TestsFlextInfraPytestProfile:
             / policy.profile_suite_filename
         )
         tm.that(
-            u.Tests.PytestRunner.profile_parent(runner, output), eq=c.Tests.ExitCode.OK
+            u.Tests.PytestRunner.profile_parent(runner, output),
+            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.that(
             "workload" in pstats.Stats(str(native)).get_stats_profile().func_profiles,
@@ -388,7 +429,7 @@ class TestsFlextInfraPytestProfile:
         )
         report = output.with_suffix(".txt")
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=cached_runner_project,
                 profile=output,
                 output=report,
@@ -432,8 +473,10 @@ class TestsFlextInfraPytestProfile:
         record_property("parent_profile_hotspots", repr(hotspots))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("termination_signal", [signal.SIGKILL, signal.SIGTERM])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "termination_signal", [signal.SIGKILL, signal.SIGTERM]
+    )
     def test_interrupted_profile_preserves_the_child_process_failure(
         cached_runner_project: Path,
         termination_signal: int,
@@ -449,7 +492,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         ).model_copy(update={"profile_enabled": True})
         tm.that(tm.ok(runner.execute()), eq=-termination_signal)
         reports = cached_runner_project / runner.reports
@@ -477,7 +520,7 @@ class TestsFlextInfraPytestProfile:
             output = directory / "interrupted-profile.txt"
             tm.that(
                 tm.ok(
-                    validate.FlextInfraCProfileReport(
+                    FlextInfraCProfileReport(
                         repository_root=cached_runner_project,
                         profile=profile,
                         run_receipt=receipt,
@@ -491,8 +534,10 @@ class TestsFlextInfraPytestProfile:
             tm.that(output.read_text(encoding=c.DEFAULT_ENCODING), has="test_runtime")
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("phase", ["between_children", "suite"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "phase", ["between_children", "suite"]
+    )
     def test_parent_sigterm_publishes_bound_receipts_and_reaps_child(
         cached_runner_project: Path,
         phase: str,
@@ -511,7 +556,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
@@ -535,20 +580,18 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (sys.executable, "-c", script, str(output)),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
                     env=u.Cli.process_env(
                         overrides={
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
                                 runner.repository_root
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        }
                     ),
                 ),
             ),
@@ -581,10 +624,10 @@ class TestsFlextInfraPytestProfile:
             eq=receipt.read_bytes(),
         )
         if phase == "suite":
-            with u.Tests.raises(ProcessLookupError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(ProcessLookupError):
                 os.kill(int(child_pid.read_text(encoding=c.DEFAULT_ENCODING)), 0)
             tm.ok(
-                validate.FlextInfraCProfileReport(
+                FlextInfraCProfileReport(
                     repository_root=cached_runner_project,
                     profile=output,
                     run_receipt=receipt,
@@ -595,8 +638,10 @@ class TestsFlextInfraPytestProfile:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("publication_error", ["receipt", "context", "stderr"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "publication_error", ["receipt", "context", "stderr"]
+    )
     def test_parent_publication_error_preserves_the_child_failure(
         cached_runner_project: Path,
         publication_error: str,
@@ -626,7 +671,7 @@ class TestsFlextInfraPytestProfile:
             encoding=c.DEFAULT_ENCODING,
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         script = (
             "import os, runpy, sys\n"
@@ -645,25 +690,23 @@ class TestsFlextInfraPytestProfile:
             + "runpy.run_module('flext_infra._pytest.entry', run_name='__main__')\n"
         )
         result = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 (
                     sys.executable,
                     "-c",
                     script,
                     str(output),
                 ),
-                cwd=cached_runner_project,
-                timeout=policy.run_timeout_seconds,
-                options=m.Cli.ProcessOptions(
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=cached_runner_project,
+                    timeout=policy.run_timeout_seconds,
                     env=u.Cli.process_env(
                         overrides={
                             c.Infra.PYTEST_ENV_REPOSITORY_ROOT: str(
                                 runner.repository_root
                             ),
-                            c.Infra.PYTEST_ENV_TARGET: str(runner.target),
-                            c.Infra.PYTEST_ENV_TARGET_FILE: str(target),
-                            c.Infra.PYTEST_ENV_REPORTS: str(runner.reports),
-                        },
+                        }
                     ),
                 ),
             ),
@@ -692,7 +735,7 @@ class TestsFlextInfraPytestProfile:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_focused_profile_keeps_one_run_and_excludes_other_files(
         cached_runner_project: Path,
     ) -> None:
@@ -706,7 +749,7 @@ class TestsFlextInfraPytestProfile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
@@ -716,7 +759,8 @@ class TestsFlextInfraPytestProfile:
         )
         started_at = monotonic()
         tm.that(
-            u.Tests.PytestRunner.profile_parent(runner, output), eq=c.Tests.ExitCode.OK
+            u.Tests.PytestRunner.profile_parent(runner, output),
+            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         contexts = list(
             (cached_runner_project / runner.reports).glob("*/run-context.json"),
@@ -736,7 +780,7 @@ class TestsFlextInfraPytestProfile:
         tm.that(command, lacks="test_unselected.py")
         tm.ok(tm.not_none(runner.testmon_db).is_file())
         stats = pstats.Stats(str(output)).get_stats_profile().func_profiles
-        tm.ok(validate.FlextInfraPytestRunner.__name__ in stats)
+        tm.ok(FlextInfraPytestRunner.__name__ in stats)
         tm.ok("FlextInfraPytestProfile" in stats)
         processes = (
             output.parent / config.Infra.tooling.tools.pytest.profile_process_directory
@@ -762,13 +806,13 @@ class TestsFlextInfraPytestProfile:
         tm.that(bound.profile_sha256, eq=u.Cli.sha256_bytes(immutable.read_bytes()))
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
-        "target_file", [Path("../outside.py"), Path("missing.py")]
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "target", ["../outside.py", "missing.py"]
     )
     def test_profile_entry_rejects_invalid_focused_targets(
         cached_runner_project: Path,
-        target_file: Path,
+        target: str,
     ) -> None:
         """Invalid input fails through the real entry before publishing a run."""
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
@@ -778,15 +822,19 @@ class TestsFlextInfraPytestProfile:
             / "profiles"
             / config.Infra.tooling.tools.pytest.profile_suite_filename
         )
-        with u.Tests.raises(RuntimeError, match=r"target_file|test target file"):
-            u.Tests.PytestRunner.profile_parent(runner, output, target_file=target_file)
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match=r"target_selection|test target"
+        ):
+            u.Tests.PytestRunner.profile_parent(
+                runner, output, target_selection=(target,)
+            )
         tm.that(
             list((cached_runner_project / runner.reports).glob("*/run-context.json")),
             eq=[],
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pytester_children_profile_startup_and_preserve_native_exits(
         cached_runner_project: Path,
     ) -> None:
@@ -813,7 +861,7 @@ class TestsFlextInfraPytestProfile:
             encoding="utf-8",
         )
         runner = u.Tests.PytestRunner.runner_for(
-            cached_runner_project, target_file=target
+            cached_runner_project, target_selection=(str(target),)
         )
         output = (
             cached_runner_project
@@ -822,7 +870,8 @@ class TestsFlextInfraPytestProfile:
             / policy.profile_suite_filename
         )
         tm.that(
-            u.Tests.PytestRunner.profile_parent(runner, output), eq=c.Tests.ExitCode.OK
+            u.Tests.PytestRunner.profile_parent(runner, output),
+            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         receipt = m.Infra.PytestRunContext.model_validate_json(
             output.with_suffix(".pstats.json").read_text(encoding="utf-8"),
@@ -849,7 +898,7 @@ class TestsFlextInfraPytestProfile:
                 any("_pytest" in function.file_name for function in functions.values()),
                 eq=True,
             )
-        report = validate.FlextInfraCProfileReport(
+        report = FlextInfraCProfileReport(
             repository_root=cached_runner_project,
             profile=output,
             output=output.with_suffix(".txt"),
@@ -866,12 +915,15 @@ class TestsFlextInfraPytestProfile:
         tm.ok(report.execute().failure)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("arguments", "expected_exit"),
         [
-            (("--version",), c.Tests.ExitCode.OK),
-            (("--flext-invalid-profile-option",), c.Tests.ExitCode.USAGE_ERROR),
+            (("--version",), flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK),
+            (
+                ("--flext-invalid-profile-option",),
+                flext_infra.FlextInfraTestRunner.nodes.ExitCode.USAGE_ERROR,
+            ),
         ],
     )
     def test_profile_child_preserves_exit_status_and_arguments(
@@ -885,14 +937,14 @@ class TestsFlextInfraPytestProfile:
         tm.that(result.outcome.raw_return_code == expected_exit, truth=True)
         tm.that(result.outcome.timed_out, truth=False)
         tm.that(result.outcome.forwarded_signal, none=True)
-        if expected_exit == c.Tests.ExitCode.USAGE_ERROR:
+        if expected_exit == flext_infra.FlextInfraTestRunner.nodes.ExitCode.USAGE_ERROR:
             tm.that(arguments[0] in result.stderr, truth=True)
         tm.that(
             pstats.Stats(str(profile)).get_stats_profile().func_profiles, truth=True
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_profile_failure_exposes_the_write_error(tmp_path: Path) -> None:
         """A real profile I/O failure remains visible rather than becoming success."""
         output = tmp_path / "collection.pstats"

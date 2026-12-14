@@ -13,9 +13,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, ClassVar
 
-from flext_cli import m
+from flext_cli import m, t
 
 from flext_infra._models import FlextInfraModelsBase
 
@@ -28,7 +28,7 @@ class FlextInfraModelsPromoted(FlextInfraModelsBase):
     class PromotedParam(m.BaseModel):
         """One promoted command parameter declared in the script header."""
 
-        model_config = m.ConfigDict(extra="forbid", frozen=True)
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         name: Annotated[str, m.Field(description="Parameter name")]
         help: Annotated[str, m.Field(description="Parameter help text")]
@@ -46,7 +46,7 @@ class FlextInfraModelsPromoted(FlextInfraModelsBase):
     class PromotedCommand(m.BaseModel):
         """One promoted command discovered from a flext-command header."""
 
-        model_config = m.ConfigDict(extra="forbid", frozen=True)
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         verb: Annotated[str, m.Field(description="Command verb")]
         what: Annotated[str, m.Field(description="Command subject the verb acts on")]
@@ -75,7 +75,7 @@ class FlextInfraModelsPromoted(FlextInfraModelsBase):
     class PromotedAliasTarget(m.BaseModel):
         """Resolved command alias target."""
 
-        model_config = m.ConfigDict(extra="forbid", frozen=True)
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         verb: Annotated[str, m.Field(description="Target command verb")]
         what: Annotated[str, m.Field(description="Target command subject")]
@@ -83,7 +83,7 @@ class FlextInfraModelsPromoted(FlextInfraModelsBase):
     class PromotedWorkspaceSpec(m.BaseModel):
         """Repository facts the promoted framework consumes, resolved once."""
 
-        model_config = m.ConfigDict(extra="forbid", frozen=True)
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
 
         root: Annotated[Path, m.Field(description="Repository root")]
         scripts: Annotated[Path, m.Field(description="Repository scripts root")]

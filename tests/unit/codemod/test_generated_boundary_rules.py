@@ -12,7 +12,8 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tests import c, p, tm, u
+import flext_infra
+from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraCodemodGeneratedBoundaryRules:
@@ -33,7 +34,10 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
     }
 
     @staticmethod
-    @c.Tests.MARK.parametrize("selector_length", [1023, 1024, 1025, 4096])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "selector_length", [1023, 1024, 1025, 4096]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_scope_manifest_preserves_long_selector_keys(
         tmp_path: Path, selector_length: int
     ) -> None:
@@ -108,22 +112,30 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
                 {"ruleDirs": ["rules"], "utilDirs": ["utils"]},
             )
         )
-        output = u.Cli.capture([
-            c.Infra.SG,
-            "scan",
-            "-c",
-            str(catalog / "sgconfig.yml"),
-            "--info",
-            "--json=compact",
-            str(repository),
-        ]).unwrap()
+        output = (
+            u.Cli
+            .run(
+                [
+                    c.Infra.SG,
+                    "scan",
+                    "-c",
+                    str(catalog / "sgconfig.yml"),
+                    "--info",
+                    "--json=compact",
+                    str(repository),
+                ],
+                m.Cli.RunRequest(),
+            )
+            .map(lambda output: output.stdout.strip())
+            .unwrap()
+        )
         return sorted(
             f"{Path(finding['file']).name}:{finding['ruleId'].partition('--')[0]}"
             for finding in json.loads(output)
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("case", "shape"),
         [
             ("layer-zero/facade_settings", FACADE),
@@ -137,6 +149,10 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
             ("layer-zero/module_guarded_models", MODULE),
         ],
     )
+    # Why (suite budget): every case runs a native ast-grep scan over a
+    # repository; a loaded host measured 1.05 s against the 2 s ordinary
+    # budget.
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_own_namespace_import_fails_only_in_layer_zero(
         fixture_tree: p.Tests.FixtureTree, tmp_path: Path, case: str, shape: str
     ) -> None:
@@ -160,7 +176,8 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
         tm.that([item for item in findings if not item.startswith("_lazy.py")], eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "library-import/griffe_import",
@@ -181,7 +198,8 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
         tm.that(findings, eq=[f"consumer.py:{owner.EXTERNAL}"])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "allowed-import/pathlib_stdlib",
@@ -200,7 +218,8 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
         tm.that(owner.scan_sources(tmp_path, {"consumer.py": source}), eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "library-type-inline/annotation",
@@ -221,6 +240,7 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
         tm.that(sorted(set(findings)), eq=[f"model_owner.py:{owner.LIBRARY}"])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_protocols_family_names_library_protocols_only(
         fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:
@@ -235,6 +255,7 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
         tm.that(findings, eq=[f"library_protocols.py:{owner.LIBRARY}"])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_library_call_in_its_owning_utility_stays_allowed(
         fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:

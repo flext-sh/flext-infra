@@ -29,6 +29,15 @@ class FlextInfraProtocolsConfigMakeClean:
             ...
 
         @property
+        def analysis_cache_dirs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Subset of cache_dirs that CI restores and saves on every green run as
+            incremental analysis state.
+            """
+            ...
+
+        @property
         def root_dirs(self) -> tuple[t.NonEmptyStr, ...]:
             """Directories removed at the project root only."""
             ...

@@ -40,6 +40,55 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class ExecutionBudgetSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def cpu_count(self) -> t.PositiveInt:
+            """CPU quota in cores."""
+            ...
+
+        @property
+        def nice_floor(self) -> int:
+            """Minimum niceness."""
+            ...
+
+        @property
+        def memory_gib(self) -> t.PositiveInt:
+            """Physical memory one run may use, in GiB."""
+            ...
+
+        @property
+        def max_parallel(self) -> t.PositiveInt:
+            """Ceiling of every worker pool and xdist worker count."""
+            ...
+
+        @property
+        def load_per_cpu_ceiling(self) -> t.PositiveFloat:
+            """Structural member projected from the owning model.
+
+            1-minute load average per host CPU above which the host is hot and no
+            heavy gate is admitted, even with no holder.
+            """
+            ...
+
+        @property
+        def admission_wait_seconds(self) -> t.PositiveInt:
+            """Wait of a queued gate before it fails typed."""
+            ...
+
+        @property
+        def load_source(self) -> t.NonEmptyStr:
+            """Structural member projected from the owning model.
+
+            Absolute path of the load-average file the admission reads (first field
+            is the 1-minute load).
+            """
+            ...
+
+    @runtime_checkable
     class RouteBudgetSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -105,26 +154,35 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
     @runtime_checkable
+    class GateAdmissionInteractiveSpec(
+        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
+    ):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def capacity(self) -> t.PositiveInt:
+            """Concurrent commit-hook gates admitted on the host."""
+            ...
+
+        @property
+        def admission_wait_seconds(self) -> t.PositiveInt:
+            """Wait of a queued commit-hook gate before it fails."""
+            ...
+
+    @runtime_checkable
     class GateAdmissionSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
-        def capacity_normal(self) -> t.PositiveInt:
-            """Concurrent heavy gates admitted at normal pressure."""
+        def capacity(self) -> t.PositiveInt:
+            """Concurrent batch heavy gates admitted on the host."""
             ...
 
         @property
-        def capacity_high(self) -> t.PositiveInt:
-            """Concurrent heavy gates admitted under host pressure."""
-            ...
-
-        @property
-        def capacity_full(self) -> t.PositiveInt:
-            """Structural member projected from the owning model.
-
-            Concurrent heavy gates admitted while a full form (check-full, tests-
-            full) holds or waits for its slot.
-            """
+        def interactive(
+            self,
+        ) -> FlextInfraProtocolsConfigStatic.GateAdmissionInteractiveSpec:
+            """Separate class and FIFO of the commit hook's gates."""
             ...
 
         @property

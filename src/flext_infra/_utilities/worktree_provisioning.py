@@ -130,10 +130,11 @@ class FlextInfraWorktreeProvisioning:
             return r[bool].fail(
                 f"lane environment must be physical, not a symlink: {lane_venv}",
             )
-        setup = u.Cli.run_live(
+        setup = u.Cli.run(
             (c.Infra.MAKE, "setup"),
-            cwd=lane,
-            options=m.Cli.ProcessOptions(
+            m.Cli.RunRequest(
+                output=c.Cli.ProcessOutputMode.INHERIT,
+                cwd=lane,
                 remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         )

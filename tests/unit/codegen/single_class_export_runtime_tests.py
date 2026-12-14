@@ -9,19 +9,23 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, tm, u
+from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraSingleClassExportRuntime:
     """Exercise the real catalog, publication and Python import boundaries."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("surface", sorted(c.Infra.NON_PUBLIC_LAZY_ROOTS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", sorted(c.Infra.NON_PUBLIC_LAZY_ROOTS)
+    )
     def test_internal_source_is_published_through_its_lazy_package(
         tmp_path: Path,
         surface: str,
@@ -69,7 +73,11 @@ class TestsFlextInfraSingleClassExportRuntime:
             f"print(type(instance) is exports.{class_name})\n"
             f"print({class_name}.__module__ == {provider!r})\n"
         )
-        consumer = tm.ok(u.Cli.run_raw([sys.executable, "-c", probe], cwd=root))
+        consumer = tm.ok(
+            u.Cli.run(
+                [sys.executable, "-c", probe], m.Cli.RunRequest(check=False, cwd=root)
+            )
+        )
         tm.that(
             u.Cli.process_succeeded(consumer.outcome),
             eq=True,
@@ -89,11 +97,12 @@ class TestsFlextInfraSingleClassExportRuntime:
         tm.that(u.Tests.run_lazy_init(root, check_only=True), eq=0)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "project_name",
         ["flext-outer-sample", "flext-connector-example"],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "scope_kind", ["standalone", "workspace", "nested-member"]
     )
     def test_canonical_source_is_published_for_an_external_consumer(
@@ -165,7 +174,7 @@ class TestsFlextInfraSingleClassExportRuntime:
         tm.that(elected, eq={source.resolve()})
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         consumer = tm.ok(
-            u.Cli.run_raw(
+            u.Cli.run(
                 [
                     sys.executable,
                     "-c",
@@ -182,7 +191,7 @@ class TestsFlextInfraSingleClassExportRuntime:
                         "print(hasattr(exports, 'ForeignDeclaration'))\n"
                     ),
                 ],
-                cwd=root,
+                m.Cli.RunRequest(check=False, cwd=root),
             ),
         )
         tm.that(

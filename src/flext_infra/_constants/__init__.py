@@ -26,7 +26,6 @@ if TYPE_CHECKING:
         FlextInfraConstantsCodegenRenderNames,
     )
     from flext_infra._constants.config import FlextInfraConstantsConfig
-    from flext_infra._constants.cst_surface import FlextInfraConstantsCst
     from flext_infra._constants.deps import FlextInfraConstantsDeps
     from flext_infra._constants.docs import FlextInfraConstantsDocs
     from flext_infra._constants.git import FlextInfraConstantsGit
@@ -45,7 +44,33 @@ if TYPE_CHECKING:
     from flext_infra._constants.workspace import FlextInfraConstantsWorkspace
 
 
-__all__: tuple[str, ...] = (
+_LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraConstantsBase": ".base",
+    "FlextInfraConstantsCensus": ".census",
+    "FlextInfraConstantsCheck": ".check",
+    "FlextInfraConstantsCli": ".cli",
+    "FlextInfraConstantsCodegen": ".codegen",
+    "FlextInfraConstantsCodegenDetection": ".codegen_detection",
+    "FlextInfraConstantsCodegenLazy": ".codegen_lazy",
+    "FlextInfraConstantsCodegenProject": ".codegen_project",
+    "FlextInfraConstantsCodegenRenderNames": ".codegen_render_names",
+    "FlextInfraConstantsConfig": ".config",
+    "FlextInfraConstantsDeps": ".deps",
+    "FlextInfraConstantsDocs": ".docs",
+    "FlextInfraConstantsGit": ".git",
+    "FlextInfraConstantsMake": ".make",
+    "FlextInfraConstantsNamespace": ".namespace",
+    "FlextInfraConstantsPromoted": ".promoted",
+    "FlextInfraConstantsPromotedMessages": ".promoted_messages",
+    "FlextInfraConstantsPytest": ".pytest_surface",
+    "FlextInfraConstantsRefactor": ".refactor",
+    "FlextInfraConstantsRelease": ".release",
+    "FlextInfraConstantsRope": ".rope",
+    "FlextInfraConstantsSharedInfra": ".validate",
+    "FlextInfraConstantsSourceCode": ".source_code",
+    "FlextInfraConstantsWorkspace": ".workspace",
+}
+__all__ = (
     "FlextInfraConstantsBase",
     "FlextInfraConstantsCensus",
     "FlextInfraConstantsCheck",
@@ -56,7 +81,6 @@ __all__: tuple[str, ...] = (
     "FlextInfraConstantsCodegenProject",
     "FlextInfraConstantsCodegenRenderNames",
     "FlextInfraConstantsConfig",
-    "FlextInfraConstantsCst",
     "FlextInfraConstantsDeps",
     "FlextInfraConstantsDocs",
     "FlextInfraConstantsGit",
@@ -73,62 +97,4 @@ __all__: tuple[str, ...] = (
     "FlextInfraConstantsWorkspace",
 )
 
-install_lazy_exports(
-    __name__,
-    globals(),
-    {
-        "FlextInfraConstantsBase": ".base",
-        "FlextInfraConstantsCensus": ".census",
-        "FlextInfraConstantsCheck": ".check",
-        "FlextInfraConstantsCli": ".cli",
-        "FlextInfraConstantsCodegen": ".codegen",
-        "FlextInfraConstantsCodegenDetection": ".codegen_detection",
-        "FlextInfraConstantsCodegenLazy": ".codegen_lazy",
-        "FlextInfraConstantsCodegenProject": ".codegen_project",
-        "FlextInfraConstantsCodegenRenderNames": ".codegen_render_names",
-        "FlextInfraConstantsConfig": ".config",
-        "FlextInfraConstantsCst": ".cst_surface",
-        "FlextInfraConstantsDeps": ".deps",
-        "FlextInfraConstantsDocs": ".docs",
-        "FlextInfraConstantsGit": ".git",
-        "FlextInfraConstantsMake": ".make",
-        "FlextInfraConstantsNamespace": ".namespace",
-        "FlextInfraConstantsPromoted": ".promoted",
-        "FlextInfraConstantsPromotedMessages": ".promoted_messages",
-        "FlextInfraConstantsPytest": ".pytest_surface",
-        "FlextInfraConstantsRefactor": ".refactor",
-        "FlextInfraConstantsRelease": ".release",
-        "FlextInfraConstantsRope": ".rope",
-        "FlextInfraConstantsSharedInfra": ".validate",
-        "FlextInfraConstantsSourceCode": ".source_code",
-        "FlextInfraConstantsWorkspace": ".workspace",
-    },
-    public_exports=__all__,
-    deferred_members=(
-        "FlextInfraConstantsBase",
-        "FlextInfraConstantsCensus",
-        "FlextInfraConstantsCheck",
-        "FlextInfraConstantsCli",
-        "FlextInfraConstantsCodegen",
-        "FlextInfraConstantsCodegenDetection",
-        "FlextInfraConstantsCodegenLazy",
-        "FlextInfraConstantsCodegenProject",
-        "FlextInfraConstantsCodegenRenderNames",
-        "FlextInfraConstantsConfig",
-        "FlextInfraConstantsCst",
-        "FlextInfraConstantsDeps",
-        "FlextInfraConstantsDocs",
-        "FlextInfraConstantsGit",
-        "FlextInfraConstantsMake",
-        "FlextInfraConstantsNamespace",
-        "FlextInfraConstantsPromoted",
-        "FlextInfraConstantsPromotedMessages",
-        "FlextInfraConstantsPytest",
-        "FlextInfraConstantsRefactor",
-        "FlextInfraConstantsRelease",
-        "FlextInfraConstantsRope",
-        "FlextInfraConstantsSharedInfra",
-        "FlextInfraConstantsSourceCode",
-        "FlextInfraConstantsWorkspace",
-    ),
-)
+install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

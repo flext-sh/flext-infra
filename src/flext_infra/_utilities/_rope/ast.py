@@ -53,6 +53,16 @@ class FlextInfraUtilitiesRopeAst:
         return _name_offset_index(source).get(name, ())
 
     @staticmethod
+    def node_kind(node: p.AttributeProbe) -> str:
+        """Return an AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
+
+        Returns:
+            An AST node's class name (e.g. ``"AnnAssign"``) without importing ast.
+
+        """
+        return type(node).__name__
+
+    @staticmethod
     def ast_node(obj: p.AttributeProbe) -> TypeGuard[ast.AST]:
         """Narrow a rope-provided object to a native ``ast.AST`` node.
 

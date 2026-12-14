@@ -97,17 +97,17 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
 
         @property
         def kind(self) -> Literal["semantic", "callback"]:
-            """Structural member projected from the owning model."""
+            """Kind."""
             ...
 
         @property
         def phase(self) -> str | None:
-            """Structural member projected from the owning model."""
+            """Phase."""
             ...
 
         @property
         def callback(self) -> str | None:
-            """Structural member projected from the owning model."""
+            """Callback."""
             ...
 
     @runtime_checkable

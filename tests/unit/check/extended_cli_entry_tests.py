@@ -8,14 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, tm, u
+
+# Real check-pipeline entry work dominates this module; measured up to 2.31 s
+# at load5 38 against the 2 s ordinary budget (flext-0eqr6).
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraExtendedCliEntry:
     """Tests for the check CLI entry points."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def cli_workspace(tmp_path: Path) -> Path:
         """Prepare the real checkout and its registered member.
@@ -53,6 +58,7 @@ class TestsFlextInfraExtendedCliEntry:
         return workspace
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_workspace_errors(tmp_path: Path) -> None:
         """Test empty workspace errors."""
         tm.that(
@@ -66,6 +72,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_run_without_projects_evaluates_only_the_repository(
         cli_workspace: Path,
     ) -> None:
@@ -99,7 +106,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_with_projects_success(cli_workspace: Path) -> None:
         """A real lint run succeeds for the explicitly selected workspace member."""
         workspace = cli_workspace
@@ -118,6 +125,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_with_projects_failure(cli_workspace: Path) -> None:
         """Test with projects failure."""
         workspace = cli_workspace
@@ -138,11 +146,13 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_main_routes_real_help() -> None:
         """Test check main routes real help."""
         tm.that(FlextInfraCli.infra_main(["check", "run", "--help"]), eq=0)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fix_pyrefly_config_routes_real_help() -> None:
         """Test fix pyrefly config routes real help."""
         tm.that(
@@ -150,6 +160,7 @@ class TestsFlextInfraExtendedCliEntry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_run_cli_anchors_relative_reports_dir_at_repository_root(
         tmp_path: Path,
         cli_workspace: Path,
