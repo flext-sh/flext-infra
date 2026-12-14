@@ -119,12 +119,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             context.model_dump_json(indent=2) + "\n",
         ).unwrap()
         latest = report_dir.parent / "latest.txt"
-        # The pointer lock guards one atomic write, inside and outside the cache
-        # lease alike. Diagnostic publication may consume the termination grace
-        # up to the hard deadline; only the cache lease reserves that grace for
-        # child termination. A contender whose lease wait is spent therefore
-        # still publishes its context before the cache refusal, while a pointer
-        # held past the hard deadline expires with the pointer lock named.
+        # The pointer lock guards one atomic write shared by concurrent runs of
+        # this checkout. Diagnostic publication may consume the termination
+        # grace up to the hard deadline, so a pointer held past the hard
+        # deadline expires with the pointer lock named.
         with u.Cli.file_changes_lock(
             latest.with_name(f"{latest.name}.lock"),
         ).acquire(
@@ -272,19 +270,8 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
                 f"{log.parent / 'selection-plan.json'}"
             )
             raise RuntimeError(msg)
-        selected = (
-            m.Infra.PytestCollectionManifest.model_validate_json(
-                selection_plan.manifest_path.read_text(encoding="utf-8"),
-            )
-            if (
-                context.execution_mode == c.Infra.PytestExecutionMode.FULL
-                # Full runs and declared single-file selections use the
-                # centrally enforced manifest as the executed selection.
-                or selection_plan.whole_target
-            )
-            else m.Infra.PytestCollectionManifest.model_validate_json(
-                (log.parent / "testmon-selection.json").read_text(encoding="utf-8"),
-            )
+        selected = m.Infra.PytestCollectionManifest.model_validate_json(
+            selection_plan.manifest_path.read_text(encoding="utf-8"),
         )
         # An incremental selection manifest carries the complete inventory it
         # selected from; every other manifest is its own complete collection.
@@ -461,7 +448,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             The resulting ``tuple[tuple[str, m.Infra.PytestDiagnostics], ...],``.
 
         """
-        if context.execution_mode == c.Infra.PytestExecutionMode.FULL:
+        if (
+            context.execution_mode == c.Infra.PytestExecutionMode.FULL
+            or context.execution_mode.is_incremental
+        ):
             return (("suite", suite),)
         phases: MutableSequence[tuple[str, p.Infra.PytestDiagnostics]] = []
         if context.testmon_db is not None:

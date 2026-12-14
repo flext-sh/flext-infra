@@ -23,7 +23,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
     One suite builder owns every flag. Global incremental and explicit FULL
     share the same inventory scope; incremental execution selects through
-    Testmon, FULL only records into it.
+    Testmon; FULL does not load or update its database.
     Local/slow callers retain their marker partitions. Coverage owns its
     separate measurement plugin. Every operation shares its entrypoint
     deadline across collection and execution.
@@ -197,6 +197,18 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity(),
             self._config_testmon_digest(),
         )
+
+    def suite_runtime_identity(self, execution_mode: c.Infra.PytestExecutionMode) -> str:
+        """Identify the selected runtime without reading Testmon inputs for FULL.
+
+        Returns:
+            The Testmon environment for incremental execution, or the installed
+            toolchain identity for a suite that does not use Testmon.
+
+        """
+        if execution_mode.records_testmon:
+            return self.testmon_environment(execution_mode)
+        return FlextInfraWorkspaceEnvironmentProvenance.installed_toolchain_identity()
 
     def _config_testmon_digest(self) -> str:
         """Fingerprint the project's and its package's ``config/*.yaml`` inputs.
@@ -395,13 +407,10 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
     ) -> tuple[str, ...]:
         """Build incremental or complete-suite argv without the coverage plugin.
 
-        A resolved plan carries the selected IDs and their manifest together.
-        Workers record dependencies without selecting those IDs a second time.
-        Their ``--testmon-noselect`` freezes only the accepted selection, never
-        elects the global inventory for regular incremental execution.
-        FULL publishes its inventory from this suite's own collection, without
-        an earlier selection process, and records every item in Testmon under
-        its own environment without selecting.
+        Incremental execution lets Testmon select items in this suite's own
+        collection and publishes the observed manifest from that invocation.
+        An explicit plan still binds callers that provide a resolved selection;
+        FULL publishes its complete inventory from its own collection.
 
         Returns:
             The resulting ``tuple[str, ...],``.
@@ -436,7 +445,10 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
                     f"{selection_plan.manifest_path}"
                 ),
             )
-        elif execution_mode == c.Infra.PytestExecutionMode.FULL:
+        elif (
+            execution_mode == c.Infra.PytestExecutionMode.FULL
+            or execution_mode.is_incremental
+        ):
             manifest_args = (
                 "-p",
                 FlextInfraPytestCollection.__module__,

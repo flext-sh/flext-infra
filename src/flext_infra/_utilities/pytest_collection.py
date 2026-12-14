@@ -320,16 +320,14 @@ class FlextInfraUtilitiesPytestCollection:
 
     @classmethod
     def collection_selection_active(cls, config: t.Infra.Pytest.Config) -> bool:
-        """Return whether this is a runner selection collection under Testmon.
+        """Return whether the runner observes Testmon's selection.
 
         Returns:
-            Whether the manifest is requested by a read-only collection that
-            Testmon's selecting plugin also steers.
+            Whether a manifest is requested while Testmon selects items.
 
         """
         return (
             config.pluginmanager.get_plugin(cls.testmon_select_plugin) is not None
-            and bool(config.getoption("collectonly"))
             and config.getoption(c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION) is not None
         )
 

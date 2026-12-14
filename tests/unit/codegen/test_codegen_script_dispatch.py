@@ -236,7 +236,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         self,
         tmp_path: Path,
     ) -> None:
-        """``make gen`` is THE conform verb; ``codegen`` no longer exists.
+        """``make check`` is THE conform verb; ``codegen`` no longer exists.
 
         The convergence spine fuses codegen+conform under the
         single short ``gen`` verb: one verb, one meaning. The old ``codegen``
@@ -321,7 +321,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         )
         tm.that(gen_init_body, lacks=["codegen conform", "REPOSITORY_ROOT", "bd"])
         # The regeneration contract published on every projection speaks gen.
-        tm.ok("# @flext-regenerate: make gen" in rendered)
+        tm.ok("# @flext-regenerate: make check" in rendered)
         # The custom-surface policy names gen (not codegen) for hooks/handlers.
         handler_policies: MutableMapping[str, p.Infra.CustomHandlerPolicy] = dict(
             config.Infra.codegen.make.custom_handler_policies,
@@ -450,10 +450,10 @@ class TestsFlextInfraScriptDispatchMakefile:
         self,
         tmp_path: Path,
     ) -> None:
-        """Public test verbs share one guarded persistent testmon execution path.
+        """Public test verbs share one persistent testmon execution path.
 
-        The persistent database is keyed by the declared distribution, so
-        every checkout of a project shares one testmon history. Complete
+        Make exports no database location, so each checkout owns its native
+        testmon database at its root. Complete
         validation runs incremental then complete through one unbounded
         ``full`` entry, also used by the shipped test-full command.
         """

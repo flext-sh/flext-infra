@@ -504,6 +504,7 @@ class FlextInfraUtilitiesGateAdmission:
         policy = config.Infra.gate_admission
         deadline = None if wait_seconds is None else time.monotonic() + wait_seconds
         reported = ""
+        next_report = 0.0
         while True:
             with cls._queue_lock(root):
                 if renewals or reclaimed.is_set() or not ticket.is_file():
@@ -562,13 +563,15 @@ class FlextInfraUtilitiesGateAdmission:
                 )
                 + conflict
             )
-            if state != reported:
+            now = time.monotonic()
+            if state != reported or now >= next_report:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if deadline is not None and time.monotonic() >= deadline:
+                next_report = now + policy.heartbeat_seconds
+            if deadline is not None and now >= deadline:
                 msg = f"{state} (wait of {wait_seconds}s expired)"
                 raise TimeoutError(msg)
-            time.sleep(policy.poll_seconds)
+            time.sleep(min(policy.poll_seconds, max(0.0, next_report - now)))
 
     @staticmethod
     def _workspace_overlap(left: str, right: str) -> bool:
