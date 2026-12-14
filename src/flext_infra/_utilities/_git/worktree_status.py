@@ -19,18 +19,22 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     """Own worktree status operations."""
 
     @classmethod
-    def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
+    def _administrative_worktrees(cls, repo: Repo, repo_path: Path) -> set[str]:
         registered = {
             entry.path
             for entry in cls._registered_worktree_entries(
                 repo.git.worktree(c.Action.LIST, "--porcelain"),
             )
         }
-        administrative = {
+        return {
             path.relative_to(repo_path).as_posix().rstrip("/")
             for path in registered
             if path != repo_path and path.is_relative_to(repo_path)
         }
+
+    @classmethod
+    def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
+        administrative = cls._administrative_worktrees(repo, repo_path)
         retained: list[str] = []
         for line in porcelain.splitlines():
             candidate = (
@@ -81,6 +85,62 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 repo_root=repo_path,
                 porcelain=lifecycle,
                 dirty=bool(lifecycle.strip()),
+            ),
+        )
+
+    @classmethod
+    def git_diff(
+        cls,
+        request: p.Infra.GitDiffRequest,
+    ) -> p.Result[p.Infra.GitDiffReport]:
+        """Read one repository's native diff without changing anything.
+
+        Without ``request.base`` the diff covers tracked changes against
+        ``HEAD``; with it, the range ``base...HEAD``. The no-base form fails in a
+        repository without commits (``HEAD`` is unresolved). Untracked paths
+        (registered nested worktrees excluded, as in ``git_status``) are
+        reported separately because ``git diff`` never includes them.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.GitDiffReport]``.
+
+        """
+        repo_path = request.repo_root.expanduser().resolve()
+        target = f"{request.base}...HEAD" if request.base else "HEAD"
+        arguments = (
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            *(("--stat",) if request.stat else ()),
+            "--end-of-options",
+            target,
+            "--",
+        )
+        try:
+            repo = cls._repo(repo_path)
+            with repo.git.custom_environment(
+                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+            ):
+                text = repo.git.diff(*arguments, strip_newline_in_stdout=False)
+                administrative = cls._administrative_worktrees(repo, repo_path)
+                untracked = tuple(
+                    path
+                    for path in repo.untracked_files
+                    if path.rstrip("/") not in administrative
+                )
+        except GitCommandError as exc:
+            return r[p.Infra.GitDiffReport].fail(str(exc), exception=exc)
+        except (OSError, ValueError) as exc:
+            return r[p.Infra.GitDiffReport].fail(
+                f"git diff failed: {exc}",
+                exception=exc,
+            )
+        return r[p.Infra.GitDiffReport].ok(
+            m.Infra.GitDiffReport(
+                repo_root=repo_path,
+                base=request.base,
+                text=text,
+                untracked=untracked,
             ),
         )
 

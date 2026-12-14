@@ -100,6 +100,45 @@ class FlextInfraModelsGit(
         ]
         dirty: Annotated[bool, m.Field(description="Whether the worktree is dirty")]
 
+    class GitDiffRequest(GitRepoRequest):
+        """Request the read-only diff of one repository.
+
+        Without ``base`` the diff is the checkout's tracked change against
+        ``HEAD`` (staged and unstaged). With ``base`` it is the range
+        ``base...HEAD``: only what the checkout's own commits add over the
+        merge base.
+        """
+
+        base: Annotated[
+            t.NonEmptyStr | None,
+            m.Field(
+                pattern=r"^[^-]",
+                description="Commitish for base...HEAD, or None; never option-like",
+            ),
+        ] = None
+        stat: Annotated[
+            bool,
+            m.Field(description="Native --stat summary instead of the patch"),
+        ] = False
+
+    class GitDiffReport(m.ContractModel):
+        """Native diff text of one repository plus its untracked paths."""
+
+        repo_root: Annotated[Path, m.Field(description="Repository worktree root")]
+        base: Annotated[
+            str | None,
+            m.Field(description="Range base when the diff is base...HEAD"),
+        ]
+        text: Annotated[
+            str,
+            t.StringConstraints(strip_whitespace=False),
+            m.Field(description="Raw native git diff output (patch or --stat)"),
+        ]
+        untracked: Annotated[
+            tuple[str, ...],
+            m.Field(description="Untracked paths; git diff never includes them"),
+        ]
+
     class GitPrimaryRootReport(m.ContractModel):
         """Resolved primary worktree root."""
 

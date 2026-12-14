@@ -136,6 +136,44 @@ class FlextInfraProtocolsGit(
             ...
 
     @runtime_checkable
+    class GitDiffRequest(GitRepoRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def base(self) -> t.NonEmptyStr | None:
+            """Integration commitish for base...HEAD, or None."""
+            ...
+
+        @property
+        def stat(self) -> bool:
+            """Native --stat summary instead of the patch."""
+            ...
+
+    @runtime_checkable
+    class GitDiffReport(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def repo_root(self) -> Path:
+            """Repository worktree root."""
+            ...
+
+        @property
+        def base(self) -> str | None:
+            """Range base when the diff is base...HEAD."""
+            ...
+
+        @property
+        def text(self) -> str:
+            """Raw native git diff output (patch or --stat)."""
+            ...
+
+        @property
+        def untracked(self) -> tuple[str, ...]:
+            """Untracked paths; git diff never includes them."""
+            ...
+
+    @runtime_checkable
     class GitPrimaryRootReport(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
