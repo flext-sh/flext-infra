@@ -259,6 +259,8 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             # make.admission keys of the fixture's untracked local layer,
             # merged over the fabric's host_load_gate: false.
             local_admission: t.JsonMapping = dataclasses.field(default_factory=dict)
+            # Extra [project].dependencies the fixture declares for its runtime.
+            runtime_requirements: tuple[str, ...] = ()
 
         @staticmethod
         def render_make_environment(
@@ -296,6 +298,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             u.Tests.WorktreeFixture.write_python_project(
                 project_root,
                 repository.distribution,
+                shape.runtime_requirements,
             )
             for relative, command in shape.commands:
                 u.Tests.write_promoted_command(project_root / relative, command)

@@ -113,6 +113,34 @@ class TestsFlextInfraMakeGenRootContract:
         )
 
     @staticmethod
+    @c.Tests.MARK.slow
+    def test_workspace_runtime_declaring_infra_keeps_its_provisioning(
+        tmp_path: Path,
+    ) -> None:
+        """A workspace root whose own runtime declares flext-infra provisions itself.
+
+        A superproject such as cosmos-main lists the infra CLI in
+        ``[project].dependencies``: its runtime supplies flext-infra, so the
+        member refusal must not be rendered into its Makefile.
+        """
+        infra_source = (
+            f"git+{u.Tests.WorktreeFixture.governed_repository_url('flext-infra')}"
+            f"@{u.Tests.provider_branch()}"
+        )
+        shape = u.Tests.MakeEnvironmentShape(
+            runtime_requirements=(f"flext-infra @ {infra_source}",),
+        )
+        root, _ = u.Tests.render_make_environment(
+            tmp_path,
+            c.Infra.MakeProfile.WORKSPACE,
+            shape=shape,
+        )
+        rendered = (root / c.Infra.MAKEFILE_FILENAME).read_text(
+            encoding=c.Infra.ENCODING_DEFAULT,
+        )
+        tm.that(rendered, lacks=f"{shape.project_name} is a workspace member")
+
+    @staticmethod
     def test_typed_root_selection_admits_workspace_and_declared_members(
         tmp_path: Path,
     ) -> None:
