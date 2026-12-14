@@ -17,14 +17,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, m, p, t
+from flext_infra import c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesPythonModel,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesLazyInitLetters:
@@ -240,7 +239,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             existing = lazy_map.get(name)
             if existing is not None and existing[0] != context.current_pkg:
                 actual = cls._lazy_init_facet_binding(run, existing)
-                if actual.get_object() is not canonical.get_object():
+                if actual != canonical:
                     msg = (
                         f"lazy-init ambiguous inherited facet '{name}': "
                         f"{existing} differs from {(upstream, name)}"
@@ -452,19 +451,19 @@ class FlextInfraUtilitiesLazyInitLetters:
         indexed = run.model.module_files.get(module_name)
         if indexed is not None:
             return None, indexed
-        elected = run.model.source_project.find_module(module_name)
+        elected = run.model.declarations.module_path(module_name)
         if elected is None:
             msg = f"lazy-init published module resolves to no source: {module_name}"
             raise ValueError(msg)
-        found = Path(elected.real_path)
+        found, package = elected
         return (
-            (found, found / c.Infra.INIT_PY) if elected.is_folder() else (None, found)
+            (found, found / c.Infra.INIT_PY) if package else (None, found)
         )
 
     @staticmethod
     def _lazy_init_facet_binding(
         run: p.Infra.LazyInitRun, target: tuple[str, str]
-    ) -> p.Infra.RopePyName:
+    ) -> str:
         """Resolve the effective publication route through the run's native engine.
 
         Returns:
@@ -502,20 +501,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         else:
             msg = f"lazy-init cyclic facet publication: {target}"
             raise ValueError(msg)
-        reference = m.Infra.SourceClassReference(
-            target=target[0],
-            attributes=(target[1],),
-            qualified_base=f"{target[0]}.{target[1]}",
-        )
-        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
-            run.model.source_project,
-            ".".join(reference.attributes),
-            module_name=reference.target,
-        )
-        FlextInfraUtilitiesRopeRuntime.require_class_object(
-            binding.get_object(), reference.qualified_base
-        )
-        return binding
+        return run.model.declarations.class_identity(*target)
 
     @classmethod
     def _lazy_init_facade_chain(
@@ -654,10 +640,10 @@ class FlextInfraUtilitiesLazyInitLetters:
         indexed = run.index.package_dir_by_name.get(package)
         if indexed is not None:
             return indexed, True
-        elected = run.model.source_project.find_module(package)
+        elected = run.model.declarations.module_path(package)
         return (
-            (Path(elected.real_path), False)
-            if elected is not None and elected.is_folder()
+            (elected[0], False)
+            if elected is not None and elected[1]
             else (None, False)
         )
 

@@ -18,7 +18,7 @@ import re
 import textwrap
 import tomllib
 import typing as _typing
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, cast, is_protocol, override
@@ -1175,21 +1175,8 @@ class FlextInfraUtilitiesModelsProtocol:
                         "_models",
                         *source_path.relative_to(models_root).with_suffix("").parts,
                     ))
-                    if self.project.find_module(model_module) is None:
-                        message = f"native model module absent: {model_module}"
-                        raise ValueError(message)
-                    tree = ast.parse(
-                        self.project.source_text(source_path), filename=str(source_path)
-                    )
-                    self.source_module_names[id(tree)] = model_module
-                    classes = [
-                        (*entry, tree)
-                        for entry in self._source_model_classes(tree, model_module)
-                    ]
-                    classes.extend(
-                        self._source_composed_model_classes(
-                            package_dir, models_root, model_module, tree
-                        )
+                    classes = self._family_classes(
+                        source_path, package_dir, models_root, model_module
                     )
                     if not classes:
                         continue
@@ -1202,6 +1189,28 @@ class FlextInfraUtilitiesModelsProtocol:
             if grouped or index_inherited_only:
                 self._source_index_model_protocols(package_dir, package_name, grouped)
             return package_dir, package_name, grouped
+
+        def _family_classes(
+            self, source_path: Path, package_dir: Path, models_root: Path, model_module: str,
+        ) -> list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]:
+            """Read authored and composed models from the elected family source."""
+            if self.project.find_module(model_module) is None:
+                message = f"native model module absent: {model_module}"
+                raise ValueError(message)
+            tree = ast.parse(
+                self.project.source_text(source_path), filename=str(source_path)
+            )
+            self.source_module_names[id(tree)] = model_module
+            classes = [
+                (*entry, tree)
+                for entry in self._source_model_classes(tree, model_module)
+            ]
+            classes.extend(
+                self._source_composed_model_classes(
+                    package_dir, models_root, model_module, tree
+                )
+            )
+            return classes
 
         def _source_composed_model_classes(
             self,
@@ -4147,6 +4156,16 @@ class FlextInfraUtilitiesModelsProtocol:
                 (existing, generated), owner, classes, (destination, package_name)
             )
 
+        def _model_copy_base(
+            self, node: ast.ClassDef,
+            classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
+            destination: Path, owner: str,
+        ) -> str | None:
+            """Return the copy capability inherited by this mirror contract."""
+            return self._source_copy_capability(
+                self._source_model_class(node, classes), destination, owner
+            )
+
         def _source_local_mirror_bases(
             self,
             node: ast.ClassDef,
@@ -4520,9 +4539,7 @@ class FlextInfraUtilitiesModelsProtocol:
                 copy_base = (
                     None
                     if local_bases
-                    else self._source_copy_capability(
-                        self._source_model_class(node, classes), destination, owner
-                    )
+                    else self._model_copy_base(node, classes, destination, owner)
                 )
                 if copy_base == name:
                     # The root model mirrors the core model contract itself:
@@ -5174,7 +5191,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     ancestor_tree,
                     declarations,
                     frozen=frozen,
-                    scope=ancestor.get_scope(),
+                    denotes=self._source_denotation(ancestor),
                 ):
                     if not isinstance(projection.declaration.target, ast.Name):
                         message = "model field target is not an authenticated name"
@@ -5593,10 +5610,10 @@ class FlextInfraUtilitiesModelsProtocol:
                 for method in definition.body:
                     if not isinstance(
                         method, (ast.FunctionDef, ast.AsyncFunctionDef)
-                    ) or not self._source_is_port_method(method, ancestor, tree):
+                    ) or not self._source_is_port_method(method, self._source_denotation(ancestor), tree):
                         continue
                     projected = self._source_method_declaration(
-                        method, definition, tree, declarations, ancestor.get_scope()
+                        method, definition, tree, declarations, self._source_denotation(ancestor)
                     )
                     if projected is not None:
                         self._source_bind_callable(
@@ -5671,10 +5688,15 @@ class FlextInfraUtilitiesModelsProtocol:
                 raise TypeError(message)
             return definition, tree
 
+        def _source_denotation(self, ancestor: p.Infra.RopeSourceClass) -> Callable[[ast.expr, str, str], bool]:
+            """Resolve source decorators and field factories in the declaring scope."""
+            scope = ancestor.get_scope()
+            return lambda expression, module, name: self._denotes(expression, scope, module, name)
+
         def _source_is_port_method(
             self,
             method: ast.FunctionDef | ast.AsyncFunctionDef,
-            ancestor: p.Infra.RopeSourceClass,
+            denotes: Callable[[ast.expr, str, str], bool],
             tree: ast.Module,
         ) -> bool:
             """Whether an authored callable belongs to the structural port.
@@ -5699,7 +5721,7 @@ class FlextInfraUtilitiesModelsProtocol:
             # factories and helpers are not part of the port, and their
             # model-typed parameters could never conform (contravariance).
             return not any(
-                self._denotes(decorator, ancestor.get_scope(), "builtins", name)
+                denotes(decorator, "builtins", name)
                 for decorator in method.decorator_list
                 for name in ("classmethod", "staticmethod")
             )
@@ -5707,7 +5729,7 @@ class FlextInfraUtilitiesModelsProtocol:
         def _source_method_decorators(
             self,
             method: ast.FunctionDef | ast.AsyncFunctionDef,
-            scope: p.Infra.RopeScope,
+            denotes: Callable[[ast.expr, str, str], bool],
         ) -> list[ast.expr] | None:
             """Authenticate descriptor binding separately from model behavior.
 
@@ -5717,7 +5739,7 @@ class FlextInfraUtilitiesModelsProtocol:
             """
             decorators: list[ast.expr] = []
             for decorator in method.decorator_list:
-                if self._denotes(decorator, scope, "functools", "cached_property"):
+                if denotes(decorator, "functools", "cached_property"):
                     # The member keeps the source's own ``cached_property``
                     # spelling: the model's cached member is typed as the
                     # ``cached_property[T]`` descriptor, which neither a plain
@@ -5731,7 +5753,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     (
                         name
                         for name in ("classmethod", "staticmethod", "property")
-                        if self._denotes(decorator, scope, "builtins", name)
+                        if denotes(decorator, "builtins", name)
                     ),
                     None,
                 )
@@ -5740,7 +5762,7 @@ class FlextInfraUtilitiesModelsProtocol:
                         decorator.func if isinstance(decorator, ast.Call) else decorator
                     )
                     if any(
-                        self._denotes(expression, scope, "pydantic", capability)
+                        denotes(expression, "pydantic", capability)
                         for capability in (
                             "field_validator",
                             "model_validator",
@@ -5762,7 +5784,7 @@ class FlextInfraUtilitiesModelsProtocol:
             owner: ast.ClassDef,
             tree: ast.Module,
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
-            scope: p.Infra.RopeScope,
+            denotes: Callable[[ast.expr, str, str], bool],
         ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
             """Retain native callable binding, types and literal parameter defaults.
 
@@ -5778,7 +5800,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             projected = copy.deepcopy(method)
-            decorators = self._source_method_decorators(method, scope)
+            decorators = self._source_method_decorators(method, denotes)
             if decorators is None:
                 return None
             projected.decorator_list = decorators
@@ -5918,7 +5940,7 @@ class FlextInfraUtilitiesModelsProtocol:
             self,
             statement: ast.AnnAssign,
             node: ast.ClassDef,
-            scope: p.Infra.RopeScope,
+            denotes: Callable[[ast.expr, str, str], bool],
         ) -> tuple[bool, str | None]:
             """Read a field declaration's Pydantic ``Field`` frozen and description.
 
@@ -5932,8 +5954,8 @@ class FlextInfraUtilitiesModelsProtocol:
             field_frozen = False
             description = None
             for value in [statement.value, *ast.walk(statement.annotation)]:
-                if not isinstance(value, ast.Call) or not self._denotes(
-                    value.func, scope, "pydantic", "Field"
+                if not isinstance(value, ast.Call) or not denotes(
+                    value.func, "pydantic", "Field"
                 ):
                     continue
                 for keyword in value.keywords:
@@ -5964,7 +5986,7 @@ class FlextInfraUtilitiesModelsProtocol:
             classes: list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]],
             *,
             frozen: bool,
-            scope: p.Infra.RopeScope,
+            denotes: Callable[[ast.expr, str, str], bool],
         ) -> list[_SourceFieldProjection]:
             """Project one native declaration in its own lexical scope.
 
@@ -5996,7 +6018,7 @@ class FlextInfraUtilitiesModelsProtocol:
                     )
                     annotation = final or statement.annotation
                     field_frozen, description = self._source_field_metadata(
-                        statement, node, scope
+                        statement, node, denotes
                     )
                     # The abstract Protocol mirrors the concrete declaration: a
                     # capitalized namespace field is an attribute there, so it is

@@ -541,13 +541,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         )
         root = render_inputs.target.root
         projected = {plan.path: plan for plan in planned}
-        with self._source_view(
-            root,
-            declared_files=tuple(projected.values()),
-        ) as source_project:
+        with self._generation_view(root, tuple(projected.values())) as inventory:
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root, project_scope_roots=(root,)
-            ).plan_files(source_project=source_project)
+            ).plan_generation(inventory=inventory)
         if exports.failure:
             return result_type.from_failure(exports)
         projected.update((plan.path, plan) for plan in exports.value)

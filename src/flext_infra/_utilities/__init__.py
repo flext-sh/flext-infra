@@ -49,6 +49,15 @@ if TYPE_CHECKING:
         FlextInfraGenerationSource,
         FlextInfraUtilitiesGenerationInventory,
     )
+    from flext_infra._utilities.generation_protocol_admission import (
+        FlextInfraGenerationProtocolAdmission,
+    )
+    from flext_infra._utilities.generation_protocol_projection import (
+        FlextInfraGenerationProtocolProjection,
+    )
+    from flext_infra._utilities.generation_python_model import (
+        FlextInfraGenerationPythonModel,
+    )
     from flext_infra._utilities.git import FlextInfraUtilitiesGit
     from flext_infra._utilities.import_law import FlextInfraUtilitiesImportLaw
     from flext_infra._utilities.imported_names import FlextInfraUtilitiesImportedNames
@@ -161,6 +170,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.semantic_cutover import (
         FlextInfraUtilitiesSemanticCutover,
     )
+    from flext_infra._utilities.source_overlay import FlextInfraSourceOverlay
     from flext_infra._utilities.transformer_header import (
         FlextInfraUtilitiesTransformerHeader,
     )
@@ -185,7 +195,11 @@ if TYPE_CHECKING:
 
 __all__: tuple[str, ...] = (
     "FlextInfraGenerationInventory",
+    "FlextInfraGenerationProtocolAdmission",
+    "FlextInfraGenerationProtocolProjection",
+    "FlextInfraGenerationPythonModel",
     "FlextInfraGenerationSource",
+    "FlextInfraSourceOverlay",
     "FlextInfraUtilitiesBase",
     "FlextInfraUtilitiesCodegen",
     "FlextInfraUtilitiesCodegenFacades",
@@ -276,7 +290,11 @@ install_lazy_exports(
     globals(),
     {
         "FlextInfraGenerationInventory": ".generation_inventory",
+        "FlextInfraGenerationProtocolAdmission": ".generation_protocol_admission",
+        "FlextInfraGenerationProtocolProjection": ".generation_protocol_projection",
+        "FlextInfraGenerationPythonModel": ".generation_python_model",
         "FlextInfraGenerationSource": ".generation_inventory",
+        "FlextInfraSourceOverlay": ".source_overlay",
         "FlextInfraUtilitiesBase": ".base",
         "FlextInfraUtilitiesCodegen": ".codegen",
         "FlextInfraUtilitiesCodegenFacades": ".codegen_facades",

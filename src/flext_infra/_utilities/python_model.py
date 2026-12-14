@@ -18,10 +18,82 @@ from pathlib import Path
 
 from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeSourceBindingCollector,
 )
+
+
+class FlextInfraNativeModelDeclarations:
+    """Read facts for structural changes through the already-open native project."""
+
+    def __init__(self, project: p.Infra.RopeProject, module_files: Mapping[str, Path]) -> None:
+        self.project = project
+        self.module_files = module_files
+
+    def module_tree(self, path: Path, name: str) -> ast.Module:
+        """Return the native parse for this effective resource."""
+        parsed = self.project.get_pymodule(
+            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(self.project, path)
+        )
+        tree = parsed.get_ast()
+        if not isinstance(tree, ast.Module):
+            msg = f"parsed source carries no module syntax tree: {path}"
+            raise TypeError(msg)
+        return tree
+
+    def _object(self, module: str, name: str) -> p.Infra.RopePyObject:
+        path = self.module_files[module]
+        resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(self.project, path)
+        return self.project.get_pymodule(resource).get_attribute(name).get_object()
+
+    def binding_identity(self, module: str, name: str) -> str:
+        """Return the declaring module and name of a native binding."""
+        value = self._object(module, name)
+        if not isinstance(value, p.Infra.RopeNamedObject):
+            msg = f"published binding has no native declaration: {module}.{name}"
+            raise TypeError(msg)
+        owner = value.get_module()
+        if owner is None:
+            msg = f"published declaration has no native module: {module}.{name}"
+            raise TypeError(msg)
+        return f"{owner.get_name()}.{value.get_name()}"
+
+    def class_identity(self, module: str, name: str) -> str:
+        """Return the qualified defining identity of a published class."""
+        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
+            self.project, name, module_name=module
+        )
+        source = FlextInfraUtilitiesRopeRuntime.require_class_object(
+            binding.get_object(), f"{module}.{name}"
+        )
+        return FlextInfraUtilitiesRopeRuntime.native_object_identity(source)
+
+    def ancestors(self, module: str, name: str) -> frozenset[str]:
+        """Return the transitive native class ancestry."""
+        pending = [self._object(module, name)]
+        visited: set[int] = set()
+        found: set[str] = set()
+        while pending:
+            value = pending.pop()
+            if id(value) in visited:
+                continue
+            visited.add(id(value))
+            if isinstance(value, p.Infra.RopeClassObject):
+                for base in value.get_superclasses():
+                    if isinstance(base, p.Infra.RopeNamedObject):
+                        owner = base.get_module()
+                        if owner is not None:
+                            found.add(f"{owner.get_name()}.{base.get_name()}")
+                    pending.append(base)
+        return frozenset(found)
+
+    def module_path(self, module: str) -> tuple[Path, bool] | None:
+        """Read the elected native resource and whether it is a package."""
+        elected = self.project.find_module(module)
+        if elected is None:
+            return None
+        return Path(elected.real_path), elected.is_folder()
 
 
 class FlextInfraUtilitiesPythonModel:
@@ -41,7 +113,9 @@ class FlextInfraUtilitiesPythonModel:
 
         """
         return m.Infra.PythonModelRun(
+            root=Path(source_project.root.real_path),
             source_project=source_project,
+            declarations=FlextInfraNativeModelDeclarations(source_project, module_files),
             module_files=module_files,
             modules=module_facts if module_facts is not None else {},
             project_notices={},
@@ -63,18 +137,11 @@ class FlextInfraUtilitiesPythonModel:
             TypeError: If the parsed module carries no module syntax tree.
 
         """
-        project = run.source_project
-        parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-        )
-        facts = run.modules.get(parsed)
+        tree = run.declarations.module_tree(path, name)
+        facts = run.modules.get(tree)
         if facts is None:
-            tree = parsed.get_ast()
-            if not isinstance(tree, ast.Module):
-                msg = f"parsed source carries no module syntax tree: {path}"
-                raise TypeError(msg)
             facts = cls._python_model_facts(path, name, tree)
-            run.modules[parsed] = facts
+            run.modules[tree] = facts
         return facts
 
     @classmethod
@@ -646,16 +713,7 @@ class FlextInfraUtilitiesPythonModel:
             TypeError: If the parsed module carries no module syntax tree.
 
         """
-        project = run.source_project
-        parsed = project.get_pymodule(
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-                project, run.module_files[name]
-            )
-        )
-        tree = parsed.get_ast()
-        if not isinstance(tree, ast.Module):
-            msg = f"parsed source carries no module syntax tree: {name}"
-            raise TypeError(msg)
+        tree = run.declarations.module_tree(run.module_files[name], name)
         return tuple(
             ast.unparse(base)
             for outer in tree.body
@@ -809,24 +867,7 @@ class FlextInfraUtilitiesPythonModel:
         else:
             msg = f"cyclic published binding: {dotted}"
             raise TypeError(msg)
-        path = run.module_files.get(module_name)
-        if path is None:
-            return dotted
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
-            run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-                run.source_project, path
-            ),
-        )
-        value = module.get_attribute(name).get_object()
-        if not isinstance(value, p.Infra.RopeNamedObject):
-            msg = f"published binding has no native declaration: {dotted}"
-            raise TypeError(msg)
-        owner = value.get_module()
-        if owner is None:
-            msg = f"published declaration has no native module: {dotted}"
-            raise TypeError(msg)
-        return f"{owner.get_name()}.{value.get_name()}"
+        return run.declarations.binding_identity(module_name, name)
 
     @classmethod
     def python_model_ancestors(
@@ -839,31 +880,9 @@ class FlextInfraUtilitiesPythonModel:
 
         """
         module_name, _, name = dotted.rpartition(".")
-        path = run.module_files.get(module_name)
-        if path is None:
+        if module_name not in run.module_files:
             return frozenset()
-        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
-            run.source_project,
-            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
-                run.source_project, path
-            ),
-        )
-        pending = [module.get_attribute(name).get_object()]
-        visited: set[int] = set()
-        found: set[str] = set()
-        while pending:
-            value = pending.pop()
-            if id(value) in visited:
-                continue
-            visited.add(id(value))
-            if isinstance(value, p.Infra.RopeClassObject):
-                for base in value.get_superclasses():
-                    if isinstance(base, p.Infra.RopeNamedObject):
-                        owner = base.get_module()
-                        if owner is not None:
-                            found.add(f"{owner.get_name()}.{base.get_name()}")
-                    pending.append(base)
-        return frozenset(found)
+        return run.declarations.ancestors(module_name, name)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesPythonModel"]

@@ -404,11 +404,12 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         ):
             self.state.snapshot = snapshot
             try:
-                planned = FlextInfraCodegenLazyInit(
-                    repository_root=root,
-                    project_scope_roots=roots,
-                    module=request.module,
-                ).plan_files(snapshot=snapshot)
+                with self._generation_view(root, members=roots) as inventory:
+                    planned = FlextInfraCodegenLazyInit(
+                        repository_root=root,
+                        project_scope_roots=roots,
+                        module=request.module,
+                    ).plan_generation(inventory=inventory)
                 if planned.failure:
                     return result_type.from_failure(planned)
                 self.state.provider_plans = planned.value
