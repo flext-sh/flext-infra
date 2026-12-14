@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
 import pytest
 from pytest_markdown_docs.definitions import FenceTestDefinition
 from pytest_markdown_docs.plugin import (
@@ -22,6 +21,8 @@ from pytest_markdown_docs.plugin import (
     MarkdownInlinePythonItem,
     MarkdownTextFile,
 )
+
+import flext_infra
 
 if TYPE_CHECKING:
     import xdist.workermanage
