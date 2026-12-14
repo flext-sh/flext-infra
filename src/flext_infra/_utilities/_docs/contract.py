@@ -254,6 +254,8 @@ class FlextInfraUtilitiesDocsContract:
     @staticmethod
     def docs_workspace_contract(
         repository_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Return the root docs contract using root ``pyproject.toml`` metadata.
 
@@ -264,6 +266,7 @@ class FlextInfraUtilitiesDocsContract:
         return FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             repository_root,
             t.Infra.INFRA_MAPPING_ADAPTER.validate_python({}),
+            source_project=source_project,
         )
 
     @staticmethod
@@ -272,6 +275,7 @@ class FlextInfraUtilitiesDocsContract:
         rendered_contract: t.JsonMapping,
         *,
         metadata_projection: p.Infra.CodegenFilePlan | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Bind rendered API analysis to the pyproject bytes the run publishes.
 
@@ -287,7 +291,9 @@ class FlextInfraUtilitiesDocsContract:
 
         """
         payload = FlextInfraUtilitiesDocsScope.project_state(
-            project_root, metadata_projection=metadata_projection
+            project_root,
+            metadata_projection=metadata_projection,
+            source_project=source_project,
         ).payload
         project_value = payload.get(c.Infra.PROJECT)
         if not isinstance(project_value, Mapping):

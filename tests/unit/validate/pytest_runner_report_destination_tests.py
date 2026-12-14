@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from tests import c, m, t, tm, u
 
@@ -16,8 +17,10 @@ class TestsFlextInfraPytestRunnerReportDestination:
     """Exercise report destinations through the public workspace test route."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("reports_directory", [None, ".reports/gates/tests"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "reports_directory", [None, ".reports/gates/tests"]
+    )
     def test_workspace_tests_bind_reports_to_the_requested_destination(
         cached_runner_project: Path,
         monkeypatch: t.Tests.MonkeyPatch,
@@ -91,8 +94,8 @@ class TestsFlextInfraPytestRunnerReportDestination:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "reports_directory",
         ["", "../outside-reports", "/outside-reports", "linked-reports"],
     )
@@ -120,7 +123,9 @@ class TestsFlextInfraPytestRunnerReportDestination:
             (root / reports_directory).symlink_to(outside, target_is_directory=True)
         monkeypatch.setenv(c.Infra.PYTEST_ENV_REPORTS, reports_directory)
 
-        with u.Tests.raises(ValueError, match="reports (must|escapes)"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="reports (must|escapes)"
+        ):
             tm.ok(
                 infra.workspace_tests(
                     m.Infra.WorkspaceTestsRequest(

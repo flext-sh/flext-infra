@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, tm, u
+from tests import tm, u
 
 
 class TestsFlextInfraSourceIntrospectionBoundary:
     """Keep source introspection distinct from runtime and generated artifacts."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer", "expected_findings"),
         [
             (

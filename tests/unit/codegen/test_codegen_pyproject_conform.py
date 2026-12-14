@@ -10,6 +10,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, t, tm, u
@@ -19,13 +20,13 @@ from tests.unit.codegen.pyproject_conform_support import (
 
 # Real pyproject composition and TOML formatting dominate this module; measured
 # up to 2.09 s at load5 38 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupport):
     """Pyproject conformance: topology, metadata overlay and dev floors."""
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_composition_retires_the_removed_analyzer_tables(
         self,
         tmp_path: Path,
@@ -69,11 +70,11 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "inline_sources", [False, True], ids=("table-sources", "inline-sources")
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("member_source", "exclude_newer", "conflicting"),
         [
             ("workspace = true", '"P1D"', False),
@@ -218,7 +219,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first, msg=f"first={first!r}\nsecond={second!r}")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_leaf_conformance_preserves_parent_workspace_execution(
         self,
         tmp_path: Path,
@@ -265,8 +266,10 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.fail((root / "uv.lock").exists())
         tm.fail((parent / "uv.lock").exists())
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("profile", tuple(c.Infra.MakeProfile))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "profile", tuple(c.Infra.MakeProfile)
+    )
     def test_global_constraints_apply_without_direct_runtime_requirements(
         self,
         profile: c.Infra.MakeProfile,
@@ -299,7 +302,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(second, eq=first)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_custom_entry_point_groups_survive_conformance() -> None:
         """Plugin registrations remain owned by their declaring distribution."""
         rendered = '[project]\nname = "sample"\n'
@@ -322,7 +325,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlay_keeps_a_rendered_direct_git_requirement() -> None:
         """The overlay never strips a source: a standalone consumer has no other."""
         direct = "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev"
@@ -345,8 +348,10 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("live_readme", [None, "docs/consumer.md"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "live_readme", [None, "docs/consumer.md"]
+    )
     def test_custom_metadata_preserves_authored_absence(
         live_readme: t.StrippedStr | None,
     ) -> None:
@@ -373,7 +378,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(second, eq=first)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_new_project_keeps_scaffold_defaults_at_a_fixed_point() -> None:
         """Initial creation retains defaults without changing the next projection."""
         preserved = ("readme",)
@@ -391,7 +396,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(second, eq=first)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_custom_metadata_outside_the_render_is_not_removed() -> None:
         """An authored dynamic version is not replaced by a static scaffold value."""
         preserved = ("version",)
@@ -409,8 +414,10 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(second, eq=first)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("invalid_surface", ["rendered", "live"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "invalid_surface", ["rendered", "live"]
+    )
     def test_overlay_retains_native_toml_failure_context(
         invalid_surface: str,
     ) -> None:
@@ -428,7 +435,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         tm.that(result.error, has=f"line {len(invalid.splitlines())}")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlay_defaults_only_the_omitted_policy() -> None:
         """Explicit empty policies survive default resolution of the other policy."""
         spec = next(
@@ -473,8 +480,8 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("table_path", "key", "expected"),
         [
             (
@@ -552,8 +559,10 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(tm.ok(u.Infra.overlay_preserved(rendered, first)), eq=first)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declare_optional", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declare_optional", [False, True]
+    )
     def test_deptry_dev_groups_follow_declared_optional_groups(
         self,
         *,
@@ -617,7 +626,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(repeated, eq=conformed)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_custom_typing_and_feature_extras_survive_conformance(self) -> None:
         """CUSTOM PEP 621 extras survive projection and dependency normalization."""
         live = (
@@ -651,8 +660,8 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             eq=original["optional-dependencies"],
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [
             c.Infra.MakeProfile.STANDALONE,
@@ -745,7 +754,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
         )
         tm.that(second, eq=first)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_floor_source_does_not_source_custom_dependencies(self) -> None:
         """Provider facts apply only to generated floors; bare deps stay untouched."""
         provider = u.Tests.provider()
@@ -775,7 +784,7 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
             eq=(unattached,),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_floor_preserves_existing_inline_source(self) -> None:
         """A bare floor cannot replace the live dependency's declared Git source."""
         provider = u.Tests.provider()

@@ -143,10 +143,11 @@ class FlextInfraWorkspaceFlextEditable:
             for name in u.Infra.declared_dependency_names(document.value)
         }
         declared.add(consumer_name)
+        # Editable .pth installs can have no top-level package mapping.
+        # Elect the same distribution before and after setup rebinds it.
         declared.update(
-            canonicalize_name(distribution)
-            for providers in observed.value.package_distributions.values()
-            for distribution in providers
+            canonicalize_name(distribution.name)
+            for distribution in u.installed_distributions(path=metadata_paths)
         )
         distributions = {
             repository.distribution: (
@@ -571,7 +572,9 @@ class FlextInfraWorkspaceFlextEditable:
         return r.ok(pending)
 
     @classmethod
-    def admitted_sources(cls, runtime_root: Path) -> p.Result[Mapping[str, Path]]:
+    def admitted_sources(
+        cls, runtime_root: Path, *, verify_installation: bool = False
+    ) -> p.Result[Mapping[str, Path]]:
         """Return the editable sources the local receipt admits, by distribution.
 
         CI never honours a selection, so every editable install there stays a
@@ -587,6 +590,27 @@ class FlextInfraWorkspaceFlextEditable:
         selection = m.Infra.FlextEditableSelection.model_validate_json(
             receipt.read_text(encoding=c.DEFAULT_ENCODING),
         )
+        if verify_installation:
+            environment = receipt.parent
+            elected = cls._elect(
+                runtime_root, selection.flext_root, candidate_environment=environment
+            )
+            if elected.failure:
+                return r[Mapping[str, Path]].from_failure(elected)
+            if elected.value.distributions != selection.distributions:
+                return r[Mapping[str, Path]].fail(
+                    "editable selection changed since setup"
+                )
+            pending = cls._pending_sources(
+                runtime_root, selection, candidate_environment=environment
+            )
+            if pending.failure:
+                return r[Mapping[str, Path]].from_failure(pending)
+            if pending.value:
+                return r[Mapping[str, Path]].fail(
+                    "editable origins differ from setup: "
+                    + ", ".join(sorted(pending.value))
+                )
         return r[Mapping[str, Path]].ok(selection.distributions)
 
 

@@ -16,9 +16,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraFacadesDeferHeavyCapabilities:
@@ -41,7 +42,9 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         return output.stdout
 
-    @c.Tests.MARK.parametrize("letter", ["c", "t", "p", "m"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "letter", ["c", "t", "p", "m"]
+    )
     def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
         """A fresh import of one facade letter imports no libcst module."""
         script = (

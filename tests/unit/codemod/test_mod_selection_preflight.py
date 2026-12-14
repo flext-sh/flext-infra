@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import FlextInfraSettings, infra
 from flext_infra.codemod import FlextInfraModTextGateEngine
 from flext_infra.services import FlextInfraCliModProgress, FlextInfraRefactorRoutes
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.usefixtures("codemod_rule_plan_runtime")
+@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("codemod_rule_plan_runtime")
 class TestsFlextInfraModSelectionPreflight:
     """Unknown authored rule IDs fail at once; catalog IDs are accepted."""
 
@@ -32,7 +33,7 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_rule_id_fails_before_any_run(cls, tmp_path: Path) -> None:
         """A rule ID no governed catalog declares is refused by name."""
         root = cls._project(tmp_path)
@@ -43,7 +44,7 @@ class TestsFlextInfraModSelectionPreflight:
 
         tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def authored_selection(tmp_path: Path) -> tuple[Path, str]:
         """Prepare a real repository and an authored rule ID from its catalog.
@@ -59,7 +60,7 @@ class TestsFlextInfraModSelectionPreflight:
         return root, authored.rules[0].id
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_authored_rule_id_is_accepted(
         authored_selection: tuple[Path, str],
     ) -> None:
@@ -72,7 +73,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(result)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_stale_health_ledger_never_refuses_a_write_mod(
         authored_selection: tuple[Path, str],
         monkeypatch: t.Tests.MonkeyPatch,
@@ -99,12 +100,12 @@ class TestsFlextInfraModSelectionPreflight:
             raise StopIteration
 
         monkeypatch.setattr(u.Infra, "gate_repeat_refuse", stop)
-        with u.Tests.raises(StopIteration):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(StopIteration):
             FlextInfraRefactorRoutes.execute_mod(
                 m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
             )
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def generated_rule_checkout(tmp_path: Path) -> Generator[tuple[Path, str]]:
         """Elect the checkout runtime and prove the generated ID has no authored match.
@@ -140,7 +141,7 @@ class TestsFlextInfraModSelectionPreflight:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
         generated_rule_checkout: tuple[Path, str],
     ) -> None:
@@ -158,7 +159,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(operation[2])
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_dry_run_executes_valid_prepared_projects_and_aggregates_failures(
         tmp_path: Path,
     ) -> None:
@@ -192,7 +193,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(inspected, eq=[valid])
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_prepared_text_write_requires_the_same_request(cls, tmp_path: Path) -> None:
         """A prepared write cannot run with another mode, root or project selection."""
         root = cls._project(tmp_path)
@@ -233,7 +234,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq="new-marker\n")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_bound_text_catalogue_never_plans_a_member(
         modernizer_workspace_with_projects: Path,
     ) -> None:

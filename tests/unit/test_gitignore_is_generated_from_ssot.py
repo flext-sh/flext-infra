@@ -13,12 +13,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 
 # Real ignore-policy verification dominates this module; measured 2.058 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitignoreIsGeneratedFromSsot:
@@ -44,7 +45,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         """
         return u.Tests.is_tracked_under(rendered, relative_path)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_managed_file_survives_the_ignore_policy(self) -> None:
         """No committed managed artifact is ignored by the shipped policy.
 
@@ -66,7 +67,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(blocked, eq=())
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_openmoat_host_policy_is_ignored_in_infra_and_consumers(
         infra_project_root: Path,
     ) -> None:
@@ -91,7 +92,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.that(u.Tests.is_tracked_under(consumer, policy), eq=False)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gascity_projections_leave_authored_skills_trackable() -> None:
         """Keep OpenCode install artifacts separate from authored skills."""
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
@@ -125,7 +126,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
             )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_vendored_package_directory_is_trackable() -> None:
         """A vendored tree inside the package stays tracked and therefore packaged.
 
@@ -151,7 +152,7 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
         tm.fail(u.Tests.is_tracked_under(rendered, "vendor/module.go"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_projects_are_trackable_under_the_rendered_policy() -> None:
         """A project declared in the manifest is trackable in the rendered body.
 
