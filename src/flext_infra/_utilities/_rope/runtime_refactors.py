@@ -1103,15 +1103,19 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             "resources": [runtime.file_resource_at(project, path) for path in paths]
         }
         if planner_name == "get_instance_class_changes":
+
+            def resolve_binding(
+                scope: p.Infra.RopeScope, node: ast.expr
+            ) -> p.Infra.RopePyName | None:
+                return cls._native_expression_binding(project, scope, node, resolver)
+
             changes = planner(
                 project,
                 moves,
                 destination_resource,
                 destination_offset,
                 receiver_rewrites=dict(transfer.receiver_rewrites),
-                resolve_binding=lambda scope, node: cls._native_expression_binding(
-                    project, scope, node, resolver
-                ),
+                resolve_binding=resolve_binding,
                 **arguments,
             )
         else:

@@ -287,11 +287,11 @@ class FlextInfraUtilitiesDocsCollectionSources:
         canonical: Path,
         projection: Path | None,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
-    ) -> tuple[p.Infra.PlanCollectionManifest, tuple[Path, ...]]:
+    ) -> tuple[m.Infra.PlanCollectionManifest, tuple[Path, ...]]:
         """Exclude only outputs attested by the canonical generated manifest.
 
         Returns:
-            The resulting ``tuple[p.Infra.PlanCollectionManifest,
+            The resulting ``tuple[m.Infra.PlanCollectionManifest,
                 tuple[Path, ...]]``.
 
         """
@@ -329,7 +329,7 @@ class FlextInfraUtilitiesDocsCollectionSources:
 
     @staticmethod
     def _validate_revision_locators(
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
     ) -> None:
         """Require every revision locator to stay relative and contained.
 
@@ -421,7 +421,7 @@ class FlextInfraUtilitiesDocsCollectionSources:
     def _classified_owned_outputs(
         cls,
         roots: tuple[Path, Path | None],
-        manifest: p.Infra.PlanCollectionManifest,
+        manifest: m.Infra.PlanCollectionManifest,
         states: MutableMapping[Path, p.Cli.AtomicFileState],
         plans: set[Path],
         affected: set[Path],

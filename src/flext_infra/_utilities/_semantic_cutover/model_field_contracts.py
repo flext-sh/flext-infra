@@ -281,10 +281,6 @@ class _ModelFieldProtocolRewriter(ast.NodeTransformer):
 
     @override
     def visit_ClassDef(self, node: ast.ClassDef) -> ast.AST:
-        for tp in getattr(node, "type_params", []):
-            default = getattr(tp, "default_value", None)
-            if default is not None:
-                tp.default_value = self.visit(default)
         is_model = any(
             re.search(
                 r"(\bm\.|BaseModel|Models|Model\b|Settings\b)",
