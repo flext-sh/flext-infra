@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codemod): detect indexed sys.path deletion (#3252)
 - fix(codemod): preserve decorated wrapper contracts and detect typed pairs (#3254)
 - feat(testing): publish the native runner for CLI and workspace consumers (#3258)
 - fix(run): verify effective host budgets through an injected launcher (#3256)
