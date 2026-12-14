@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.4 supersedes 2026-12-13.3.
+Revision 2026-12-13.5 supersedes 2026-12-13.4.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -397,6 +397,10 @@ escaped-byte diff. The diff remains bounded to 40 lines per destination and stat
 whether it was truncated; its digests always cover the complete bytes. Absence is
 distinct from an existing empty file. This diagnostic neither publishes a projection
 nor qualifies a partial diff as a complete artifact.
+CHECK compares the admitted normalized plans after verifying their original file
+and read-only input observations. APPLY publishes those same admitted bytes and
+modes. Neither path repeats normalization after admission; removing that duplicate
+work does not establish a measured performance improvement.
 
 The operator approved one narrow pre-proof QA change: expose a named prerequisite-only
 stage at the existing Docker proof template owner. It contains the declared operating

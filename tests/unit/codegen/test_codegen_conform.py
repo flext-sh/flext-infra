@@ -1028,6 +1028,7 @@ class TestsFlextInfraCodegenBootstrap:
     @c.Tests.MARK.slow
     def test_new_project_is_complete_and_idempotent(
         bootstrapped_standalone_project: Path,
+        bootstrapped_standalone_template: Path,
     ) -> None:
         """Reobserve published sources for both standalone distributions."""
         root = bootstrapped_standalone_project
@@ -1053,6 +1054,11 @@ class TestsFlextInfraCodegenBootstrap:
             root,
             tmp_path,
             editor_settings,
+        )
+        tm.that(
+            str(bootstrapped_standalone_template.parent)
+            in settings_path.read_text(encoding=c.DEFAULT_ENCODING),
+            eq=False,
         )
         tm.that(
             (root / "README.md").read_text(encoding="utf-8"),

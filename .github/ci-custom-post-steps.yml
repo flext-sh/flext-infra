@@ -62,6 +62,7 @@
             tests/unit/_utilities/test_pytest_surface.py
             tests/unit/validate/pytest_markdown_module_tests.py
             tests/unit/codegen/test_codegen_pytest_parameters.py
+            tests/unit/codegen/test_codegen_conform_progress.py
             tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
@@ -77,6 +78,7 @@
           set -- "$@" src/flext_infra/validate/_pytest_runner/command.py
           set -- "$@" src/flext_infra/config/tooling.yaml src/flext_infra/codegen/scaffolder.py
           set -- "$@" src/flext_infra/_utilities/facade_components.py
+          set -- "$@" src/flext_infra/codegen/_conform/execute.py
           set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
           set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py

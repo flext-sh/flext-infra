@@ -572,7 +572,7 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
                 read_only_states=tuple(
                     state for file in files for state in file.inputs
                 ),
-            ).flat_map(lambda _: ports.file_publisher.normalized_codegen_changes(files))
+            ).map(lambda _: files)
         )
         if changes.failure:
             return result_type.from_failure(changes)
