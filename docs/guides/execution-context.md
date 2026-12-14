@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.8 supersedes 2026-12-13.7.
+Revision 2026-12-13.9 supersedes 2026-12-13.8.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -73,10 +73,18 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
 forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
 FLEXT Infra owns platform detection and the configured execution budget.
-A Linux user scope applies CPU and memory ceilings when available. If the
-backend is unavailable, the command runs once with a warning. The Make
-admission queue still controls heavy gates. Keep bootstrap and internal
-recipes independent of the installed AI Hub.
+Linux reads CPU and memory ceilings from the current cgroup and its ancestors.
+A process already inside both ceilings stays in its group. Otherwise a probe
+checks the effective user scope before launching, retaining tighter inherited
+limits. If verification is unavailable, the command runs once with a warning.
+A missing executable exits 127 without printing arguments.
+
+In-process CLI owners call `u.Infra.apply_verb_budget()` for the same niceness
+floor and tool parallelism limits. `u.Infra.capped_parallel_env(env)` returns
+the environment overrides without mutating the caller. The typed
+`config.Infra.execution_budget` owns both `nice_floor` and `max_parallel`.
+The Make admission queue still controls heavy gates. Keep bootstrap and
+internal recipes independent of the installed AI Hub.
 
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
@@ -926,7 +934,7 @@ from native source discovery and the candidate view, including custom namespaces
 Production dependency analysis
 retains its narrower ownership; installed dependencies remain external. Normalizing
 the same candidate before and after publication must produce identical bytes.
-The final tooling context derives both Ruff and Deptry from that candidate.
+The final tooling context derives Ruff, Deptry and Pyrefly from that candidate.
 Deptry retains explicitly declared repository namespaces and admits a production
 package before its files exist on disk; auxiliary packages stay outside its
 production set. Reuse the existing namespace owner at both public context ingress
@@ -934,6 +942,32 @@ and final scaffold projection, preserving the unchanged context on a repeated pa
 `--isolated` controls configuration discovery, not filesystem package discovery;
 derive the explicit namespace list in the existing tooling owner instead of
 changing import order by hand or creating another normalization pass.
+
+A new declared project can still classify as `INTERNAL` before its manifest and
+sources exist. Admit its own initial scaffold only when the authenticated workspace
+contains both the project declaration and FLEXT provenance, with the same repository
+identity. Keep existing internal projects and third-party forks outside this
+exception. Do not change the global kind classifier to bootstrap generation.
+The first plan must contain control artifacts and managed sources together;
+metadata-only publication followed by reclassification is not convergence.
+
+Pyrefly consumes the injected source view at public context ingress and again
+through its existing phase after all source plans are known. Candidate presence
+does not require a manifest in that view. It outranks a template catalog marked
+complete: retired files and unselected template
+roots cannot enter the analysis scope. Resolve diagnostic exception roots through
+the same view, accepting planned additions and rejecting planned removals. Preserve
+native physical discovery when no candidate is supplied and preserve context
+identity when the final Ruff, Deptry and Pyrefly projections are unchanged.
+Public contract cases assert literal namespaces, includes and search precedence,
+absence of planning effects, publication parity and the guarded admission matrix.
+The existing parsed document state carries path and payload between phase owners.
+Build normalization and dependency consolidation precede the tool phases; workspace
+members retain the development requirements elected by the workspace root. Parsing
+failures retain their original result, while phase exceptions preserve propagation.
+Do not use exception-capturing result transforms merely to shorten that boundary.
+The optional workspace-child enumeration still uses the existing physical topology;
+these local-source proofs do not establish discovery of members present only in a plan.
 
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone

@@ -1059,12 +1059,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         result_type = r[tuple[p.Infra.CodegenRepositoryPlanTask, ...]]
         tasks: list[p.Infra.CodegenRepositoryPlanTask] = []
         for repository in selected:
-            if repository.kind not in c.Infra.TOOLCHAIN_GOVERNED_KINDS:
-                u.Cli.info(
-                    f"  stage=skip repository={repository.name} "
-                    f"kind={repository.kind.value} is not rewritten by generation",
-                )
-                continue
             initial_workspace = self.state.initial_workspace
             selected_inputs = (
                 inputs if repository.name == current_target.repository.name else None
@@ -1072,6 +1066,10 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             project_root = (root / repository.path).resolve()
             if (
                 surface is c.Infra.CodegenConformSurface.ALL
+                and (
+                    repository.kind in c.Infra.TOOLCHAIN_GOVERNED_KINDS
+                    or repository.kind is c.Infra.ProjectKind.INTERNAL
+                )
                 and not (project_root / c.PYPROJECT_FILENAME).exists()
                 and repository.name != current_target.repository.name
             ):
@@ -1087,6 +1085,18 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     return result_type.from_failure(local)
                 selected_inputs = captured.value
                 initial_workspace = local.value
+            if repository.kind not in c.Infra.TOOLCHAIN_GOVERNED_KINDS and not (
+                repository.kind is c.Infra.ProjectKind.INTERNAL
+                and initial_workspace is not None
+                and initial_workspace.project is not None
+                and initial_workspace.flext_source is not None
+                and repository.name == initial_workspace.repository.name
+            ):
+                u.Cli.info(
+                    f"  stage=skip repository={repository.name} "
+                    f"kind={repository.kind.value} is not rewritten by generation",
+                )
+                continue
             tasks.append(
                 m.Infra.CodegenRepositoryPlanTask.model_validate({
                     "ports": (self.state.ports),

@@ -521,16 +521,28 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
         tm.that(published.encode(c.DEFAULT_ENCODING), eq=emitted)
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        "planned_manifest", (False, True), ids=("without-manifest", "with-manifest")
+    )
     def test_candidate_production_namespaces_reach_tooling_context(
         tmp_path: Path,
+        *,
+        planned_manifest: bool,
     ) -> None:
-        """Both tooling entrypoints classify planned production before publication."""
+        """Both entries classify planned Python with or without a planned manifest."""
         root = tmp_path / "flext-candidate"
         project = u.Tests.project_spec(root.name).model_copy(
             update={"repository_namespace_packages": ("declared_namespace",)}
         )
         TestsFlextInfraConformSupport.declare_new_project(root, root.name, project)
         (root / "declared_namespace").mkdir()
+        (root / "config/tooling.yaml").write_text(
+            "Infra:\n  tooling:\n    tools:\n      pyrefly:\n        path-rules:\n"
+            "          source-dir: src\n          project-root: .\n"
+            "          env-dirs: [src, tests, scripts, examples]\n"
+            "          project-shared-search-paths: []\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
         request = m.Infra.ToolingContextRequest(
             environment_dir=root / c.Infra.ENVIRONMENT_DIRECTORY,
@@ -542,7 +554,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             runtime_dependency_overlay=(),
             declared_project_dependencies=("flext-tests",),
             topology=m.Infra.PyprojectDeclaredTopology(
-                declared_python_dirs=("src", "tests"),
+                declared_python_dirs=("src", "tests", "scripts", "examples"),
                 declared_python_dirs_are_complete=True,
                 repository_namespace_packages=project.repository_namespace_packages,
             ),
@@ -567,19 +579,27 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             ],
             eq=["declared_namespace"],
         )
+        (root / "scripts").mkdir()
+        (root / "scripts/retired.py").write_text("VALUE = 1\n", encoding="utf-8")
+        manifest = {
+            request.path: '[project]\nname="flext-candidate"\nversion="0.1.0"\n'
+        }
         planned = u.Infra.workspace_declared_sources(
             root,
             (),
             {
+                **(manifest if planned_manifest else {}),
                 root / "src/flext_candidate/__init__.py": (
                     '"""Production package."""\n'
                 ),
                 root / "tests/__init__.py": '"""Auxiliary package."""\n',
+                root / "scripts/retired.py": None,
             },
         )
         with u.Infra.workspace_candidate_project(
             root, declared_files=planned
         ) as candidate:
+            tm.that(candidate.source_query(request.path, "isfile"), eq=planned_manifest)
             tooling = FlextInfraCodegenConform.Generate.planned_source_tooling(
                 inputs, planned, source_project=candidate
             )
@@ -595,22 +615,43 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
                     resolved.tool_options["deptry"]["known_first_party"],
                     eq=["declared_namespace", "flext_candidate"],
                 )
+                tm.that(
+                    resolved.tool_options["pyrefly"]["project-includes"],
+                    eq=["src/**/*.py*", "tests/**/*.py*"],
+                )
+                tm.that(
+                    resolved.tool_options["pyrefly"]["search-path"], eq=["src", "."]
+                )
         tm.fail((root / "src").exists())
         tm.fail((root / "tests").exists())
         tm.fail(request.path.exists())
+        tm.that(
+            (root / "scripts/retired.py").read_text(encoding="utf-8"), eq="VALUE = 1\n"
+        )
 
+        planned = u.Infra.workspace_declared_sources(root, planned, manifest)
         tm.ok(
             u.Tests.materialize_codegen_plans(
                 r[tuple[p.Infra.CodegenFilePlan, ...]].ok(planned)
             )
         )
-
+        request = request.model_copy(
+            update={
+                "topology": request.topology.model_copy(
+                    update={"declared_python_dirs_are_complete": False}
+                ),
+            }
+        )
+        resolved = tm.ok(modernizer.resolve_tooling_context(request))
         tm.that(
-            tm.ok(modernizer.resolve_tooling_context(request)).tool_options["deptry"][
-                "known_first_party"
-            ],
+            resolved.tool_options["deptry"]["known_first_party"],
             eq=["declared_namespace", "flext_candidate"],
         )
+        tm.that(
+            resolved.tool_options["pyrefly"],
+            eq=tooling.tool_options["pyrefly"],
+        )
+        tm.fail((root / "scripts/retired.py").exists())
         tm.that(
             FlextInfraCodegenConform.Generate.planned_source_tooling(
                 inputs.model_copy(update={"tooling_runtime": tooling}), planned

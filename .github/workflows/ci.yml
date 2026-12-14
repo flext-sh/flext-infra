@@ -364,7 +364,13 @@ jobs:
             tests/unit/codegen/test_facade_component_source.py::TestsFlextInfraFacadeComponentSource::test_declarations_follow_candidate_ast_and_restore_provider_identity
             tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_namespace_normalization_matches_published_sources
             tests/unit/codegen/artifact_render_empty_guard_tests.py::TestsFlextInfraArtifactRenderEmptyGuard::test_candidate_production_namespaces_reach_tooling_context
+            tests/unit/deps/test_diagnostic_path_exceptions.py::TestsFlextInfraDepsDiagnosticPathExceptions::test_candidate_exception_root_uses_planned_presence
+            tests/unit/deps/test_modernizer_main.py::TestsFlextInfraDepsModernizerMain::test_conform_source_rejects_invalid_toml
+            tests/unit/deps/test_modernizer_pyrefly.py::TestsFlextInfraModernizerPyrefly::test_render_context_includes_live_roots_the_scaffold_never_creates
+            tests/unit/deps/test_modernizer_workspace.py::TestsFlextInfraDepsModernizerWorkspace::test_main_applies_only_selected_projects
+            tests/unit/codegen/test_codegen_editor.py::TestsFlextInfraCodegenEditor::test_editor_surface_publishes_the_full_conform_manifest
             tests/unit/docs/generator_tests.py::TestsFlextInfraDocsGenerator::test_public_top_level_modules_own_generated_module_pages
+            tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_first_plan_admits_only_new_declared_internal_root
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_is_complete_and_idempotent
             tests/unit/codegen/test_codegen_conform.py::TestsFlextInfraCodegenBootstrap::test_new_project_runs_cli_and_generated_tests
             tests/unit/validate/pytest_runner_coverage_tests.py
@@ -381,8 +387,8 @@ jobs:
           set -- "$@" src/flext_infra/config/tooling.yaml config/tooling.yaml src/flext_infra/codegen/scaffolder.py
           set -- "$@" src/flext_infra/_utilities/facade_components.py
           set -- "$@" src/flext_infra/codegen/_conform/execute.py
-          set -- "$@" src/flext_infra/deps/phases/tool_tables.py
-          set -- "$@" src/flext_infra/deps/_modernizer/tooling.py src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/codegen/_conform/plan.py src/flext_infra/codegen/_conform/artifact_render.py
+          set -- "$@" src/flext_infra/deps src/flext_infra/_utilities/native_tooling.py
           set -- "$@" src/flext_infra/docs src/flext_infra/_utilities/_docs src/flext_infra/_protocols/base.py
           set -- "$@" src/flext_infra/templates/project/base/tests src/flext_infra/templates/test_module_skeleton.py.j2
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py

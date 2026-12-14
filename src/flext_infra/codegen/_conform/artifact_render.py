@@ -13,7 +13,10 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
+from flext_infra.deps.phases import (
+    FlextInfraEnsurePyreflyConfigPhase,
+    FlextInfraToolTablesPhase,
+)
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -148,27 +151,42 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
 
         """
         root = render_inputs.target.root
-        python_plans = tuple(
-            plan
+        sources = {
+            plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
             for plan in planned
             if plan.path.suffix == c.Infra.EXT_PYTHON
             and plan.desired_content is not None
-        )
-        sources = {
-            plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
-            for plan in python_plans
-            if plan.desired_content is not None
         }
         tooling = render_inputs.tooling_runtime
         if tooling is None:
             msg = "Python source rendering requires resolved tooling context"
             raise ValueError(msg)
-        parsed = u.Cli.toml_mapping_from_text_result(tooling.configuration).unwrap()
-        payload: t.MutableJsonMapping = dict(parsed)
         tool_config = tooling.document
         if tool_config is None:
             msg = "Python source rendering requires elected tooling inputs"
             raise ValueError(msg)
+        payload: t.MutableJsonMapping = dict(
+            u.Cli.toml_mapping_from_text_result(tooling.configuration).unwrap()
+        )
+        analyzer_changes = FlextInfraEnsurePyreflyConfigPhase(
+            tool_config, codegen=render_inputs.codegen
+        ).apply_payload(
+            payload,
+            context=m.Infra.PyprojectAnalyzerContext(
+                is_root=True, repository_root=root, project_dir=root
+            ),
+            paths_manager=FlextInfraExtraPathsManager(
+                repository_root=root,
+                analysis_exclusions=tuple(
+                    path.as_posix()
+                    for path in (
+                        *render_inputs.target.external_dependency_paths,
+                        *render_inputs.workspace.external_dependency_paths,
+                    )
+                ),
+            ),
+            source_project=source_project,
+        )
         first_party: list[t.JsonValue] = list(
             FlextInfraToolTablesPhase.first_party_namespaces(
                 path=root,
@@ -191,9 +209,11 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             )
         )
         deptry = u.Cli.toml_mapping_ensure_path(payload, (c.Infra.TOOL, c.Infra.DEPTRY))
-        if first_party == isort.get(
-            c.Infra.KNOWN_FIRST_PARTY_HYPHEN
-        ) and production == deptry.get(c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE):
+        if (
+            first_party == isort.get(c.Infra.KNOWN_FIRST_PARTY_HYPHEN)
+            and production == deptry.get(c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE)
+            and not analyzer_changes
+        ):
             return tooling
         isort[c.Infra.KNOWN_FIRST_PARTY_HYPHEN] = first_party
         deptry[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = production

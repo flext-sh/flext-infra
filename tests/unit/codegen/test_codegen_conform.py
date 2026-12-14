@@ -945,6 +945,99 @@ class TestsFlextInfraCodegenBootstrap:
     """Prove empty-project bootstrap and the generated public consumer."""
 
     @staticmethod
+    @c.Tests.MARK.parametrize(
+        ("state", "kind"),
+        (
+            ("new", c.Infra.ProjectKind.INTERNAL),
+            ("existing", c.Infra.ProjectKind.INTERNAL),
+            ("fork", c.Infra.ProjectKind.THIRD_PARTY_FORK),
+        ),
+        ids=("new-declared-root", "existing-internal", "third-party-fork"),
+    )
+    def test_first_plan_admits_only_new_declared_internal_root(
+        tmp_path: Path,
+        state: str,
+        kind: c.Infra.ProjectKind,
+    ) -> None:
+        """A new root plans control and sources together without changing its tree."""
+        root = tmp_path / "flext-first"
+        TestsFlextInfraConformSupport.declare_new_project(
+            root,
+            root.name,
+            u.Tests.project_spec(root.name, cli_module=False).model_copy(
+                update={"upstream": "flext_core"}
+            ),
+        )
+        (root / "config/tooling.yaml").write_text(
+            "Infra:\n  tooling:\n    tools:\n      pyrefly:\n        path-rules:\n"
+            "          source-dir: src\n          project-root: .\n"
+            "          env-dirs: [src, tests]\n"
+            "          project-shared-search-paths: []\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        if state == "existing":
+            u.Tests.write_native_resolution_project(root, root.name)
+        elif state == "fork":
+            u.Tests.git_bootstrap(
+                root,
+                (
+                    "remote",
+                    "add",
+                    "upstream",
+                    "https://github.example/upstream/flext-first.git",
+                ),
+            )
+        tm.that(u.Infra.detected_project_kind(root), eq=kind)
+        before = TestsFlextInfraConformSupport.project_tree(root)
+        request = m.Infra.CodegenGenerateRequest(root=root)
+        planner = tm.ok(
+            FlextInfraCodegenConform.Generate.from_request(
+                request, execution_context=infra
+            )
+        )
+        plan = tm.ok(planner.plan(request))
+        tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
+        if state != "new":
+            tm.that(plan.files, eq=())
+            return
+        files = {
+            file.path.relative_to(root).as_posix(): file.desired_content
+            for file in plan.files
+        }
+        tm.that(
+            {
+                "pyproject.toml",
+                "Makefile",
+                "src/flext_first/api.py",
+                "tests/test_api.py",
+            }.issubset(files),
+            eq=True,
+        )
+        metadata = tm.not_none(files["pyproject.toml"]).decode(c.DEFAULT_ENCODING)
+        for path, key, expected in (
+            (("deptry",), "known_first_party", ["flext_first"]),
+            (
+                ("ruff", "lint", "isort"),
+                "known-first-party",
+                ["flext_first", "tests"],
+            ),
+            (("pyrefly",), "project-includes", ["src/**/*.py*", "tests/**/*.py*"]),
+            (("pyrefly",), "search-path", ["src", "."]),
+        ):
+            tm.that(u.Tests.toml_table_at(metadata, "tool", *path)[key], eq=expected)
+        tm.ok(u.Infra.publish_codegen_plans(root, plan.files))
+        tm.that(
+            (root / c.PYPROJECT_FILENAME).read_text(encoding=c.DEFAULT_ENCODING),
+            eq=metadata,
+        )
+        tm.that((root / "src/flext_first/api.py").is_file(), eq=True)
+        tm.that((root / "tests/test_api.py").is_file(), eq=True)
+        tm.that(
+            u.Infra.detected_project_kind(root),
+            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+        )
+
+    @staticmethod
     def _assert_editor_settings(
         settings_path: Path,
         root: Path,

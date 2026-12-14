@@ -87,6 +87,11 @@ class TestsFlextInfraDocumentationLanguage:
             tm.that(c.Infra.GENERATED_HEADER in localized, eq=True)
         for page in (portuguese[0], portuguese[1], portuguese[4]):
             tm.that(page, has="Version is a domain term; do not translate `--check`.")
+        for page in (*english[:2], *portuguese[:2]):
+            normalized = " ".join(page.split())
+            tm.that(normalized, has="`ai-hub run -- make lints`")
+            tm.that(normalized, has="`make setup`")
+            tm.that(normalized, lacks="`ai-hub run -- make setup`")
         for page in portuguese[:2]:
             tm.that(page, has="::: sample\n\n    options:")
             tm.that(page, has="      show_source: false")
@@ -117,6 +122,7 @@ class TestsFlextInfraDocumentationLanguage:
         self, tmp_path: Path
     ) -> None:
         """Both standalone and member sites retain the selected Brazilian dialect."""
+        u.Tests.initialize_git_repo(tmp_path)
         portuguese = self._scope(tmp_path, "pt-BR")
         english = u.Infra.docs_project_mkdocs(self._scope(tmp_path), {})
         member = u.Infra.docs_project_mkdocs(portuguese, {})
