@@ -98,6 +98,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Admission names of full forms without a separate public Make verb."
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
+    VERB_VERIFY_ATTESTATION: ClassVar[str] = "verify-attestation"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
     RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""

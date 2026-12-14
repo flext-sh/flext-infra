@@ -200,8 +200,7 @@ class FlextInfraWorkspaceRoutes:
 
         The captured checker completes its declared global prerequisites before
         other gates. The projection verdict and documentation follow; a dirty
-        or changing tree is never a check condition. The commit hook token
-        selects only commit-stage gates. The
+        or changing tree is never a check condition. The
         first failure stops the verb with its original status or cause. The
         verb joins the host queue first and arms the largest declared gate
         budget only once admitted; a complete check that succeeded in this
@@ -225,17 +224,11 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(spec)
         members = spec.value.subprojects
         grace = c.Infra.TIMEOUT_KILL_AFTER_SECONDS
-        complete = (
-            params.phase == c.Infra.CheckPhase.COMPLETE
-            and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
-        )
+        complete = params.phase == c.Infra.CheckPhase.COMPLETE
         # Local convergence (gen, fix, fmt) runs inside the same admission
         # ticket as the verification, so the whole check holds one queue slot
-        # (operator order 2026-12-05); CI and the commit hook converge nothing.
-        converge = u.Infra.env_value(make.ci.variable) not in {
-            make.ci.value,
-            make.ci.pre_commit_value,
-        }
+        # (operator order 2026-12-05); CI converges nothing.
+        converge = u.Infra.env_value(make.ci.variable) != make.ci.value
         # The gate registry bounds the captured gate phase, gate by gate. A
         # complete run then composes conform and documentation phases
         # whose owners carry their own native limits, so the route must not
@@ -322,10 +315,7 @@ class FlextInfraWorkspaceRoutes:
 
         """
         make = inputs.spec.make
-        complete = (
-            params.phase == c.Infra.CheckPhase.COMPLETE
-            and u.Infra.env_value(make.ci.variable) != make.ci.pre_commit_value
-        )
+        complete = params.phase == c.Infra.CheckPhase.COMPLETE
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)

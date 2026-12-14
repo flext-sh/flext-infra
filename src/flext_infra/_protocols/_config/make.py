@@ -110,16 +110,6 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def pre_commit_value(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            Token the generated commit hook passes to its check row: check then runs
-            only the commit-stage gates (MakeSpec.pre_commit_check_gates) and no
-            other validator.
-            """
-            ...
-
-        @property
         def remote_variable(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model.
 
@@ -763,11 +753,6 @@ class FlextInfraProtocolsConfigMake:
         @property
         def check_gates_ci(self) -> tuple[str, ...]:
             """CI runs the commit-stage and CI-stage gates (gate-budget law)."""
-            ...
-
-        @property
-        def pre_commit_check_gates(self) -> tuple[str, ...]:
-            """The commit hook runs only the fast commit-stage gates."""
             ...
 
         @property

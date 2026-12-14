@@ -215,33 +215,14 @@ class TestsFlextInfraCodegenHookConformance:
             tm.that((hooks_dir / stage).read_text(encoding="utf-8"), eq=foreign)
 
     @staticmethod
-    def test_commit_context_selects_only_the_commit_stage_gates() -> None:
-        """The declared commit token selects only commit-stage validators."""
-        make = config.Infra.codegen.make
-        with u.Tests.env_vars_context(
-            env_vars={make.ci.variable: make.ci.pre_commit_value},
-        ):
-            selected = u.Infra.selected_check_gates(
-                make,
-                c.Infra.CheckGateSet.CHECK,
-            )
-        tm.that(selected, eq=make.pre_commit_check_gates)
-        tm.ok(
-            all(
-                make.check_gate_stages[gate] is c.Infra.GateStage.COMMIT
-                for gate in selected
-            ),
-        )
-
-    @staticmethod
-    def test_commit_hook_checks_through_the_make_runtime_route(
+    def test_commit_hook_verifies_through_the_make_runtime_route(
         tmp_path: Path,
     ) -> None:
-        """The commit check runs the bare Make verb with no CI token.
+        """The commit verification runs the bare Make verb with no CI token.
 
-        Make detects the commit stage from prek's PREK_HOOK_STAGE, forces the
-        runtime environment and selects the commit-stage gates, so the hook
-        never picks an interpreter or engine path by itself.
+        Make detects the commit stage from prek's PREK_HOOK_STAGE and forces the
+        runtime environment, so the hook never picks an interpreter or engine
+        path by itself.
         """
         make = config.Infra.codegen.make.model_copy(update={"pre_commit": True})
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -265,23 +246,24 @@ class TestsFlextInfraCodegenHookConformance:
         hooks = u.Cli.json_as_sequence(
             u.Cli.json_as_mapping(repositories[0])["hooks"],
         )
-        check = next(
+        verify = next(
             step
             for step in make.workflow
-            if step.verb == c.Infra.VERB_CHECK and "pre_commit" in step.contexts
+            if step.verb == c.Infra.VERB_VERIFY_ATTESTATION
+            and "pre_commit" in step.contexts
         )
         entry = u.Cli.json_pick_str(
             next(
                 mapping
                 for row in hooks
                 if (mapping := u.Cli.json_as_mapping(row))["id"]
-                == f"flext-pre-commit-{check.identity}"
+                == f"flext-pre-commit-{verify.identity}"
             ),
             "entry",
         )
         tm.that(
             entry,
-            has=f"unset $(git rev-parse --local-env-vars); {check.make_command}'",
+            has=f"unset $(git rev-parse --local-env-vars); {verify.make_command}'",
         )
         # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
         tm.that(entry, lacks=f"{make.ci.variable}=")
@@ -449,11 +431,10 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(tests > check, truth=True)
 
     @staticmethod
-    def test_pre_commit_runs_the_incremental_tests_after_the_primary_check() -> None:
-        """The commit hook proves the index tree with check, then tests.
+    def test_pre_commit_only_verifies_the_receipt_of_the_committed_tree() -> None:
+        """The commit hook runs no gate: it verifies the signed receipt.
 
-        ADR-038 decision 7 (attestation amendment 2026-12-04): the hook records
-        one receipt per gate for the tree it is about to commit.
+        Operator decision 2026-12-10 (final v4): setup, then verify-attestation.
         """
         rendered = tm.ok(
             u.Cli.template_render(
@@ -466,10 +447,12 @@ class TestsFlextInfraCodegenHookConformance:
                 ),
             ),
         )
-        check = rendered.find("id: flext-pre-commit-check-primary")
-        tests = rendered.find("id: flext-pre-commit-tests-primary")
-        tm.that(check, ne=-1)
-        tm.that(tests > check, truth=True)
+        setup = rendered.find("id: flext-pre-commit-setup")
+        verify = rendered.find("id: flext-pre-commit-verify-attestation")
+        tm.that(setup, ne=-1)
+        tm.that(verify > setup, truth=True)
+        tm.that(rendered, lacks="id: flext-pre-commit-check-primary")
+        tm.that(rendered, lacks="id: flext-pre-commit-tests-primary")
 
     @staticmethod
     def test_enabled_gates_render_exactly_the_declared_stages() -> None:
