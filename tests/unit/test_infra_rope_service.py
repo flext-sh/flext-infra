@@ -279,14 +279,19 @@ class TestsFlextInfraInfraRopeService:
 
     @staticmethod
     @c.Tests.MARK.slow
+    @c.Tests.MARK.parametrize("roots", [(), ("src", "support")])
     def test_declared_namespace_stays_implicit_and_undeclared_gets_initializer(
         tmp_path: Path,
+        roots: tuple[str, ...],
     ) -> None:
         """Only an undeclared module-less ancestor receives an initializer."""
         repository_root, _package_root = u.Tests.create_lazy_init_workspace(tmp_path)
         namespace = "infra"
         declaration = u.Tests.project_spec("flext-test-project").model_copy(
-            update={"repository_namespace_packages": (namespace,)}
+            update={
+                "repository_namespace_packages": (namespace,),
+                "namespace_scan_dirs": roots,
+            }
         )
         tm.ok(
             u.Cli.yaml_dump(
@@ -303,15 +308,29 @@ class TestsFlextInfraInfraRopeService:
             )
         )
         source = 'class Owner:\n    pass\n\n\n__all__ = ["Owner"]\n'
-        for root in (namespace, "support"):
+        for root in (namespace, "support", "examples", "skills"):
             nested = repository_root / root / "contracts"
             nested.mkdir(parents=True)
             (nested / "owner.py").write_text(source, encoding=c.DEFAULT_ENCODING)
+        catalog = repository_root / "skills"
+        stale = catalog / c.Infra.INIT_PY
+        stale.write_text(c.Infra.AUTOGEN_MARKER + "\n", encoding=c.DEFAULT_ENCODING)
+        authored = catalog / "contracts" / c.Infra.INIT_PY
+        original = '"""Standalone scripts."""\n'
+        authored.write_text(original, encoding=c.DEFAULT_ENCODING)
         # Git owns the source inventory: commit the modules lazy-init plans.
         u.Tests.initialize_git_repo(repository_root)
 
         tm.that(u.Tests.run_lazy_init(repository_root), eq=0)
 
+        tm.that(stale.exists(), eq=not roots)
+        if roots:
+            tm.that(authored.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
+        for name in ("support", "examples", namespace):
+            tm.that(
+                (repository_root / name / "contracts" / c.Infra.INIT_PY).is_file(),
+                eq=True,
+            )
         tm.that((repository_root / "support" / c.Infra.INIT_PY).is_file(), eq=True)
         tm.that((repository_root / namespace / c.Infra.INIT_PY).exists(), eq=False)
 

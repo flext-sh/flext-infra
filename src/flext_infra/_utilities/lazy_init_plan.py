@@ -33,6 +33,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitRender,
+    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesPythonModel,
 )
 
@@ -156,24 +157,19 @@ class FlextInfraUtilitiesLazyInitPlan:
             return result_type.fail(
                 f"lazy-init target belongs to retired support: {target}"
             )
-        # A directory its project declares a repository namespace (PEP 420)
-        # ships without an initializer; each project's declaration loads once.
-        namespaces = frozenset(
-            project / name
-            for project in {
-                entry.project_root
-                for entry in entries
-                if entry.project_root is not None
-                and entry.package_dir.parent == entry.project_root
-            }
-            for name in (
-                FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
-                    project, source_project=run.model.source_project
-                )
-            )
-        )
+        namespaces, excluded = cls._lazy_init_scope(run, entries)
+        eligible = [
+            directory for directory in package_dirs if directory not in excluded
+        ]
+        retired = [
+            cls._lazy_init_empty_plan(context, c.Infra.LazyInitAction.REMOVE)
+            for directory in package_dirs
+            if directory in excluded
+            and target in {None, directory}
+            and (context := cls.lazy_init_context(run, directory)).generated_init
+        ]
         selected: list[Path] = []
-        for package_dir in cls._lazy_init_plan_order(run, package_dirs, target):
+        for package_dir in cls._lazy_init_plan_order(run, eligible, target):
             candidate = r[
                 FlextInfraModelsCodegenLazyInit.LazyInitPlan
             ].create_from_callable(
@@ -194,7 +190,61 @@ class FlextInfraUtilitiesLazyInitPlan:
                 "lazy-init public export ownership is ambiguous: "
                 f"{len(run.collisions)} collision(s)",
             )
-        return result_type.ok(tuple(run.plans[package_dir] for package_dir in selected))
+        return result_type.ok((
+            *retired,
+            *(run.plans[directory] for directory in selected),
+        ))
+
+    @staticmethod
+    def _lazy_init_scope(
+        run: m.Infra.LazyInitRun,
+        entries: Sequence[FlextInfraProtocolsCodegenLazyInit.RopePackageIndexEntry],
+    ) -> tuple[set[Path], set[Path]]:
+        """Keep repository data in Rope without publishing it as Python packages.
+
+        Returns:
+            Implicit namespace directories and out-of-scope package directories.
+
+        """
+        namespaces: set[Path] = set()
+        roots: dict[Path, tuple[Path, ...]] = {}
+        for project in {
+            entry.project_root
+            for entry in entries
+            if entry.project_root is not None
+            and entry.package_dir.parent == entry.project_root
+        }:
+            declaration = (
+                FlextInfraUtilitiesProjectManagedArtifacts
+                .load_repository_declaration_inputs(
+                    project, source_project=run.model.source_project
+                )
+                .unwrap()
+                .spec.project
+            )
+            if declaration is None:
+                continue
+            implicit = declaration.repository_namespace_packages
+            namespaces.update(project / name for name in implicit)
+            if declaration.namespace_scan_dirs:
+                roots[project] = tuple(
+                    project / name
+                    for name in (
+                        *config.Infra.source_scan.roots,
+                        *declaration.namespace_scan_dirs,
+                        *implicit,
+                    )
+                )
+        return namespaces, {
+            entry.package_dir
+            for entry in entries
+            if entry.project_root is not None
+            and entry.project_root in roots
+            and not any(
+                entry.package_dir.is_relative_to(root)
+                for root in roots[entry.project_root]
+            )
+        }
 
     @staticmethod
     def _lazy_init_plan_order(
@@ -307,6 +357,9 @@ class FlextInfraUtilitiesLazyInitPlan:
             ))
         elif plan.action == c.Infra.LazyInitAction.REMOVE:
             effects.append((plan.context.init_path, None))
+            # Retired data roots have no package plan or generated children.
+            if plan.context.pkg_dir not in run.plans:
+                return effects
         names = frozenset(config.Infra.codegen.generated_sources)
         for tree in sorted(
             child
