@@ -559,7 +559,7 @@ class FlextInfraUtilitiesImportLawLazy:
         return all(name in names for name, _, _ in entry.aliases)
 
     def exports(self, package: str) -> Mapping[str, tuple[str, ...]]:
-        """Read only generated providers with a matching public declaration.
+        """Read providers with a native installer and matching public declaration.
 
         Returns:
             Authenticated lazy targets of the resolved package.
@@ -574,7 +574,7 @@ class FlextInfraUtilitiesImportLawLazy:
 
     def _resolve(self, package: str) -> dict[str, tuple[str, ...]]:
         item = self._source(package, package=True)
-        if item is None or not item.text.startswith(c.Infra.AUTOGEN_MARKER):
+        if item is None:
             return {}
         self.publishers[package] = item
         module = _rope.FlextInfraUtilitiesRopeRuntime.build_string_module(
@@ -596,7 +596,23 @@ class FlextInfraUtilitiesImportLawLazy:
         ):
             return {}
         entries = maps[0].entries
-        return {name: route for name, route, _ in entries or () if name in public}
+        scope = module.get_scope()
+        eager = {
+            alias or name
+            for entry in index.import_layouts(scope=scope)
+            for name, alias, _ in entry.aliases
+        }
+        return {
+            name: route
+            for name, route, _ in entries or ()
+            if name in public
+            and name not in eager
+            and not index.assignment_layouts(name=name)
+            and (
+                scope.lookup(name) is None
+                or isinstance(scope.lookup(name), p.Infra.RopeImportedName)
+            )
+        }
 
     def edits(
         self, module: p.Infra.RopePyModule, identity: str
