@@ -650,6 +650,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         root = project.resolve()
+        family = cls._family_files(snapshot, root)
+        if not family:
+            return {}
         law = FlextInfraUtilitiesImportLaw
         snapshots = FlextInfraUtilitiesWorkspaceSnapshot
         models_layer = tuple(config.Infra.tooling.lazy_init.import_layer_order).index(
@@ -664,7 +667,6 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         }
         # (relative path, qualified class, selector) per asked class.
         questions: list[tuple[str, str, str]] = []
-        family = cls._family_files(snapshot, root)
         for module, (path, _text) in sources.items():
             relative = path.relative_to(root).as_posix()
             if relative not in family:
