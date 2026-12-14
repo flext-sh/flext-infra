@@ -323,6 +323,8 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
 
     def name_index(
         self,
+        *,
+        all_members: bool = False,
     ) -> Mapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]]:
         """Return a cached ``{name: ((path, surface, lines), ...)}`` workspace index.
 
@@ -330,25 +332,40 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             A cached ``{name: ((path, surface, lines), ...)}`` workspace index.
 
         """
-        if self._name_index is not None:
+        if not all_members and self._name_index is not None:
             return self._name_index
         index: MutableMapping[str, list[tuple[Path, str, list[int]]]] = {}
-        for entry in self.workspace_index.modules_by_path.values():
-            py_file = entry.file_path
+        paths = (
+            (
+                path
+                for member in self.snapshot.members
+                for path in u.Infra.workspace_python_files(
+                    self.snapshot, member, project=self.rope_project
+                )
+            )
+            if all_members
+            else (
+                entry.file_path
+                for entry in self.workspace_index.modules_by_path.values()
+            )
+        )
+        for py_file in paths:
             source_text = self._resource_for(py_file).read()
             surface = self._reference_surface_for(py_file)
             lines_by_name: MutableMapping[str, list[int]] = {}
-            for lineno, source_line in enumerate(source_text.splitlines(), start=1):
+            for lineno, source_line in enumerate(source_text.split("\n"), start=1):
                 for match in c.Infra.IDENTIFIER_PATTERN.finditer(source_line):
                     name = match.group(0)
                     lines_by_name.setdefault(name, []).append(lineno)
             for name, line_numbers in lines_by_name.items():
                 index.setdefault(name, []).append((py_file, surface, line_numbers))
-        self._name_index = {
+        result = {
             name: tuple((path, surface, tuple(lines)) for path, surface, lines in refs)
             for name, refs in index.items()
         }
-        return self._name_index
+        if not all_members:
+            self._name_index = result
+        return result
 
     def _resource_for(self, file_path: Path) -> t.Infra.RopeFile:
         """Require a resource inside the active Rope workspace.

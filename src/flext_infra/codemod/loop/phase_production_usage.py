@@ -1,0 +1,630 @@
+"""Production usage policy for the Rope codemod loop.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import ast
+from collections import defaultdict
+from collections.abc import Mapping
+from pathlib import Path
+from time import perf_counter
+
+from flext_infra import _utilities, c, m, p, r, u
+from flext_infra._utilities import _rope
+
+
+class FlextInfraCodemodLoopPhaseProductionUsage:
+    """Compose native renames and retirements against one Rope candidate."""
+
+    name = "production-usage"
+
+    def plan(
+        self,
+        root: Path,
+        preflight: p.Infra.ModScanReport,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        *,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Classify the whole workspace even when publication is restricted.
+
+        Returns:
+            Authenticated file plans for the existing mod publisher.
+
+        """
+        del preflight
+        started = perf_counter()
+        self._definitions: dict[tuple[Path, int], tuple[str, int, int]] = {}
+        self._edges: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
+        self._live: set[tuple[Path, int]] = set()
+        self._unknown: set[tuple[Path, int]] = set()
+        self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]] = defaultdict(
+            set
+        )
+        self._locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = {}
+        self._assignments: set[tuple[Path, int]] = set()
+        self._classes: dict[tuple[Path, int], tuple[Path, int]] = {}
+        self._public: set[tuple[Path, int]] = set()
+        self._decorators: dict[tuple[Path, int], int] = {}
+        self._imports: dict[tuple[Path, int], set[Path]] = defaultdict(set)
+        self._retired_imports: dict[Path, set[str]] = defaultdict(set)
+        self._exports: dict[Path, set[str]] = defaultdict(set)
+        self._workspace = rope_workspace
+        self._sources = sources
+        self._index = rope_workspace.name_index(all_members=True)
+        self._registrations: set[str] = set()
+        self._contracts: set[str] = set()
+        self._entrypoints: set[Path] = set()
+        for member in rope_workspace.snapshot.members:
+            config = u.Infra.pyproject_payload(
+                member / c.PYPROJECT_FILENAME,
+                source_project=rope_workspace.rope_project,
+            )
+            self._register(member, config.get("project", {}))
+            for filename in ("Makefile", "custom.mk"):
+                build = member / filename
+                if rope_workspace.rope_project.source_query(build, "isfile"):
+                    state = rope_workspace.rope_project.source_state(
+                        build, required=True
+                    )
+                    if state.content:
+                        self._registrations.update(
+                            match.group()
+                            for match in c.Infra.IDENTIFIER_PATTERN.finditer(
+                                state.content.decode(c.DEFAULT_ENCODING)
+                            )
+                        )
+            self._register(
+                member,
+                u.Cli.json_walk_path(config, ("tool", "hatch", "build", "hooks")),
+            )
+        self._changes: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
+        self._cases: dict[tuple[Path, int], tuple[int, int, str]] = {}
+        self._suites: dict[Path, list[ast.ClassDef]] = defaultdict(list)
+        paths = [
+            path
+            for path in sources
+            if path.is_relative_to(root)
+            and path.suffix == ".py"
+            and not sources[path].startswith(c.Infra.AUTOGEN_MARKER)
+        ]
+        for path in paths:
+            if c.Infra.DIR_TESTS in path.parts:
+                self._collect_tests(path)
+        for path in paths:
+            member = u.Infra.workspace_source(rope_workspace.snapshot, path).member
+            if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
+                self._collect_production(path)
+        for key in self._definitions:
+            self._classify(key)
+        self._resolve(started)
+        return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
+            tuple(
+                self._publish(path)
+                for path in sorted(self._changes.keys() | self._retired_imports.keys())
+            )
+        )
+
+    def _register(self, member: Path, config: object) -> None:
+        """Protect plugin targets loaded by metadata outside Python call sites."""
+        if isinstance(config, Mapping):
+            for value in config.values():
+                self._register(member, value)
+        elif isinstance(config, str):
+            if config.endswith(".py"):
+                self._entrypoints.add((member / config).resolve())
+            elif ":" in config:
+                self._registrations.update(config.split(":", 1)[1].split("."))
+
+    def _module(self, path: Path) -> p.Infra.RopeSourceModule:
+        """Read declarations from the same native module as occurrence lookup.
+
+        Returns:
+            The module matching the active source view.
+
+        Raises:
+            ValueError: A source was absent or changed during planning.
+
+        """
+        resource = self._workspace.resource(path)
+        if resource is None:
+            message = f"Missing Rope resource for {path}"
+            raise ValueError(message)
+        module = u.Infra.resolve_pymodule(self._workspace.rope_project, resource)
+        if module.source_code != self._sources[path]:
+            message = f"Stale Rope source for {path}"
+            raise ValueError(message)
+        return module
+
+    def _collect_tests(self, path: Path) -> None:
+        """Identify complete removable test units in the native module."""
+        module = self._module(path).get_ast()
+        self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
+        for owner in (module, *self._suites[path]):
+            for node in owner.body:
+                name = (
+                    _utilities.FlextInfraUtilitiesRefactorCensus.retirable_test_target(
+                        node
+                    )
+                )
+                if name and node.end_lineno:
+                    for line in range(node.lineno, node.end_lineno + 1):
+                        self._cases[path, line] = (node.lineno, node.end_lineno, name)
+
+    def _register_contracts(self, tree: ast.Module) -> None:
+        """Protect structural interfaces and dynamic dispatch keys."""
+        for part in ast.walk(tree):
+            if isinstance(part, ast.ClassDef) and part.bases:
+                self._contracts.update(
+                    child.name
+                    for child in part.body
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                )
+            elif isinstance(part, ast.Constant) and isinstance(part.value, str):
+                if "-" in part.value and part.value.replace("-", "_").isidentifier():
+                    self._registrations.add(part.value.replace("-", "_"))
+            elif isinstance(part, ast.Call):
+                self._registrations.update(
+                    arg.value
+                    for arg in part.args
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                )
+
+    def _collect_production(self, path: Path) -> None:
+        """Keep hooks, inheritance, registration and definition-time effects."""
+        module = self._module(path)
+        tree = module.get_ast()
+        self._register_contracts(tree)
+        if path in self._entrypoints:
+            return
+        self._suites[path] = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.ClassDef)
+            and not (node.bases or node.keywords or node.decorator_list)
+        ]
+        self._collect_bindings(path, module)
+        finder = u.Infra.word_finder(module.source_code)
+        for owner in (tree, *self._suites[path]):
+            for node in owner.body:
+                if not isinstance(
+                    node, (ast.FunctionDef, ast.AsyncFunctionDef)
+                ) or not self._eligible(node):
+                    continue
+                offset = finder.find_function_offset(
+                    module.lines.get_line_start(node.lineno)
+                )
+                if finder.get_word_at(offset) != node.name:
+                    self._unknown.add((path, node.lineno))
+                    continue
+                start = (
+                    node.decorator_list[0].lineno
+                    if node.decorator_list
+                    else node.lineno
+                )
+                self._definitions[path, node.lineno] = (
+                    node.name,
+                    offset,
+                    node.end_lineno or node.lineno,
+                )
+                if (
+                    isinstance(owner, ast.ClassDef)
+                    and (path, owner.lineno) in self._definitions
+                ):
+                    self._classes[path, node.lineno] = (path, owner.lineno)
+                    self._edges[path, node.lineno].add((path, owner.lineno))
+                if start != node.lineno:
+                    self._decorators[path, node.lineno] = start
+
+    def _collect_bindings(self, path: Path, module: p.Infra.RopeSourceModule) -> None:
+        """Admit only plain classes and effect-free top-level bindings."""
+        index = module.get_source_binding_index()
+        statements = {node.lineno: node for node in module.get_ast().body}
+        for layout in index.assignment_layouts():
+            if len(layout.targets) != 1 or not layout.value:
+                continue
+            name, (offset, _) = layout.targets[0]
+            line = module.lines.get_line_number(offset)
+            statement = statements.get(line)
+            if name.startswith("__") or not isinstance(
+                statement, (ast.Assign, ast.AnnAssign)
+            ):
+                continue
+            if (
+                not isinstance(statement.value, (ast.Name, ast.Constant))
+                or statement.col_offset
+            ):
+                continue
+            if layout.region[1] != module.lines.get_line_end(
+                statement.end_lineno or line
+            ):
+                continue
+            self._definitions[path, line] = (name, offset, statement.end_lineno or line)
+            self._assignments.add((path, line))
+        for owner in self._suites[path]:
+            if not all(self._plain_member(child) for child in owner.body):
+                continue
+            scope = module.get_scope().get_inner_scope_for_line(owner.lineno)
+            if scope.get_kind() != "Class":
+                continue
+            layout = index.class_layout(scope)
+            self._definitions[path, owner.lineno] = (
+                owner.name,
+                layout.name_region[0],
+                owner.end_lineno or owner.lineno,
+            )
+
+    @classmethod
+    def _plain_member(cls, node: ast.stmt) -> bool:
+        """Exclude class bodies with side effects.
+
+        Returns:
+            Whether class creation can be retired with all its members.
+
+        """
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return cls._eligible(node)
+        return isinstance(node, ast.Pass) or (
+            isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        )
+
+    @staticmethod
+    def _eligible(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+        """Exclude runtime hooks and registrations.
+
+        Returns:
+            Whether the function has a statically transparent header.
+
+        """
+        return (
+            not node.name.startswith("__")
+            and not node.type_params
+            and all(
+                isinstance(item, ast.Name)
+                and item.id in {"property", "classmethod", "staticmethod"}
+                for item in node.decorator_list
+            )
+            and all(
+                isinstance(arg, ast.Constant)
+                for arg in (*node.args.defaults, *node.args.kw_defaults)
+                if arg is not None
+            )
+        )
+
+    def _import_site(self, file: Path, name: str, offset: int) -> bool:
+        """Recognize unambiguous direct imports in the module scope.
+
+        Returns:
+            Whether the occurrence merely forwards the original name.
+
+        """
+        module = self._module(file)
+        index = module.get_source_binding_index()
+        bindings = index.import_bindings().get(name, ())
+        if len(bindings) != 1 or bindings[0].module_region is None:
+            return False
+        return any(
+            imported == name and alias in {None, name} and start <= offset < end
+            for imported, alias, (start, end) in bindings[0].aliases
+        ) and bindings[0] in index.import_layouts(scope=module.get_scope())
+
+    def _classify(self, key: tuple[Path, int]) -> None:
+        """Build dependency edges from native scope identities."""
+        path, _ = key
+        name, offset, _ = self._definitions[key]
+        if name in self._contracts or name in self._registrations:
+            self._unknown.add(key)
+            return
+        hits = self._references(path, name, offset)
+        if not hits or any(hit.unsure for hit in hits):
+            self._unknown.add(key)
+            return
+        module = self._module(path)
+        owner = module.get_scope().get_inner_scope_for_offset(offset).parent
+        local: list[p.Infra.RopeLocation] = []
+        for hit in hits:
+            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+            if file == path and hit.offset == offset:
+                local.append(hit)
+            elif file is None:
+                self._unknown.add(key)
+                return
+            elif file in self._sources and self._import_site(file, name, hit.offset):
+                self._imports[key].add(file)
+            elif (case := self._cases.get((file, hit.lineno))) and case[2] == name:
+                self._tests[key].add((file, case[0], case[1]))
+            else:
+                self._link(key, file, hit)
+                if (
+                    file != path
+                    or owner is None
+                    or not self._internal(path, owner, hit.offset)
+                ):
+                    self._public.add(key)
+                else:
+                    local.append(hit)
+        if key not in self._public and len(local) > 1 and owner is not None:
+            self._record_local(key, owner, local)
+
+    def _record_local(
+        self,
+        key: tuple[Path, int],
+        owner: p.Infra.RopeScope,
+        hits: list[p.Infra.RopeLocation],
+    ) -> None:
+        """Block collisions within the declaring class."""
+        name = self._definitions[key][0]
+        if not name.startswith("_") and "_" + name in owner.get_names():
+            self._unknown.add(key)
+        else:
+            self._locals[key] = hits
+
+    def _link(
+        self, key: tuple[Path, int], file: Path, hit: p.Infra.RopeLocation
+    ) -> None:
+        """Only a production root can make a dependency cycle live."""
+        if file not in self._sources or c.Infra.DIR_TESTS in file.parts:
+            self._unknown.add(key)
+            return
+        scope = self._module(file).get_scope().get_inner_scope_for_offset(hit.offset)
+        caller = (file, scope.get_start())
+        if (file, hit.lineno) in self._assignments:
+            self._edges[file, hit.lineno].add(key)
+        elif scope.get_kind() == "Function" and caller in self._definitions:
+            self._edges[caller].add(key)
+        else:
+            self._live.add(key)
+
+    def _resolve(self, started: float) -> None:
+        """Propagate real entry points before applying any edits."""
+        self._live.update(self._unknown)
+        pending = list(self._live)
+        while pending:
+            new = self._edges.get(pending.pop(), set()) - self._live
+            self._live.update(new)
+            pending.extend(new)
+        renamed = removed = 0
+        for key, (name, _, end) in self._definitions.items():
+            path, line = key
+            if key not in self._live:
+                if (
+                    self._classes.get(key, key) == key
+                    or self._classes[key] in self._live
+                ):
+                    self._retire(path, self._decorators.get(key, line), end)
+                if (
+                    self._decorators.get(key, line) == line
+                    and self._module(path).lines.get_line(line)
+                    == self._module(path).lines.get_line(line).lstrip()
+                ):
+                    self._exports[path].add(name)
+                for consumer in self._imports.get(key, ()):
+                    self._retired_imports[consumer].add(name)
+                    self._exports[consumer].add(name)
+                removed += 1
+            elif (
+                key in self._locals
+                and key not in self._unknown
+                and self._rename(path, name, self._locals[key])
+            ):
+                renamed += 1
+            else:
+                continue
+            for file, first, last in self._tests.get(key, ()):
+                self._retire(file, first, last)
+        for path, line in sorted(self._unknown):
+            u.Cli.info(f"production-usage unresolved {path}:{line}")
+        u.Cli.info(
+            f"production-usage planned removed={removed} private={renamed} "
+            f"preserved={len(self._live) - len(self._unknown) - renamed} "
+            f"unresolved={len(self._unknown)} elapsed={perf_counter() - started:.2f}s"
+        )
+
+    def _internal(self, path: Path, owner: p.Infra.RopeScope, offset: int) -> bool:
+        """Resolve the enclosing class using the native lexical scope.
+
+        Returns:
+            Whether the receiver belongs to the declaring class.
+
+        """
+        if owner.get_kind() != "Class":
+            return False
+        scope = self._module(path).get_scope().get_inner_scope_for_offset(offset)
+        while scope.get_kind() == "Function" and scope.parent is not None:
+            scope = scope.parent
+        return scope is owner
+
+    def _references(
+        self, path: Path, name: str, offset: int
+    ) -> tuple[p.Infra.RopeLocation, ...]:
+        """Ask Rope for both certain and possible references across all projects.
+
+        Returns:
+            Native occurrences including the declaration.
+
+        """
+        resource = self._workspace.resource(path)
+        if resource is None:
+            return ()
+        resources: list[p.Infra.RopeResource] = []
+        for file, _, _ in self._index.get(name, ()):
+            if file not in self._sources:
+                return ()
+            candidate = self._workspace.resource(file)
+            if candidate is None:
+                return ()
+            resources.append(candidate)
+        native = _rope.FlextInfraUtilitiesRopeImports
+        hits = native.find_occurrences(
+            self._workspace.rope_project,
+            resource,
+            offset,
+            resources=resources,
+            in_hierarchy=True,
+            unsure=True,
+        )
+        if not any(hit.resource == resource and hit.offset == offset for hit in hits):
+            return ()
+        resolved = {hit.resource for hit in hits}
+        for candidate in resources:
+            if candidate not in resolved:
+                module = u.Infra.resolve_pymodule(
+                    self._workspace.rope_project, candidate
+                )
+                if name in module.get_source_binding_index().accessed_names():
+                    return ()
+        return tuple(hits)
+
+    def _rename(self, path: Path, name: str, hits: list[p.Infra.RopeLocation]) -> bool:
+        """Verify composed native regions against the complete Rope rename.
+
+        Returns:
+            Whether every local occurrence was renamed.
+
+        """
+        resource = self._workspace.resource(path)
+        if not hits or resource is None or name.startswith("_"):
+            return False
+        changes = u.Infra.rename_changes(
+            self._workspace.rope_project,
+            resource,
+            min(hit.offset for hit in hits),
+            "_" + name,
+            options=m.Infra.RopeRenameOptions(
+                resources=(resource,), in_hierarchy=False, docs=False
+            ),
+        )
+        if len(changes.changes) != 1:
+            return False
+        change = changes.changes[0]
+        if (
+            not isinstance(change, p.Infra.RopeChangeContents)
+            or change.resource != resource
+        ):
+            return False
+        edits = [
+            m.Infra.SourceRewrite(
+                start=hit.region[0], end=hit.region[1], text="_" + name
+            )
+            for hit in hits
+        ]
+        if (
+            u.Infra.content_change(resource, self._sources[path], edits).new_contents
+            != change.new_contents
+        ):
+            return False
+        self._changes[path].extend(
+            edit
+            for edit in edits
+            if not any(
+                not other.text and other.start <= edit.start < other.end
+                for other in self._changes[path]
+            )
+        )
+        return True
+
+    def _retire(self, path: Path, first: int, last: int) -> None:
+        """Plan a whole statement deletion in Rope coordinates."""
+        lines = self._module(path).lines
+        start = lines.get_line_start(first)
+        end = min(lines.get_line_end(last) + 1, len(self._sources[path]))
+        self._changes[path] = [
+            edit for edit in self._changes[path] if not start <= edit.start < end
+        ]
+        self._changes[path].append(m.Infra.SourceRewrite(start=start, end=end, text=""))
+
+    def _prune_imports(
+        self, path: Path, resource: p.Infra.RopeResource, desired: str
+    ) -> str:
+        """Remove only imports whose last reference disappeared.
+
+        Returns:
+            Rope's rewritten module, preserving previously unused imports.
+
+        """
+        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        project = self._workspace.rope_project
+        original = self._module(path)
+        updated = runtime.build_string_module(project, desired, resource=resource)
+        before = runtime.module_imports_for_pymodule(project, original)
+        after = runtime.module_imports_for_pymodule(project, updated)
+        retired = (
+            before.get_used_names(original) | self._retired_imports[path]
+        ) - after.get_used_names(updated)
+        if retired:
+            after.filter_names(lambda name: name not in retired)
+            desired = after.get_changed_source()
+        return desired
+
+    def _publish(self, path: Path) -> p.Infra.CodegenFilePlan:
+        """Compose native changes and preserve empty class suites.
+
+        Returns:
+            A file plan with the authenticated before state.
+
+        Raises:
+            ValueError: The resource is unavailable.
+
+        """
+        resource = self._workspace.resource(path)
+        if resource is None:
+            message = f"Missing Rope resource for {path}"
+            raise ValueError(message)
+        edits = self._changes[path]
+        bindings = self._module(path).get_source_binding_index()
+        for layout in bindings.assignment_layouts(name="__all__"):
+            if (
+                layout.string_sequence is not None
+                and layout.value
+                and self._exports[path].intersection(layout.string_sequence)
+            ):
+                kept = [
+                    name
+                    for name in layout.string_sequence
+                    if name not in self._exports[path]
+                ]
+                edits.append(
+                    m.Infra.SourceRewrite(
+                        start=layout.value[0], end=layout.value[1], text=repr(kept)
+                    )
+                )
+        lines = self._module(path).lines
+        removed = {edit.start: i for i, edit in enumerate(edits) if not edit.text}
+        for owner in self._suites[path]:
+            if lines.get_line_start(owner.lineno) not in removed and all(
+                lines.get_line_start(
+                    self._decorators.get((path, child.lineno), child.lineno)
+                )
+                in removed
+                for child in owner.body
+            ):
+                first = owner.body[0]
+                index = removed[
+                    lines.get_line_start(
+                        self._decorators.get((path, first.lineno), first.lineno)
+                    )
+                ]
+                edits[index] = edits[index].model_copy(
+                    update={
+                        "text": lines.get_line(first.lineno)[: first.col_offset]
+                        + "pass\n"
+                    }
+                )
+        desired = u.Infra.content_change(
+            resource, self._sources[path], edits
+        ).new_contents
+        if removed or path in self._retired_imports:
+            desired = self._prune_imports(path, resource, desired)
+        compile(desired, str(path), "exec", dont_inherit=True)
+        item = self._workspace.snapshot.sources[path]
+        return m.Infra.CodegenFilePlan(
+            project=item.member,
+            path=path,
+            before=item.state,
+            desired_content=desired.encode(c.DEFAULT_ENCODING),
+            desired_mode=item.state.mode,
+            owner=self.name,
+        )

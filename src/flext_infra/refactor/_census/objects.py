@@ -12,7 +12,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+from flext_infra._utilities import _rope
 
 
 class FlextInfraRefactorCensusObjects:
@@ -64,68 +64,25 @@ class FlextInfraRefactorCensusObjects:
 
     @staticmethod
     def unused(item: p.Infra.Object, *, source_project: p.Infra.RopeProject) -> bool:
-        """Report a public object with collected evidence of zero references.
-
-        A reference from any surface, tests and examples included, proves the
-        object used: production reachability counts stay separate, but removal
-        requires the all-surface evidence to be empty.
+        """Exclude test consumers from production reachability.
 
         Returns:
-            Whether the object is proven unused and is no pytest entry point.
+            Whether the native inventory proves absence of production callers.
 
         """
         return (
             item.reference_evidence_collected
             and not item.is_facade_member
             and item.references_count == 0
-            and not item.all_reference_sites
-            and not item.name.startswith("_")
-            and not FlextInfraRefactorCensusObjects._is_pytest_entry_point(item)
-            and not FlextInfraRefactorCensusObjects._is_published_export(
-                item, source_project=source_project
+            and all(
+                site.surface == c.Infra.DIR_TESTS for site in item.all_reference_sites
             )
+            and not item.name.startswith("__")
+            and not FlextInfraRefactorCensusObjects._is_pytest_entry_point(item)
             and not FlextInfraRefactorCensusObjects._is_main_guard_entry_point(
                 item, source_project=source_project
             )
         )
-
-    @staticmethod
-    def _is_published_export(
-        item: p.Infra.Object, *, source_project: p.Infra.RopeProject
-    ) -> bool:
-        """Keep package ABI bindings even when Rope sees only typing imports.
-
-        Returns:
-            The resulting ``bool``.
-
-        """
-        if item.scope_path != item.name:
-            return False
-        package_name = item.module_name.rpartition(".")[0]
-        package_dir = Path(item.file_path).parent
-        while package_name:
-            init_path = package_dir / c.Infra.INIT_PY
-            if init_path.is_file():
-                module = u.Infra.resolve_pymodule(
-                    source_project,
-                    source_project.get_file(
-                        init_path.relative_to(
-                            Path(source_project.root.real_path)
-                        ).as_posix()
-                    ),
-                )
-                for export_name in u.Infra.public_export_names_source(module):
-                    module_name, original_name = u.Infra.imported_symbol_binding_source(
-                        module.source_code,
-                        current_module=package_name,
-                        symbol_name=export_name,
-                        package_module=True,
-                    )
-                    if module_name == item.module_name and original_name == item.name:
-                        return True
-            package_name = package_name.rpartition(".")[0]
-            package_dir = package_dir.parent
-        return False
 
     @staticmethod
     def _is_main_guard_entry_point(
@@ -152,7 +109,9 @@ class FlextInfraRefactorCensusObjects:
                 .as_posix(),
             ),
         )
-        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
+        return item.name in (
+            _rope.FlextInfraUtilitiesRopeAnalysis
+        ).main_guard_entry_names(
             module,
         )
 
@@ -209,6 +168,11 @@ class FlextInfraRefactorCensusObjects:
             suggested_action=suggested_action,
             runtime_reference_sites=item.runtime_reference_sites,
             script_reference_sites=item.script_reference_sites,
+            test_reference_sites=tuple(
+                site
+                for site in item.all_reference_sites
+                if site.surface == c.Infra.DIR_TESTS
+            ),
         )
 
     @staticmethod
@@ -883,23 +847,6 @@ class FlextInfraRefactorCensusObjects:
 
         """
         return c.Infra.CENSUS_CURE_COMMANDS.get(cure, c.Infra.CENSUS_MANUAL_CURE)
-
-    @staticmethod
-    def _is_flext_owned(value: p.ModuleOwned) -> bool:
-        """Return True iff `value`'s defining module is in the flext package tree.
-
-        Used to filter the parent inventory so that builtin attributes
-        inherited by str/int/dict/list constants do not pollute collision
-        candidates with names like `count`, `index`, `replace`, etc.
-
-        Returns:
-            True iff `value`'s defining module is in the flext package tree.
-
-        """
-        module_name = getattr(value, "__module__", "")
-        if not isinstance(module_name, str):
-            return False
-        return module_name.startswith(c.Infra.PKG_PREFIX_UNDERSCORE)
 
 
 __all__: list[str] = ["FlextInfraRefactorCensusObjects"]

@@ -356,6 +356,8 @@ class FlextInfraProtocolsRope:
 
         def name_index(
             self,
+            *,
+            all_members: bool = False,
         ) -> Mapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]]: ...
 
         def import_dependents(self, import_target: str) -> tuple[Path, ...]: ...

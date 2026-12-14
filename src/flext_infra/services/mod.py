@@ -28,6 +28,9 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraCodemodLoopPhaseNamespaceRelocation,
 )
+from flext_infra.codemod.loop.phase_production_usage import (
+    FlextInfraCodemodLoopPhaseProductionUsage,
+)
 from flext_infra.gates import FlextInfraGatesPyrefly
 from flext_infra.validate import FlextInfraValidateFreshImport
 
@@ -389,6 +392,7 @@ class FlextInfraModHandlers:
 
         """
         callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
+            "production-usage": FlextInfraCodemodLoopPhaseProductionUsage,
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
             "lazy-imports": partial(
                 FlextInfraCodemodLoopPhaseImportNormalization, lazy_only=True
@@ -535,6 +539,7 @@ class FlextInfraModHandlers:
                     FlextInfraCodemodLoopPhaseFacadeComponents,
                     FlextInfraCodemodLoopPhaseDuplicateApply,
                     FlextInfraCodemodLoopPhaseAccessorRename,
+                    FlextInfraCodemodLoopPhaseProductionUsage,
                     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
                 ),
             ):
@@ -1088,6 +1093,7 @@ class FlextInfraModHandlers:
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),
+                        FlextInfraCodemodLoopPhaseProductionUsage(),
                         FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
                     )
                     if campaigns is not None

@@ -250,6 +250,8 @@ class FlextInfraModelsCensus:
             description="Script references supporting this candidate",
         )
 
+        test_reference_sites: tuple[FlextInfraModelsCensus.ReferenceSite, ...] = ()
+
     class Violation(
         FlextInfraModelsMixins.ProjectNameMixin, FlextInfraModelsBase.FrozenArbitrary
     ):

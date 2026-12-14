@@ -173,6 +173,9 @@ Infra:
   # already exists in the released definer.
   refactor_csv_campaigns:
     owners:
+      - id: callback:production-usage
+        kind: callback
+        callback: production-usage
       - id: callback:lazy-imports
         kind: callback
         callback: lazy-imports

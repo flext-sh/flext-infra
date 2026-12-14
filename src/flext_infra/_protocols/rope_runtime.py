@@ -703,6 +703,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         # coordinates directly instead of rediscovering references textually.
         resource: FlextInfraProtocolsRopeRuntime.RopeResource | None
         offset: int
+        unsure: bool
+        region: tuple[int, int]
         lineno: int
 
     @runtime_checkable
@@ -903,6 +905,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> None: ...
 
         def remove_duplicates(self) -> None: ...
+
+        def filter_names(self, can_select: Callable[[str], bool]) -> None: ...
 
         def remove_unused_imports(self) -> None: ...
 

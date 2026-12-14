@@ -314,6 +314,13 @@ class FlextInfraProtocolsCensus:
             """Script references supporting this candidate."""
             ...
 
+        @property
+        def test_reference_sites(
+            self,
+        ) -> tuple[FlextInfraProtocolsCensus.ReferenceSite, ...]:
+            """Test consumers retired with the declaration."""
+            ...
+
     @runtime_checkable
     class Violation(
         FlextInfraProtocolsMixins.ProjectNameMixin,

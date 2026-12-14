@@ -129,6 +129,39 @@ class FlextInfraUtilitiesRefactorCensus:
         }
 
     @staticmethod
+    def retirable_test_target(node: ast.stmt) -> str:
+        """Select single-purpose cases without discarding independent assertions.
+
+        Returns:
+            The sole operation under test, or an empty name for a mixed case.
+
+        """
+        if (
+            not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            or not node.name.startswith("test_")
+            or node.decorator_list
+            or len(node.body) != 1
+        ):
+            return ""
+        statement = node.body[0]
+        if not isinstance(statement, (ast.Assert, ast.Expr)):
+            return ""
+        value = statement.test if isinstance(statement, ast.Assert) else statement.value
+        if (
+            isinstance(value, ast.Compare)
+            and len(value.ops) == 1
+            and isinstance(value.comparators[0], ast.Constant)
+        ):
+            value = value.left
+        if isinstance(value, ast.Await):
+            value = value.value
+        if not isinstance(value, ast.Call):
+            return ""
+        if isinstance(value.func, ast.Name):
+            return value.func.id
+        return value.func.attr if isinstance(value.func, ast.Attribute) else ""
+
+    @staticmethod
     def _supporting_reference_ranges(
         rope: p.Infra.RopeWorkspaceDsl,
         file_path: Path,
@@ -143,6 +176,31 @@ class FlextInfraUtilitiesRefactorCensus:
             The resulting ``tuple[tuple[int, int], ...] | None``.
 
         """
+        if sites and all(site.surface == c.Infra.DIR_TESTS for site in sites):
+            tree = FlextInfraUtilitiesRopeRuntime.build_string_module(
+                rope.rope_project, source
+            ).get_ast()
+            ranges = tuple(
+                FlextInfraUtilitiesRopeHelpers.statement_line_span(node)
+                for node in tree.body
+                if (
+                    isinstance(node, ast.ImportFrom)
+                    and len(node.names) == 1
+                    and node.names[0].name == candidate.object_name
+                    and not node.names[0].asname
+                )
+                or FlextInfraUtilitiesRefactorCensus.retirable_test_target(node)
+                == candidate.object_name
+            )
+            return (
+                tuple(
+                    (start, end)
+                    for start, end in ranges
+                    if any(start <= site.line <= end for site in sites)
+                )
+                if all(any(a <= site.line <= b for a, b in ranges) for site in sites)
+                else None
+            )
         planned_ranges: list[tuple[int, int]] = []
         for site in sites:
             site_range = FlextInfraUtilitiesRefactorCensus._reference_line_range(
@@ -986,10 +1044,7 @@ class FlextInfraUtilitiesRefactorCensus:
             The resulting ``tuple[p.Infra.ReferenceSite, ...],``.
 
         """
-        sites: tuple[p.Infra.ReferenceSite, ...] = tuple(
-            candidate.script_reference_sites,
-        )
-        return sites
+        return (*candidate.script_reference_sites, *candidate.test_reference_sites)
 
     @staticmethod
     def _definition_line_range(
