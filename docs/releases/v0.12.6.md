@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codemod): stage native evidence on the report filesystem (#3253)
 - feat(run): apply the host budget to foreground commands (#3248)
 - fix(make): preserve provisioning paths and isolate hook toolchains (#3246)
 - test: generate strict public parameter contracts and branch evidence (#3247)
