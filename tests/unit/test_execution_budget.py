@@ -207,3 +207,46 @@ class TestsFlextInfraExecutionBudget:
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
         with u.Tests.raises(ValueError, match="cannot hold one"):
             u.Infra.machine_worker_capacity(budget.memory_gib + 1)
+
+    @staticmethod
+    def test_child_environment_only_tightens_limits() -> None:
+        """Cap all consumers without widening a stricter parent setting."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        env = u.Infra.capped_parallel_env({
+            "MAKEFLAGS": "-k -j 1",
+            "RAYON_NUM_THREADS": "1",
+            "UV_CONCURRENT_DOWNLOADS": "9999",
+        })
+        tm.that(env["MAKEFLAGS"], eq="-k -j1")
+        tm.that(env["RAYON_NUM_THREADS"], eq="1")
+        tm.that(env["PYTHON_CPU_COUNT"], eq=str(budget.cpu_count))
+        tm.that(env["UV_CONCURRENT_DOWNLOADS"], eq=str(budget.max_parallel))
+        tm.that(env["PREK_CONCURRENT_HOOKS"], eq=str(budget.max_parallel))
+
+    @staticmethod
+    def test_effective_limits_walk_to_cgroup_root(tmp_path: Path) -> None:
+        """CPU and memory may be enforced by different ancestors."""
+        child = tmp_path / "slice" / "scope"
+        child.mkdir(parents=True)
+        (tmp_path / "cpu.max").write_text("25000 100000")
+        (child.parent / "memory.max").write_text("1048576")
+        (child / "cpu.max").write_text("max 100000")
+        (child / "memory.max").write_text("max")
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/slice/scope"), eq=(25, 1048576))
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/"), eq=(25, None))
+        (child / "cpu.max").write_text("10000 100000")
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/slice/scope"), eq=(10, 1048576))
+
+    @staticmethod
+    def test_execution_budget_rejects_relaxed_agent_caps() -> None:
+        """Reject wider parallelism or higher priority at the configuration boundary."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        for field, value in (
+            ("nice_floor", 9),
+            ("nice_floor", 20),
+            ("max_parallel", 5),
+        ):
+            payload = budget.model_dump()
+            payload[field] = value
+            with u.Tests.raises(e.PydanticValidationError, match=field):
+                type(budget).model_validate(payload)
