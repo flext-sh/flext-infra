@@ -10,7 +10,9 @@ import os
 import platform
 import re
 import shlex
+import shutil
 import sys
+import tempfile
 from base64 import b64decode
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -313,32 +315,68 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
 
     @classmethod
-    def _index_tree(cls, root: Path) -> str:
-        """Return the tree the next commit records: the index, not ``HEAD``.
+    def _candidate_tree(cls, root: Path) -> str:
+        """Return the tree of the worktree bytes the gates read.
 
-        The commit hook tests the staged candidate, so the receipt binds the
-        tree ``git commit`` is about to write; on a clean checkout it equals
-        ``HEAD^{tree}``.
-
-        Returns:
-            The object id of the tree written from the current index.
-
-        """
-        return str(cls._repo(root).git.write_tree())
-
-    @staticmethod
-    def _outside_index(porcelain: str) -> bool:
-        """Report whether any change lies outside the index.
-
-        A staged change (worktree column blank) is part of the candidate; an
-        unstaged or untracked change is not, so the tested bytes would differ
-        from the committed tree.
+        The gates read the worktree, which the converge step rewrites without
+        staging. The tree is written from a scratch copy of the index after
+        ``add -A`` (ignored paths stay out), so the real index is untouched and
+        the receipt binds exactly what was tested; on a clean checkout it equals
+        ``HEAD^{tree}``. Without an index file (unborn repository) the scratch
+        index starts empty, so ``add -A`` hashes every non-ignored file.
 
         Returns:
-            Whether any porcelain entry has a worktree-side change.
+            The object id of the worktree tree written from the scratch index.
+
+        Raises:
+            TypeError: If write-tree returned a non-text object identifier.
 
         """
-        return any(line[1:2] != " " for line in porcelain.splitlines() if line.strip())
+        repo = cls._repo(root)
+        source = Path(str(repo.working_tree_dir)) / str(
+            repo.git.rev_parse("--git-path", "index"),
+        )
+        with tempfile.TemporaryDirectory(dir=repo.common_dir) as staging:
+            scratch = Path(staging) / "index"
+            if source.is_file():
+                # copy2 keeps the index mtime, so Git's racy-entry rehash still fires.
+                shutil.copy2(source, scratch)
+            deadline = settings.Infra.git_command_timeout_seconds
+            with repo.git.custom_environment(GIT_INDEX_FILE=str(scratch)):
+                repo.git.add("-A", kill_after_timeout=deadline)
+                oid = repo.git.write_tree(kill_after_timeout=deadline)
+        if not isinstance(oid, str):
+            msg = "write-tree returned a non-text object identifier"
+            raise TypeError(msg)
+        return oid
+
+    @classmethod
+    def _submodules_dirty(cls, root: Path) -> bool:
+        """Report whether any initialized submodule worktree has local changes.
+
+        The tree records a submodule only as its gitlink commit, so edits inside
+        it are invisible to ``_candidate_tree`` and must be observed separately.
+
+        Returns:
+            Whether any submodule reports a change in its own worktree.
+
+        """
+        repo = cls._repo(root)
+        deadline = settings.Infra.git_command_timeout_seconds
+        staged = str(repo.git.ls_files("--stage", "-z", kill_after_timeout=deadline))
+        for row in staged.split("\0"):
+            metadata, _, path = row.partition("\t")
+            gitlink = metadata.startswith("160000")
+            if gitlink and (Path(str(repo.working_tree_dir)) / path / ".git").exists():
+                inner = cls._repo(Path(str(repo.working_tree_dir)) / path)
+                changes = inner.git.status(
+                    "--porcelain",
+                    "--ignore-submodules=none",
+                    kill_after_timeout=deadline,
+                )
+                if str(changes).strip():
+                    return True
+        return False
 
     @classmethod
     def git_begin_gate_capture(
@@ -358,6 +396,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             m.Infra.GitRepoRequest(repo_root=root)
         )
         policy = c.Infra.GateAcceptancePolicy(inputs.spec.make.gate_acceptance_policy)
+        born = identity.success and identity.value.head_oid is not None
         return m.Infra.GateCaptureStart.model_validate({
             "repository_root": (root),
             "gate": (request.gate),
@@ -365,12 +404,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "intent": (request.intent),
             "repository": (identity.value.origin_remote if identity.success else None),
             "commit_sha": (identity.value.head_oid if identity.success else None),
-            "tree_sha": (cls._index_tree(root) if identity.success else None),
-            "dirty": (
-                cls._outside_index(identity.value.porcelain)
-                if identity.success
-                else None
-            ),
+            "tree_sha": (cls._candidate_tree(root) if born else None),
+            "dirty": (cls._submodules_dirty(root) if born else None),
             "runtime_identity": (request.runtime_identity),
             "issue": (identity.error if identity.failure else None),
             "context_digest": (
@@ -571,6 +606,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             return r[p.Infra.GateCommandEvidence].fail(
                 "original producer has no complete report inventory",
             )
+        after_tree = (
+            cls._candidate_tree(started.repository_root)
+            if after is not None and after.head_oid is not None
+            else None
+        )
         evidence = m.Infra.GateCommandEvidence.model_validate({
             "scope": ("workspace"),
             "runtime_identity": (started.runtime_identity),
@@ -598,11 +638,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "dirty": (started.dirty),
             "after_repository": (after.origin_remote if after is not None else None),
             "after_commit_sha": (after.head_oid if after is not None else None),
-            "after_tree_sha": (
-                cls._index_tree(started.repository_root) if after is not None else None
-            ),
+            "after_tree_sha": (after_tree),
             "after_dirty": (
-                cls._outside_index(after.porcelain) if after is not None else None
+                after_tree != started.tree_sha
+                or cls._submodules_dirty(started.repository_root)
+                if after_tree is not None
+                else None
             ),
         })
         classified = cls._original_report_outcome(started.repository_root, evidence)
@@ -958,9 +999,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         # Step 4: TTL check.
         cls._check_ttl(evidence, request, reasons)
 
-        # Step 5: dirty workspace admission rules.
+        # Step 5: the receipt binds a worktree tree, never a dirty candidate.
         if candidate.dirty and not request.merge_check:
-            cls._check_dirty_workspace(evidence, candidate, request, reasons)
+            reasons.append("candidate has uncommitted WIP; admission requires clean")
 
         eligible = len(reasons) == 0
 
@@ -1076,21 +1117,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 )
         except (ValueError, TypeError) as exc:
             reasons.append(f"timestamp parse failed: {exc}")
-
-    @staticmethod
-    def _check_dirty_workspace(
-        evidence: p.Infra.GateCommandEvidence,
-        candidate: p.Infra.GateCandidateIdentity,
-        request: p.Infra.GateCandidateAdmissionRequest,
-        reasons: list[str],
-    ) -> None:
-        if evidence.dirty is not True:
-            reasons.append("attested evidence is not dirty but candidate is dirty")
-        if (
-            candidate.changed_paths_digest is not None
-            and evidence.context_digest != request.context_digest
-        ):
-            reasons.append("context digest mismatch for dirty candidate")
 
     @classmethod
     def _verified_gate_predicate(
