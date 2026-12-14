@@ -25,12 +25,32 @@ class FlextInfraWorkspaceLockCompleteness:
         """
         return cls.verify_lock(request.repository_root)
 
-    @staticmethod
-    def verify_lock(repository_root: Path) -> p.Result[int]:
+    @classmethod
+    def verify_lock(cls, repository_root: Path) -> p.Result[int]:
         """Check the lock without resolution, installation or lock mutation.
 
         Returns:
             Zero after native validation, or its original execution failure.
+
+        """
+        return cls._native_lock(repository_root, "--check")
+
+    @classmethod
+    def relock(cls, repository_root: Path) -> p.Result[int]:
+        """Rewrite the lock for manifest edits, keeping every locked resolution.
+
+        Returns:
+            Zero after the native relock, or its original execution failure.
+
+        """
+        return cls._native_lock(repository_root)
+
+    @staticmethod
+    def _native_lock(repository_root: Path, *mode: str) -> p.Result[int]:
+        """Run native ``uv lock`` in the elected runtime without upgrades.
+
+        Returns:
+            Zero after native execution, or its original execution failure.
 
         """
         context = FlextInfraWorkspaceDetector.resolution_context(repository_root)
@@ -44,7 +64,7 @@ class FlextInfraWorkspaceLockCompleteness:
             (
                 str(executable.value),
                 "lock",
-                "--check",
+                *mode,
                 "--project",
                 str(selected.runtime_root),
                 "--python",

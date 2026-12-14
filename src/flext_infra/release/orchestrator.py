@@ -12,6 +12,7 @@ from typing import Annotated, cast, override
 from flext_infra import c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
 from flext_infra.release import FlextInfraReleaseRelease
+from flext_infra.workspace import FlextInfraWorkspaceLockCompleteness
 
 
 class FlextInfraReleaseOrchestrator(
@@ -145,7 +146,9 @@ class FlextInfraReleaseOrchestrator(
         function of the SSOT already on disk: generation settles pyproject.toml's
         dependencies and every rendered projection (docs render the version),
         and the packaged-project list the notes name is the settled tree's.
-        Locks remain unchanged; explicit ``make upg`` owns their resolution.
+        The settled manifest is relocked natively without upgrades, so the
+        lock carries the new project version and no resolution change;
+        explicit ``make upg`` still owns resolution (FLEXT ADR-030).
         A rerun against an unchanged SSOT regenerates identical bytes.
 
         Returns:
@@ -162,7 +165,7 @@ class FlextInfraReleaseOrchestrator(
                 scope=c.Infra.CodegenConformScope.ALL,
             ),
             execution_context=cast(p.Infra.CodegenExecutionContext, self),
-        )
+        ).flat_map(lambda _settled: FlextInfraWorkspaceLockCompleteness.relock(root))
         if settled.failure:
             return r[bool].from_failure(settled)
         projects = u.Infra.resolve_projects(root, ctx.project_names)
