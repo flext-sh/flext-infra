@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.docs import FlextInfraDocCollector
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 def _projection_config(projection: Path) -> p.Infra.PlanCollectionConfig:
@@ -68,7 +69,7 @@ class TestsFlextInfraPlanCollection:
             ),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_collector_publishes_configured_plans_and_repeats(
         self,
         infra_git_repo: Path,
@@ -123,7 +124,7 @@ class TestsFlextInfraPlanCollection:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_yaml_shaped_configuration_parses_at_the_typed_boundary() -> None:
         """Test yaml shaped configuration parses at the typed boundary."""
         document: t.JsonDict = {
@@ -144,7 +145,9 @@ class TestsFlextInfraPlanCollection:
             ],
         }
         config = u.Cli.config_decode(document, m.Infra.PlanCollectionConfig)
-        with u.Tests.raises(ValueError, match="valid tuple"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="valid tuple"
+        ):
             m.Infra.PlanCollectionConfig.model_validate(document)
 
         tm.that(config.canonical_dir, eq=Path("docs/plans"))
@@ -152,7 +155,7 @@ class TestsFlextInfraPlanCollection:
         tm.that(config.sources[0].plan_globs, eq=("**/*.md",))
         tm.that(config.sources[0].exclude_globs, eq=())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_configuration_preserves_tuple_models_and_paths(self) -> None:
         """Validate the same public configuration with native Python values."""
         original = self._config()
@@ -162,7 +165,9 @@ class TestsFlextInfraPlanCollection:
             "sources": original.sources,
         })
 
-        with u.Tests.raises(ValueError, match="canonical_dir"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="canonical_dir"
+        ):
             m.Infra.PlanCollectionConfig.model_validate({
                 **original.model_dump(),
                 "canonical_dir": "docs/plans",
@@ -171,19 +176,21 @@ class TestsFlextInfraPlanCollection:
         tm.that(validated.sources, eq=original.sources)
         tm.that(validated.sources[0].root, eq=original.sources[0].root)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_source_sequence_fields_reject_scalar_strings(self) -> None:
         """Keep scalar strings invalid at the public source model boundary."""
         source = self._config().sources[0]
         payload = source.model_dump()
         for field_name in ("plan_globs", "exclude_globs", "updated_fields"):
-            with u.Tests.raises(ValueError, match="valid tuple"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="valid tuple"
+            ):
                 m.Infra.PlanCollectionSource.model_validate({
                     **payload,
                     field_name: source.plan_globs[0],
                 })
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_disabled_configuration_has_no_publication_sources(self) -> None:
         """Test disabled configuration has no publication sources."""
         config = m.Infra.PlanCollectionConfig(
@@ -193,24 +200,30 @@ class TestsFlextInfraPlanCollection:
 
         tm.that(config.sources, eq=())
         disabled = {**self._config().model_dump(), "enabled": False}
-        with u.Tests.raises(ValueError, match="disabled plan collection"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="disabled plan collection"
+        ):
             m.Infra.PlanCollectionConfig.model_validate(disabled)
-        with u.Tests.raises(ValueError, match="requires at least one source"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="requires at least one source"
+        ):
             m.Infra.PlanCollectionConfig(enabled=True, canonical_dir=Path("docs/plans"))
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_yaml_sequence_fields_reject_scalar_strings() -> None:
         """Test yaml sequence fields reject scalar strings."""
-        with u.Tests.raises(ValueError, match="valid tuple"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="valid tuple"
+        ):
             m.Infra.PlanCollectionConfig.model_validate({
                 "enabled": True,
                 "canonical_dir": "docs/plans",
                 "sources": "kilo-local-plans",
             })
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "field",
         ["plan_globs", "exclude_globs", "updated_fields"],
     )
@@ -221,10 +234,12 @@ class TestsFlextInfraPlanCollection:
         """Accept YAML lists without coercing their invalid item values."""
         source = self._config().sources[0].model_dump(mode="json")
         source[field] = [3]
-        with u.Tests.raises(ValueError, match="valid string"):
-            u.Cli.config_decode(source, m.Infra.PlanCollectionSource)
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="valid string"
+        ):
+            m.Infra.PlanCollectionSource.model_validate(source)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_plan_and_companion_are_snapshotted_without_writing(
         self,
         tmp_path: Path,
@@ -242,7 +257,7 @@ class TestsFlextInfraPlanCollection:
         repeated = u.Infra.docs_collect_plan_files(tmp_path, config)
         tm.that(repeated.revisions[0].digest, eq=bundle.revisions[0].digest)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_attachment_creates_revision_without_overwriting_curated_plan(
         self,
         tmp_path: Path,
@@ -266,7 +281,7 @@ class TestsFlextInfraPlanCollection:
         tm.that(plan.desired_content, eq=curated.encode())
         tm.that(canonical.read_text(), eq=curated)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modified_generated_revision_is_repaired_from_unchanged_source(
         self,
         tmp_path: Path,
@@ -295,7 +310,7 @@ class TestsFlextInfraPlanCollection:
         tm.that(plan.desired_content, eq=source.read_bytes())
         tm.ok(u.Infra.codegen_file_requires_effect(plan))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_disabled_collection_plans_manifest_owned_pruning(
         self,
         tmp_path: Path,
@@ -320,7 +335,7 @@ class TestsFlextInfraPlanCollection:
             tm.that(plan.desired_content, eq=None)
             tm.ok(plan.path.is_relative_to(tmp_path / "docs" / "plans"))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_private_inventory_never_publishes_session_contents(
         self,
         tmp_path: Path,
@@ -357,13 +372,15 @@ class TestsFlextInfraPlanCollection:
                 eq=True,
             )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_source_is_not_empty_coverage(self, tmp_path: Path) -> None:
         """Test missing source is not empty coverage."""
-        with u.Tests.raises(FileNotFoundError, match="input"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match="input"
+        ):
             u.Infra.docs_collect_plan_files(tmp_path, self._config())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_projection_is_explicit_and_carries_its_own_owner(
         self,
         tmp_path: Path,
@@ -381,7 +398,7 @@ class TestsFlextInfraPlanCollection:
             tm.ok(item.path.is_relative_to(projection))
         tm.fail(projection.exists())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_second_collection_ignores_unchanged_projection_but_detects_home_edit(
         self,
         tmp_path: Path,
@@ -424,8 +441,8 @@ class TestsFlextInfraPlanCollection:
         for plan in fourth.files:
             tm.fail(u.Infra.codegen_file_requires_effect(plan))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [
             ("2026-09-14T17:20:28Z", "2026-09-14T17:20:28Z"),
@@ -434,8 +451,8 @@ class TestsFlextInfraPlanCollection:
             ("2026-09-14T14:20:28", "2026-09-14T14:20:28"),
         ],
     )
-    @c.Tests.MARK.parametrize("newline", ["\n", "\r\n"])
-    @c.Tests.MARK.parametrize("prefix", ["", "\ufeff"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("newline", ["\n", "\r\n"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("prefix", ["", "\ufeff"])
     def test_native_yaml_timestamp_preserves_precision(
         self,
         tmp_path: Path,
@@ -464,7 +481,7 @@ class TestsFlextInfraPlanCollection:
         if value in {"2026-09-14", "2026-09-14T14:20:28"}:
             tm.that(bundle.revisions[0].source_updated_at_utc, eq=None)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_projected_attachment_edit_is_collected_when_plan_is_unchanged(
         self,
         tmp_path: Path,
@@ -504,7 +521,7 @@ class TestsFlextInfraPlanCollection:
         for plan in stable.files:
             tm.fail(u.Infra.codegen_file_requires_effect(plan))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_corpus_relocation_preserves_identity_and_exact_revisions(
         self,
         tmp_path: Path,

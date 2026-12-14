@@ -9,7 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from flext_infra import c, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsApi,
     FlextInfraUtilitiesDocsContract,
@@ -27,6 +31,8 @@ class FlextInfraUtilitiesDocsGenerateProject(
     @staticmethod
     def _module_names(
         scope: p.Infra.DocScope,
+        *,
+        source_project: p.Infra.RopeProject,
     ) -> list[str]:
         """Return the public top-level modules of the scope's package.
 
@@ -41,9 +47,11 @@ class FlextInfraUtilitiesDocsGenerateProject(
         if not scope.package_name:
             return []
         package_dir = scope.path / c.Infra.DEFAULT_SRC_DIR / scope.package_name
+        if not source_project.source_query(package_dir, "isdir"):
+            return []
         return [
             f"{scope.package_name}.{module.stem}"
-            for module in sorted(package_dir.glob(c.Infra.EXT_PYTHON_GLOB))
+            for module in sorted(source_project.source_children(package_dir))
             if module.suffix == ".py" and not module.stem.startswith("_")
         ]
 
@@ -52,6 +60,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
         scope: p.Infra.DocScope,
         *,
         width: int,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> list[tuple[Path, str]]:
         """Render package API pages before their owning tree is pruned.
 
@@ -63,7 +72,31 @@ class FlextInfraUtilitiesDocsGenerateProject(
             The resulting ``list[tuple[Path, str]]``.
 
         """
-        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(scope)
+        if source_project is None:
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *scope.declared_files,
+                    *(
+                        (scope.metadata_projection,)
+                        if scope.metadata_projection is not None
+                        else ()
+                    ),
+                ),
+                ordered=True,
+            )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                scope.repository_root,
+                declared_files=declared,
+                project_roots=(scope.path,),
+            ) as candidate:
+                return (
+                    FlextInfraUtilitiesDocsGenerateProject.docs_project_api_artifacts(
+                        scope, width=width, source_project=candidate
+                    )
+                )
+        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(
+            scope, source_project=source_project
+        )
         api_root = scope.path / "docs/api-reference/generated"
         rendered = [
             (
@@ -101,6 +134,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
         scope: p.Infra.DocScope,
         *,
         repository_root: Path,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Render the complete target inventory for one FLEXT project.
 
@@ -109,6 +143,26 @@ class FlextInfraUtilitiesDocsGenerateProject(
                 ``p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]``.
 
         """
+        if source_project is None:
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *scope.declared_files,
+                    *(
+                        (scope.metadata_projection,)
+                        if scope.metadata_projection is not None
+                        else ()
+                    ),
+                ),
+                ordered=True,
+            )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                repository_root,
+                declared_files=declared,
+                project_roots=(scope.path,),
+            ) as candidate:
+                return FlextInfraUtilitiesDocsGenerateProject.docs_project_artifacts(
+                    scope, repository_root=repository_root, source_project=candidate
+                )
         tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
             scope.path
         )
@@ -154,13 +208,16 @@ class FlextInfraUtilitiesDocsGenerateProject(
         analyzed_contract = FlextInfraUtilitiesDocsApi.public_contract(
             scope.path,
             scope.package_name,
+            rope_project=source_project,
         )
         contract = FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             scope.path,
             analyzed_contract,
-            metadata_projection=scope.metadata_projection,
+            source_project=source_project,
         )
-        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(scope)
+        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(
+            scope, source_project=source_project
+        )
         # The workspace root authors its guides index; member projects receive
         # the generated index. Rendering the root index would overwrite the
         # curated source that every member projection derives from.
@@ -226,7 +283,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
                 ),
             ),
             *FlextInfraUtilitiesDocsGenerateProject.docs_project_api_artifacts(
-                scope, width=width
+                scope, width=width, source_project=source_project
             ),
         ]
         pruned = FlextInfraUtilitiesDocsGenerateProject._prune_generated_tree_artifacts(

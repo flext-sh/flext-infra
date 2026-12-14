@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModReplacements
 from tests import c, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraFacadeMemberRelocation:
@@ -40,7 +41,7 @@ class TestsFlextInfraFacadeMemberRelocation:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_canonical_facades_preserve_arguments_and_derived_stay(
         mod_workspace: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -149,7 +150,7 @@ class TestsFlextInfraFacadeMemberRelocation:
         tm.that(after.findings, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_noncanonical_and_unstable_bindings_stay_unchanged(
         mod_workspace: Path,
     ) -> None:
@@ -221,7 +222,7 @@ class TestsFlextInfraFacadeMemberRelocation:
                 )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_only_complete_annotated_metadata_calls_relocate(
         mod_workspace: Path,
     ) -> None:

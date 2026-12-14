@@ -335,15 +335,15 @@ class FlextInfraModelsConfigRepository:
             m.Field(description="Canonical GitHub clone URL ending in .git"),
         ]
         path: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="POSIX path relative to its workspace root"),
         ]
         role: Annotated[
-            c.Infra.MakeProfile,
+            t.DocumentInput[c.Infra.MakeProfile],
             m.Field(description="Repository role in the declared topology"),
         ]
         state: Annotated[
-            c.Infra.RepositoryState,
+            t.DocumentInput[c.Infra.RepositoryState],
             m.Field(description="Repository lifecycle state"),
         ] = c.Infra.RepositoryState.ACTIVE
         checkout: Annotated[
@@ -364,7 +364,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ]
         kind: Annotated[
-            c.Infra.ProjectKind,
+            t.DocumentInput[c.Infra.ProjectKind],
             m.Field(
                 description=(
                     "Governance kind detected from native dependency and "
@@ -379,7 +379,7 @@ class FlextInfraModelsConfigRepository:
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
 
         codegen: Annotated[
-            c.Infra.CodegenKind,
+            t.DocumentInput[c.Infra.CodegenKind],
             m.Field(description="Repository code-generation policy"),
         ]
         package: Annotated[
@@ -414,7 +414,7 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = None
         duplication_trees: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Project-relative directory trees the duplication gate "
@@ -434,9 +434,11 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = None
         extra_verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -455,9 +457,11 @@ class FlextInfraModelsConfigRepository:
             ),
         ] = None
         verb_groups: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbGroupSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbGroupSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(

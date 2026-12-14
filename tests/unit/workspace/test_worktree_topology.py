@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraWorktreeService
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
     """Group cohesive worktree behavior."""
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_update_merges_the_requested_base_with_an_explicit_merge_commit(
         self,
         tmp_path: Path,
@@ -84,7 +85,7 @@ class TestsFlextInfraWorktreeTopology(u.Tests.WorktreeFixture):
         tm.that(parents, length=3)
         tm.that(parents, has=base)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_child_lane_nests_under_its_epic_container(self, tmp_path: Path) -> None:
         """A child lane is namespaced by the epic lane that owns it.
 

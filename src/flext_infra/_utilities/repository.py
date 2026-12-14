@@ -971,12 +971,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
-        repository = u.validate_value(
-            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
-        )
-        if repository.failure:
-            return result_type.from_failure(repository)
-        return result_type.ok((repository.value, codegen.get("branch_policy")))
+        try:
+            repository = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen.get("repository", {})),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        return result_type.ok((repository, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(

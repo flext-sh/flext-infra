@@ -188,7 +188,9 @@ class FlextInfraModelsConfigMake(
             ),
         ] = True
         profiles: Annotated[
-            t.DocumentInput[tuple[FlextInfraConstantsConfig.MakeProfile, ...]],
+            t.DocumentInput[
+                tuple[t.DocumentInput[FlextInfraConstantsConfig.MakeProfile], ...]
+            ],
             m.Field(
                 min_length=1,
                 description=(

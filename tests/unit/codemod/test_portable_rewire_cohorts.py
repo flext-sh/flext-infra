@@ -9,11 +9,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra, workspace as workspace_api
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _Case = tuple[
     Path,
@@ -153,10 +154,12 @@ class TestsFlextInfraPortableRewireCohorts:
         return sources
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("depth", [0, 2])
-    @c.Tests.MARK.parametrize("reverse", [False, True])
-    @c.Tests.MARK.parametrize("homonymous", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("depth", [0, 2])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reverse", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "homonymous", [False, True]
+    )
     def test_reexported_diamond_cohort_replays_after_supplier_retirement(
         tmp_path: Path, depth: int, *, reverse: bool, homonymous: bool
     ) -> None:

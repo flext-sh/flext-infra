@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +22,7 @@ class TestsFlextInfraCodemodDeepImportOwnRoot:
     """A package's own modules keep deep imports; other packages' modules move."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_spares_own_top_package_and_moves_other_packages(
         tmp_path: Path,
     ) -> None:

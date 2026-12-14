@@ -9,7 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from tests import c, config, m, tm, u
+import flext_infra
+from tests import config, m, tm, u
 
 
 class TestsFlextInfraCodegenHookFilePatterns:
@@ -20,7 +21,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         / "src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2"
     )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("patterns", "matching_paths", "non_matching_paths"),
         [
             (
@@ -100,7 +101,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         selected["pre_commit_files"] = list(patterns)
         payload["workflow"] = [*rows]
         payload["pre_commit"] = True
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         identity = u.Cli.json_pick_str(selected, "identity")
         step = next(step for step in make.workflow if step.identity == identity)
         rendered = tm.ok(

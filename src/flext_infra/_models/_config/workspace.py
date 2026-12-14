@@ -379,7 +379,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Relative candidate worktree path"),
         ]
         what: Annotated[
-            FlextInfraConstantsConfig.CodegenConformSurface,
+            t.DocumentInput[FlextInfraConstantsConfig.CodegenConformSurface],
             m.Field(description="Canonical generator surface for this target"),
         ]
 
@@ -684,24 +684,28 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional project creation metadata"),
         ] = None
         members: Annotated[
-            tuple[
-                FlextInfraModelsConfigContexts.RepositoryRef,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigContexts.RepositoryRef,
+                    ...,
+                ]
             ],
             m.Field(description="Declared member repository contracts"),
         ] = ()
         external_dependency_paths: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Declared external dependency paths"),
         ] = ()
         content_only: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Content-only Gitlink paths"),
         ] = ()
         exclusions: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Explicit workspace exclusions"),
         ] = ()
@@ -710,23 +714,29 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional integration provider overlay"),
         ] = None
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees conformed by Infra"),
         ] = ()
         repository_policy_overlays: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
+                    ...,
+                ]
             ],
             m.Field(description="Repository-local policy overlays"),
         ] = ()
         external_consumers: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(

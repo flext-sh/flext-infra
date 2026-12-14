@@ -44,14 +44,14 @@ class FlextInfraUtilitiesWorkspaceManifest:
         r[p.Infra.RepositoryDeltaSpec]
         fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
-            mode="json",
+            mode="python",
             include=fields.intersection(m.Infra.WorkspaceManifestSpec.model_fields),
             exclude_none=True,
             exclude_computed_fields=True,
         )
         values.update(
             legacy.repository.model_dump(
-                mode="json",
+                mode="python",
                 include=fields.intersection(m.Infra.RepositoryRef.model_fields),
                 exclude_none=True,
                 exclude_computed_fields=True,
@@ -61,7 +61,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
             if policy.project == legacy.repository.distribution:
                 values.update(
                     policy.model_dump(
-                        mode="json",
+                        mode="python",
                         include=fields.intersection(
                             m.Infra.RepositoryPolicyOverlaySpec.model_fields,
                         ),
@@ -128,16 +128,17 @@ class FlextInfraUtilitiesWorkspaceManifest:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            m.Infra.WorkspaceManifestSpec,
-            loaded.value,
-        )
-        if validated.failure:
+        try:
+            validated = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(loaded.value),
+                m.Infra.WorkspaceManifestSpec,
+            )
+        except m.ValidationError as exc:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
                 f"workspace manifest model validation ({manifest_path})",
-                validated.error,
+                str(exc),
             )
-        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated.value,))
+        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated,))
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:

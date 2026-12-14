@@ -112,7 +112,7 @@ class TestsFlextInfraMakeParseIsSideEffectFree:
             if line.startswith("\t") and "|| true" in line
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "scan_name",
         ["_interpreter_at_parse_time", "_silencing_lines"],
         ids=["no-interpreter-at-parse-time", "no-silenced-recipe-failure"],

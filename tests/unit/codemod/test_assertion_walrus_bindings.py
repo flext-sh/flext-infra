@@ -9,6 +9,7 @@ from __future__ import annotations
 import runpy
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, tm, u
 
 if TYPE_CHECKING:
@@ -19,7 +20,7 @@ class TestsFlextInfraAssertionWalrusBindings:
     """Coincidental text cannot change the native binding of a consumer."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_preserves_native_binding_scopes(
         fixture_tree: p.Tests.FixtureTree,
     ) -> None:

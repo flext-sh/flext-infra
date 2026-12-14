@@ -11,18 +11,21 @@ import sys
 from os.path import commonpath
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraConfig, FlextInfraSettings, config, infra
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDynamicEnvironmentCutover:
     """Preserve unset, empty, and populated values without default normalization."""
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("declared_owner_present", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declared_owner_present", [False, True]
+    )
     def test_declared_settings_owner_is_required_without_legacy_fallback(
         self, tmp_path: Path, *, declared_owner_present: bool
     ) -> None:
@@ -81,7 +84,9 @@ class TestsFlextInfraDynamicEnvironmentCutover:
             tm.that(before.content, eq=None)
         with infra.rope_workspace(root) as rope:
             if not declared_owner_present:
-                with u.Tests.raises(ValueError, match="declared settings owner"):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="declared settings owner"
+                ):
                     u.Infra.plan_dynamic_environment_cutover(
                         rope_workspace=rope,
                         sources=sources,
@@ -90,7 +95,9 @@ class TestsFlextInfraDynamicEnvironmentCutover:
                     )
                 tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
                 return
-            with u.Tests.raises(ValueError, match="policy belongs to another root"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="policy belongs to another root"
+            ):
                 u.Infra.plan_dynamic_environment_cutover(
                     rope_workspace=rope,
                     sources=sources,
@@ -136,9 +143,11 @@ class TestsFlextInfraDynamicEnvironmentCutover:
                 )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original, before)))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("value", [None, "", "literal value"])
-    @c.Tests.MARK.parametrize("required", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "value", [None, "", "literal value"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("required", [False, True])
     def test_real_settings_consumer_preserves_lookup_contract(
         self,
         tmp_path: Path,
@@ -214,8 +223,8 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, eq="" if mode == "missing-required" else f"{value!r}\n")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "access",
         ["os.environ.get('STATIC_KEY')", "os.environ.get(unknown_key)"],
     )
@@ -230,7 +239,9 @@ class TestsFlextInfraDynamicEnvironmentCutover:
         source = f"import os\ndef value(unknown_key: str):\n    return {access}\n"
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=r"typed-config provenance"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=r"typed-config provenance"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DYNAMIC_ENVIRONMENT,

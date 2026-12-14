@@ -9,9 +9,10 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.validate import FlextInfraTestmonDbInspector
-from tests import p, tm, u
+from tests import p, tm
 
 
 class TestsFlextInfraTestmonDbInspector:
@@ -29,7 +30,7 @@ class TestsFlextInfraTestmonDbInspector:
             pre_run_digest=None,
         )
 
-        with u.Tests.raises(FileNotFoundError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             inspector.execute()
 
     @staticmethod
@@ -62,7 +63,7 @@ class TestsFlextInfraTestmonDbInspector:
         db.parent.mkdir()
         db.write_text("not a sqlite database", encoding="utf-8")
 
-        with u.Tests.raises(sqlite3.DatabaseError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(sqlite3.DatabaseError):
             FlextInfraTestmonDbInspector(
                 repository_root=repository_root,
                 db_path=db,

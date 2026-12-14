@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -38,7 +39,7 @@ class TestsFlextInfraDocsSiteUnpublished:
         document = adapter.validate_python(tm.ok(u.Cli.yaml_parse(rendered)))
         return tuple(adapter.validate_python(document["jobs"]))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publishing_distribution_deploys_site_to_pages(self) -> None:
         """The default distribution uploads the site and deploys it from main."""
         rendered = self._rendered(docs_site_publish=True)
@@ -48,7 +49,7 @@ class TestsFlextInfraDocsSiteUnpublished:
             tm.that(rendered, has=action)
         tm.that(rendered, has="pages: write")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unpublished_distribution_never_touches_pages(self) -> None:
         """An unpublished distribution keeps only the build-and-check proof."""
         rendered = self._rendered(docs_site_publish=False)

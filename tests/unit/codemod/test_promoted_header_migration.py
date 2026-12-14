@@ -9,10 +9,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
+import flext_infra
 from tests import FlextInfraCli, c, p, tm, u
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraPromotedHeaderMigration:
     """Drive the packaged text rule through ``refactor mod --rule-ids``.
 
@@ -36,7 +37,7 @@ class TestsFlextInfraPromotedHeaderMigration:
         ])
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rule_rewrites_every_retired_header_once(
         cls,
         mod_workspace: Path,
