@@ -37,7 +37,7 @@ dependencies = [
   "pytest>=9.1.1",
   "pytest-markdown-docs>=0.9.2",
   "pytest-testmon>=2.4.1,<2.5",
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@0ce9206064c5cf20f818c5730d21bcf8c89c8af5",
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@553940f9dc5903b679f5557386d3e20c1d0db001",
   "typing-extensions>=4.16.0",
 ]
 description = "FLEXT Infrastructure Tooling - Build automation, code generation, and workspace management"
@@ -539,7 +539,7 @@ whitelines = 1
 [tool.uv]
 link-mode = "clone"
 override-dependencies = [
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@0ce9206064c5cf20f818c5730d21bcf8c89c8af5",
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@553940f9dc5903b679f5557386d3e20c1d0db001",
   "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",
   "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
   "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",
