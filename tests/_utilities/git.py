@@ -173,9 +173,9 @@ class TestsFlextInfraUtilitiesGit:
             The repository-local Git variables a fixture must not inherit.
 
         """
-        declared = u.Cli.capture([c.Infra.GIT, "rev-parse", "--local-env-vars"])
+        declared = u.Cli.run([c.Infra.GIT, "rev-parse", "--local-env-vars"])
         tm.ok(declared)
-        return tuple(declared.value.split())
+        return tuple(declared.value.stdout.split())
 
     @staticmethod
     def git_bootstrap(
