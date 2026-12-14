@@ -1188,7 +1188,8 @@ class FlextInfraUtilitiesModelsProtocol:
                     ]
                     classes.extend(
                         self._source_composed_model_classes(
-                            package_dir, models_root, model_module, tree
+                            package_dir, models_root, model_module, tree,
+                            {path for _model, path, _tree in classes},
                         )
                     )
                     if not classes:
@@ -1209,6 +1210,7 @@ class FlextInfraUtilitiesModelsProtocol:
             models_root: Path,
             family_module: str,
             family_source: ast.Module,
+            declared: set[tuple[str, ...]],
         ) -> Iterator[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]:
             """Elect layer-zero models composed by the authored family module.
 
@@ -1217,7 +1219,7 @@ class FlextInfraUtilitiesModelsProtocol:
 
             """
             module = self.project.get_module(family_module)
-            owners: dict[str, tuple[Path, set[tuple[str, ...]]]] = {}
+            owners: dict[str, tuple[Path, set[tuple[tuple[str, ...], str]]]] = {}
             for statement in family_source.body:
                 if not isinstance(statement, ast.ClassDef) or not statement.bases:
                     continue
@@ -1235,14 +1237,32 @@ class FlextInfraUtilitiesModelsProtocol:
                         continue
                     name, owner = self._source_class_identity(base)
                     owners.setdefault(name, (path, set()))[1].add(
-                        tuple(owner.split("."))
+                        (tuple(owner.split(".")), statement.name)
                     )
             for name, (source, scopes) in owners.items():
                 tree = ast.parse(self.project.source_text(source), filename=str(source))
                 self.source_module_names[id(tree)] = name
                 for model, path in self._source_model_classes(tree, name):
-                    if any(path[: len(scope)] == scope for scope in scopes):
+                    for scope, family_name in scopes:
+                        if path[: len(scope)] != scope:
+                            continue
+                        exposed = (family_name, *path[len(scope) :])
+                        if exposed in declared:
+                            inherited = self._source_class(
+                                self.qualified_name(
+                                    self.project, ".".join(path), module_name=name
+                                )
+                            )
+                            override = self._source_class(
+                                self.qualified_name(
+                                    self.project, ".".join(exposed),
+                                    module_name=family_module,
+                                )
+                            )
+                            if inherited in override.get_mro()[1:]:
+                                continue
                         yield model, path, tree
+                        break
 
         def _source_model_sources(self) -> p.Result[Mapping[Path, str]]:
             """Project local Pydantic declarations using only the source view.
