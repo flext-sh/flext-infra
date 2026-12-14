@@ -35,7 +35,10 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesScriptMetadata,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 
 
 class FlextInfraUtilitiesLintRecipes(
@@ -1434,6 +1437,8 @@ class FlextInfraUtilitiesLintRecipes(
             FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(source)
         )
         blocks = cls.script_metadata_blocks(source)
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
+        source = module.get_source_binding_index().group_attribute_receivers(line_numbers)
         structured = {
             number
             for block in blocks
