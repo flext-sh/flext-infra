@@ -82,9 +82,11 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                 if asname is not None and asname != public_name:
                     statement = f"{statement} as {asname}"
                 statements.append(f"{indent}{statement}\n")
-            replacements.append(
-                (node.lineno - 1, node.end_lineno or node.lineno, statements)
-            )
+            replacements.append((
+                node.lineno - 1,
+                node.end_lineno or node.lineno,
+                statements,
+            ))
         for start, end, statements in reversed(replacements):
             lines[start:end] = statements
         return "".join(lines)

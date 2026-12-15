@@ -1182,11 +1182,17 @@ _builtin_require_environment: _builtin_require_interpreter
 # runtime environment <RUNTIME_ROOT>/.venv provisioned by the shared frozen
 # installation recipe. The lock it reads is
 # the committed uv.lock (a project without one forms it first through the same
-# native writer). Its cooldown
+# native writer). Before admission, the FLEXT framework distributions the lock
+# already carries are re-resolved to their declared tips - uv export names them
+# natively and they are the project's own internal dependencies, exempt from the
+# cooldown - and the runtime is installed from that resolution, so the CLI that
+# owns the next steps is the one this Makefile was generated from and an old
+# lock under a newer Makefile cannot deadlock the upgrade (flext-k905x).
+# Its cooldown
 # admission (ADR-030 release eligibility) asks native uv which requirements
 # the [tool.uv] exclude-newer window refuses, drops each refused
 # [tool.flext.upg]-owned floor or pin and reports every other refusal at
-# once, before any lock is written. Then the
+# once, before the upgrading resolution. Then the
 # native `uv lock --upgrade` runs with that Python once per project: each
 # governed member in .gitmodules order forms its own uv.lock, then this
 # project, whose lock is their composition. flext_infra writes the upg-owned
@@ -1261,6 +1267,12 @@ _upg_lifecycle: _builtin_setup_submodules
 	done; \
 	set +f; \
 	[ -f "$(RUNTIME_ROOT)/uv.lock" ] || $(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	uv_export="$$($(UV) export --frozen --project "$(RUNTIME_ROOT)" --format requirements-txt --no-hashes --no-emit-project)"; \
+	upgrade_args=""; \
+	for package in $$(printf '%s\n' "$$uv_export" | awk '/^flext-/{sub(/[^A-Za-z0-9._-].*/, ""); print}' | sort -u); do \
+		upgrade_args="$$upgrade_args --upgrade-package $$package"; \
+	done; \
+	$(UV) lock $$upgrade_args --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
 	$(INSTALL_RUNTIME_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
 	$(MISE_NETWORK_ADMISSION) \
