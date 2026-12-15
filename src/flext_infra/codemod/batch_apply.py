@@ -720,10 +720,31 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
         """
         return tuple(
-            Path(state.path)
-            for state in {state.path: state for state in states}.values()
-            if u.Cli.atomic_read_binary_file_state(state.path).unwrap() != state
+            dict.fromkeys(
+                Path(state.path)
+                for state in states
+                if u.Cli.atomic_read_binary_file_state(state.path).unwrap() != state
+            )
         )
+
+    @staticmethod
+    def _atomic_drift_path(failure: p.FailureLike) -> Path | None:
+        """Name the destination a rejected atomic publication observed changed.
+
+        The atomic writer rejects the whole batch when a destination no longer
+        matches the state its plan captured; since that plan wrote nothing, the
+        rejection itself is the observation of another actor's write.
+
+        Returns:
+            The named destination, or ``None`` when the failure is not one.
+
+        """
+        prefix = c.Infra.ATOMIC_SOURCE_DRIFT_PREFIX
+        message = failure.error or ""
+        if not message.startswith(prefix):
+            return None
+        named = message.removeprefix(prefix).split(";", 1)[0].strip()
+        return Path(named) if named else None
 
     def _emit_drift(self, scope: str, drifted: Sequence[Path]) -> None:
         """Name every externally changed path whose candidate was discarded."""
@@ -972,12 +993,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
         """
         candidate, observed = planned
-        destinations = frozenset(
-            plan.path.resolve()
-            for plan in FlextInfraCodemodSemanticApply.planning_file_plans(
+        publication_plans = tuple(
+            FlextInfraCodemodSemanticApply.planning_file_plans(
                 root, candidate.candidate, {}
             )
         )
+        destinations = frozenset(plan.path.resolve() for plan in publication_plans)
         captured = tuple(
             state for state in observed if Path(state.path).resolve() in destinations
         )
@@ -999,6 +1020,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             # failure after its own writes is never drift.
             if (accepted.error_data or {}).get(c.Infra.MOD_WRITTEN_FILES_KEY):
                 return r[p.Infra.ModPhaseAdvance].from_failure(accepted)
+            rejected = self._drifted(tuple(plan.before for plan in publication_plans))
+            if not rejected:
+                atomic = self._atomic_drift_path(accepted)
+                rejected = () if atomic is None else (atomic,)
+            if rejected:
+                return r[p.Infra.ModPhaseAdvance].ok(
+                    voided.model_copy(update={"drifted": rejected})
+                )
             return self._attributed(accepted, voided, captured)
         return self._finish_phases(
             root,
@@ -1644,6 +1673,19 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             )
         return None
 
+    def _invalidate_capture(self) -> None:
+        """Discard every fact captured before an externally changed source.
+
+        A voided iteration's plan, its source states and the snapshot they were
+        read from describe the bytes before the external change; the next
+        iteration re-captures them from the current disk instead of planning a
+        candidate the publisher can never accept.
+        """
+        self._plan = None
+        self._plan_selection = None
+        self._plan_states = ()
+        self._snapshot = None
+
     def _converge(
         self,
         root: Path,
@@ -1705,6 +1747,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 else:
                     self._emit_drift(f"joint iteration {iteration}", advance.drifted)
                     rope_workspace.refresh()
+                    self._invalidate_capture()
                     current = FlextInfraModGateEngine.scan(
                         root,
                         fix=False,

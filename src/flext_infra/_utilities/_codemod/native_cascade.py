@@ -78,8 +78,8 @@ class FlextInfraUtilitiesCodemodNativeCascade:
 
         """
         return (
-            rule.native_contract is None
-            and rule.fixable
+            rule.fixable
+            and rule.native_contract is None
             and rule.owned_path_suffix is None
             and rule.relocation is None
         )
@@ -217,10 +217,10 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             executed = u.Cli.run(
                 (str(binary), *command[1:]),
                 m.Cli.RunRequest(
-                    check=False,
-                    cwd=preview,
-                    timeout=c.Infra.NATIVE_CASCADE_RUN_TIMEOUT,
-                ),
+                check=False,
+                cwd=preview,
+                timeout=c.Infra.NATIVE_CASCADE_RUN_TIMEOUT,
+            ),
             ).unwrap()
             if not u.Cli.process_succeeded(executed.outcome):
                 msg = (
@@ -271,7 +271,11 @@ class FlextInfraUtilitiesCodemodNativeCascade:
         )
         executed = u.Cli.run(
             (str(binary), *command[1:]),
-            m.Cli.RunRequest(check=False, cwd=preview),
+            m.Cli.RunRequest(
+                check=False,
+                cwd=preview,
+                timeout=c.Infra.NATIVE_CASCADE_RUN_TIMEOUT,
+            ),
         ).unwrap()
         return frozenset(
             str(u.Cli.json_as_mapping(u.Cli.json_loads(line).unwrap())["ruleId"])

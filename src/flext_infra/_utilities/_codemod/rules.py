@@ -509,6 +509,12 @@ class FlextInfraUtilitiesCodemodRules(
         if len({rule.id for rule in plan.rules}) != len(plan.rules):
             msg = "native codemod rule IDs must be unique across providers"
             raise ValueError(msg)
+        # The native Rope contracts execute in the semantic engine; this
+        # ruleset is ast-grep's, so only syntax rules are projected into it.
+        syntax_rules = tuple(
+            rule for rule in plan.rules if rule.native_contract is None
+        )
+        syntax_ids = frozenset(rule.id for rule in syntax_rules)
         rule_directory = destination / c.Infra.CODEMOD_RULE_DIRS_KEY
         utility_directory = destination / c.Infra.CODEMOD_UTIL_DIRS_KEY
         u.Cli.ensure_dir(rule_directory).unwrap()
@@ -524,10 +530,7 @@ class FlextInfraUtilitiesCodemodRules(
         ]
         scopes = cls._merge_generated_scopes(generated)
         for ruleset in plan.rulesets:
-            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
-                # Rope contracts are the Rope engine's data, never an ast-grep
-                # provider declaration: merging them into the native config
-                # would collide their keys with the sgconfig contract.
+            if not syntax_ids.intersection(ruleset.rule_ids):
                 continue
             cls._project_provider_utilities(
                 ruleset.config.resolve(),
@@ -543,9 +546,7 @@ class FlextInfraUtilitiesCodemodRules(
                 atomic=False,
             )
         for ruleset in plan.rulesets:
-            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
-                # The catalog is the ast-grep contract; Rope contracts carry
-                # their own native documents.
+            if not syntax_ids.intersection(ruleset.rule_ids):
                 continue
             cls.codemod_catalog_rules(
                 ruleset.provider, ruleset.config, documents=documents
@@ -557,18 +558,14 @@ class FlextInfraUtilitiesCodemodRules(
             if isinstance(rule_body := document.get("rule"), Mapping)
         }
         sensitive = FlextInfraUtilitiesCodemodScopes.codemod_binding_sensitive(bodies)
-        native_rules = tuple(
-            rule for rule in plan.rules if rule.native_contract is None
-        )
-        native_rule_ids = tuple(rule.id for rule in native_rules)
-        if native_rules:
+        if syntax_rules:
             cls.codemod_write_native_documents(
                 rule_directory / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME,
                 tuple(
                     cls._project_rule_document(
                         rule, documents, aliases, (scopes, (bodies, sensitive))
                     )
-                    for rule in native_rules
+                    for rule in syntax_rules
                 ),
                 atomic=False,
             )
@@ -576,14 +573,14 @@ class FlextInfraUtilitiesCodemodRules(
         native_config[c.Infra.CODEMOD_UTIL_DIRS_KEY] = [utility_directory.name]
         config_path = destination / c.Infra.CODEMOD_CONFIG_FILENAME
         cls.codemod_write_native_documents(config_path, (native_config,), atomic=False)
-        cls.codemod_validate_native_ruleset(destination, rule_ids=native_rule_ids)
+        cls.codemod_validate_native_ruleset(
+            destination, rule_ids=tuple(rule.id for rule in syntax_rules)
+        )
         return m.Infra.CodemodRuleset(
             provider=",".join(plan.provider_order),
             config=config_path,
-            rule_ids=native_rule_ids,
-            fixable_rule_ids=tuple(
-                rule.id for rule in native_rules if rule.fixable
-            ),
+            rule_ids=tuple(rule.id for rule in syntax_rules),
+            fixable_rule_ids=tuple(rule.id for rule in syntax_rules if rule.fixable),
         )
 
     @classmethod
