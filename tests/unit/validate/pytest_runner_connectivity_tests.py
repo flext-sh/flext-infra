@@ -14,15 +14,18 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 
-from tests import c, m, tm, u
+import flext_infra
+from tests import m, tm, u
 
 
 class TestsFlextInfraPytestRunnerConnectivity:
     """Exercise actual setup, call, teardown, JUnit and canonical classification."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("owner_skip", [True, False], ids=["owner", "forged"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "owner_skip", [True, False], ids=["owner", "forged"]
+    )
     def test_only_owned_connectivity_skips_are_accepted(
         cached_runner_project: Path, *, owner_skip: bool
     ) -> None:
@@ -53,9 +56,7 @@ class TestsFlextInfraPytestRunnerConnectivity:
             tm.fail(outcome.timed_out)
             tm.that(outcome.forwarded_signal, none=True)
             return
-        u.Cli.run([*c.Cli.GIT_INIT_COMMAND, str(root)], m.Cli.RunRequest()).map(
-            lambda _: True
-        ).unwrap()
+        u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=root)).unwrap()
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(32)

@@ -6,11 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import os
 import sys
 import tarfile
 import zipfile
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, config
 from tests import c, m, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
@@ -60,7 +62,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
 
     @staticmethod
     def _prepare_runtime(root: Path) -> None:
-        """Provision a physical runtime from the existing verified resolver lock."""
+        """Reuse the resolver's locked, noneditable CI artifacts offline."""
         _ = u.Tests.provision_runtime_environment(root)
         environment = u.Infra.runtime_environment_dir(root)
         tm.ok(
@@ -71,7 +73,15 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         resolver = tm.ok(u.Infra.invocation_runtime_root(Path(__file__).parent))
         tm.ok(
             u.Cli.run(
-                ["uv", "sync", "--project", str(resolver), "--frozen", "--offline"],
+                [
+                    "uv",
+                    "sync",
+                    "--project",
+                    str(resolver),
+                    "--frozen",
+                    "--offline",
+                    "--no-editable",
+                ],
                 m.Cli.RunRequest(
                     cwd=root, env={"UV_PROJECT_ENVIRONMENT": str(environment)}
                 ),
@@ -211,7 +221,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             else {}
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_root_data_dir_stays_selected(self, infra_git_repo: Path) -> None:
         """A declared root directory reaches the wheel through native selection."""
         self._prepare_project(
@@ -230,7 +240,59 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             eq=f"{package_name}/{FIXTURE_DISTRIBUTION_DATA_DIR}",
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_declared_data_dir_with_python_installs_editable(
+        self,
+        infra_git_repo: Path,
+    ) -> None:
+        """A prefix-adding data rewrite still installs editable.
+
+        Hatch's detected dev mode refuses a ``sources`` rewrite that adds a
+        prefix to a path holding Python files; the rendered wheel target names
+        its editable import roots explicitly instead.
+        """
+        self._prepare_project(
+            infra_git_repo,
+            package_config=False,
+            packaged_data_paths=(FIXTURE_DISTRIBUTION_DATA_DIR,),
+        )
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                infra_git_repo / FIXTURE_DISTRIBUTION_DATA_DIR / "probe.py",
+                "VALUE = 'fixture'\n",
+            ),
+        )
+
+        tm.that(self._conform_self(infra_git_repo), eq=0)
+
+        tm.that(
+            u.Tests.toml_list(self._wheel_target(infra_git_repo)["dev-mode-dirs"]),
+            eq=(c.Infra.DEFAULT_SRC_DIR,),
+        )
+        environment = infra_git_repo.parent / "editable-environment"
+        tm.ok(
+            u.Cli.run(
+                ["uv", "venv", "--python", sys.executable, str(environment)],
+                m.Cli.RunRequest(cwd=infra_git_repo),
+            ).map(lambda _: True),
+        )
+        tm.ok(
+            u.Cli.run(
+                [
+                    "uv",
+                    "pip",
+                    "install",
+                    "--python",
+                    str(environment),
+                    "--no-deps",
+                    "--editable",
+                    str(infra_git_repo),
+                ],
+                m.Cli.RunRequest(cwd=infra_git_repo),
+            ).map(lambda _: True),
+        )
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_governance_config_stays_out_of_archives(
         self,
         infra_git_repo: Path,
@@ -249,7 +311,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             eq=False,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_infrastructure_dir_reaches_both_archives(
         self,
         infra_git_repo: Path,
@@ -274,7 +336,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         )
         tm.ok("infra" in self._sdist_include(infra_git_repo))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_namespace_retains_its_import_path(
         self,
         infra_git_repo: Path,
@@ -337,7 +399,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             with stream:
                 tm.that(stream.read(), eq=source.read_bytes())
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_infrastructure_dir_stays_out_of_archives(
         self,
         infra_git_repo: Path,
@@ -352,7 +414,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         tm.fail("infra" in self._wheel_force_include(infra_git_repo))
         tm.fail("infra" in self._sdist_include(infra_git_repo))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_in_package_defaults_ship_once_without_forced_package_copy(
         self,
         infra_git_repo: Path,
@@ -429,7 +491,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             )
             tm.fail(f"{package_name}/{c.PYPROJECT_FILENAME}" in names)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_file_keeps_sibling_governance_out(
         self,
         infra_git_repo: Path,
@@ -445,21 +507,24 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         tm.that(self._conform_self(infra_git_repo), eq=0)
         package_name = u.Tests.project_spec(FIXTURE_DISTRIBUTION).package_name
         # A declared data file is selected by its exact path and remapped into
-        # the package, never forced at the package location nor widened to its
-        # whole directory.
+        # the package through its directory (Hatch ``sources`` keys are
+        # directory prefixes), never forced at the package location nor widened
+        # to its whole directory.
+        directory = Path(catalog).parent.as_posix()
+        wheel = self._wheel_target(infra_git_repo)
         tm.that(
-            u.Tests.toml_mapping(self._wheel_target(infra_git_repo)["sources"]).get(
-                catalog,
-            ),
-            eq=f"{package_name}/{catalog}",
+            u.Tests.toml_mapping(wheel["sources"]).get(directory),
+            eq=f"{package_name}/{directory}",
         )
+        tm.ok(catalog in u.Tests.toml_list(wheel["only-include"]))
+        tm.fail(directory in u.Tests.toml_list(wheel["only-include"]))
         tm.fail(catalog in self._wheel_force_include(infra_git_repo))
         tm.ok(catalog in self._sdist_include(infra_git_repo))
         tm.fail(catalog in self._sdist_force_include(infra_git_repo))
         tm.fail("config" in self._sdist_include(infra_git_repo))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declarations",
         [
             ("../outside",),
@@ -478,11 +543,13 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             packaged_data_paths=declarations,
         )
         before = (infra_git_repo / c.PYPROJECT_FILENAME).read_bytes()
-        with u.Tests.raises(ValueError, match="packaged data"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="packaged data"
+        ):
             self._conform_self(infra_git_repo)
         tm.that((infra_git_repo / c.PYPROJECT_FILENAME).read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_data_fails_before_effects(self, infra_git_repo: Path) -> None:
         """A missing declared file cannot silently disappear from distributions."""
         self._prepare_project(
@@ -491,11 +558,13 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             packaged_data_paths=("absent/catalog.yaml",),
         )
         before = (infra_git_repo / c.PYPROJECT_FILENAME).read_bytes()
-        with u.Tests.raises(FileNotFoundError, match="packaged data"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match="packaged data"
+        ):
             self._conform_self(infra_git_repo)
         tm.that((infra_git_repo / c.PYPROJECT_FILENAME).read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_collision_fails_before_effects(
         self,
         infra_git_repo: Path,
@@ -507,12 +576,14 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             packaged_data_paths=("config",),
         )
         before = (infra_git_repo / c.PYPROJECT_FILENAME).read_bytes()
-        with u.Tests.raises(ValueError, match="collides"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="collides"
+        ):
             self._conform_self(infra_git_repo)
         tm.that((infra_git_repo / c.PYPROJECT_FILENAME).read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "link_kind",
         ["external", "transitive", "cycle", "dangling"],
     )
@@ -543,46 +614,26 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         else:
             (data / "external").symlink_to(external)
         before = (infra_git_repo / c.PYPROJECT_FILENAME).read_bytes()
-        with u.Tests.raises((ValueError, FileNotFoundError)):
+        with flext_infra.FlextInfraTestRunner.nodes.raises((
+            ValueError,
+            FileNotFoundError,
+        )):
             self._conform_self(infra_git_repo)
         tm.that((infra_git_repo / c.PYPROJECT_FILENAME).read_bytes(), eq=before)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_archives_preserve_data_selection(self, infra_git_repo: Path) -> None:
         """Direct wheel, sdist and rebuilt wheel carry the same selected bytes."""
         catalog = "config/deployment.yaml"
         asset = "infra/ansible/site.yml"
+        ignored = "infra/state.json"
+        # One conform renders the complete declaration: the selected data and
+        # the exclude inside a selected directory are declared together.
         self._prepare_project(
             infra_git_repo,
             package_config=False,
             packaged_data_paths=(catalog, "infra"),
-        )
-        tm.ok(u.Cli.atomic_write_text_file(infra_git_repo / catalog, "profiles: {}\n"))
-        tm.ok(
-            u.Cli.atomic_write_text_file(infra_git_repo / asset, "---\n- hosts: all\n"),
-        )
-        tm.that(self._conform_self(infra_git_repo), eq=0)
-        ignored = "infra/state.json"
-        declaration = tm.ok(
-            u.Infra.load_repository_declaration_inputs(infra_git_repo),
-        ).spec
-        project = tm.not_none(declaration.project).model_copy(
-            update={"packaged_data_excludes": (ignored,)},
-        )
-        updated = declaration.model_copy(update={"project": project})
-        tm.ok(
-            u.Cli.yaml_dump(
-                infra_git_repo / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {
-                    "Infra": {
-                        "codegen": {
-                            "repository": updated.model_dump(
-                                mode="json", exclude_unset=True
-                            )
-                        }
-                    }
-                },
-            ),
+            packaged_data_excludes=(ignored,),
         )
         tm.ok(u.Cli.atomic_write_text_file(infra_git_repo / catalog, "profiles: {}\n"))
         tm.ok(
@@ -658,7 +709,7 @@ class TestsFlextInfraCodegenPackagedDataWheel:
             tm.fail(ignored in members)
             tm.fail("config/workspace.yaml" in members)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_validates_data_against_planned_files(
         self,
         tmp_path: Path,
@@ -700,56 +751,73 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         self._prepare_runtime(root)
         tm.fail((root / c.PYPROJECT_FILENAME).exists())
         tm.fail((root / declared_file).exists())
-        tm.ok(TestsFlextInfraConformSupport.conform_in_workspace(request, workspace))
-        tm.ok((root / declared_file).is_file())
-        tm.that(
-            u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
-                declared_file,
-            ),
-            eq=f"{project.package_name}/{declared_file}",
-        )
-        wheel_dir = tmp_path / "scaffold-artifacts"
-        tm.ok(
-            u.Cli.run(
-                [
-                    "uv",
-                    "build",
-                    "--project",
-                    str(root),
-                    "--wheel",
-                    "--out-dir",
-                    str(wheel_dir),
-                ],
-                m.Cli.RunRequest(cwd=root),
-            ).map(lambda _: True),
-        )
-        wheel = next(wheel_dir.glob("*.whl"))
-        manifest = root / declared_file
-        with zipfile.ZipFile(wheel) as archive:
-            tm.that(
-                archive.read(f"{project.package_name}/{declared_file}"),
-                eq=manifest.read_bytes(),
+        # The scaffold renders its own Mise declaration; like the fixture
+        # checkout's, it is trusted by path through Mise's native setting.
+        trusted = os.pathsep.join(
+            filter(
+                None,
+                (
+                    u.Infra.env_value("MISE_TRUSTED_CONFIG_PATHS"),
+                    str(root / c.Infra.MISE_TOML_FILENAME),
+                ),
             )
-        consumer_root = tmp_path / "scaffold-consumer"
-        consumer_root.mkdir()
-        consumer = tm.ok(
-            u.Cli.run(
-                [
-                    sys.executable,
-                    "-c",
-                    (
-                        "import sys\n"
-                        "from pathlib import Path\n"
-                        "from importlib.resources import files\n"
-                        f"sys.path.insert(0, {str(wheel)!r})\n"
-                        f"import {project.package_name} as package\n"
-                        "payload = files(package).joinpath("
-                        f"{declared_file!r}).read_bytes()\n"
-                        f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
-                    ),
-                ],
-                m.Cli.RunRequest(check=False, cwd=consumer_root),
-            ),
         )
-        tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)
-        tm.that(consumer.stdout.strip(), eq="True")
+        with u.Tests.env_vars_context({"MISE_TRUSTED_CONFIG_PATHS": trusted}):
+            tm.ok(
+                TestsFlextInfraConformSupport.conform_in_workspace(request, workspace)
+            )
+            tm.ok((root / declared_file).is_file())
+            directory = Path(declared_file).parent.as_posix()
+            tm.that(
+                u.Tests.toml_mapping(self._wheel_target(root)["sources"]).get(
+                    directory
+                ),
+                eq=f"{project.package_name}/{directory}",
+            )
+            wheel_dir = tmp_path / "scaffold-artifacts"
+            tm.ok(
+                u.Cli.run(
+                    [
+                        "uv",
+                        "build",
+                        "--project",
+                        str(root),
+                        "--wheel",
+                        "--out-dir",
+                        str(wheel_dir),
+                    ],
+                    m.Cli.RunRequest(cwd=root),
+                ).map(lambda _: True),
+            )
+            wheel = next(wheel_dir.glob("*.whl"))
+            manifest = root / declared_file
+            with zipfile.ZipFile(wheel) as archive:
+                tm.that(
+                    archive.read(f"{project.package_name}/{declared_file}"),
+                    eq=manifest.read_bytes(),
+                )
+            consumer_root = tmp_path / "scaffold-consumer"
+            consumer_root.mkdir()
+            consumer = tm.ok(
+                u.Cli.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        (
+                            "import sys\n"
+                            "from pathlib import Path\n"
+                            "from importlib.resources import files\n"
+                            f"sys.path.insert(0, {str(wheel)!r})\n"
+                            f"import {project.package_name} as package\n"
+                            "payload = files(package).joinpath("
+                            f"{declared_file!r}).read_bytes()\n"
+                            f"print(payload == Path({str(manifest)!r}).read_bytes())\n"
+                        ),
+                    ],
+                    m.Cli.RunRequest(check=False, cwd=consumer_root),
+                ),
+            )
+            tm.that(
+                u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr
+            )
+            tm.that(consumer.stdout.strip(), eq="True")

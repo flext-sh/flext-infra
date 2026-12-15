@@ -191,7 +191,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 description=(
                     "Governed subproject repositories consumed by workspace-scoped "
-                    "workflow templates (docs paths, dependabot directories)"
+                    "workflow templates (docs paths)"
                 ),
             ),
         ] = ()
@@ -202,25 +202,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Ordered, deduplicated blocking CI branches",
             ),
         ] = ()
-        tool_cache_refresh_cron: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "Cron schedule of the CI run that is the single tool-cache "
-                    "writer (codegen branch_policy.tool_cache_refresh_cron)"
-                ),
-            ),
-        ]
         has_devcontainer: Annotated[
             bool,
             m.Field(
                 description=(
                     "Whether the rendered repository ships a .devcontainer "
-                    "directory. Dependabot only accepts a devcontainers "
-                    "ecosystem entry when one exists; declaring it for a "
-                    "repository without that directory makes GitHub reject the "
-                    "whole manifest, which silently disables EVERY ecosystem in "
-                    "it, security updates included. Derived from the repository "
+                    "directory. The Renovate devcontainers group is projected "
+                    "only when one exists. Derived from the repository "
                     "on disk rather than declared, because the directory is the "
                     "fact and a second declaration could disagree with it"
                 ),
@@ -232,8 +220,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ge=1,
                 description=(
                     "Fleet supply-chain cooldown (codegen.toolchain SSOT) "
-                    "rendered as default-days into every dependabot ecosystem "
-                    "entry."
+                    "rendered as the Renovate minimumReleaseAge."
                 ),
             ),
         ]
@@ -315,6 +302,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                     "distribution's gates resolve GitHub Packages; False keeps "
                     "the job contents-only"
                 ),
+            ),
+        ] = False
+        infra_maintenance: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Enable the declared native CI maintenance jobs",
             ),
         ] = False
         docs_site_publish: Annotated[
@@ -625,7 +619,7 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             ),
         )
         publications: Mapping[str, str] = m.Field(
-            default_factory=dict[str, str],
+            default_factory=dict,
             description=(
                 "Generic member class publications and their ``Part.Name``"
                 " expressions (python/mypy#22457)."

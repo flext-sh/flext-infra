@@ -346,7 +346,7 @@ class FlextInfraProtocolsCodegenLazyInit:
             """Package contexts by directory."""
             ...
 
-        parents: dict[Path, Sequence[str]]
+        parents: MutableMapping[Path, Sequence[str]]
         declared: dict[str, frozenset[str]]
         declarations: dict[tuple[str, str], tuple[str, bool]]
         packages: dict[Path, str]

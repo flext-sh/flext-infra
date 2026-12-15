@@ -59,7 +59,6 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
         The session's cache home.
 
     """
-    spec = config.Infra.codegen.make.ruff_cache
     uv_cache = (
         u.Cli
         .run([c.Infra.UV, "cache", "dir"], m.Cli.RunRequest())
@@ -70,7 +69,7 @@ def suite_cache_home(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]
     cache_home = tmp_path_factory.mktemp("xdg-cache")
     with u.Tests.env_vars_context({
         "UV_CACHE_DIR": uv_cache,
-        spec.data_home_environment_variable: str(cache_home),
+        c.Infra.CacheHomeEnvironment.DATA_HOME.value: str(cache_home),
     }):
         yield cache_home
 
@@ -211,6 +210,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     # closure; pytest resolves the closure list itself at setup.
     suite_fixtures = (
         "suite_cache_home",
+        "suite_git_config_isolated",
         "suite_lazy_exports_resolved",
         "runner_ci_context_cleared",
     )

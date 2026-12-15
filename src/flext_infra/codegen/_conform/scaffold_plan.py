@@ -10,9 +10,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import c, deps, m, p, r, settings, u
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraCodegenScaffolder
 from flext_infra.codegen._conform import FlextInfraCodegenConformExistingPlan
+from flext_infra.deps import FlextInfraPyprojectModernizer
 
 
 class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan):
@@ -210,14 +211,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 f"scaffold workspace has no project metadata: {workspace.name}",
             )
         root = target.root
-        required_data_destinations = frozenset(
-            entry.destination
-            for entry in codegen.templates.entries
-            if any(
-                Path(entry.destination).is_relative_to(Path(path))
-                for path in project.packaged_data_paths
-            )
-        )
+        required_data_destinations = self._required_data_destinations(codegen, project)
         selected_destinations = (
             None
             if contract.destinations is None
@@ -230,19 +224,10 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         scaffold_entries = tuple(
             (
                 entry,
-                entry.destination.format(
-                    package_name=project.package_name,
-                    ns=project.namespace,
-                    **u.Infra.runtime_module_names(
-                        project_name=target.repository.distribution,
-                        codegen=codegen,
-                    ),
-                ),
+                self._scaffold_entry_destination(entry, target, project, codegen),
             )
             for entry in codegen.templates.entries
-            if entry.source is not None
-            and target.make_profile in entry.profiles
-            and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
+            if self._scaffold_entry_available(entry, target, workspace)
             and (entry.destination != c.PYPROJECT_FILENAME or contract.pyproject)
             and (
                 contract.delegates
@@ -253,16 +238,13 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                     and entry.destination in selected_destinations
                 )
             )
-            and (not entry.requires_release_protocol or target.publishes_release)
-            and (not entry.requires_beads or workspace.beads is not None)
-            and (not entry.requires_package or target.repository.package)
             and (
                 selected_destinations is None
                 or entry.destination in selected_destinations
                 or entry.destination in required_data_destinations
             )
         )
-        modernizer = deps.FlextInfraPyprojectModernizer(
+        modernizer = FlextInfraPyprojectModernizer(
             repository_root=root,
             skip_check=True,
             managed_artifacts=u.Infra.empty_snapshot().resolution,
@@ -301,7 +283,9 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 ),
                 declared_python_dirs=tuple(
                     self._scaffold_python_dirs(
-                        codegen.templates.entries, target.make_profile
+                        codegen.templates.entries,
+                        target.make_profile,
+                        root=target.root,
                     ),
                 ),
                 declared_python_dirs_are_complete=(
@@ -365,6 +349,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 compose_stems=bool(stems) and not seeds_only,
                 scaffold_entries=scaffold_entries,
                 render_inputs=render_inputs,
+                context=context.value,
             )
 
     def _scaffold_planned_entries(
@@ -382,7 +367,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         result_type = r[Sequence[p.Infra.CodegenFilePlan]]
         planned: list[p.Infra.CodegenFilePlan] = []
         # The pyproject plans first: renders that derive from its requirements
-        # (the dependabot cooldown exclusion) read the planned bytes.
+        # (the Renovate cooldown exemption) read the planned bytes.
         for entry, destination in sorted(
             scaffold_entries,
             key=lambda item: item[1] != c.PYPROJECT_FILENAME,
@@ -516,6 +501,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         compose_stems: bool,
         scaffold_entries: tuple[tuple[p.Infra.TemplateEntrySpec, str], ...],
         render_inputs: m.Infra.CodegenRenderInputs,
+        context: p.Infra.ProjectRenderContext,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Render the final pyproject over the sources the scaffold plans.
 
@@ -541,15 +527,20 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         )
         root = render_inputs.target.root
         projected = {plan.path: plan for plan in planned}
-        with self._source_view(
-            root,
-            declared_files=tuple(projected.values()),
-        ) as source_project:
+        declared = tuple(projected.values())
+        with self._source_view(root, declared_files=declared) as source_project:
+            # The ledger keys this plan by the candidate overlay it reads: the
+            # disk-only plan recorded earlier in the run has no scaffold sources.
             exports = FlextInfraCodegenLazyInit(
                 repository_root=root,
                 project_scope_roots=(root,),
                 facts=self.state.lazy_init_plans,
-            ).plan_files(source_project=source_project)
+            ).plan_files(
+                source_project=source_project,
+                facts_overlay=FlextInfraCodegenLazyInit.declared_overlay_digest(
+                    declared
+                ),
+            )
         if exports.failure:
             return result_type.from_failure(exports)
         projected.update((plan.path, plan) for plan in exports.value)
@@ -565,24 +556,22 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             return result_type.ok(planned)
         with self._source_view(root, declared_files=planned) as source_project:
             tooling = render_inputs.tooling_runtime
-            render_inputs.tooling_runtime = self.planned_source_tooling(
-                render_inputs, planned, source_project=source_project
+            planned_inputs = render_inputs.model_copy(
+                update={
+                    "tooling_runtime": self.planned_source_tooling(
+                        render_inputs, planned, source_project=source_project
+                    ),
+                }
             )
-            if render_inputs.tooling_runtime is tooling:
+            if planned_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)
-            context = self._project_render_context(
-                render_inputs,
-                planned_data_files=tuple(
-                    destination for _, destination in scaffold_entries
-                ),
-            )
-            if context.failure:
-                return result_type.from_failure(context)
             final = self._scaffold_entry_plan(
                 entry=pyproject_entry,
                 destination=c.PYPROJECT_FILENAME,
-                render_inputs=render_inputs,
-                context=context.value,
+                render_inputs=planned_inputs,
+                context=context.model_copy(
+                    update={"tooling_runtime": planned_inputs.tooling_runtime}
+                ),
                 planned_manifests=self._candidate_manifests(planned),
             )
             return final.map(

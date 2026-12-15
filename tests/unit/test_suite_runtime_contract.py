@@ -11,18 +11,20 @@ from pathlib import Path
 
 from flext_cli import FlextCliSettings
 
+import flext_infra
 from flext_infra import config
-from tests import FlextInfraBindingService, c, p, tm, u
+from tests import FlextInfraBindingService, c, m, p, tm, u
 
 
 class TestsFlextInfraSuiteRuntimeContract:
     """A body that requests no suite fixture still observes their effects."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unrequested_suite_fixtures_reach_the_body(tmp_path: Path) -> None:
         """Cache home is pytest-owned, CI is cleared, publication is SCRATCH."""
         make = config.Infra.codegen.make
-        cache_home = u.Infra.env_value(make.ruff_cache.data_home_environment_variable)
+        cache_home = u.Infra.env_value(c.Infra.CacheHomeEnvironment.DATA_HOME.value)
         tm.that(
             Path(cache_home).is_relative_to(tmp_path.parent),
             eq=True,
@@ -31,6 +33,27 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(FlextCliSettings.fetch_global().cli_publish_durable, eq=False)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_git_reads_no_host_global_or_system_configuration(
+        tmp_path: Path,
+    ) -> None:
+        """Git sees only the session's empty global file, never the host's."""
+        global_config = Path(u.Infra.env_value("GIT_CONFIG_GLOBAL"))
+        tm.that(global_config.is_relative_to(tmp_path.parent), eq=True)
+        tm.that(global_config.read_text(encoding=c.DEFAULT_ENCODING), eq="")
+        system_config = Path(u.Infra.env_value("GIT_CONFIG_SYSTEM"))
+        tm.that(system_config.parent, eq=global_config.parent)
+        listed = tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "config", "--list", "--show-scope"],
+                m.Cli.RunRequest(check=False, cwd=tmp_path),
+            ),
+        )
+        scopes = {line.split("\t", 1)[0] for line in listed.stdout.splitlines()}
+        tm.that(scopes & {"global", "system"}, empty=True)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_lane_sources_never_come_from_its_primary_workspace(
         tmp_path: Path,
     ) -> None:
@@ -48,6 +71,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(u.Tests.workspace_source_root(rig / "member"), eq=rig.resolve())
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_sources_stay_inside_its_runtime_owner() -> None:
         """Fixture dependency sources never leave the checkout's own workspace."""
         checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
@@ -103,7 +127,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(path.is_relative_to(observed.prefix), eq=True)
         return path
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def native_dependency_installations(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
@@ -124,7 +148,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         return first, before, second
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fixture_installation_preserves_existing_dependency_identity(
         native_dependency_installations: tuple[Path, stat_result, Path],
     ) -> None:

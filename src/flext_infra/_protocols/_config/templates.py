@@ -171,7 +171,7 @@ class FlextInfraProtocolsConfigTemplates:
         """Structural data contract projected from the owning model."""
 
         @property
-        def source(self) -> Path | None:
+        def source(self) -> t.Infra.DocumentPath | None:
             """Source relative to the selected template or package root."""
             ...
 
@@ -186,7 +186,7 @@ class FlextInfraProtocolsConfigTemplates:
             ...
 
         @property
-        def source_closure(self) -> tuple[Path, ...]:
+        def source_closure(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Complete package-relative resource source closure."""
             ...
 
@@ -258,7 +258,7 @@ class FlextInfraProtocolsConfigTemplates:
         """Structural data contract projected from the owning model."""
 
         @property
-        def root(self) -> Path:
+        def root(self) -> t.Infra.DocumentPath:
             """Package-relative template root."""
             ...
 
@@ -313,7 +313,7 @@ class FlextInfraProtocolsConfigTemplates:
         """Structural data contract projected from the owning model."""
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """Repository-relative file path."""
             ...
 

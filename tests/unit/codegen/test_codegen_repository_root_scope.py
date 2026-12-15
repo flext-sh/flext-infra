@@ -13,17 +13,19 @@ import shutil
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenRepositoryRootScope:
     """Tests for ``FlextInfraCodegenRepositoryRootScope``."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("project_name", "authored_root"),
         [("flext-alpha", "automation"), ("flext-beta", "quality_tools")],
     )
@@ -63,7 +65,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.that(published.read_text(encoding="utf-8"), eq=rendered)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_member_mod_text_owns_its_real_workspace_scope(
         tmp_path: Path,
     ) -> None:
@@ -130,6 +132,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.that(sentinel.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conform_owns_repository_root_makefile() -> None:
         """The single Makefile render entry includes the workspace profile."""
         makefile_entries = tuple(
@@ -141,6 +144,7 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.that(makefile_entries[0].profiles, has=c.Infra.MakeProfile.WORKSPACE)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_root_projection_uses_workspace_profile(tmp_path: Path) -> None:
         """The workspace profile binds one local CLI process per gate verb."""
         repository = u.Tests.repository_ref("workspace-fixture")

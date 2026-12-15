@@ -29,11 +29,17 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_codegen_ci_matrix_artifacts import (
         TestsFlextInfraCodegenCiMatrixArtifacts,
     )
+    from tests.unit.codegen.test_codemod_rendering_cache import (
+        TestsFlextInfraCodemodRenderingCache,
+    )
     from tests.unit.codegen.test_facade_foreign_publication import (
         TestsFlextInfraFacadeForeignPublication,
     )
     from tests.unit.codegen.test_facade_published_object import (
         TestsFlextInfraFacadePublishedObject,
+    )
+    from tests.unit.codegen.test_protocol_projection_cache import (
+        TestsProtocolProjectionCache,
     )
     from tests.unit.codegen.test_protocol_retired_model_projection import (
         TestsProtocolRetiredModelProjection,
@@ -46,10 +52,12 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodegenCiMatrixArtifacts": ".test_codegen_ci_matrix_artifacts",
     "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
     "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
+    "TestsFlextInfraCodemodRenderingCache": ".test_codemod_rendering_cache",
     "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
     "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
     "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
+    "TestsProtocolProjectionCache": ".test_protocol_projection_cache",
     "TestsProtocolRetiredModelProjection": ".test_protocol_retired_model_projection",
 }
 __all__ = (
@@ -58,10 +66,12 @@ __all__ = (
     "TestsFlextInfraCodegenCiMatrixArtifacts",
     "TestsFlextInfraCodegenCiMatrixSupport",
     "TestsFlextInfraCodegenLayoutSupport",
+    "TestsFlextInfraCodemodRenderingCache",
     "TestsFlextInfraFacadeForeignPublication",
     "TestsFlextInfraFacadePublishedObject",
     "TestsFlextInfraLazyInitNoStandins",
     "TestsFlextInfraLazyInitTestNamespace",
+    "TestsProtocolProjectionCache",
     "TestsProtocolRetiredModelProjection",
 )
 

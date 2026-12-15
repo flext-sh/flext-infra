@@ -30,8 +30,7 @@ input or editing its generated labels would remove the regression case.
 
 Keep the authored fixtures and their snapshots intact. Regenerate the SonarCloud
 projection and the configuration protocol through local `make check` after
-`make setup`, then verify the new analysis classifies the corpus as tests. A rule
-or fixture change uses the separate native `make mod-snapshots` route; a scope
+`make setup`, then verify the new analysis classifies the corpus as tests. A scope
 correction does not regenerate fixture snapshots.
 
 Sources: [SonarCloud source/test scope][sonar-test-scope],

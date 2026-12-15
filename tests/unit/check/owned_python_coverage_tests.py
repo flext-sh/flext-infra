@@ -8,7 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import gates
+import flext_infra
+from flext_infra.gates import (
+    FlextInfraGates,
+    FlextInfraGatesPyrefly,
+    FlextInfraGatesRuffLint,
+)
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -19,21 +24,21 @@ class TestsFlextInfraOwnedPythonCoverage:
     """Native checks include all owned roots without importing entrypoints."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "relative_path", ["infra/probe.py", "automation/probe.py", "entry.py"]
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [
-            gates.FlextInfraGatesRuffLint,
-            gates.FlextInfraGatesPyrefly,
+            FlextInfraGatesRuffLint,
+            FlextInfraGatesPyrefly,
         ],
     )
     def test_nonstandard_python_targets_report_real_findings(
         real_python_package: Path,
         relative_path: str,
-        gate_class: type[gates.FlextInfraGates],
+        gate_class: type[FlextInfraGates],
     ) -> None:
         """A clean conventional root cannot hide a defect in another owned target."""
         project = real_python_package

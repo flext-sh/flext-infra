@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
@@ -16,11 +17,12 @@ from tests import c, m, tm, u
 
 # Conform materializes a full managed tree; the real Git scenarios therefore use
 # the config-owned slow budget instead of weakening the global timeout.
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenLinkedWorktreeManifest:
     """Keep topology inputs and writes owned by the repository being conformed."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_linked_lane_reads_its_local_beads_identity_and_only_writes_lane(
         tmp_path: Path,
     ) -> None:
@@ -110,15 +112,16 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("beads_content", "expected_error"),
         [
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 None,
                 "missing required repository-local Beads configuration",
                 id="missing",
             ),
-            u.Tests.param(
+            flext_infra.FlextInfraTestRunner.nodes.param(
                 "version: [\nworkspace: invalid\n",
                 "YAML parse error",
                 id="malformed",
@@ -160,6 +163,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         tm.that(u.Tests.WorktreeFixture.repository_snapshot(root), eq=before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_members_keep_their_ledger_identity_and_root_topology(
         tmp_path: Path,
     ) -> None:
@@ -234,7 +238,10 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             tm.ok((route / "config.yaml").is_file())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("mode", tuple(c.Infra.CodegenConformMode))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", tuple(c.Infra.CodegenConformMode)
+    )
     def test_declared_subproject_cannot_escape_through_a_linked_path(
         tmp_path: Path,
         mode: c.Infra.CodegenConformMode,

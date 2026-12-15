@@ -6,14 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from tests import c, m, u
+import flext_infra
+from tests import m, u
 
 
 class TestsFlextInfraCodegenMakeExamples:
     """Reject malformed examples module declarations at the repository boundary."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "module",
         [
             "",
@@ -30,5 +32,5 @@ class TestsFlextInfraCodegenMakeExamples:
         """Module input cannot inject Make or shell source or traverse directories."""
         payload = u.Tests.repository_ref("fixture-project").model_dump()
         payload["examples_module"] = module
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             _ = m.Infra.RepositoryRef.model_validate(payload)

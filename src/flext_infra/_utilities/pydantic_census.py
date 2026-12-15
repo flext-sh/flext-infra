@@ -28,7 +28,7 @@ class FlextInfraUtilitiesPydanticCensus:
         workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
         duplicates: Sequence[p.Infra.DuplicateGroup] = (),
-    ) -> m.Infra.PydanticCensus:
+    ) -> p.Infra.PydanticCensus:
         """Build the Pydantic census from the authenticated source inventory.
 
         Returns:

@@ -13,11 +13,7 @@ from flext_cli import cli
 
 from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
-from flext_infra.codemod import (
-    FlextInfraCodemodAstScan,
-    FlextInfraCodemodSemanticApply,
-    FlextInfraCodemodSnapshotRefresh,
-)
+from flext_infra.codemod import FlextInfraCodemodAstScan, FlextInfraCodemodSemanticApply
 from flext_infra.refactor import (
     FlextInfraNamespaceEnforcer,
     FlextInfraRefactorViolationsSweep,
@@ -348,15 +344,6 @@ class FlextInfraRefactorRoutes:
             help_text="Replay text rules in the declared candidate worktree",
             model_cls=m.Infra.ModTextCommand,
             handler=execute_mod_text_candidate,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="mod-snapshots",
-            help_text=(
-                "Regenerate the owned ast-grep rule-test snapshots from their "
-                "tests; dry-run fails while any snapshot differs"
-            ),
-            model_cls=FlextInfraCodemodSnapshotRefresh,
-            handler=FlextInfraCodemodSnapshotRefresh.execute_command,
         ),
         m.Cli.ResultCommandRoute(
             name="ast",

@@ -347,14 +347,14 @@ class FlextInfraUtilitiesRefactorNamespaceMoves:
             if isinstance(node, ast.AnnAssign)
             and isinstance(node.target, ast.Name)
             and node.target.id in alias_names
-            and isinstance(node.annotation, ast.Name | ast.Attribute)
+            and isinstance(node.annotation, c.Infra.AST_NAME_REFERENCE_TYPES)
             and (
                 node.annotation.id
                 if isinstance(node.annotation, ast.Name)
                 else node.annotation.attr
             )
             == "TypeAlias"
-            and isinstance(node.value, ast.Name | ast.Attribute)
+            and isinstance(node.value, c.Infra.AST_NAME_REFERENCE_TYPES)
         ]
         if not candidates:
             return set()

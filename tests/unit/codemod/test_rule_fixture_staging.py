@@ -8,16 +8,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, tm, u
+from tests import c, tm
 
 
 class TestsFlextInfraModRuleFixtureStaging:
     """Fixture staging follows sgconfig declarations, never the owning checkout."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("with_utils", [False, True])
-    @c.Tests.MARK.parametrize("regenerate_snapshots", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "with_utils", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "regenerate_snapshots", [False, True]
+    )
     def test_staging_copies_declared_trees_without_traversing_checkout(
         tmp_path: Path,
         *,
@@ -78,7 +84,10 @@ class TestsFlextInfraModRuleFixtureStaging:
         tm.that((staged / c.GIT_DIR_NAME).exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("declaration", [".", "../outside", "/outside"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration", [".", "../outside", "/outside"]
+    )
     def test_staging_rejects_owner_wide_or_escaping_declarations(
         tmp_path: Path,
         declaration: str,
@@ -93,7 +102,9 @@ class TestsFlextInfraModRuleFixtureStaging:
         )
         staged = tmp_path / "staged"
 
-        with u.Tests.raises(ValueError, match="escapes or selects its owner"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="escapes or selects its owner"
+        ):
             FlextInfraModGateEngine.stage_rule_fixture_root(
                 config_root=owner,
                 temp_root=staged,
@@ -102,7 +113,10 @@ class TestsFlextInfraModRuleFixtureStaging:
         tm.that(staged.exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("linked_directory", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "linked_directory", [False, True]
+    )
     def test_staging_rejects_declared_symlinks_before_copying(
         tmp_path: Path,
         *,
@@ -125,7 +139,9 @@ class TestsFlextInfraModRuleFixtureStaging:
             (owner / "rules" / "external.yml").symlink_to(outside / "absent.yml")
         staged = tmp_path / "staged"
 
-        with u.Tests.raises(ValueError, match=r"symlink|regular file or directory"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"symlink|regular file or directory"
+        ):
             FlextInfraModGateEngine.stage_rule_fixture_root(
                 config_root=owner,
                 temp_root=staged,

@@ -221,7 +221,7 @@ class FlextInfraUtilitiesDocsRender:
         return f"{relative}.md"
 
     @staticmethod
-    def _resolve_governance_link(
+    def docs_governance_link(
         prefix: str,
         path: str,
         *,
@@ -231,8 +231,9 @@ class FlextInfraUtilitiesDocsRender:
         """Return a resolvable governance link for README or project docs.
 
         READMEs render on GitHub and can use relative paths; generated
-        ``docs/index.md`` pages are built by MkDocs with ``docs_dir`` isolation,
-        so governance pointers must be absolute GitHub URLs.
+        ``docs/index.md`` pages and member guide link pages are built by MkDocs
+        with ``docs_dir`` isolation, so governance pointers must be absolute
+        GitHub URLs on the captured governance reference.
 
         Returns:
             A resolvable governance link for README or project docs.
@@ -267,7 +268,7 @@ class FlextInfraUtilitiesDocsRender:
             The four resolvable governance pointers.
 
         """
-        resolve = FlextInfraUtilitiesDocsRender._resolve_governance_link
+        resolve = FlextInfraUtilitiesDocsRender.docs_governance_link
         prefix = c.Infra.GITHUB_REPO_URL
         source = scope.governance_source
         return m.Infra.DocsGovernanceLinks(

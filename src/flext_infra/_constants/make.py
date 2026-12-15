@@ -112,7 +112,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
-    RUFF_CACHE_ENVIRONMENT_VARIABLE: ClassVar[str] = "RUFF_CACHE_DIR"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
     """Declared temporary root under which pytest keeps its own basetemp."""
@@ -140,6 +139,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         f"v{GATE_ADMISSION_SCHEMA_VERSION}",
     )
     GATE_ADMISSION_QUEUE_LOCK: ClassVar[str] = "queue.lock"
+    # The host's single provisioning writer lock (generated Make `setup` and
+    # `upg`). The orphan sweep only deletes ticket liveness locks, never it.
+    GATE_ADMISSION_PROVISION_LOCK: ClassVar[str] = "provision.lock"
     GATE_ADMISSION_SEQUENCE_FILE: ClassVar[str] = "sequence"
     GATE_ADMISSION_TICKET_SUFFIX: ClassVar[str] = ".json"
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"

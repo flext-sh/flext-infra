@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
-from tests import c, t, tm, u
+from tests import t, tm, u
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraModRuleExpectedReceipt:
     """Prove the ast-grep phase honours the receipt the sed phase already owns.
 
@@ -45,6 +46,7 @@ class TestsFlextInfraModRuleExpectedReceipt:
             ),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_scan_fails_loud_when_the_count_drifts_from_the_receipt(
         self,
         mod_workspace: Path,
@@ -58,7 +60,7 @@ class TestsFlextInfraModRuleExpectedReceipt:
         """
         self._declare(mod_workspace, expected="metadata:\n  expected: 2\n")
 
-        with u.Tests.raises(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
             RuntimeError,
             match=r"receipt-probe declares 2 finding\(s\), scan produced 1",
         ):
@@ -70,6 +72,7 @@ class TestsFlextInfraModRuleExpectedReceipt:
                 "--check",
             ])
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_matching_receipt_does_not_block_the_scan(
         self,
         mod_workspace: Path,

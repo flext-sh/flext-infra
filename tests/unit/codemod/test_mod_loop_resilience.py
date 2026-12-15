@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra
 from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
 from tests import c, e, m, p, r, t, tm, u
@@ -230,8 +231,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
     declared = project / c.Infra.CODEGEN_CONFIG_DIR / c.Infra.CODEGEN_CONFIG_FILENAME
     declared.parent.mkdir(parents=True, exist_ok=True)
     _ = declared.write_text(
-        "Infra:\n  codegen:\n    repository:\n"
-        f"      kind: {c.Infra.ProjectKind.INTERNAL_FLEXT.value}\n",
+        "Infra:\n  codegen:\n    repository: {}\n",
         encoding="utf-8",
     )
     u.Tests.provision_checkout(project)
@@ -271,7 +271,7 @@ class TestsFlextInfraModLoopResilience:
     """External drift and one module's failure never abort the mod loop."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_drift_discards_iteration_and_adopts_disk(
         tmp_path: Path,
     ) -> None:
@@ -295,7 +295,7 @@ class TestsFlextInfraModLoopResilience:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_failure_quarantines_only_that_module(
         tmp_path: Path,
     ) -> None:

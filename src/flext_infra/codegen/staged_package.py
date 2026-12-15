@@ -305,9 +305,9 @@ class FlextInfraStagedPackage:
                     durability=c.Cli.WriteDurability.SCRATCH,
                 ),
             )
-        except Exception as error:  # ruff: ignore[blind-except] - retain the original filesystem exception on ordered failure
+        except OSError as error:
             # Results are consumed in source order after the concurrent wave;
-            # retain the original filesystem exception on that ordered failure.
+            # the filesystem failure is retained on that ordered failure.
             return r[bool].fail(str(error), exception=error)
         return r[bool].ok(value=True)
 

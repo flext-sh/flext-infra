@@ -200,20 +200,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        section = u.validate_value(
-            m.Infra.ToolConfigDocument,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "tooling")),
-        )
-        if section.failure:
-            return result_type.from_failure(section)
-        admitted_paths = cls.native_tool_search_path_admission(
-            section.value, repository_root
-        )
+        raw = u.Cli.json_walk_path(document.value.values, ("Infra", "tooling"))
+        try:
+            section = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(raw),
+                m.Infra.ToolConfigDocument,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        admitted_paths = cls.native_tool_search_path_admission(section, repository_root)
         if admitted_paths.failure:
             return result_type.from_failure(admitted_paths)
         return result_type.ok(
             m.Infra.ToolingInputs(
-                document=section.value,
+                document=section,
                 sources=document.value.sources,
             ),
         )
@@ -276,12 +276,16 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        loaded = u.validate_value(m.Infra.RepositoryDeltaSpec, repository)
-        if loaded.failure:
-            return result_type.from_failure(loaded)
+        try:
+            loaded = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(repository),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
         return result_type.ok(
             m.Infra.RepositoryDeclarationInputs(
-                spec=loaded.value,
+                spec=loaded,
                 kind=detected.value,
                 sources=document.value.sources,
             ),
@@ -574,7 +578,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         codegen = u.Cli.json_walk_path(document, ("Infra", "codegen"))
         try:
-            return m.Infra.CodegenConfigSpec.model_validate(codegen)
+            return u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen),
+                m.Infra.CodegenConfigSpec,
+            )
         except m.ValidationError as error:
             # Config-authoring failures surface as the service contract's own
             # error type, never as a raw third-party validation exception.

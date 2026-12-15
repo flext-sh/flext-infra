@@ -69,10 +69,9 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
     class RopeSourceImport(FlextInfraModelsBase.FrozenArbitrary):
         """One native import declaration and its original logical source region."""
 
-        import_info: Annotated[
-            t.Port[p.Infra.RopeFromImport],
-            m.Field(exclude=True, description="Native Rope from-import identity"),
-        ]
+        import_info: t.Port[p.Infra.RopeFromImport] = m.Field(
+            exclude=True, description="Native Rope from-import identity"
+        )
         start_line: Annotated[
             int, m.Field(ge=1, description="Original one-based declaration line")
         ]
@@ -259,8 +258,14 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             tuple[
                 FlextInfraModelsRope.SourceClassReference,
                 ...,
-            ],
-            m.Field(description="Ordered base references of the declaration"),
+            ]
+            | None,
+            m.Field(
+                description=(
+                    "Ordered base references, or None until the external "
+                    "declaration is requested"
+                ),
+            ),
         ]
         members: Annotated[
             Mapping[
@@ -296,6 +301,16 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 ge=1,
                 description="Index only bindings visible at this line when set",
+            ),
+        ] = None
+        required_base_line: Annotated[
+            int | None,
+            m.Field(
+                ge=1,
+                description=(
+                    "Materialize external bases at this declaration line without "
+                    "restricting completed namespace visibility"
+                ),
             ),
         ] = None
         allow_conditional: Annotated[
@@ -363,6 +378,16 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 ge=1,
                 description="Index only bindings visible at this line when set",
+            ),
+        ] = None
+        required_base_line: Annotated[
+            int | None,
+            m.Field(
+                ge=1,
+                description=(
+                    "Materialize external bases at this declaration line without "
+                    "restricting completed namespace visibility"
+                ),
             ),
         ] = None
         allow_conditional: Annotated[
@@ -644,10 +669,9 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         snapshot or project.
         """
 
-        snapshot: Annotated[
-            t.Port[p.Infra.WorkspaceSnapshot],
-            m.Field(exclude=True, description="The snapshot the census was read from"),
-        ]
+        snapshot: t.Port[p.Infra.WorkspaceSnapshot] = m.Field(
+            exclude=True, description="The snapshot the census was read from"
+        )
         project: Annotated[
             Path, m.Field(description="Absolute project root of the census")
         ]
@@ -667,13 +691,10 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             Mapping[str, frozenset[str]],
             m.Field(description="Misplaced member names by declaring letter"),
         ]
-        claims: Annotated[
-            t.Port[t.Infra.FacadeComponentClaims],
-            m.Field(
-                exclude=True,
-                description="Component methods with their composing facade targets",
-            ),
-        ]
+        claims: t.Port[t.Infra.FacadeComponentClaims] = m.Field(
+            exclude=True,
+            description="Component methods with their composing facade targets",
+        )
 
 
 __all__: list[str] = ["FlextInfraModelsRope"]

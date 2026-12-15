@@ -9,11 +9,12 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,8 +24,9 @@ class TestsFlextInfraSemanticConstantCutover:
     """Constant consumers resolve upstream bindings and cut over atomically."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("guarded", [False, True])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "upstream_import",
         [
             "from flext_core import c as core_c",
@@ -106,7 +108,10 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.that(source_path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("case", ["ambiguous", "cyclic"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["ambiguous", "cyclic"]
+    )
     def test_constant_consumers_reject_unproven_upstream_bindings(
         tmp_path: Path,
         case: str,
@@ -139,7 +144,9 @@ class TestsFlextInfraSemanticConstantCutover:
             path.write_text(source, encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match=case) as raised,
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=case
+            ) as raised,
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
@@ -151,8 +158,11 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("alias", ["c", "constants"])
-    @c.Tests.MARK.parametrize("guarded", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "alias", ["c", "constants"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("guarded", [False, True])
     def test_nonprefixed_constants_qualify_public_owners_without_value_dedupe(
         tmp_path: Path, alias: str, *, guarded: bool
     ) -> None:
@@ -316,7 +326,8 @@ class TestsFlextInfraSemanticConstantCutover:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "case", ["same-value", "different-value", "identity-depth"]
     )
     def test_nonprefixed_constants_reject_competing_publications_before_writes(
@@ -362,7 +373,9 @@ class TestsFlextInfraSemanticConstantCutover:
         )
         with (
             infra.rope_workspace(root) as rope,
-            u.Tests.raises(ValueError, match="ambiguous public owners"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="ambiguous public owners"
+            ),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
@@ -372,6 +385,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_namespace_publication_elects_the_declaring_owner(
         tmp_path: Path,
     ) -> None:
@@ -415,6 +429,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(rewritten[consumer], lacks="c.Tests")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_annotations_and_nesting_complete_in_one_atomic_cutover(
         tmp_path: Path,
     ) -> None:
@@ -473,6 +488,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=published)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nesting_replans_proposed_sources_without_publishing(
         tmp_path: Path,
     ) -> None:
@@ -511,6 +527,7 @@ class TestsFlextInfraSemanticConstantCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nesting_reports_every_module_without_an_owner_as_a_failure(
         tmp_path: Path,
     ) -> None:
@@ -537,6 +554,7 @@ class TestsFlextInfraSemanticConstantCutover:
 
     @staticmethod
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_final_constant_cutover_keeps_parenthesized_values_intact(
         tmp_path: Path,
     ) -> None:
@@ -571,7 +589,8 @@ class TestsFlextInfraSemanticConstantCutover:
         compile(updated, str(path), "exec")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "rule_id", ["require-uppercase-constant-name", "ban-mutable-constant-value"]
     )
     def test_constants_theme_selects_the_constant_consumer_phase(

@@ -1,7 +1,7 @@
 # Execution context
 
 <!--
-Revision 2026-12-12.1 supersedes 2026-12-09.4.
+Revision 2026-12-13.14 supersedes 2026-12-13.13.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
 
@@ -35,6 +35,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
   - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
+  - [Member guide projections](#member-guide-projections)
   - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
 - [SonarCloud exclusions](#sonarcloud-exclusions)
 - [Bootstrap credentials](#bootstrap-credentials)
@@ -43,6 +44,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
   - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
   - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
   - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
+  - [Runtime Verb Costs Measured 2026-12-12](#runtime-verb-costs-measured-2026-12-12)
   - [Candidate File-Effect Composition and Constant/Model Normalization](#candidate-file-effect-composition-and-constantmodel-normalization)
   - [Lazy Initializer Ownership and Transaction Failure Recovery](#lazy-initializer-ownership-and-transaction-failure-recovery)
 - [Check gate partitions](#check-gate-partitions)
@@ -67,6 +69,22 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 <!-- TOC END -->
 
 ## Runtime is the authority
+
+For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
+forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
+FLEXT Infra owns platform detection and the configured execution budget.
+Linux reads CPU and memory ceilings from the current cgroup and its ancestors.
+A process already inside both ceilings stays in its group. Otherwise a probe
+checks the effective user scope before launching, retaining tighter inherited
+limits. If verification is unavailable, the command runs once with a warning.
+A missing executable exits 127 without printing arguments.
+
+In-process CLI owners call `u.Infra.apply_verb_budget()` for the same niceness
+floor and tool parallelism limits. `u.Infra.capped_parallel_env(env)` returns
+the environment overrides without mutating the caller. The typed
+`config.Infra.execution_budget` owns both `nice_floor` and `max_parallel`.
+The Make admission queue still controls heavy gates. Keep bootstrap and
+internal recipes independent of the installed AI Hub.
 
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
@@ -387,6 +405,10 @@ escaped-byte diff. The diff remains bounded to 40 lines per destination and stat
 whether it was truncated; its digests always cover the complete bytes. Absence is
 distinct from an existing empty file. This diagnostic neither publishes a projection
 nor qualifies a partial diff as a complete artifact.
+CHECK compares the admitted normalized plans after verifying their original file
+and read-only input observations. APPLY publishes those same admitted bytes and
+modes. Neither path repeats normalization after admission; removing that duplicate
+work does not establish a measured performance improvement.
 
 The operator approved one narrow pre-proof QA change: expose a named prerequisite-only
 stage at the existing Docker proof template owner. It contains the declared operating
@@ -449,8 +471,9 @@ Within one Make evaluation or direnv activation, the shared readers authenticate
 the physical project and its Git root once. The bootstrap reader receives that
 Git root; the runtime reader receives the bootstrap root already elected from
 the original submodule declaration. These are distinct inputs, not aliases for
-one assumed repository root. Each reader still removes inherited Git selectors
-in its own subshell while retaining credential configuration. Outside an
+one assumed repository root. Git lists its repository-local variable names
+once per evaluation. Each reader uses those names to remove inherited Git
+selectors in its own subshell while retaining credential configuration. Outside an
 authenticated source composition, native UV elects the workspace and must satisfy
 both Git-scope and project containment.
 Make transports the roots through its override variables; direnv assigns them
@@ -516,41 +539,31 @@ toolchain nor a corrupt lock stops it:
    either is a host operation, outside project verbs.
 
 Setup runs `uv sync --frozen` in place on the physical `.venv`
-(operator decision `operator-decision-2026-11-13-venv-sync-in-place`): uv creates
-or updates the environment from the shared uv cache with the configured link
-mode. The source policy and checked-in setup and project projections in this
-checkout select `copy` after native generation.
-uv's [`clone` fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
-tries hardlinks before copies. A later install from the same cache can therefore
-change an existing environment's `st_nlink` and `st_ctime_ns`. Copy mode keeps
-package inodes independent while preserving the shared cache and the existing
-setup timeout. The earlier `flext-r3rs4` measurement found about 1 GB copied per
-environment, twice per upgrade; native setup qualification must still establish
-that cost stays inside its declared bound.
+under operator decision `operator-decision-2026-11-13-venv-sync-in-place`.
+The decision of 2026-12-13 selects `clone` in the source policy and its native
+setup and project projections. Each checkout retains its own environment.
 
-A sync that already satisfies the lock changes nothing. This repair does not
-migrate existing environments; a no-op sync preserves their installed files.
-Fresh CI and bootstrap environments in this checkout are configured to use the
-adopted copy default; other checkouts still require native projection adoption.
-Migration of existing environments remains an open prerequisite for claiming their inode
-isolation. The environment-provisioning owner still needs to define and qualify
-that migration path.
+Clone uses reflinks where the filesystem supports them. This avoids copying the
+shared package closure on the operator's btrfs cache. The earlier `flext-r3rs4`
+measurement found about 1 GB copied per environment, twice per upgrade, with
+`copy`. The shared cache and the existing setup timeout remain unchanged.
+
+uv's [clone fallback](https://github.com/astral-sh/uv/blob/0.13.9/crates/uv-fs/src/link.rs#L266-L281)
+tries hardlinks before copies. On such filesystems a later install from the same
+cache can change an existing environment's `st_nlink` and `st_ctime_ns`.
+Clone therefore provides no general guarantee of independent package inodes.
+
+A sync that already satisfies the lock preserves its installed files. This
+decision does not migrate existing environments. Fresh environments use the
+adopted clone policy after native projection, and existing environments receive
+it when uv actually installs packages. Each consumer checkout must adopt the
+updated producer through its own upgrade and generation.
+
 No run stages, copies or exchanges a second environment. The editable binding,
 its environment-owned receipt and the real Python/console validation follow the
-sync. Setup normally passes [`--compile-bytecode`](https://docs.astral.sh/uv/reference/cli/#uv-sync--compile-bytecode)
-so tests with deadlines avoid compiling dependencies on first import. GitHub-hosted
-Actions jobs defer compilation to the modules they actually import only when
-the repository, workflow path and job match one of these pairs.
-
-| Workflow in the current repository   | Job            |
-| ------------------------------------ | -------------- |
-| `.github/workflows/docs.yml`         | `docs-quality` |
-| `.github/workflows/release-plan.yml` | `release-plan` |
-| `.github/workflows/release.yml`      | `version`      |
-
-Local runs, self-hosted runners, test jobs and publication still precompile.
-The dependency selection and lock remain the same in all three exceptions.
-Measure setup and the following commands together to account for first imports.
+sync. Setup leaves bytecode compilation to the first import in every execution
+context. Measure setup and the commands that follow together to include the
+cost of those first imports.
 
 No sync targets a directory without its
 native environment marker or a Mise base interpreter. This contract supersedes the
@@ -830,6 +843,15 @@ Each independent consumer keeps its own physical `.venv`; attached members share
 their containing workspace's environment. Native source declarations never lend a
 supplier's environment. Refuse symlinked or foreign environments and serialize
 effects on the same physical runtime without requiring unrelated WIP to stop.
+Generated `setup` and `upg` hold one provision lock per host user,
+`provision.lock` beside the gate-admission queue in the per-user state home,
+for their whole operation. A second provisioning invocation waits for it;
+a nested provisioning call inside the held lock runs without waiting on itself.
+uv and Mise run with one job, and setup clones absent gitlinks one at a time.
+Simulated runs (`-n`, `-q`, `-t`) never take the lock. The lock is taken with
+the native `flock` (util-linux or busybox); a host without it fails before any
+effect. No admitted gate route invokes provisioning, so the order is always
+provision lock first, gate admission second.
 
 Required consumer TOML is read through the canonical typed document reader. A
 syntax failure retains the native parser exception and exact declaration path;
@@ -896,6 +918,75 @@ guides, site configuration, presentation metadata and stale generated API remova
 not admit that complete bundle. If the declared public operation cannot isolate
 the authorized destinations, leave projections unchanged and return the planned
 scope for an owner-level decision; do not invent a CLI selector or another renderer.
+
+When generation supplies candidate files, documentation derives metadata, module
+membership and public exports from that same candidate. Reuse the invocation's
+Rope source view through the bundle and API readers, including planned additions
+and removals. A physical `glob`, initializer read or pyproject read must not replace
+the supplied source authority. Keep the engine open only while rendering; the
+bundle retains bytes, destinations and physical source witnesses, not a live engine.
+Public tests compare literal expected artifacts for published and planned sources,
+preserve the input tree during planning, and still require subsequent generation
+and CHECK to find no drift.
+
+Ruff's first-party import classification also includes owned auxiliary namespaces
+from native source discovery and the candidate view, including custom namespaces.
+Production dependency analysis
+retains its narrower ownership; installed dependencies remain external. Normalizing
+the same candidate before and after publication must produce identical bytes.
+The final tooling context derives Ruff, Deptry and Pyrefly from that candidate.
+Deptry retains explicitly declared repository namespaces and admits a production
+package before its files exist on disk; auxiliary packages stay outside its
+production set. Reuse the existing namespace owner at both public context ingress
+and final scaffold projection, preserving the unchanged context on a repeated pass.
+`--isolated` controls configuration discovery, not filesystem package discovery;
+derive the explicit namespace list in the existing tooling owner instead of
+changing import order by hand or creating another normalization pass.
+
+A new declared project can still classify as `INTERNAL` before its manifest and
+sources exist. Admit its own initial scaffold only when the authenticated workspace
+contains both the project declaration and FLEXT provenance, with the same repository
+identity. Keep existing internal projects and third-party forks outside this
+exception. Do not change the global kind classifier to bootstrap generation.
+Member input loading uses the public Result `fold` to choose its failure or
+workspace branch. Preserve the complete failure with `from_failure(captured)`;
+execute the workspace owner only on success. `fold` dispatches directly, so owner
+exceptions still propagate. An exception-capturing combinator is not equivalent.
+The scaffold retains its validated project render context while planning sources.
+Only its final tooling runtime changes after candidate analysis; copy that field
+instead of deriving project, dependency, packaging and integration facts again.
+The final template, overlay, TOML formatting and file observations still run.
+The first plan must contain control artifacts and managed sources together;
+metadata-only publication followed by reclassification is not convergence.
+The pre-Python control cohort retains its existing seed outcome instead of
+discarding it and rendering the identical single target again. Reuse requires a
+one-node dependency order, the invoking root and repository identity, and no
+subprojects. Identity election, graph validation, provider scope, original witnesses
+and final admission still run. Workspaces with members retain ordered provider
+planning because their candidate manifests may change. The removed seed wrapper
+adds no replacement cache or DTO. Runtime savings require measured execution.
+
+Pyrefly consumes the injected source view at public context ingress and again
+through its existing phase after all source plans are known. Candidate presence
+does not require a manifest in that view. It outranks a template catalog marked
+complete: retired files and unselected template
+roots cannot enter the analysis scope. Resolve diagnostic exception roots through
+the same view, accepting planned additions and rejecting planned removals. Preserve
+native physical discovery when no candidate is supplied and preserve context
+identity when the final Ruff, Deptry and Pyrefly projections are unchanged.
+Public contract cases assert literal namespaces, includes and search precedence,
+unchanged versionable files during planning, publication parity and the guarded
+admission matrix. Plan tests materialize every returned immutable file through the
+existing public test utility. They do not add a second production-normalization
+pass to that planning contract. End-to-end consumers retain the production
+admission, normalization and publication path, with their existing oracles.
+The existing parsed document state carries path and payload between phase owners.
+Build normalization and dependency consolidation precede the tool phases; workspace
+members retain the development requirements elected by the workspace root. Parsing
+failures retain their original result, while phase exceptions preserve propagation.
+Do not use exception-capturing result transforms merely to shorten that boundary.
+The optional workspace-child enumeration still uses the existing physical topology;
+these local-source proofs do not establish discovery of members present only in a plan.
 
 Workflow admission errors report the rejected rows' declared input names and
 profile coverage against the typed required profile universe. A verb name alone
@@ -1093,6 +1184,10 @@ evidence. Ordinary type holders retain recursive namespace discovery, including
 empty holders and nested type declarations. This boundary does not remove an
 entity or any model/protocol field from its owning projection. Unresolved native
 ancestry still fails classification with its original cause.
+Alias-only composer election reads the elected module's existing AST, without
+rereading and reparsing its source. It retains the direct-module class filter;
+conditional declarations, candidate overlays and unchanged provider identities
+keep their existing public behavior.
 Within one synchronous supplier-discovery invocation and its unchanged native
 project, recursive discovery may reuse a nested class's classification only when
 the current parent-scope binding resolves to that exact native owner. The caller
@@ -2039,7 +2134,7 @@ nested plugin automatically: consumers load the installed entry-point declaratio
 Registering an auxiliary class is not equivalent to a directory-scoped conftest.
 
 Rule definitions and their generated baselines ship in the same producer artifact.
-Refresh them with `make mod-snapshots`; a source-checkout receipt does not validate a
+A source-checkout receipt does not validate a
 wheel that still contains older baselines. After adopting a new plugin declaration,
 reconcile installed metadata through `make setup` before running its consumer tests.
 
@@ -2067,10 +2162,18 @@ executed result durable: under xdist through the shutdown marker, in a single
 process by making the next item the session's last, which Testmon flushes on its
 teardown. The next `make tests` selects only the unexecuted remainder, so repeated
 invocations converge to a complete run that exits 0. No budget grows, no test is
-deselected, and the stop never waits for a batch-size flush. Infra inherits the
-catalog's native `load` scheduler and bounded dispatch so workers can reach
-their final teardown within the drain reserve. Checkout fixtures create private
-paths per worker and retain their declared pytest scopes. The explicitly
+deselected, and the stop never waits for a batch-size flush. Infra retains native
+`load` and bounded dispatch. Its own `config/tooling.yaml` limits this project's
+worker override to one, reusing module-scoped bootstrap templates in one process
+and avoiding competing planners inside each unchanged 20-second call limit.
+The packaged worker policy for other consumers remains unchanged. `loadscope`
+was rejected here: it queues whole groups, while the current shutdown reserve
+assumes only the running item plus the bounded dispatched chunk. A typed accepted
+option alone does not prove compatible deadline behavior. Checkout fixtures
+create private paths per case and retain their declared pytest scopes. Both incremental
+and coverage commands elect `-n 0` when the admitted budget is one or explicit
+serialization is requested; a single worker must not add an xdist child process.
+The explicitly
 requested `make tests-full` executes the complete
 applicable population once and records every item in Testmon without selecting,
 under the environment of its own marker scope. Locally that scope, and therefore
@@ -2258,6 +2361,12 @@ The `make setup` contract includes approving the `.envrc` with `direnv allow`.
 Every generated `direnv` invocation, in Make and in `.envrc` publication, runs the
 executable the project's locked Mise toolchain resolves (`mise which direnv`), never
 a `direnv` found on the caller's `PATH`.
+An activated verb in a checkout that was never provisioned (its physical
+interpreter is absent, so its `.envrc` was never authorized) runs that checkout's
+own `make setup` before entering `direnv`. A fresh worktree's first verb, or its
+commit hook whose setup row ADR-038 decision 7 admits only for changed setup
+inputs, therefore never stops on a blocked `.envrc`; a provisioned checkout skips
+the step at once and CI provisions before its verbs.
 Make verbs declare their activation requirement in `make.verbs`; activation is
 required by default before handlers and hooks. Activated verbs with custom hooks
 share the public runner after environment validation. Verbs without activation
@@ -2837,6 +2946,11 @@ reading a gate identity does not load the pytest execution or collection owners.
 The producer declares the Markdown collection plugin as a runtime dependency
 because its shipped pytest collection implementation imports that plugin.
 
+The pytest entry-point hooks live with their utility owners. Loading the
+registered plugin leaves the full utilities facade uncomposed. Explicit plugin
+selection uses the installed entry-point name, including when automatic plugin
+loading is disabled.
+
 An associated project installs from the lock and physical environment of its native
 UV workspace within the authenticated Git scope, while still tracking its own
 `uv.lock` for standalone installs and frozen CI (see below). Its `make setup` and
@@ -2909,10 +3023,9 @@ dependency hierarchy. Workspace `make upg` still processes every member in one p
 (operator ruling 2026-10-25): members in `.gitmodules` order,
 then the root (uv documents that `--upgrade` implies `--refresh`). No clean-tree,
 branch, gitlink or editable-HEAD-versus-lock preflight blocks native development,
-generation, installation or upgrade. The composition mechanism is a design whose
-verification questions are settled but
-whose implementation is pending (ADR-030 "Proposed design"); the running upgrade
-still relocks the root workspace in one native `uv lock --upgrade`. CI installs
+generation, installation or upgrade. The native `uv_lock_resolution` macro in
+`src/flext_infra/templates/project/base/tool_bootstrap_recipe.j2` resolves each
+governed member with a `pyproject.toml`, then the root. CI installs
 frozen locks and never relocks (tracker memory
 `operator-ruling-2026-10-24-ci-frozen-homologated-locks`); in the ADR-030 target,
 root CI installs the composed root lock, member CI the member's own committed lock,
@@ -2946,7 +3059,7 @@ generation input fails its prerequisite instead of triggering corrective generat
 inside upgrade. The declared lock platforms and release cooldown remain owned by
 the typed toolchain. The cooldown binds every resolver (operator decision
 2026-11-13): `codegen.toolchain.dependency_cooldown_days` renders the Mise
-`minimum_release_age`, every Dependabot cooldown and the relative `[tool.uv]`
+`minimum_release_age`, the generated Renovate `minimumReleaseAge` and the relative `[tool.uv]`
 `exclude-newer` span that pyproject conformance projects into each project, so a
 plain `uv lock` honours it and `uv.lock` records the span rather than a date.
 uv applies the span to registry distributions only; FLEXT members and `-dc` forks
@@ -2954,7 +3067,8 @@ resolve through git, URL or path sources at their pinned revisions. Registry
 packages that must resolve inside the window for a CVE or critical fix are declared
 once in `dependency_cooldown_exceptions` (package to advisory or reason), extended
 by a repository's own `config/codegen.yaml` overlay, and rendered as
-`exclude-newer-package` exemptions and Dependabot pip cooldown exclusions. Consumer
+`exclude-newer-package` exemptions and Renovate package rules that set
+`minimumReleaseAge` to null for the exempt packages. Consumer
 convergence and runtime acceptance are tracked separately by each consumer; this
 contract is not a publication receipt.
 
@@ -3091,6 +3205,12 @@ The import extractor's own coverage receipt must report a positive, unambiguous
 executed file count over all roots. Empty source trees and exclusions that prevent
 all execution therefore remain failures even when the native findings array is
 empty.
+The dependency repair changes requirement lists, which are resolution metadata,
+so only `make upg` runs it (`check run --gate-set upg`, over the freshly installed
+environment, before the non-upgrading relock of the same pass). The `make check`
+fix phase never selects it, and every check phase first runs the read-only
+`workspace verify-lock`, which names `make upg` when the lock is stale (FLEXT
+ADR-030 amendment 2026-12-12).
 Repairs receive the elected interpreter's import suppliers and its native lock
 through typed injection. Missing or ambiguous suppliers remain native findings;
 installed package names never establish applicability. Metadata election uses the
@@ -3159,6 +3279,12 @@ workspace and standalone modes. A generated member projection cannot omit a newl
 declared checkout. An absent management flag inherits participation; explicit values
 are parsed by Git's native boolean GET operation. A malformed value fails before
 provisioning and preserves Git's diagnostic; it never becomes an exclusion.
+Setup initializes every uninitialized governed gitlink and moves each clean governed
+member that `git submodule status` reports at another commit (`+`) to its recorded
+gitlink, so a new worktree or a merged integration tip needs no manual
+`git submodule update`. A member with tracked or untracked changes, or with a
+detached HEAD that no ref contains, fails setup loudly and stays untouched; a
+member on a branch keeps that branch and its commits.
 Run runtime actions through the root Make dispatcher. Its recipes use the
 setup-owned interpreter without selecting a member's lock for synchronization. Only
 setup provisions dependencies. A stale Git binding requires canonical
@@ -3210,8 +3336,8 @@ example the staged preview of `make check` loads the workspace layouts), so the 
 must not stop Git below the superproject; discovery from inside the member still ends
 at the member's own `.git`. A standalone checkout or linked worktree is its own
 `RUNTIME_ROOT`, so its ceiling stays at its own parent. The contract relies on
-`RUNTIME_ROOT` being a Git toplevel, which the renderer guarantees by rendering
-`REPOSITORY_ROOT_REL` as `.` (bead `flext-ce0q5`).
+`RUNTIME_ROOT` being a Git toplevel, which the generated runtime-root reader
+guarantees by resolving it with `git rev-parse --show-toplevel` (bead `flext-ce0q5`).
 
 An attached member remains governed by the superproject environment even when the
 superproject does not declare it as a native uv workspace member. Its own committed
@@ -3341,12 +3467,16 @@ prefix for these verbs.
   deadline of the pytest runner.
 - While the 1-minute load per host CPU read from `load_source` is above
   `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no waiter is admitted, even with no holder. The
-  snapshot path resolves from `make.admission.pressure_file` under
+  not normal, the host is hot and no batch waiter is admitted, even with no
+  holder. The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
-  the `pressure-warned` marker of the queue directory). A snapshot that exists but is
+  the `pressure-warned` marker of the queue directory), without an exception
+  traceback. A CI runner (`CI=Y` or `GITHUB_ACTIONS=true`) has no host-budget
+  owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
+  not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
+  2026-12-12); the load ceiling still applies. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
   has not been admitted after `admission_wait_seconds` (operator decision: the
   timeout is kept) fails with a
@@ -3356,10 +3486,11 @@ prefix for these verbs.
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
-  wrapped in `systemd-run --user`: doing it is a grave offense (operator order
-  2026-12-08), so there is no cgroup scope, no `MemoryMax` and no `CPUQuota`; the
-  Make admission prelude exports `PYTHON_CPU_COUNT` with the verb's declared CPUs and
-  `u.Infra.process_cpus` reads it.
+  wrapped in a transient service or scope launcher. Doing it is a grave offense
+  under the operator order of 2026-12-08. There is no cgroup scope,
+  `MemoryMax` or `CPUQuota`. The Make admission prelude exports
+  `PYTHON_CPU_COUNT` with the verb's declared CPUs, and `u.Infra.process_cpus`
+  reads it.
 - `u.Infra.pool_width`, `u.Infra.bounded_pool` and `u.Infra.worker_share` are the only
   owners of worker pools and CPU counts (rule `ban-unbounded-pool`, which covers
   `src/`, `tests/` and `scripts/`). A width declared elsewhere is only a request: the
@@ -3379,8 +3510,10 @@ prefix for these verbs.
   `batch`. An interactive waiter counts only interactive holders and waiters, so
   batch convergence, full forms and mod never hold a commit; a batch waiter counts
   only batch holders, so it never takes an interactive slot, and a batch gate run
-  under the marker fails loud. Workspace conflicts and the hot-host rule still
-  read every holder. The interactive wait is `interactive.admission_wait_seconds`.
+  under the marker fails loud. Workspace conflicts still read every holder.
+  Projected commit hooks are exempt from the host-load and pressure-snapshot
+  wait. Their FIFO, capacity, workspace conflict checks and
+  `interactive.admission_wait_seconds` still apply.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
@@ -3754,6 +3887,27 @@ Only successful resolution, installation and generation establish alignment.
 The platforms declared by `toolchain.mise_lockfile_platforms` compose the lock
 together with the platform of the machine running the upgrade, which Mise always
 includes.
+
+### Member guide projections
+
+The workspace owns `docs/guides`; a member never receives a copy of a root guide
+([FLEXT ADR-010, member guide link pages](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#member-guide-link-pages-amended-2026-12-12),
+operator decision 2026-12-12). For each root `docs/guides/<name>.md` each member
+receives a short link-page projection whose first two lines name the regeneration
+route and the workspace source. Its third line records
+`Projection digest: sha256:<hex>`, the digest of the projection's bytes without that
+line. The body carries the member title and one link to
+`https://github.com/flext-sh/flext/blob/<ref>/docs/guides/<name>.md`, where `<ref>` is
+the governance reference the bundle captured for that scope; a scope without one fails
+before effects. The page changes only with the root title, the guide set or that
+reference, so a root body change publishes nothing in members. The page is final
+before sealing: its body is wrapped at the member's configured Markdown width and its
+managed table of contents is already in place, so later normalization and the Markdown
+gates change no byte and the recorded digest stays valid. An attached member
+regenerates from the workspace source. A standalone checkout has no workspace source,
+so `make check` verifies each owned projection against its recorded digest instead: a
+hand-edited or unsealed projection fails closed and names the file. Guidance belongs
+in the workspace source, followed by regeneration from the workspace root.
 
 ### Generation Staging, Transaction Journals, and Modernization
 
@@ -4649,6 +4803,88 @@ and canonical defaults; closed domains use `c.StrEnum`, while free-form text sta
 open. Type narrowing and redundant conversions are not transport mechanisms.
 Conflicting observations still fail.
 
+### Runtime Verb Costs Measured 2026-12-12
+
+Measured on a 4-vCPU host at load 4.8 to 7.9, in a superproject worktree whose
+flext-infra (f4955853a4) and flext-core (150a35cdc) were at their `0.12.0-dev` tips,
+and in an ai-hub worktree at `origin/dev` 16282de80 bound with
+`make setup FLEXT=<worktree>`. Wall times at that load are indicative only; the
+process counts come from `strace -f -e trace=execve,chdir`, with one count per child
+PID and the failed `PATH` probes excluded, and do not depend on load.
+
+| Operation                                 | Wall   | Dominant cost                                                          |
+| ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
+| superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
+| ai-hub `make setup`                       | 43.1 s | uv sync and editable rebind                                            |
+| ai-hub `make setup FLEXT=<worktree>`      | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| `ai-hub --help`                           | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
+| `ai-hub wip status`                       | 9.8 s  | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s              |
+
+Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
+that touches a flext-infra letter builds about 2,300 Pydantic classes
+(`collect_model_fields` 1.5 s of profiled time). The generated
+`FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
+`FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
+(0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
+no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+pytest-testmon at module import. These are generator-owned; their repair belongs to
+the lazy-init and facade generator.
+
+Worktree registry: `git_list_worktrees` previously ran seven Git processes per
+storage-only primary row (common directory, Git directory, top-level, Git and common
+directory again, `gitdir` backpointer, inside-work-tree). It now reads each fact
+once: one `rev-parse` for the caller's common and Git directories and one for the
+primary checkout's work-tree flag, top-level, Git and common directories. The
+backpointer and the optional `core.worktree` read depend on those answers and stay
+separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 to
+301 processes; repeated same-directory commands drop from 101 to 38. The remaining
+repeats are 30 `git status --porcelain=2` spawned internally by one
+`git submodule status --recursive`, and paginated forge queries.
+
+Submodule paths: `git_submodule_paths` (consumed by ai-hub `wip_ports.submodule_paths`
+and the workspace-discovery scanner) previously ran `git submodule status --recursive`
+only to read paths. On the 31-member superproject that spawned 32 `submodule--helper`
+processes plus a `git status`, `rev-parse` and `describe` per member: 85 processes
+and 0.68 to 0.90 s (0.90 to 1.27 s under `strace`) at load 2.5 to 4.6.
+It now reads the index gitlinks with one
+`ls-files --stage -z` and maps them through `.gitmodules` with one `git config` per
+visited repository, descending only into initialized, unconflicted members that
+declare their own `.gitmodules`. The same call takes 6 processes (the interpreter,
+three GitPython `git version` probes, `ls-files` and `config`) and 0.016 to 0.021 s
+(0.020 to 0.063 s under `strace`).
+The facts are unchanged: a path is reported when its checkout carries `.git`, an
+unmapped gitlink fails as `git submodule status` fails, and the order is depth then
+text. `tests/unit/test_infra_git_submodule_paths.py` compares the result with Git's
+own recursive status on a real nested superproject.
+
+Small-project conform (`codegen conform --scope self --mode apply` of the
+packaged-data wheel fixture, one package with five facade families): a conform
+called in-process by a test enters no host admission queue. `codegen conform` is
+not an admitted route under ADR-032 (only `codegen generate`, `refactor mod` and
+the `workspace check/tests` routes are); the stage the logs call `admission` is
+candidate admission (normalization, staged preview and the fresh-import probe).
+Each conform spawned 265 processes. Two of the repeats are now read once:
+
+- The Git source inventory of a scope (`git ls-files --cached --others`, with
+  its work-tree probe) was read for every discovery bound to the run's native
+  project: 24 inventories for two scopes. The native project answers each scope
+  once per frozen read-only pass (`source_scope_inventory`), beside its frozen
+  module elections, and reads again after `rescan_sources` starts a new physical
+  epoch. Discoveries without a bound project still read directly.
+- A new file's Ruff normalization listed E501 rows explicitly and then ran the
+  destination's lint selection only to look for E501 again. When the explicit
+  listing reported no row for the returned bytes, the second run is skipped; a
+  rewrite of existing bytes reuses the codes of its original bytes instead of
+  reading them twice.
+
+Measured over nine interleaved conforms each (host load 8 to 9, 4 vCPU): 265 to
+212 processes per conform, child CPU 1.88 s to 1.57 s and in-process CPU 6.11 s to
+5.88 s. Wall time at that load did not move measurably (10.5 s both): the in-process
+remainder dominates it. Its largest parts are the facade projection (Rope inference
+of the external providers' class bases for each of the five facades, about 3.5 s
+wall), the protocol model projection (1.2 s), template rendering (1.1 s) and the
+admission-stage Ruff normalization, which still runs three passes per new file.
+
 ### Candidate File-Effect Composition and Constant/Model Normalization
 
 The exhaustive-enum contract action resolves each reference through the installed
@@ -5116,6 +5352,52 @@ No empty marker phase is invoked or converted to success. Zero execution is acce
 only as an integrity-checked cache hit with complete inventory/deselection accounting.
 The SQLite owner checkpoints and checks the integrity of that database before
 and after the run.
+The installed toolchain identity includes the full package version and its native
+PEP 610 provenance. For a noneditable local-directory installation, it also needs
+the installer's RECORD: a rebuild may change code without changing the version or
+the local URL. Editable paths keep their existing source-tracking semantics; Git
+receipts already distinguish immutable revisions. Missing or empty RECORD cannot
+establish this local installation's identity and must fail visibly. This is an
+incremental-selection requirement, not a claim that Python packaging universally
+requires RECORD. The [installed-project specification](https://packaging.python.org/en/latest/specifications/recording-installed-packages/)
+permits missing RECORD and unhashed entries; its content identifies the installer's
+recorded files, not unrecorded tampering after installation. Reuse the existing
+identity owner and its process cache; do not add a source crawler, parser or cache.
+
+The CI of head `7fb442c` built Infra 0.12.5 from the checkout's unchanged local URL.
+Its primary phase collected and deselected all 7,042 items; 40 explicit Make
+contracts passed. The additional selection collected 67, deselected two and selected
+65. JUnit retained 26 passed cases, including all four generated-project E2E, before
+the aggregate deadline interrupted the process (`raw_return_code=-9`,
+`timed_out=true`, receipt `20261214T044843.895816Z-10178`). The other 39 selected cases
+have no final result. The installed Testmon 2.4.1 source omits sysconfig library
+paths. This establishes an identity gap for rebuilt local noneditable packages,
+but does not prove that gap caused this run's empty primary selection. New slow
+contracts were explicitly selected. Keep that distinction until inventory and a
+real same-version reinstall establish the consumer behavior.
+
+Public identity tests use real on-disk distribution metadata and a fresh process
+for each observation. Seven rows cover Git revision, rebuilt and unchanged local
+RECORD, editable and registry preservation, and missing/empty local RECORD; the
+existing editable-path case remains. The eight identity cases passed in receipt
+`20261214T050956.716862Z-267`, before an unrelated upload-template assertion failed.
+This verifies the public fingerprint and refusal, not a complete install/reinstall
+Testmon scenario. After repairing the template's empty path line, five public
+upload, progress and first-plan cases passed in 29.70 seconds with zero captured
+warnings (`20261214T051120.883698Z-267`). The first-plan case took 16.85 seconds;
+neither that measurement nor the earlier runs proves a percentage speedup.
+
+Generated standalone consumers are a distinct CI operation: their four cases keep
+both shared bootstrap templates, private per-case trees, CHECK/docs, CLI and the
+generated tests. Infrastructure/plugin/planning and consumer selections retain
+every prior node exactly once. Both use the same job, environment and native Make
+route with unchanged deadlines and fail-fast behavior. Consumer triggers
+conservatively include the whole installed SDK, its configuration, locks and shared
+fixtures. This includes the runner, plugins and policy used by generated tests and
+admits new provider modules without another hand-maintained map.
+Grouping follows responsibility and lifecycle, never a case-count threshold; it
+does not demonstrate a reduction in total CI time or certify an incomplete run.
+
 When the runner records a suite interruption, a node may report setup and its
 call before teardown is interrupted. Keep those phases in the receipt. JUnit
 continues to count completed cases, and the incomplete run retains its native
@@ -5163,26 +5445,39 @@ or complete run captures the elected runtime version before its first phase
 and verifies that version at each launch.
 Projects without this election keep the ordinary checkout database.
 
-The toolchain cache key combines the OS, Python runtime and content hash of
-`uv.lock`, `mise.lock`, `pyproject.toml` and `.mise.toml`. Only an exact match
-restores. The single writer is the green scheduled or dispatched CI run on the
-integration or default branch. GitHub runs a schedule on the latest commit of the
-default branch. Its cron comes from `branch_policy.tool_cache_refresh_cron` in
-`codegen.yaml`. On a miss, that run saves the primary key returned by restore.
-Pull requests, reusable invocations, Docs and Release only restore, and the
-integration push runs no CI. A pull request restores caches of its base branch
-and the default branch
-([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)),
-so every scope has one writer and no PR-scoped copies of the same tools. The save
-condition starts with `success()`, never `always()` or `!cancelled()`. A failed
-restore, setup, gate or declared post-step, such as a project
-`uv cache prune --ci`, therefore publishes nothing. An existing key is immutable.
-A reusable call passes `inputs.ref` and keeps its caller's
-`github.workflow_ref`, so it cannot become a second writer. The dispatch-only
-matrix groups runs by workflow, event and ref without accessing a PR number.
+CI keeps three cache scopes keyed by OS and architecture. Mise adds hashes of
+`mise.lock` and `.mise.toml`; tool and analysis scopes also track `uv.lock`,
+`pyproject.toml` and the Python runtime. Mise and tool scopes restore only an
+exact key. Only direct manual CI on the integration or default branch, without
+a ref override, writes those scopes. The analysis scope
+(`make.clean.analysis_cache_dirs`, the Testmon
+database and the configuration receipts) restores by lock-hash prefix and is
+saved by every CI run, pull requests included, under a key that ends with the
+tested revision. Docs and Release only restore. A pull request restores caches
+of its base branch and the default branch
+([dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)).
+
+Saves run under `always()`: a failed gate still publishes the state it reached,
+and the manual `cache-maintenance` workflow (report, prune or purge) owns any
+cleanup beyond the automatic steps. Before saving, a successful setup minimizes
+the tool caches with `uv cache prune --ci` and `mise prune --yes` on the
+disposable GitHub-hosted runner. A restored Testmon database that fails SQLite
+`PRAGMA quick_check` is deleted with the other analysis paths before any gate
+reads it. After failed setup, eviction deletes only listed IDs matching a
+restored key and the run's ref. Empty listings do no work; API failures remain
+failures. Setup failure does not prove cache corruption. The
+[hosted tool cache boundaries](make-provisioning.md#hosted-tool-cache-boundaries)
+record the ownership and operational validation limits. After saving, each scope deletes
+the older entries of the same ref whose key differs from the one just saved.
+An existing key is immutable. A reusable call passes `inputs.ref` and keeps its
+caller's `github.workflow_ref`, so it cannot become a second tool writer.
 
 The shared `_fragments/toolchain_cache_paths.j2` manifest selects the immediate
-children of the uv and Mise directories before excluding `git-v*` and `shims`.
+children of the uv and Mise directories before excluding `git-v*` and `shims`,
+then re-selects `git-v*/db`: the locked Git objects stay cached for fixtures
+that materialize locked sources offline, while working-tree checkouts do not.
+A warm cache can install a locked Git dependency from its built wheel without
+fetching it, so the objects must travel with the cache.
 The [Actions cache resolver](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L43322)
 disables implicit descendants. Its [archive step](https://github.com/actions/cache/blob/55cc8345863c7cc4c66a329aec7e433d2d1c52a9/dist/save-only/index.js#L94082)
 passes the matched paths to tar. A matched parent would recursively archive even
@@ -5191,14 +5486,14 @@ shims. Preserve uv wheels, their extracted contents and relative links. Git
 history and working trees can dominate the archive for pinned Git dependencies.
 This filter changes the archive only. It never deletes files from a live cache.
 
-Check project post-steps before adopting the template. On Git-heavy projects
-verify [uv cache pruning](https://docs.astral.sh/uv/concepts/cache/) against a
-cold environment. `uv cache prune --ci` removes downloaded wheels and can discard
-extracted Git builds needed for offline reuse when clones are excluded. Measure
-with the locked uv version and the actual dependencies. A disposable runner
-can leave the cache intact or use ordinary `uv cache prune` for stale entries.
-Keep shared host caches outside project cleanup. Cache layout is an implementation
-detail of uv. Recheck the archive on a uv upgrade.
+`uv cache prune --ci` keeps wheels built from source, their metadata and the Git
+bucket, and removes downloaded pre-built wheels and unzipped built-wheel trees
+([uv cache](https://docs.astral.sh/uv/concepts/cache/)): a warm job downloads
+registry wheels again instead of restoring them. Offline tests run in the same
+job after setup, before the prune, so they still find every wheel. Measure restore
+plus setup time against a cold job with the locked uv version before changing
+this policy. Keep shared host caches outside project cleanup. Cache layout is an
+implementation detail of uv. Recheck the archive on a uv upgrade.
 
 Regenerate all workflows from the same producer revision with
 `flext-infra codegen conform --root . --what workflows --mode apply` and repeat
@@ -5212,16 +5507,16 @@ regresses, revert the manifest and regenerate writer and readers together.
 For a non-cancelled job, CI uploads the existing structured reports after at least
 one post-setup approval row has succeeded or failed. Its allowlist includes
 structured check summaries from successful checks, completed failures and interrupted
-operations. This upload also runs when no test workflow row is selected, preserving
-the check reports independently. Raw process and test logs remain outside that
-structured artifact.
-On failure, the existing failure artifact preserves the files produced under
-`make.gate_receipts_directory` and `make.testmon_cache.reports_directory`, provided
-a post-setup approval row has succeeded or failed. This includes the original suite,
-selection and inventory process outcomes, selection manifests, run context and
-accounting, cache integrity decisions, Markdown reconciliation and raw logs actually
-produced. A later custom post-step failure retains these diagnostics even when
-the approval rows succeeded.
+operations. Both the normal upload and the existing failure upload use the same
+`gate_receipt_globs.j2` allowlist. It also includes the pytest JUnit, run context,
+accounting, selection plan, selection and inventory manifests, selection and suite
+outcomes, and before/after cache integrity receipts actually produced under
+`make.testmon_cache.reports_directory`. The normal upload retains these on a green
+zero-execution cache hit as well as on failure. It also runs when no test workflow
+row is selected, preserving check reports independently. Raw process/test logs,
+profiles, coverage databases and arbitrary JSON files stay outside both uploads;
+other diagnostics retain their local report owners. A later custom post-step
+failure retains the declared receipts even when the approval rows succeeded.
 A setup failure alone does not trigger this upload.
 Generation publication receipts include the latest
 receipt and immutable transaction history, retaining written, retained, attempted and
@@ -5811,6 +6106,14 @@ findings with captured states between complete physical verification barriers.
 AST replacements publish through the authenticated file-plan boundary, then reuse
 the import normalizer on only the rewritten files. Unused imports and formatting
 are normalized before the next mod check; normalization failures remain blocking.
+Native scanner output stages inside the artifact store declared by
+`c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH`. Publication and retention use that same
+owner; atomic publication still rejects different filesystems. Each temporary
+directory context owns its stage cleanup. Retention removes only expired,
+unreferenced regular files and never enters or deletes staging directories owned
+by another operation. Exercise the real scan, published bytes and retained stage
+through the public API under the
+[native proof procedure](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/guides/codemod-rules.md#tests-and-snapshots).
 Failed AST or semantic passes retain accepted writes for fix-forward. They propagate
 the operation's failure or first exception without restoring an earlier repository
 inventory. Each publication still validates its planned files and expected source
@@ -6108,6 +6411,14 @@ owning composition and preserve its consumed capabilities; do not hand-reorder
 the generated root, drop a capability, or suppress the native C3 failure.
 Generation must retain a jointly valid ancestry for dependent facades before
 publication. A failure while importing that aggregate does not prove any gate ran.
+An ordinary facade whose normalized text equals both its previously proved module
+and the current candidate source reuses that same C3 proof. Every preceding
+ownership, initializer, provider and normalization check still runs. A changed
+rendering keeps its final proof; a recomposed domain also keeps its enclosing
+consumer checks. This is invocation-local proof reuse, not a new cache. The public
+regression changes only a candidate provider to an impossible C3 diamond while
+the facade stays identical, expects refusal, then verifies view restoration and
+unchanged physical sources. No timing improvement is established without a run.
 Native composition ownership includes both domain superclasses and published
 class members supplied by that domain. A facade that publishes input entities
 through aliases retains its authored identity and nested declarations.

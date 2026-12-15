@@ -25,7 +25,6 @@ class FlextInfraDocsGeneratorBundle:
     type _DocsPresentationInputs = tuple[
         p.Infra.CodegenBootstrapSource | None,
         tuple[p.Infra.CodegenFilePlan, ...],
-        tuple[p.Infra.CodegenFilePlan, ...],
     ]
     type _DocsRenderedInventory = tuple[
         list[_DocsScopeArtifacts], tuple[p.Infra.CodegenFilePlan, ...]
@@ -35,18 +34,18 @@ class FlextInfraDocsGeneratorBundle:
     def _presentation_metadata(
         scopes: Sequence[p.Infra.DocScope],
         declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
-    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Prepare only authorial YAML and the owned pyproject locale leaf.
 
         Returns:
             Exact metadata plans, without Python or tooling source planning.
 
         """
-        result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        result_type = r[tuple[m.Infra.CodegenFilePlan, ...]]
         ownership = u.Infra.pyproject_managed_file()
         if ownership.failure:
             return result_type.from_failure(ownership)
-        plans: list[p.Infra.CodegenFilePlan] = []
+        plans: list[m.Infra.CodegenFilePlan] = []
         declared = {plan.path: plan for plan in declared_files}
         for root in dict.fromkeys(scope.path for scope in scopes):
             declaration = u.Infra.load_repository_declaration_inputs(root)
@@ -164,8 +163,10 @@ class FlextInfraDocsGeneratorBundle:
         cls,
         request: p.Infra.DocsGenerateRequest,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[p.Infra.DocsGenerationBundle]:
-        """Render one inventory from the live workspace sources.
+        """Render one inventory from the authenticated candidate sources.
 
         Returns:
             The rendered bundle, or its original input or rendering failure.
@@ -176,7 +177,7 @@ class FlextInfraDocsGeneratorBundle:
             return r[p.Infra.DocsGenerationBundle].from_failure(roots)
         repository_root = roots.value[0]
         rendered = cls._rendered_scope_inventory(
-            repository_root, request, declared_files
+            repository_root, request, declared_files, source_project=source_project
         )
         if rendered.failure:
             return r[p.Infra.DocsGenerationBundle].from_failure(rendered)
@@ -192,13 +193,16 @@ class FlextInfraDocsGeneratorBundle:
         repository_root: Path,
         request: p.Infra.DocsGenerateRequest,
         declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[FlextInfraDocsGeneratorBundle._DocsRenderedInventory]:
         """Resolve the docs scopes, their governance source and artifacts.
 
         Args:
             repository_root: Repository root owning the docs inventory.
             request: Canonical docs generation request.
-            declared_files: Managed candidate effects supplying presentation metadata.
+            declared_files: Managed candidate effects supplying sources and metadata.
+            source_project: Invocation-owned engine reused for candidate analysis.
 
         Returns:
             The rendered scope artifacts, or the first resolution failure.
@@ -239,11 +243,21 @@ class FlextInfraDocsGeneratorBundle:
         governance = cls._governance_source(repository_root)
         if governance.failure:
             return result_type.from_failure(governance)
-        rendered = cls._rendered_scopes(
-            repository_root,
-            scopes.value,
-            (governance.value, published_metadata, contract_files),
+        declared = u.Infra.codegen_compose_file_plans(
+            (*declared_files, *metadata.value, *contract_files), ordered=True
         )
+        with u.Infra.workspace_candidate_project(
+            repository_root,
+            declared_files=declared,
+            project_roots=tuple(dict.fromkeys(scope.path for scope in scopes.value[1])),
+            source_project=source_project,
+        ) as candidate:
+            rendered = cls._rendered_scopes(
+                repository_root,
+                scopes.value,
+                (governance.value, declared),
+                source_project=candidate,
+            )
         if rendered.failure:
             return result_type.from_failure(rendered)
         return result_type.ok((rendered.value, published_metadata))
@@ -314,8 +328,9 @@ class FlextInfraDocsGeneratorBundle:
         presentation: FlextInfraDocsGeneratorBundle._DocsPresentationInputs = (
             None,
             (),
-            (),
         ),
+        *,
+        source_project: p.Infra.RopeProject,
     ) -> p.Result[list[_DocsScopeArtifacts]]:
         """Render one docs artifact set per selected scope.
 
@@ -324,10 +339,10 @@ class FlextInfraDocsGeneratorBundle:
 
         """
         selected, aggregate = scopes
-        governance_source, metadata_files, declared_files = presentation
+        governance_source, declared_files = presentation
         projections = {
             plan.project: plan
-            for plan in metadata_files
+            for plan in declared_files
             if plan.path.name == c.PYPROJECT_FILENAME
         }
         selected = tuple(
@@ -343,6 +358,7 @@ class FlextInfraDocsGeneratorBundle:
             aggregate = tuple(
                 u.Infra.scope_from_sources(
                     scope,
+                    metadata_projection=projections.get(scope.path),
                     governance_source=governance_source,
                     declared_files=declared_files,
                 )
@@ -362,6 +378,7 @@ class FlextInfraDocsGeneratorBundle:
                     scope,
                     repository_root=repository_root,
                     aggregate_scopes=aggregate,
+                    source_project=source_project,
                 )
             except SyntaxError as exc:
                 return r[list[_DocsScopeArtifacts]].fail(
@@ -535,18 +552,12 @@ class FlextInfraDocsGeneratorBundle:
                 page.value.rstrip("/").removesuffix(c.GIT_DIR_NAME)
                 == c.Infra.GITHUB_REPO_URL
             ):
-                branch = u.Infra.resolve_integration_branch(
+                return u.Infra.resolve_integration_branch(
                     repository_root,
                     policy_branch=inputs.spec.branch_policy.integration_branch,
                     inputs=inputs,
                 )
-                if branch.failure:
-                    return result_type.from_failure(branch)
-                return result_type.ok(branch.value)
-        family = cls._family_governance_ref(repository_root, inputs)
-        if family.failure:
-            return result_type.from_failure(family)
-        return result_type.ok(family.value)
+        return cls._family_governance_ref(repository_root, inputs)
 
     @classmethod
     def _family_governance_ref(

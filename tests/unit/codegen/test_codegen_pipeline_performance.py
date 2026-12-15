@@ -15,6 +15,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from tests import c, tm, u
 
@@ -22,8 +23,8 @@ _PROJECT_COUNT = c.Tests.GEN_PIPELINE_PROJECT_COUNT
 _MODULES_PER_PROJECT = c.Tests.GEN_PIPELINE_MODULES_PER_PROJECT
 
 
-@c.Tests.MARK.performance
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.performance
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenPipelinePerformance:
     """Benchmark gen pipeline wall-clock and memory on a synthetic workspace."""
 
@@ -57,6 +58,7 @@ class TestsFlextInfraCodegenPipelinePerformance:
             repository_root=repository_root, project_scope_roots=tuple(projects)
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_wall_clock_under_threshold(self, tmp_path: Path) -> None:
         """Benchmark: lazy-init generation on synthetic workspace < 30s."""
         generator = self._build_synthetic_workspace(tmp_path)
@@ -73,6 +75,7 @@ class TestsFlextInfraCodegenPipelinePerformance:
             ),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_peak_memory_under_500mb(self, tmp_path: Path) -> None:
         """Benchmark: Peak memory < 500MB for gen pipeline."""
         generator = self._build_synthetic_workspace(tmp_path)
@@ -93,6 +96,7 @@ class TestsFlextInfraCodegenPipelinePerformance:
             ),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_initializers_are_directly_compilable(
         self,
         tmp_path: Path,
@@ -106,6 +110,7 @@ class TestsFlextInfraCodegenPipelinePerformance:
             if plan.desired_content is not None:
                 compile(plan.desired_content, str(plan.path), "exec")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repeat_run_is_byte_idempotent(self, tmp_path: Path) -> None:
         """Benchmark: second gen run produces identical output (cache warm)."""
         generator = self._build_synthetic_workspace(tmp_path)

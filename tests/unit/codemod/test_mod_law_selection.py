@@ -8,12 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli
 from flext_infra.codemod import FlextInfraModGateEngine, FlextInfraModTextGateEngine
 from tests import c, t, tm, u
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraModLawSelection:
     """Drive the public ``refactor mod`` route and law expansion facade.
 
@@ -39,6 +40,7 @@ class TestsFlextInfraModLawSelection:
         return frozenset().union(*claims.values()), claims
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unselected_run_is_refused(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -54,6 +56,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(source.read_bytes(), eq=original)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_law_fails_loud(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -75,6 +78,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(console.out + console.err, has="no active owner claims")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_laws_expand_to_every_planned_rule_claiming_them(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -96,6 +100,7 @@ class TestsFlextInfraModLawSelection:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_without_the_law_gets_an_empty_plan(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -119,6 +124,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(console.out + console.err, has="no planned rule")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unselected_verdict_does_not_fail_a_selected_run(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -147,6 +153,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_scan_binds_other_rules_only_where_the_selection_matches(
         mod_workspace: Path,
     ) -> None:
@@ -186,6 +193,7 @@ class TestsFlextInfraModLawSelection:
         tm.that(report.rule_plan, eq=focused)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_rule_keeps_the_generated_utilities_it_references(
         mod_workspace: Path,
     ) -> None:

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.gates import FlextInfraGatesDuplication
@@ -22,6 +23,7 @@ class TestsFlextInfraGateRegistry:
     """Tests for ``FlextInfraGateRegistry``."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_every_allowed_gate_resolves_in_registry() -> None:
         """Test every allowed gate resolves in registry."""
         registry = FlextInfraGateRegistry.default()
@@ -31,11 +33,13 @@ class TestsFlextInfraGateRegistry:
             tm.ok(gate_cls is not None and gate_cls.gate_id == gate_id)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_vocabulary_is_the_whole_registry() -> None:
         """Every registered gate checks read-only, the formatters included."""
         tm.that(frozenset(c.Infra.CANONICAL_GATE_IDS), eq=c.Infra.ALLOWED_GATES)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_default_and_fixable_are_subsets_of_check_vocabulary() -> None:
         """Default, CI, commit and fixable gates stay in the check vocabulary."""
         make = config.Infra.codegen.make
@@ -50,6 +54,7 @@ class TestsFlextInfraGateRegistry:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fixable_gate_vocabulary_matches_the_registry() -> None:
         """The Make fixable-gate vocabulary equals the gates that declare can_fix.
 
@@ -71,11 +76,17 @@ class TestsFlextInfraGateRegistry:
             if (gate_cls := registry.get(gate_id)) is not None and gate_cls.can_fix
         }
         # The fix phase of `make check` owns every mutating check-gate EXCEPT
-        # the fmt-owned formatters (single pass: one operation per tool per phase).
+        # the fmt-owned formatters (single pass: one operation per tool per phase)
+        # and the upg-owned resolution-metadata repairs (ADR-030: only `make upg`
+        # changes requirements, in the pass that locks).
         fmt_owned = set(config.Infra.codegen.make.fmt_gates)
+        upg_owned = set(c.Infra.UPG_REPAIR_GATE_IDS)
         tm.that(
-            set(config.Infra.codegen.make.check_gates_fixable), eq=mutating - fmt_owned
+            set(config.Infra.codegen.make.check_gates_fixable),
+            eq=mutating - fmt_owned - upg_owned,
         )
+        tm.ok(upg_owned <= mutating)
+        tm.ok(c.Infra.DEPS in upg_owned)
         tm.ok(fmt_owned & set(c.Infra.CANONICAL_GATE_IDS) <= mutating)
         tm.ok(fmt_owned <= mutating)
         # `format` applies only in the formatting phase of `make check`; the
@@ -84,6 +95,7 @@ class TestsFlextInfraGateRegistry:
         tm.ok(c.Infra.FORMAT in c.Infra.CANONICAL_GATE_IDS)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_registry_exposes_the_canonical_gate() -> None:
         """Test registry exposes the canonical gate."""
         gate = FlextInfraGateRegistry.default().create("duplication", Path.cwd())

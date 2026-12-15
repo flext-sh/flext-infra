@@ -18,9 +18,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from tests import c, config, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
@@ -82,16 +83,24 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
         return repository, package
 
     @staticmethod
-    def _documents(repository: Path) -> Mapping[str, t.JsonMapping]:
-        """Render the letter-binding law documents of the project.
+    def _documents(
+        repository: Path,
+    ) -> tuple[Mapping[str, t.JsonMapping], Mapping[str, t.JsonMapping]]:
+        """Render the letter-binding rules and their native project utilities.
 
         Returns:
-            The import-header documents keyed by id.
+            The import-header rules and utility documents, each keyed by id.
 
         """
         with u.Infra.codemod_workspace_snapshot(repository) as snapshot:
             facts = u.Infra.codemod_package_export_facts(snapshot, repository)
-            return u.Infra.codemod_import_header_rules(snapshot, repository, facts)
+            rules = u.Infra.codemod_import_header_rules(snapshot, repository, facts)
+            utilities = {
+                **u.Infra.codemod_own_package_utilities(snapshot, repository),
+                **u.Infra.codemod_facade_package_utilities(snapshot, repository),
+                **u.Infra.codemod_package_export_utilities(snapshot, repository),
+            }
+        return rules, utilities
 
     @staticmethod
     def _apply(repository: Path, sources: Path, law: str | None = None) -> None:
@@ -101,13 +110,12 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
         staged: those claiming it, and those claiming none, which receive the
         renderer's laws.
         """
+        rules, utilities = (
+            TestsFlextInfraCodemodFamilyLetterUpstreamElection._documents(repository)
+        )
         documents = {
             identity: document
-            for identity, document in (
-                TestsFlextInfraCodemodFamilyLetterUpstreamElection._documents(
-                    repository
-                ).items()
-            )
+            for identity, document in rules.items()
             if law is None
             or "metadata" not in document
             or (
@@ -127,7 +135,13 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
                 {"ruleDirs": ["rules"], "utilDirs": ["utils"]},
             )
         )
-        (catalog / "utils").mkdir(parents=True, exist_ok=True)
+        for identity, rule in utilities.items():
+            tm.ok(
+                u.Cli.yaml_dump(
+                    catalog / "utils" / f"{identity}.yml",
+                    u.Infra.codemod_native_utility_document(identity, rule),
+                )
+            )
         for identity, document in documents.items():
             tm.ok(u.Cli.yaml_dump(catalog / "rules" / f"{identity}.yml", document))
         for _pass in range(2):
@@ -146,6 +160,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_each_family_module_binds_the_upstream_exposing_its_reads(
         tmp_path: Path,
     ) -> None:
@@ -171,6 +186,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_an_own_root_binding_is_rebound_upstream_under_each_law(
         tmp_path: Path,
     ) -> None:
@@ -209,6 +225,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
                 )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_read_of_the_own_namespace_fails_loud(tmp_path: Path) -> None:
         """No upstream exposes the own facade's namespace: no binding is elected."""
         repository, _package = (
@@ -216,5 +233,7 @@ class TestsFlextInfraCodemodFamilyLetterUpstreamElection:
                 tmp_path, ("Probe", "fetch_logger")
             )
         )
-        with u.Tests.raises(ValueError, match="no composed upstream exposes `u`"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="no composed upstream exposes `u`"
+        ):
             TestsFlextInfraCodemodFamilyLetterUpstreamElection._documents(repository)

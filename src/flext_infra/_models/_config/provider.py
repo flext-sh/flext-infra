@@ -49,7 +49,7 @@ class FlextInfraModelsConfigProvider:
             m.Field(description="Provider key owning URL and branch"),
         ]
         kind: Annotated[
-            c.Infra.ProjectKind,
+            t.DocumentInput[c.Infra.ProjectKind],
             m.Field(
                 description=(
                     "Governance kind declared for this repository; never "
@@ -74,7 +74,7 @@ class FlextInfraModelsConfigProvider:
         """Global branch policy shared by every provider."""
 
         ci_trigger_branches: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -85,18 +85,8 @@ class FlextInfraModelsConfigProvider:
                 ),
             ),
         ]
-        tool_cache_refresh_cron: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "POSIX cron schedule of the generated CI run on the default "
-                    "branch, the single writer of the shared tool cache; pull "
-                    "requests only restore it."
-                ),
-            ),
-        ]
         preservation_ref_namespaces: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -183,7 +173,7 @@ class FlextInfraModelsConfigProvider:
             ),
         ]
         repositories: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Selected repositories granted contents-read only",
@@ -231,7 +221,7 @@ class FlextInfraModelsConfigProvider:
         _KNOWN_HOSTS_FIELD_COUNT: ClassVar[int] = 3
 
         known_hosts: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -241,16 +231,18 @@ class FlextInfraModelsConfigProvider:
         ]
 
         paths: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Submodule paths to init before make setup",
             ),
         ]
         deploy_keys: Annotated[
-            tuple[
-                (FlextInfraModelsConfigProvider.CiPrivateSubmoduleDeployKeySpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigProvider.CiPrivateSubmoduleDeployKeySpec),
+                    ...,
+                ]
             ],
             m.Field(min_length=1, description="Ordered deploy-key materializations"),
         ]

@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraCli, codegen, config
+import flext_infra
+from flext_infra import FlextInfraCli, config
+from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, tm, u
 
 if TYPE_CHECKING:
@@ -19,7 +21,7 @@ class TestsFlextInfraWorkflowDocumentContract:
     """Generated workflows contain executable jobs in valid YAML documents."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_workflows_publish_the_complete_declared_surface(
         tmp_path: Path,
     ) -> None:
@@ -36,7 +38,7 @@ class TestsFlextInfraWorkflowDocumentContract:
         )
 
         surface = c.Infra.CodegenConformSurface.WORKFLOWS
-        contract = codegen.FlextInfraCodegenConform.Generate.surface_contract(
+        contract = FlextInfraCodegenConform.Generate.surface_contract(
             surface,
             codegen=config.Infra.codegen,
         )

@@ -9,8 +9,16 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraGitService
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
+
+# Real Git subprocesses dominate every case: the removal receipt measured
+# 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
+# alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
+# whole module is slow-marked because the overrun follows load variance, not
+# one case.
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitFacetWorktreeStatus:
@@ -191,7 +199,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed.value)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("private_commit", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "private_commit", [False, True]
+    )
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         git_submodule_lane: tuple[Path, Path],
         *,
@@ -256,11 +266,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("ignored", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
         ignored: bool,
+        preflight: bool,
     ) -> None:
         repository, lane = git_nested_submodule_lane
         (lane / "member" / "nested" / "dirty.txt").write_text(
@@ -268,7 +280,13 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             encoding="utf-8",
         )
 
-        result = u.Infra.git_remove_clean_worktree(repository, lane)
+        result = (
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, allow_dirty_root=True
+            )
+            if preflight
+            else u.Infra.git_remove_clean_worktree(repository, lane)
+        )
 
         tm.fail(result, has="ignored file" if ignored else "dirty nested submodule")
         tm.that(lane.is_dir(), truth=True)
@@ -317,7 +335,7 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "bytecode",
         ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
     )
@@ -341,7 +359,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("layer", ["untracked", "staged", "ignored"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "layer", ["untracked", "staged", "ignored"]
+    )
     def test_remove_clean_worktree_refuses_dirty_worktree(
         tmp_path: Path,
         layer: str,
@@ -562,7 +582,9 @@ class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("position", ["head", "reflog", "old-side"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "position", ["head", "reflog", "old-side"]
+    )
     def test_detached_commit_survives_until_referenced(
         tmp_path: Path,
         position: str,
@@ -585,7 +607,9 @@ class TestsFlextInfraGitWorktreePreservation:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("resource", ["receipt", "orphan-bytecode"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "resource", ["receipt", "orphan-bytecode"]
+    )
     def test_cache_tag_protects_evidence_and_orphan_code(
         tmp_path: Path,
         resource: str,
@@ -615,13 +639,13 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     """Worktree retirement accounts for every ignored path it removes."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("blocking", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
     def test_remove_clean_worktree_receipt_balances_every_ignored_path(
         tmp_path: Path,
         *,
         blocking: bool,
     ) -> None:
-        """Every ignored path is counted per class, or every blocker is listed."""
+        """Every ignored path is counted; small blocker lists identify all paths."""
         repository = u.Tests.git_repository(tmp_path)
         (repository / ".gitignore").write_text(
             "__pycache__/\ntool-cache/\n*.local\n", encoding="utf-8"
@@ -663,9 +687,212 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
+    def test_remove_clean_worktree_bounds_the_ignored_preservation_diagnostic(
+        tmp_path: Path,
+    ) -> None:
+        """Keep all unclassified files while returning a short blocker sample."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "*.local\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "ignored-lane")
+        paths = tuple(lane / f"{index:02}.local" for index in range(12))
+        for path in paths:
+            path.write_text("operator data\n", encoding="utf-8")
+
+        result = u.Infra.git_remove_clean_worktree(repository, lane)
+
+        tm.fail(result, has="12 of 12 ignored files require preservation")
+        diagnostic = tm.not_none(result.error)
+        tm.that(diagnostic, has=str(paths[0]))
+        tm.that(diagnostic, has="4 more")
+        tm.that(str(paths[-1]) in diagnostic, eq=False)
+        tm.that(
+            [path.read_text(encoding="utf-8") for path in paths],
+            eq=["operator data\n"] * len(paths),
+        )
+
+    @staticmethod
+    def test_retirement_classifies_the_intact_checkout_before_any_removal(
+        tmp_path: Path,
+    ) -> None:
+        """A refusal leaves copies, bytecode, reports, and unknown data in place."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "env/\n.reports/\n",
+            encoding="utf-8",
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "runtime-lane")
+        relative_source = Path("env/module.py")
+        for checkout in (repository, lane):
+            source = checkout / relative_source
+            source.parent.mkdir()
+            source.write_bytes(b"VALUE = 1\n")
+        bytecode = Path(cache_from_source(str(lane / relative_source)))
+        bytecode.parent.mkdir()
+        bytecode.write_bytes(b"bytecode")
+        report = lane / ".reports" / "evidence.json"
+        report.parent.mkdir()
+        report.write_bytes(b"receipt")
+        unknown = lane / "env" / "operator.dat"
+        unknown.write_bytes(b"unknown")
+        artifacts = (lane / relative_source, bytecode, report, unknown)
+        before = tuple(path.read_bytes() for path in artifacts)
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+        )
+
+        tm.fail(refused, has="2 of 4 ignored files require preservation")
+        tm.that(tuple(path.read_bytes() for path in artifacts), eq=before)
+        backup = tmp_path / "preserved"
+        backup.mkdir()
+        report.rename(backup / report.name)
+        unknown.rename(backup / unknown.name)
+
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository,
+                lane,
+                accept_retained_ignored=True,
+            )
+        )
+
+        tm.that(receipt.regenerable_bytecode, eq=1)
+        tm.that(receipt.retained_elsewhere, eq=1)
+        tm.that((repository / relative_source).read_bytes(), eq=before[0])
+        tm.that((backup / report.name).read_bytes(), eq=b"receipt")
+        tm.that((backup / unknown.name).read_bytes(), eq=b"unknown")
+        tm.that(lane.exists(), eq=False)
+
+    @staticmethod
+    def test_declared_retirement_keeps_independent_repos_and_unknown_files(
+        tmp_path: Path,
+    ) -> None:
+        """Only the declared file can retire, after both blockers are preserved."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            ".reports/\n*.local\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "declared-lane")
+        report = lane / ".reports" / "derived.json"
+        nested = report.parent / "independent"
+        nested.mkdir(parents=True)
+        u.Tests.git_run(nested, "init")
+        owned = nested / "actor.txt"
+        owned.write_bytes(b"staged")
+        u.Tests.git_run(nested, "add", owned.name)
+        index = (nested / ".git" / "index").read_bytes()
+        owned.write_bytes(b"working")
+        report.write_bytes(b"derived")
+        other = lane / "private.local"
+        other.write_bytes(b"undeclared")
+
+        def declared(relative: str) -> bool:
+            return relative.startswith(".reports/")
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository, lane, declared_ignored=declared
+        )
+
+        tm.fail(refused, has="2 of 3 ignored files require preservation")
+        tm.that(report.read_bytes(), eq=b"derived")
+        tm.that(owned.read_bytes(), eq=b"working")
+        tm.that((nested / ".git" / "index").read_bytes(), eq=index)
+        tm.that(other.read_bytes(), eq=b"undeclared")
+
+        preserved = nested.rename(tmp_path / "preserved-repository")
+        retained = other.rename(tmp_path / other.name)
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, declared_ignored=declared
+            )
+        )
+
+        tm.that(receipt.ignored, eq=1)
+        tm.that(receipt.regenerable_declared, eq=1)
+        tm.that((preserved / owned.name).read_bytes(), eq=b"working")
+        tm.that((preserved / ".git" / "index").read_bytes(), eq=index)
+        tm.that(retained.read_bytes(), eq=b"undeclared")
+        tm.that(lane.exists(), eq=False)
+
+    @staticmethod
+    def test_retirement_retains_live_external_report_symlink_targets(
+        tmp_path: Path,
+    ) -> None:
+        """Only opted-in report links with surviving targets can retire."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            ".reports\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "report-links")
+        external = tmp_path / "retained.json"
+        external.write_bytes(b"retained")
+        root_link = lane / ".reports"
+        root_link.symlink_to(external)
+        nested_link = lane / ".hypothesis" / ".reports"
+        nested_link.parent.mkdir()
+        nested_link.symlink_to(Path("../../retained.json"))
+
+        regular = lane / "cache" / ".reports" / "evidence.json"
+        regular.parent.mkdir(parents=True)
+        regular.write_bytes(b"evidence")
+        peer = repository / regular.relative_to(lane)
+        peer.parent.mkdir(parents=True)
+        peer.write_bytes(b"evidence")
+        internal = regular.with_name("internal.json")
+        internal.symlink_to(regular)
+        broken = regular.with_name("broken.json")
+        broken.symlink_to(tmp_path / "missing.json")
+
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(repository, lane),
+            has="5 of 5 ignored files require preservation",
+        )
+
+        def declared(relative: str) -> bool:
+            return relative in {
+                internal.relative_to(lane).as_posix(),
+                broken.relative_to(lane).as_posix(),
+            }
+
+        refused = u.Infra.git_remove_clean_worktree(
+            repository,
+            lane,
+            accept_retained_ignored=True,
+            declared_ignored=declared,
+        )
+        tm.fail(refused, has="3 of 5 ignored files require preservation")
+        for blocker in (regular, internal, broken):
+            tm.that(str(blocker) in (refused.error or ""), truth=True)
+        tm.that(regular.read_bytes(), eq=b"evidence")
+        tm.that(internal.readlink(), eq=regular)
+        tm.that(broken.readlink(), eq=tmp_path / "missing.json")
+        tm.that(root_link.read_bytes(), eq=b"retained")
+        tm.that(nested_link.read_bytes(), eq=b"retained")
+
+        regular.rename(tmp_path / regular.name)
+        internal.unlink()
+        broken.unlink()
+        (receipt,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=True
+            )
+        )
+        tm.that(receipt.ignored, eq=2)
+        tm.that(receipt.retained_elsewhere, eq=2)
+        tm.that(lane.exists(), eq=False)
+        tm.that(external.read_bytes(), eq=b"retained")
+
+    @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
-        with u.Tests.raises(m.ValidationError, match="unbalanced retirement receipt"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="unbalanced retirement receipt"
+        ):
             m.Infra.GitIgnoredRetirementReceipt(
                 root=tmp_path,
                 ignored=3,
@@ -677,7 +904,9 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
         """A repeated blocker cannot stand in for an ignored path left unclassified."""
-        with u.Tests.raises(m.ValidationError, match="duplicate preserved path"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="duplicate preserved path"
+        ):
             m.Infra.GitIgnoredRetirementReceipt(
                 root=tmp_path,
                 ignored=2,
@@ -685,3 +914,68 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
                 regenerable_cache=0,
                 preserved=("a.local", "a.local"),
             )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "inside_git", [True, False], ids=["git", "plain"]
+    )
+    def test_files_matching_selects_visible_files_by_pattern(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        *,
+        inside_git: bool,
+    ) -> None:
+        """Git-ignored files are never selected; patterns filter the rest."""
+        # The redirected make-test TMPDIR can sit inside the superproject
+        # worktree; ceiling the discovery at the case root so the plain case
+        # exercises the documented outside-a-worktree path.
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+        for name in c.Infra.GIT_REPOSITORY_ENV_KEYS:
+            monkeypatch.delenv(name, raising=False)
+        if inside_git:
+            tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=tmp_path)))
+        for relative in ("pkg/mod.py", "pkg/notes.txt", "build/gen.py", "tests/t.py"):
+            tm.ok(u.Cli.ensure_dir((tmp_path / relative).parent))
+            tm.ok(u.Cli.files_write_text(tmp_path / relative, ""))
+        tm.ok(u.Cli.files_write_text(tmp_path / ".gitignore", "build/\n"))
+
+        result = u.Infra.git_files_matching(
+            tmp_path, includes=["*.py"], excludes=["tests/*"]
+        )
+
+        tm.ok(result)
+        visible = ["pkg/mod.py"] if inside_git else ["build/gen.py", "pkg/mod.py"]
+        tm.that(
+            [path.relative_to(tmp_path.resolve()).as_posix() for path in result.value],
+            eq=visible,
+        )
+
+    @staticmethod
+    def test_files_matching_root_ignores_a_foreign_repository(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A foreign GIT_DIR cannot redirect a root-scoped selection."""
+        foreign = tmp_path / "foreign"
+        tm.ok(u.Cli.ensure_dir(foreign))
+        tm.ok(u.Infra.git_init(m.Infra.GitRepoRequest(repo_root=foreign)))
+        tm.ok(u.Cli.files_write_text(foreign / "only.py", ""))
+        root = tmp_path / "root"
+        tm.ok(u.Cli.ensure_dir(root / "pkg"))
+        tm.ok(u.Cli.files_write_text(root / "pkg" / "mod.py", ""))
+        monkeypatch.setenv("GIT_DIR", str(foreign / ".git"))
+        monkeypatch.setenv("GIT_WORK_TREE", str(foreign))
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(root.parent))
+
+        result = u.Infra.git_files_matching(root, includes=["*.py"])
+
+        tm.ok(result)
+        tm.that(
+            [path.relative_to(root.resolve()).as_posix() for path in result.value],
+            eq=["pkg/mod.py"],
+        )
+
+    @staticmethod
+    def test_files_matching_fails_for_missing_root(tmp_path: Path) -> None:
+        """A root that is not a directory fails instead of selecting nothing."""
+        tm.fail(u.Infra.git_files_matching(tmp_path / "missing", includes=["*.py"]))

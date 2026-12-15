@@ -75,7 +75,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             node: ast.AST,
             parents: Mapping[int, ast.AST],
         ) -> None:
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 for statement in node.body:
                     if isinstance(statement, ast.Assign):
                         self._register_alias(node, statement)
@@ -123,7 +123,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
         ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
             current = parents.get(id(node))
             while current is not None:
-                if isinstance(current, ast.FunctionDef | ast.AsyncFunctionDef):
+                if isinstance(current, c.Infra.AST_FUNCTION_TYPES):
                     return current
                 current = parents.get(id(current))
             return None

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from functools import cached_property
 from keyword import iskeyword
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from flext_cli import m, u
 
@@ -27,7 +27,7 @@ class FlextInfraModelsConfigTemplates:
     class CodegenVscodeSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed editor declarations shared by target and artifact planning."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         settings: Annotated[
             t.Infra.SettingsPairs,
@@ -43,7 +43,7 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = None
         relative_runtime_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Settings whose runtime token binds to a raw relative path "
@@ -60,7 +60,7 @@ class FlextInfraModelsConfigTemplates:
         )
 
         stripped_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "VS Code keys actively stripped from the settings projection "
@@ -71,7 +71,7 @@ class FlextInfraModelsConfigTemplates:
         ] = ()
 
         stripped_map_keys: Annotated[
-            Mapping[str, tuple[str, ...]],
+            Mapping[str, t.DocumentInput[tuple[str, ...]]],
             m.Field(description="Retired keys inside language-specific setting maps"),
         ] = m.Field(
             default_factory=u.empty(Mapping[str, tuple[str, ...]]),
@@ -149,7 +149,7 @@ class FlextInfraModelsConfigTemplates:
     class ManagedFileOwnership(FlextInfraModelsConfigContract.ConfigContract):
         """Path-independent ownership shared by declarations and planned views."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         owner: Annotated[t.NonEmptyStr, m.Field(description="Canonical owner")]
         tracking: Annotated[
@@ -175,15 +175,15 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = 0o644
         conflict_sections: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Dotted sections rendered by the canonical owner"),
         ] = ()
         preserve_project_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Authored PEP 621 project keys retained on merge"),
         ] = ()
         overwrite_project_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="PEP 621 project keys replaced by generation"),
         ] = ()
 
@@ -229,10 +229,10 @@ class FlextInfraModelsConfigTemplates:
     class TemplateDeclarationSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Path-independent template body stored under one destination key."""
 
-        model_config = m.ConfigDict(extra="forbid")
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         source: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(
                 description="Source relative to the selected template or package root",
             ),
@@ -252,11 +252,11 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = None
         source_closure: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[t.Infra.DocumentPath, ...]],
             m.Field(description="Complete package-relative resource source closure"),
         ] = ()
         enforce: Annotated[
-            t.Infra.EnforcementIds,
+            t.DocumentInput[t.Infra.EnforcementIds],
             m.Field(
                 description=(
                     "Enforcement law ids the generated projection itself enforces"
@@ -264,11 +264,11 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = ()
         requires_artifacts: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Catalog destination keys required by this artifact"),
         ] = ()
         profiles: Annotated[
-            tuple[c.Infra.MakeProfile, ...],
+            t.DocumentInput[tuple[t.DocumentInput[c.Infra.MakeProfile], ...]],
             m.Field(min_length=1, description="Profiles that consume the artifact"),
         ]
         ownership: Annotated[
@@ -438,14 +438,16 @@ class FlextInfraModelsConfigTemplates:
     class TemplatesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """The single ordered catalog of generated artifacts and authored seeds."""
 
-        model_config = m.ConfigDict(
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
             extra="forbid",
             serialize_by_alias=True,
             validate_by_alias=True,
             validate_by_name=False,
         )
 
-        root: Annotated[Path, m.Field(description="Package-relative template root")]
+        root: Annotated[
+            t.Infra.DocumentPath, m.Field(description="Package-relative template root")
+        ]
         catalog: Mapping[
             t.NonEmptyStr,
             FlextInfraModelsConfigTemplates.TemplateDeclarationSpec,
@@ -579,7 +581,9 @@ class FlextInfraModelsConfigTemplates:
     class ManagedFileSpec(ManagedFileOwnership):
         """One declared file governed by generation and tracking policy."""
 
-        path: Annotated[Path, m.Field(description="Repository-relative file path")]
+        path: Annotated[
+            t.Infra.DocumentPath, m.Field(description="Repository-relative file path")
+        ]
 
         @m.model_validator(mode="after")
         def _validate_runtime_tracking(self) -> Self:

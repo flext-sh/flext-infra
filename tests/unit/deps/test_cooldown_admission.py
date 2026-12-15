@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.deps import FlextInfraCooldownAdmission
 from tests import c, m, tm, u
 
@@ -19,6 +20,7 @@ class TestsFlextInfraDepsCooldownAdmission:
     """Only the bounds ``[tool.flext.upg]`` names follow the lock."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_record_bounds_follows_the_lock_once(tmp_path: Path) -> None:
         """Owned floor and pin take the locked version; authored lines stay."""
         u.Tests.initialize_git_repo(tmp_path)

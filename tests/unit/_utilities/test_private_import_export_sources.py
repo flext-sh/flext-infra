@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from tests import c, tm, u
 
@@ -19,8 +20,10 @@ class TestsFlextInfraPrivateImportExportSources:
     """Keep alias bindings and unknown export computations distinct."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("materialized", [False, True])
-    @c.Tests.MARK.parametrize("dynamic", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "materialized", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dynamic", [False, True])
     def test_supplied_alias_exports_preserve_physical_and_virtual_semantics(
         tmp_path: Path, *, materialized: bool, dynamic: bool
     ) -> None:

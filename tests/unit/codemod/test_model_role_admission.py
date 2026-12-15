@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
-from tests import c, p, tm, u
+from tests import p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModelRoleAdmission:
@@ -39,7 +40,8 @@ class TestsFlextInfraModelRoleAdmission:
         return partitions
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "project_name",
         [
             "flext-core",
@@ -51,7 +53,9 @@ class TestsFlextInfraModelRoleAdmission:
             "acme-app",
         ],
     )
-    @c.Tests.MARK.parametrize("surface", ["src", "namespace"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", ["src", "namespace"]
+    )
     def test_model_role_follows_payload_identity_not_base_spelling(
         tmp_path: Path,
         project_name: str,
@@ -172,6 +176,7 @@ class TestsFlextInfraModelRoleAdmission:
         tm.that(before, eq=["native-model-contracts-preserved"])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_model_family_admission_keeps_other_family_diagnostics(
         declaration_workspace: tuple[Path, Path],
     ) -> None:

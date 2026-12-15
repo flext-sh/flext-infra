@@ -9,6 +9,7 @@ from __future__ import annotations
 from difflib import unified_diff
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, tm, u
 from tests.unit.pyproject_conform_topology_support import (
@@ -21,7 +22,7 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
 ):
     """Prove overlay-owned development entries are preserved and re-derived."""
 
-    @c.Tests.MARK.parametrize("attached", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_retired_development_requirements_do_not_reappear(
         self,
         *,
@@ -87,6 +88,41 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             u.Tests.toml_strings_at(merged, "project", "dependencies"),
             eq=(requirement,),
         )
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "group", ["dev", "codegen"]
+    )
+    def test_overlay_keeps_authored_requirements_after_derived_slots(
+        self,
+        group: str,
+    ) -> None:
+        """Moving a CUSTOM value cannot transfer another item's generated tag."""
+        requirement = "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
+        header = (
+            '[project]\nname = "workspace"\nversion = "1.0.0"\n[dependency-groups]\n'
+        )
+        template = f"{header}{group} = []\n"
+        source = (
+            f"{header}{group} = [\n"
+            '    "hypothesis>=6",\n'
+            '    "derived-old>=1", # flext: derived member environment\n'
+            f'    "{requirement}",\n'
+            "]\n"
+        )
+        expected = {"hypothesis>=6", requirement}
+        merged = tm.ok(u.Infra.overlay_preserved(template, source))
+        workspace = self._workspace()
+        conformed = self._conform(merged, workspace=workspace)
+        tm.that(
+            set(u.Tests.toml_strings_at(conformed, "dependency-groups", group)),
+            eq=expected,
+        )
+        repeated = tm.ok(u.Infra.overlay_preserved(template, conformed))
+        tm.that(
+            set(u.Tests.toml_strings_at(repeated, "dependency-groups", group)),
+            eq=expected,
+        )
+        tm.that(self._conform(repeated, workspace=workspace), eq=conformed)
 
     def test_overlay_preserves_custom_values_and_rederives_owned_members(
         self,
@@ -274,3 +310,66 @@ class TestsFlextInfraPyprojectConformOverlayOwnership(
             u.Tests.toml_strings_at(merged, "dependency-groups", "dev"),
             eq=("hypothesis>=6",),
         )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "group", ["dev", "codegen"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "include_floor", [False, True]
+    )
+    def test_overlay_keeps_authored_trivia_beside_removed_derived_entries(
+        cls,
+        group: str,
+        *,
+        include_floor: bool,
+    ) -> None:
+        """Removing a derived slot retains adjacent authored comments and literals."""
+        requirement = "fixture-kept @ git+https://example.invalid/fixture-kept.git@line"
+        marker = "# Keep the documented compatibility floor"
+        header = (
+            '[project]\nname = "workspace"\nversion = "1.0.0"\n[dependency-groups]\n'
+        )
+        floors = ("new-floor>=1",) if include_floor else ()
+        template = f"{header}{group} = {tm.ok(u.Cli.json_dumps(list(floors)))}\n"
+        source = (
+            f"{header}{group} = [\n"
+            f"    'hypothesis>=6', {marker}\n"
+            '    "derived-old>=1", # flext: derived member environment\n'
+            f'    "{requirement}",\n'
+            "]\n"
+        )
+        merged = tm.ok(u.Infra.overlay_preserved(template, source))
+        overlay_floors = floors if group == "codegen" else ()
+        tm.that(
+            u.Tests.toml_strings_at(merged, "dependency-groups", group),
+            eq=(*overlay_floors, "hypothesis>=6", requirement),
+        )
+        tm.that(merged, has="'hypothesis>=6'")
+        groups = tm.not_none(
+            u.Cli.toml_table_child(
+                tm.not_none(u.Cli.toml_parse_text(merged)),
+                c.Infra.DEPENDENCY_GROUPS,
+            )
+        )
+        tm.that(
+            u.Cli.toml_array_item_comments(groups, group),
+            eq=(*("" for _ in overlay_floors), marker, ""),
+        )
+        repeated = tm.ok(u.Infra.overlay_preserved(template, merged))
+        tm.that(repeated, eq=merged)
+        if group == "dev":
+            workspace = cls._workspace(role=cls._ROLE.STANDALONE)
+            conformed = tm.ok(
+                u.Infra.pyproject_conform(
+                    merged,
+                    workspace=workspace,
+                    required_dev_dependencies=floors,
+                    uv_resolution=cls._toolchain_resolution(),
+                    options=cls._conform_options(workspace),
+                )
+            )
+            tm.that(
+                set(u.Tests.toml_strings_at(conformed, "dependency-groups", group)),
+                eq={*floors, "hypothesis>=6", requirement},
+            )

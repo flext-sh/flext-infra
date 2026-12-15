@@ -19,6 +19,7 @@ import tomllib
 import typing as _typing
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import ClassVar, cast, is_protocol, override
 
@@ -45,6 +46,7 @@ from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 from flext_infra._utilities._git import FlextInfraUtilitiesGitignore
 from flext_infra._utilities._protocol_models import (
     FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
@@ -76,6 +78,7 @@ class _SourceFieldProjection:
 
 class FlextInfraUtilitiesModelsProtocol(
     FlextInfraUtilitiesModelsProtocolBootstrapSources,
+    FlextInfraUtilitiesModelsProtocolProjectionCache,
 ):
     """Own the existing projector while its native semantic cutover is completed."""
 
@@ -108,21 +111,33 @@ class FlextInfraUtilitiesModelsProtocol(
         are hidden from the projection that renders the sources, so no facade
         or export composes them.
 
+        An unchanged input set is served from the content-addressed
+        projection cache, which replays the projection's warnings.
+
         Returns:
             Relative protocol mirror sources and the relative modules to retire,
             or the source inventory failure.
 
         """
-        projection = cls._ModelProtocolProjection(
-            repository_root, source_project, package_name=package_name
-        )
-        return projection.sources().map(
-            lambda rendered: (
-                cls._with_mirror_package_initializers(
-                    rendered, repository_root, source_project
-                ),
-                projection.retired_projections,
+
+        def project() -> p.Result[
+            tuple[Mapping[Path, str], frozenset[Path], tuple[str, ...]]
+        ]:
+            projection = cls._ModelProtocolProjection(
+                repository_root, source_project, package_name=package_name
             )
+            return projection.sources().map(
+                lambda rendered: (
+                    cls._with_mirror_package_initializers(
+                        rendered, repository_root, source_project
+                    ),
+                    projection.retired_projections,
+                    tuple(projection.diagnostics),
+                )
+            )
+
+        return cls.cached_protocol_projection(
+            repository_root, source_project, package_name, project
         )
 
     @classmethod
@@ -362,6 +377,8 @@ class FlextInfraUtilitiesModelsProtocol(
             ] = {}
             # Generated protocol modules whose models are all gone.
             self.retired_projections: frozenset[Path] = frozenset()
+            # Warnings this projection emitted; a cache hit replays them.
+            self.diagnostics: list[str] = []
             self.source_protocol_rewrites: dict[
                 Path, tuple[p.Infra.SourceRewrite, ...]
             ] = {}
@@ -371,6 +388,30 @@ class FlextInfraUtilitiesModelsProtocol(
             ] = {}
             self.source_model_facade_protocols: dict[str, str] = {}
             self.source_model_facade_import_roots: frozenset[str] = frozenset()
+            # Invocation-local: one facade owner's published attributes resolve
+            # once, shared by every root walk of the run.
+            self.source_facade_attributes: dict[
+                str,
+                list[
+                    tuple[
+                        str,
+                        p.Infra.RopePyName,
+                        p.Infra.RopePyObject | None,
+                    ]
+                ],
+            ] = {}
+            # Invocation-local: a native class's elected identity resolves once.
+            self.source_class_identities: dict[str, tuple[str, str]] = {}
+            # Invocation-local: one facade ownership walk per package.
+            self.source_model_facade_results: dict[
+                str,
+                tuple[
+                    dict[str, str],
+                    dict[str, str],
+                    dict[str, str],
+                    frozenset[str],
+                ],
+            ] = {}
             self.source_model_facade_model_routes: dict[str, str] = {}
             self.source_model_frozen: dict[str, bool] = {}
             self.source_model_root_annotations: dict[str, ast.expr] = {}
@@ -564,16 +605,21 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(value)
+            remembered = self.source_class_identities.get(identity)
+            if remembered is not None:
+                return remembered
             _module, separator, declaration = identity.partition("::")
             if not separator or not declaration:
                 message = "source class has no native declaration identity"
                 raise ValueError(message)
-            return (
+            elected = (
                 FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
                     value.get_module(), source_project=self.project
                 ),
                 declaration,
             )
+            self.source_class_identities[identity] = elected
+            return elected
 
         def source_model_declarations(self) -> tuple[tuple[str, str, Path], ...]:
             """Pair native models with existing contracts or planned projections.
@@ -687,10 +733,12 @@ class FlextInfraUtilitiesModelsProtocol(
                         # does not expose has no projection owner; it is
                         # reported and skipped, never a reason to abort the
                         # whole census.
-                        u.Cli.warning(
+                        diagnostic = (
                             "protocol inventory skips a non-importable "
-                            f"model module: {model_module}",
+                            f"model module: {model_module}"
                         )
+                        self.diagnostics.append(diagnostic)
+                        u.Cli.warning(diagnostic)
                         continue
                     tree = ast.parse(
                         self.project.source_text(source_path), filename=str(source_path)
@@ -2273,7 +2321,7 @@ class FlextInfraUtilitiesModelsProtocol(
                                 if isinstance(symbol, ast.Name)
                                 else symbol.attr
                                 for symbol in ast.walk(alias.value)
-                                if isinstance(symbol, (ast.Name, ast.Attribute))
+                                if isinstance(symbol, c.Infra.AST_NAME_REFERENCE_TYPES)
                             }
                             matched = sorted(
                                 named & (sibling_names | global_model_names)
@@ -2320,7 +2368,7 @@ class FlextInfraUtilitiesModelsProtocol(
                         named = {
                             symbol.id if isinstance(symbol, ast.Name) else symbol.attr
                             for symbol in ast.walk(alias.value)
-                            if isinstance(symbol, (ast.Name, ast.Attribute))
+                            if isinstance(symbol, c.Infra.AST_NAME_REFERENCE_TYPES)
                         }
                         matched = sorted(named & (sibling_names | global_model_names))
                         if not matched or not isinstance(alias.name, ast.Name):
@@ -2377,7 +2425,7 @@ class FlextInfraUtilitiesModelsProtocol(
                             for target in node.targets
                             if isinstance(target, ast.Name)
                         )
-                    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                         names.add(node.name)
             return frozenset(names)
 
@@ -2397,7 +2445,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 isinstance(statement, ast.Assign)
                 and len(statement.targets) == 1
                 and isinstance(statement.targets[0], ast.Name)
-                and isinstance(statement.value, (ast.Name, ast.Attribute))
+                and isinstance(statement.value, c.Infra.AST_NAME_REFERENCE_TYPES)
             ):
                 return ast.fix_missing_locations(
                     ast.TypeAlias(
@@ -2734,6 +2782,13 @@ class FlextInfraUtilitiesModelsProtocol(
                 )
                 raise ValueError(message)
 
+        @cached_property
+        def source_root_model(self) -> p.Infra.RopePyObject:
+            """Resolve the Pydantic root base once for this projection."""
+            return self.qualified_name(
+                self.project, "RootModel", module_name="pydantic"
+            ).get_object()
+
         def _source_root_model_annotation(
             self, model: ast.ClassDef, tree: ast.Module, path: tuple[str, ...]
         ) -> ast.expr | None:
@@ -2746,9 +2801,7 @@ class FlextInfraUtilitiesModelsProtocol(
             owner = self.project.get_module(self.source_module_names[id(tree)])
             for part in path:
                 owner = self._source_class(owner.get_attribute(part))
-            root = self.qualified_name(
-                self.project, "RootModel", module_name="pydantic"
-            ).get_object()
+            root = self.source_root_model
             for base in model.bases:
                 if not isinstance(base, ast.Subscript):
                     continue
@@ -2777,7 +2830,7 @@ class FlextInfraUtilitiesModelsProtocol(
             configs = [
                 statement.value
                 for statement in node.body
-                if isinstance(statement, (ast.AnnAssign, ast.Assign))
+                if isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES)
                 and statement.value is not None
                 and (
                     (
@@ -2957,6 +3010,18 @@ class FlextInfraUtilitiesModelsProtocol(
                 Unique public model routes paired with their structural ports.
 
             """
+            remembered = self.source_model_facade_results.get(package_name)
+            if remembered is not None:
+                (
+                    remembered_owners,
+                    remembered_protocol_routes,
+                    remembered_model_routes,
+                    remembered_import_roots,
+                ) = remembered
+                self.source_model_protocol_routes = remembered_protocol_routes
+                self.source_model_facade_model_routes = remembered_model_routes
+                self.source_model_facade_import_roots = remembered_import_roots
+                return remembered_owners
             module = self.project.get_module(f"{package_name}.models")
             facade = module.get_attribute("m").get_object()
             protocol_facade = (
@@ -2990,14 +3055,42 @@ class FlextInfraUtilitiesModelsProtocol(
                 for route, targets in model_routes.items()
                 if len(targets) == 1
             }
-            return {
+            elected = {
                 route: next(iter(targets))
                 for route, targets in owners.items()
                 if len(targets) == 1
             }
+            self.source_model_facade_results[package_name] = (
+                elected,
+                self.source_model_protocol_routes,
+                self.source_model_facade_model_routes,
+                self.source_model_facade_import_roots,
+            )
+            return elected
+
+        def _source_facade_attributes(
+            self,
+            owner: p.Infra.RopeSourceClass,
+        ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
+            """Pair each owner attribute with the object it publishes, once.
+
+            The result is cached on the invocation by the owner's native
+            identity: every facade root walk shares one resolution.
+
+            Returns:
+                Each attribute name, binding and published object.
+
+            """
+            identity = FlextInfraUtilitiesRopeRuntime.native_object_identity(owner)
+            remembered = self.source_facade_attributes.get(identity)
+            if remembered is not None:
+                return remembered
+            attributes = self._source_facade_attributes_uncached(owner)
+            self.source_facade_attributes[identity] = attributes
+            return attributes
 
         @staticmethod
-        def _source_facade_attributes(
+        def _source_facade_attributes_uncached(
             owner: p.Infra.RopeSourceClass,
         ) -> list[tuple[str, p.Infra.RopePyName, p.Infra.RopePyObject | None]]:
             """Pair each owner attribute with the object it publishes.
@@ -4476,10 +4569,14 @@ class FlextInfraUtilitiesModelsProtocol(
                             names = set()
                     for name in names & roots:
                         unbound.setdefault(name, self.source_module_names[id(tree)])
+            # A model this destination projects is a sibling contract of the
+            # same holder: its bare name is bound wherever the holder reads it.
+            projected = {node.name for node, _path, _tree in classes}
             unbound = {
                 name: module
                 for name, module in unbound.items()
-                if name not in self.source_family_classes
+                if name not in projected
+                and name not in self.source_family_classes
                 and name not in FlextInfraUtilitiesCodegenNamespace.facade_families()
             }
             if unbound:
@@ -4814,6 +4911,8 @@ class FlextInfraUtilitiesModelsProtocol(
         ) -> tuple[tuple[str, ast.expr], ...]:
             """Bind an ancestor's parameters through authenticated native bases.
 
+            Explicit specializations must match the declared parameter count.
+
             Returns:
                 Source parameter names paired with descendant-scope annotations.
 
@@ -4848,6 +4947,10 @@ class FlextInfraUtilitiesModelsProtocol(
                     if isinstance(base, ast.Subscript)
                     else ()
                 )
+                # A bare base introduces no explicit substitutions.
+                parameters = (
+                    declaration.type_params if isinstance(base, ast.Subscript) else ()
+                )
                 arguments = tuple(
                     (
                         parameter.name,
@@ -4860,11 +4963,11 @@ class FlextInfraUtilitiesModelsProtocol(
                         ),
                     )
                     for parameter, value in zip(
-                        declaration.type_params, actual, strict=False
+                        parameters,
+                        actual,
+                        strict=True,
                     )
-                    if isinstance(
-                        parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple
-                    )
+                    if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
                 )
                 if parent is ancestor:
                     return arguments
@@ -5207,7 +5310,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 declarations.append((definition, tuple(qualified.split(".")), tree))
                 for method in definition.body:
                     if not isinstance(
-                        method, (ast.FunctionDef, ast.AsyncFunctionDef)
+                        method, c.Infra.AST_FUNCTION_TYPES
                     ) or not self._source_is_port_method(method, ancestor, tree):
                         continue
                     projected = self._source_method_declaration(
@@ -5233,7 +5336,7 @@ class FlextInfraUtilitiesModelsProtocol(
             local = {
                 parameter.name
                 for parameter in method.type_params
-                if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
+                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
             }
             bindings = tuple(
                 (name, value) for name, value in arguments if name not in local
@@ -5392,7 +5495,9 @@ class FlextInfraUtilitiesModelsProtocol(
                 TypeError: A required callable annotation is absent.
 
             """
-            projected = copy.deepcopy(method)
+            # Only new attributes are assigned on the projection; the shared
+            # tree is never mutated, so a shallow copy is the whole need.
+            projected = copy.copy(method)
             decorators = self._source_method_decorators(method, scope)
             if decorators is None:
                 return None
@@ -5929,10 +6034,7 @@ class FlextInfraUtilitiesModelsProtocol(
             return instance_wrapper or (
                 isinstance(value, ast.Name)
                 and len(declaration.type_params) == 1
-                and isinstance(
-                    declaration.type_params[0],
-                    ast.TypeVar | ast.TypeVarTuple | ast.ParamSpec,
-                )
+                and isinstance(declaration.type_params[0], c.Infra.AST_TYPE_PARAM_TYPES)
                 and value.id == declaration.type_params[0].name
             )
 
@@ -6917,13 +7019,13 @@ class FlextInfraUtilitiesModelsProtocol(
             shadowed = {
                 name
                 for statement in (*tree.body, *model.body)
-                if not isinstance(statement, ast.Import | ast.ImportFrom)
+                if not isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 for name in cls._source_bound_names(statement)
             }
             ambiguous_imports = {
                 name
                 for statement in tree.body
-                if isinstance(statement, ast.Import | ast.ImportFrom)
+                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 for name in cls._source_bound_names(statement)
                 if name in roots
                 and not cls._source_typing_import(statement, name, symbol)
@@ -7024,9 +7126,7 @@ class FlextInfraUtilitiesModelsProtocol(
         @staticmethod
         def _source_bound_names(statement: ast.stmt) -> frozenset[str]:
             """Return names bound by one source statement without descending scopes."""
-            if isinstance(
-                statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            ):
+            if isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
                 return frozenset({statement.name})
             if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 targets = (
@@ -7040,7 +7140,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     for node in ast.walk(target)
                     if isinstance(node, ast.Name)
                 )
-            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            if isinstance(statement, c.Infra.AST_IMPORT_TYPES):
                 return frozenset(
                     alias.asname or alias.name.partition(".")[0]
                     for alias in statement.names
@@ -7428,7 +7528,7 @@ class FlextInfraUtilitiesModelsProtocol(
             authored_methods = {
                 statement.name
                 for statement in present.body
-                if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                if isinstance(statement, c.Infra.AST_FUNCTION_TYPES)
             }
             projected_methods = {
                 *expected,
@@ -7940,7 +8040,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 classes, package_name, destination
             ):
                 for imported in ast.walk(ast.parse(statement)):
-                    if not isinstance(imported, (ast.Import, ast.ImportFrom)):
+                    if not isinstance(imported, c.Infra.AST_IMPORT_TYPES):
                         continue
                     for alias in imported.names:
                         module = (

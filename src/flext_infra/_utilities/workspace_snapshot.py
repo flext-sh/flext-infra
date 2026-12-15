@@ -16,6 +16,7 @@ import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -155,6 +156,13 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
 
         """
         discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
+        # Only a path no view overlays may come from the bounded disk cache: a
+        # caller's shared project carries its own overlay, and planned sources
+        # overlay this binding beside the declared files.
+        overlaid = source_project is not None
+        declared = frozenset(plan.path for plan in declared_files) | frozenset(
+            planned_sources or ()
+        )
         with cls.workspace_candidate_project(
             root,
             declared_files=declared_files,
@@ -165,7 +173,11 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             yield (
                 project,
                 {
-                    path: project.source_text(path)
+                    path: (
+                        project.source_text(path)
+                        if overlaid or path in declared
+                        else cls._unchanged_source_text(path, cls._source_stamp(path))
+                    )
                     for scope in sorted({path.resolve() for path in project_roots})
                     or (root.resolve(),)
                     for path in discover(
@@ -177,6 +189,39 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     )
                 },
             )
+
+    @staticmethod
+    def _source_stamp(path: Path) -> tuple[int, ...]:
+        """Return the content stamp of one source file.
+
+        Returns:
+            The file identity, change and modification times, and size.
+
+        """
+        stat = path.stat()
+        return (
+            stat.st_dev,
+            stat.st_ino,
+            stat.st_ctime_ns,
+            stat.st_mtime_ns,
+            stat.st_size,
+        )
+
+    @staticmethod
+    @lru_cache(maxsize=c.Infra.CONTENT_CACHE_MAXSIZE)
+    def _unchanged_source_text(path: Path, stamp: tuple[int, ...]) -> str:
+        """Reuse decoded disk sources while their file identity and state match.
+
+        Include identity and change time so a replacement that retains the
+        original size and modification time cannot reuse the prior entry.
+        An overlaid file never enters this cache.
+
+        Returns:
+            The file's decoded source.
+
+        """
+        del stamp
+        return path.read_bytes().decode(c.DEFAULT_ENCODING)
 
     @classmethod
     @contextmanager
@@ -431,6 +476,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 exports={},
                 bindings={},
                 initializer_aliases={},
+                provider_aliases={},
                 receiver_bindings={},
                 facade_paths={},
                 pyproject_texts={},
@@ -748,7 +794,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         ]
         while pending:
             node, typing_only = pending.pop()
-            if isinstance(node, ast.Import | ast.ImportFrom):
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 (typing if typing_only else runtime).update(
                     cls._import_targets(node, base)
                 )

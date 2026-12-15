@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_infra import c, p, t, u
-from flext_infra._pytest import FlextInfraPytestCollection
 from flext_infra.validate._pytest_runner import FlextInfraPytestRunnerBase
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
 
@@ -344,7 +343,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
             "-q",
             *self._plugin_policy_args(execution_mode=execution_mode),
             "--benchmark-disable",
-            "--strict-markers",
+            "--strict",
             *self._COLLECTION_TIMEOUT_OPTION,
             "-o",
             "filterwarnings=",
@@ -412,7 +411,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         if selection_plan is not None:
             manifest_args = (
                 "-p",
-                FlextInfraPytestCollection.__module__,
+                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 (
                     f"{c.Infra.PYTEST_SELECTED_COLLECTION_OPTION}="
                     f"{selection_plan.manifest_path}"
@@ -423,7 +422,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         ):
             manifest_args = (
                 "-p",
-                FlextInfraPytestCollection.__module__,
+                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 (
                     f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}="
                     f"{report_dir / 'testmon-inventory.json'}"
@@ -485,11 +484,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         pytest = self.pytest_policy()
-        workers = (
-            c.ParserBooleanToken.ZERO
-            if serialize
-            else str(self.parallel_worker_budget(pytest))
-        )
+        budget = self.parallel_worker_budget(pytest)
+        workers = c.ParserBooleanToken.ZERO if serialize or budget == 1 else str(budget)
         return self._suite_argv(
             report_dir,
             limits=self._bounded_limits(

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, m, t, tm, u
+import flext_infra
+from tests import m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDocsSharedWrite:
@@ -40,7 +41,7 @@ class TestsFlextInfraDocsSharedWrite:
             scope="root",
             items=[],
             checks=[],
-            strict=False,
+            strict=True,
             passed=True,
         )
 

@@ -12,18 +12,20 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.validate import FlextInfraNamespaceValidator
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodemodImportCycleSourceScan:
     """A source-scan-ignored tree is not a missing production module."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_managed_child_has_its_own_scan_targets(tmp_path: Path) -> None:
         """A declared child is governed but never scanned under its parent's rules."""
         root, member, package = u.Tests.namespace_workspace(
@@ -47,6 +49,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(child_targets, has=child_source.relative_to(member).as_posix())
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_import_graph_uses_governed_workspace_sources(tmp_path: Path) -> None:
         """Keep live roots and member cycles, never historical or foreign trees."""
         root, member, package = u.Tests.namespace_workspace(
@@ -88,6 +91,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(cycles["entry"], has="fleet_member.live")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_graph_keeps_its_proposed_source_inventory(tmp_path: Path) -> None:
         """Live scan bounds never remove captured modules from semantic snapshots."""
         project = u.Tests.mk_project(
@@ -116,6 +120,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph[modules[entry.resolve()]], has=modules[dependency.resolve()])
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_legado_is_outside_the_scanned_import_graph(tmp_path: Path) -> None:
         """A source-scan-ignored legado module never becomes a graph node."""
         project = u.Tests.mk_project(
@@ -137,7 +142,10 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(graph, has="demo.live")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("reuse_config", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "reuse_config", [False, True]
+    )
     def test_generated_source_tree_is_outside_the_scan_targets(
         tmp_path: Path,
         *,
@@ -174,7 +182,10 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         tm.that(targets, lacks=generated.relative_to(project).as_posix())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("git_project", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "git_project", [False, True]
+    )
     def test_active_sources_share_one_inventory(
         tmp_path: Path,
         *,
@@ -285,10 +296,13 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         for target in ("arbitrary", live_paths[0].name, root_stub.name):
             tm.that(analyzer_roots, has=target)
             tm.that(u.Infra.namespace_scan_dirs(project), has=target)
-        with u.Tests.raises(ValueError, match="outside governed inventory"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="outside governed inventory"
+        ):
             u.Infra.ast_grep_scan_targets(project, source_files=(outsiders[0],))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_source_exclusions_remain_relative_to_the_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -318,7 +332,10 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 tm.that(discovered, eq=tuple(sorted((nested, standalone))))
 
     @staticmethod
-    @c.Tests.MARK.skipif(os.name != "posix", reason="Requires POSIX named pipes")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
+        os.name != "posix", reason="Requires POSIX named pipes"
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_special_files_do_not_enter_the_source_inventory(tmp_path: Path) -> None:
         """A Python suffix cannot turn a FIFO into a regular source file."""
         project = u.Tests.mk_project(
@@ -342,10 +359,13 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 tm.that(discovered, eq=(regular,))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unreadable_source_subtree_preserves_native_failure(tmp_path: Path) -> None:
         """Discovery cannot return a partial inventory after a native walk failure."""
         if os.name != "posix":
-            u.Tests.skip("NOT EXECUTED: POSIX directory permissions are required")
+            flext_infra.FlextInfraTestRunner.nodes.skip(
+                "NOT EXECUTED: POSIX directory permissions are required"
+            )
         project = u.Tests.mk_project(
             tmp_path,
             "unreadable-inventory",
@@ -358,11 +378,13 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         blocked.chmod(0)
         try:
             if os.access(blocked, os.R_OK | os.X_OK):
-                u.Tests.skip(
+                flext_infra.FlextInfraTestRunner.nodes.skip(
                     "NOT EXECUTED: current identity can traverse "
                     "chmod-inaccessible trees"
                 )
-            with u.Tests.raises(PermissionError) as discovery_error:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                PermissionError
+            ) as discovery_error:
                 u.Infra.discover_python_files(
                     project, workspace_excluded_top_dirs=frozenset()
                 )
@@ -382,13 +404,16 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 )
             tm.that(exception.filename, eq=discovery_error.value.filename)
             tm.that(exception.errno, eq=errno.EACCES)
-            with u.Tests.raises(PermissionError) as unwrap_error:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                PermissionError
+            ) as unwrap_error:
                 result.unwrap()
             tm.ok(unwrap_error.value is exception)
         finally:
             blocked.chmod(original_mode)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_declarations_do_not_suppress_active_source_findings(
         tmp_path: Path,
     ) -> None:

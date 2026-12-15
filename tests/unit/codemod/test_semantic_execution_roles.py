@@ -10,6 +10,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, tm, u
 
@@ -18,8 +19,10 @@ class TestsSemanticExecutionRoles:
     """Native role evidence, not entrypoint spelling, controls applicability."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("surface", ["src", "tests", "scripts", "examples"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", ["src", "tests", "scripts", "examples"]
+    )
     def test_all_owned_surfaces_use_the_same_native_rule_contracts(
         mod_workspace: Path, surface: str
     ) -> None:
@@ -95,14 +98,17 @@ class TestsSemanticExecutionRoles:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "flags", [("-I",), ("-S",), ("-I", "-S"), ("-I", "-S", "-P")]
     )
     def test_isolated_role_does_not_accept_caller_interpreter_policy(
         flags: Sequence[str],
     ) -> None:
         """Flags are derived from the shared role, never independently promised."""
-        with u.Tests.raises(ValueError, match="python_flags"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="python_flags"
+        ):
             m.Cli.PythonScriptExecution.model_validate_json(
                 json.dumps({
                     "module": "role_probe.entrypoint",
@@ -112,6 +118,7 @@ class TestsSemanticExecutionRoles:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_isolated_role_derives_the_native_interpreter_contract() -> None:
         """The actual producer gets both Python isolation/no-site protocol flags."""
         execution = m.Cli.PythonScriptExecution(

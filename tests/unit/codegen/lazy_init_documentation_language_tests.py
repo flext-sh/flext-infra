@@ -11,9 +11,10 @@ import io
 import tokenize
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLazyInitDocumentationLanguage:
@@ -48,7 +49,8 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tm.that(tokens[0], eq=tokens[1])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("bootstrap", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("bootstrap", [False, True])
     def test_project_locale_round_trip_changes_only_docstrings(
         tmp_path: Path, *, bootstrap: bool
     ) -> None:
@@ -131,7 +133,10 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         tm.that((package / c.Infra.INIT_PY).read_bytes(), eq=b"")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("invalid", ["yaml", "locale"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "invalid", ["yaml", "locale"]
+    )
     def test_invalid_declaration_fails_without_writes(
         tmp_path: Path, invalid: str
     ) -> None:
@@ -144,14 +149,15 @@ class TestsFlextInfraLazyInitDocumentationLanguage:
         before = (package / c.Infra.INIT_PY).read_bytes()
         service = u.Tests.create_lazy_init_service(root)
         if invalid == "yaml":
-            with u.Tests.raises(u.Yaml.YAMLError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError):
                 service.plan_files()
         else:
             tm.fail(service.plan_files(), has="documentation_language")
         tm.that((package / c.Infra.INIT_PY).read_bytes(), eq=before)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("changed", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("changed", [False, True])
     def test_publication_rejects_edited_destination_and_converges(
         tmp_path: Path, *, changed: bool
     ) -> None:

@@ -1,3 +1,4 @@
+{% from "_fragments/shallow_submodules.j2" import shallow_submodules %}
 {#- An attached workspace member tracks no lock of its own (operator decision
     2026-10-25, "only the root lock"): its CI checks out the containing
     workspace at its integration branch with every submodule, pins the member
@@ -16,12 +17,13 @@
         with:
           repository: {{ superproject.repository }}
           ref: {{ superproject.ref }}
-          submodules: {{ "false" if private_dependency_auth else "recursive" }}
+          submodules: false
           persist-credentials: false
           fetch-depth: 0
 {%- if private_dependency_auth %}
           token: {% raw %}${{ steps.private_dependency_token.outputs.token }}{% endraw %}
 {%- endif %}
+{{ shallow_submodules("false" if private_dependency_auth else "recursive", ".") }}
 {%- if private_dependency_auth %}
 {%- include "_fragments/private_dependency_git_auth.j2" %}
 
@@ -31,7 +33,7 @@
       # unscoped init would abort the job at its first unauthorized clone.
       - name: Initialize declared workspace submodules
         working-directory: .
-        run: git submodule update --init --recursive -- {{ superproject.submodules | join(" ") }}
+        run: git submodule update --init --recursive --depth 1 --single-branch --jobs 1 -- {{ superproject.submodules | join(" ") }}
 {%- endif %}
       - name: Pin {{ dist }} at the tested commit
         working-directory: .
