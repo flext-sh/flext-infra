@@ -704,7 +704,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "push",
         "tag",
     })
-    MANUAL_CMD_REWRITE_TOOLS: ClassVar[frozenset[str]] = frozenset({"ast-grep"})
     MANUAL_CMD_RUNNERS: ClassVar[frozenset[str]] = frozenset({"python", "python3"})
     MANUAL_CMD_UV_RUN_VALUE_OPTIONS: ClassVar[frozenset[str]] = frozenset({
         "--default-index",
@@ -743,11 +742,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "nice",
         "ionice",
         "stdbuf",
-    })
-    MANUAL_CMD_REWRITE_FLAGS: ClassVar[frozenset[str]] = frozenset({
-        "--rewrite",
-        "-U",
-        "--update-all",
     })
     MANUAL_CMD_SEGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
         r"&&|\|\||;|\||\n|`|\$\(",
