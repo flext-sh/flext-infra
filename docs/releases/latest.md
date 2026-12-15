@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-dfpjo work-in-progress (#3280)
 - chore(wip): flext-ze14p work-in-progress save (#3279)
 - perf(infra): resolve the run service only when its group dispatches (flext-sfy14)
   (#3281)
