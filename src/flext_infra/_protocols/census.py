@@ -535,6 +535,16 @@ class FlextInfraProtocolsCensus:
             ...
 
         @property
+        def file_path(self) -> Path | None:
+            """Declaring source file, when the row names one."""
+            ...
+
+        @property
+        def line(self) -> t.NonNegativeInt:
+            """Declaration line, zero when unknown."""
+            ...
+
+        @property
         def fixable(self) -> bool:
             """Whether the existing owner can cure it."""
             ...

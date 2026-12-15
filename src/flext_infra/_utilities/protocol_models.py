@@ -3374,7 +3374,7 @@ class FlextInfraUtilitiesModelsProtocol(
             layouts: list[tuple[Path, str, str]] = []
             for (
                 namespace
-            ) in FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
+            ) in FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                 self.repository_root, source_project=self.project
             ):
                 namespace_root = self.repository_root / Path(*namespace.split("."))

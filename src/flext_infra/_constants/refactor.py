@@ -182,6 +182,7 @@ class FlextInfraConstantsRefactor:
         """Native producer provenance retained by scan findings."""
 
         AST_GREP = "ast-grep"
+        ROPE = "rope"
         OWNED_PATH = "owned-path"
 
     @unique

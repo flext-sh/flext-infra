@@ -113,6 +113,25 @@ class FlextInfraUtilitiesProjectDiscovery(
             key=configured_key,
         )
 
+    @staticmethod
+    def repository_namespace_packages(
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Read independent repository packages from their typed declaration.
+
+        Returns:
+            Explicit namespace packages, never directories inferred from layout.
+
+        """
+        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        declaration = artifacts.load_repository_declaration_inputs(
+            project_root, source_project=source_project
+        ).unwrap()
+        project = declaration.spec.project
+        return () if project is None else project.repository_namespace_packages
+
     @classmethod
     def discover_rope_project_roots(
         cls,

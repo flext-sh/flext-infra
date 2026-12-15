@@ -9,7 +9,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
 from tests import c, tm, u
 
 
@@ -34,14 +33,20 @@ class TestsFlextInfraUtilitiesInfra:
         tm.that(block, eq=source.rstrip("\n"))
 
     @staticmethod
-    def test_ast_grep_command_loads_utility_rules_from_owner_config() -> None:
+    def test_ast_grep_command_loads_utility_rules_from_owner_config(
+        tmp_path: Path,
+    ) -> None:
         """Build scans through sgconfig so shared utility matches always resolve."""
-        root = Path(flext_infra.__file__).resolve().parent
-        rule = (
-            root
-            / c.Infra.CODEMOD_CONFIG_RELPATH.parent
-            / c.Cli.RULES_DIR_NAME
-            / "config-dict-type-from-typings.yml"
+        project = tmp_path / "rules" / "ast-grep"
+        project.mkdir(parents=True)
+        (project / c.Infra.CODEMOD_CONFIG_FILENAME).write_text(
+            "scope: universal\n", encoding=c.DEFAULT_ENCODING
+        )
+        rules = project / c.Cli.RULES_DIR_NAME
+        rules.mkdir()
+        rule = rules / "config-dict-type-from-typings.yml"
+        rule.write_text(
+            "id: config-dict-type-from-typings\n", encoding=c.DEFAULT_ENCODING
         )
 
         command = u.Infra.ast_grep_scan_command(rule)

@@ -22,14 +22,18 @@ import re
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from re import Match
 from typing import cast
 
-from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_cli import u
+from packaging.utils import canonicalize_name
+
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesFacadeMembers,
     FlextInfraUtilitiesImportLaw,
-    FlextInfraUtilitiesPytest,
+    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import (
@@ -45,14 +49,230 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeSourceBasesRuntime,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticContracts,
 )
 
 
 class FlextInfraUtilitiesCodemodProjectFacts:
     """Derive the stable project-fact utilities and file scopes rules reference."""
+
+    @classmethod
+    def codemod_rule_plan(
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        *,
+        rule_ids: Sequence[str] | None = None,
+    ) -> p.Result[p.Infra.CodemodRulePlan]:
+        """Build the sole executable rule plan for check and mutation.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
+
+        """
+        root = snapshot.workspace_root.resolve()
+        invalid = cls._plan_request_defect(snapshot, root, rule_ids)
+        if invalid is not None:
+            return r[p.Infra.CodemodRulePlan].fail(invalid)
+        project = FlextInfraUtilitiesCodemodRules.project_requirements(root)
+        if project.failure:
+            return r[p.Infra.CodemodRulePlan].from_failure(project)
+        inputs: list[p.Cli.AtomicFileState] = []
+        try:
+            declared = FlextInfraUtilitiesSemanticContracts.declared_contract_rules(
+                root, catalogue_inputs=inputs
+            )
+        except (TypeError, ValueError, OSError) as exc:
+            return r[p.Infra.CodemodRulePlan].fail_op(
+                "elect native contract rules", exc
+            )
+        elected = cls._elected_native_rules(declared, root, project.value[0])
+        if not elected:
+            return r[p.Infra.CodemodRulePlan].fail(
+                "no catalog rules in scope", error_code=c.ErrorCode.NOT_FOUND
+            )
+        plan = cls._native_rule_plan(root, elected, inputs)
+        return cls._select_native_rules(plan, rule_ids)
+
+    @staticmethod
+    def _plan_request_defect(
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        rule_ids: Sequence[str] | None,
+    ) -> str | None:
+        """Describe the first invalid planning request, if any.
+
+        Returns:
+            The defect message, or ``None`` for an admissible request.
+
+        """
+        if snapshot.members != (root,):
+            return "codemod rule planning requires one repository-owned snapshot"
+        if rule_ids is None:
+            return None
+        if not rule_ids or any(not rule_id.strip() for rule_id in rule_ids):
+            return "codemod rule selection requires non-empty exact rule IDs"
+        if len(frozenset(rule_ids)) != len(rule_ids):
+            return "duplicate codemod rule IDs in selection"
+        return None
+
+    @staticmethod
+    def _elected_native_rules(
+        declared: Sequence[p.Infra.RopeContractRule],
+        root: Path,
+        root_name: str,
+    ) -> list[p.Infra.CodemodRule]:
+        """Project the repository's elected native contracts into rules.
+
+        Returns:
+            One codemod rule per contract this repository owns or inherits.
+
+        """
+        packaged = canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE)
+        contracts = (
+            config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+        )
+        return [
+            m.Infra.CodemodRule.model_validate({
+                "id": rule.id,
+                "digest": u.Cli.sha256_content(
+                    u.Cli.json_dumps(
+                        rule.model_dump(mode="json"), sort_keys=True
+                    ).unwrap()
+                ),
+                "provider": packaged if rule.owner_root is None else root_name,
+                "resource": (
+                    contracts
+                    if rule.owner_root is None
+                    else rule.owner_root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+                ),
+                "fixable": True,
+                "native_contract": rule,
+                "message": rule.id,
+                "enforce": rule.enforce,
+            })
+            for rule in declared
+            if rule.owner_root is None or rule.owner_root.resolve() == root
+        ]
+
+    @staticmethod
+    def _native_rule_plan(
+        root: Path,
+        elected: Sequence[p.Infra.CodemodRule],
+        inputs: Sequence[p.Cli.AtomicFileState],
+    ) -> p.Infra.CodemodRulePlan:
+        """Group one snapshot's elected native rules into their rulesets.
+
+        Returns:
+            The validated rule plan carrying origin and inputs.
+
+        """
+        grouped: dict[tuple[str, Path], list[p.Infra.CodemodRule]] = {}
+        for rule in elected:
+            grouped.setdefault((rule.provider, rule.resource), []).append(rule)
+        return m.Infra.CodemodRulePlan.model_validate({
+            "provider_order": tuple(dict.fromkeys(rule.provider for rule in elected)),
+            "rules": tuple(elected),
+            "rulesets": tuple(
+                m.Infra.CodemodRuleset(
+                    provider=provider,
+                    config=resource,
+                    rule_ids=tuple(rule.id for rule in rules),
+                    fixable_rule_ids=tuple(rule.id for rule in rules if rule.fixable),
+                )
+                for (provider, resource), rules in grouped.items()
+            ),
+            "project_rule_ids": {root: tuple(rule.id for rule in elected)},
+            "catalogue_inputs": tuple(inputs),
+        })
+
+    @staticmethod
+    def _select_native_rules(
+        plan: p.Infra.CodemodRulePlan,
+        rule_ids: Sequence[str] | None,
+    ) -> p.Result[p.Infra.CodemodRulePlan]:
+        """Restrict a plan to an explicit selection, refusing unknown ids.
+
+        Returns:
+            The complete plan or the exact selected plan.
+
+        """
+        if rule_ids is None:
+            return r[p.Infra.CodemodRulePlan].ok(plan)
+        selected = frozenset(rule_ids)
+        unknown = selected.difference(rule.id for rule in plan.rules)
+        if unknown:
+            return r[p.Infra.CodemodRulePlan].fail(
+                "unknown codemod rule IDs: " + ", ".join(sorted(unknown)),
+                error_code=c.ErrorCode.NOT_FOUND,
+            )
+        restricted = FlextInfraUtilitiesCodemodRules.codemod_plan_restricted(
+            plan, selected
+        ).model_copy(update={"selected_rule_ids": tuple(rule_ids)})
+        return r[p.Infra.CodemodRulePlan].ok(restricted)
+
+    @classmethod
+    def parse_namespace_validation(
+        cls,
+        validation: p.Result[p.Infra.ValidationReport],
+        root: Path,
+    ) -> p.Result[tuple[p.Infra.CensusViolation, ...]]:
+        """Convert the engine-backed namespace report into census violations.
+
+        A violation is fixable when its rule declares a token fix or a rope
+        relocation in the project's rule plan.
+
+        Returns:
+            The resulting ``p.Result[tuple[p.Infra.CensusViolation, ...]]``.
+
+        Raises:
+            ValueError: If namespace violation does not follow the report format.
+
+        """
+        if validation.failure:
+            return r[tuple[p.Infra.CensusViolation, ...]].from_failure(validation)
+        matches: list[Match[str]] = []
+        for violation in validation.value.violations:
+            match = c.Infra.VIOLATION_PATTERN.match(violation)
+            if match is None:
+                msg = (
+                    f"namespace violation does not follow the report format: "
+                    f"{violation}"
+                )
+                raise ValueError(msg)
+            matches.append(match)
+        with FlextInfraUtilitiesCodemodNative.codemod_workspace_snapshot(
+            root
+        ) as snapshot:
+            planned = cls.codemod_rule_plan(snapshot)
+        if planned.failure:
+            return r[tuple[p.Infra.CensusViolation, ...]].from_failure(planned)
+        repairable = frozenset(
+            rule.id
+            for rule in planned.value.rules
+            if rule.fixable
+            or rule.relocation is not None
+            or rule.id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
+            in {
+                rule_id
+                for rule_ids in c.Infra.SEMANTIC_CUTOVER_RULE_IDS.values()
+                for rule_id in rule_ids
+            }
+        )
+        parsed = tuple(
+            m.Infra.CensusViolation(
+                module=match.group("module"),
+                rule=match.group("rule"),
+                line=int(match.group("line")),
+                message=match.group("message"),
+                fixable=match.group("rule") in repairable,
+            )
+            for match in matches
+        )
+        return r[tuple[p.Infra.CensusViolation, ...]].ok(parsed)
 
     @classmethod
     def codemod_facade_package_utilities(
@@ -432,7 +652,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 and bool(frozenset(order) & exported(facade))
             )
 
-        namespaces = FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
+        namespaces = FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
             root
         )
         for path in files:
@@ -865,7 +1085,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The classified names the owner publishes, or all when none owns.
 
         """
-        owner = FlextInfraUtilitiesPytest.Pytest
+        owner = FlextInfraTestRunner.nodes
         function_letter = config.Infra.tooling.facade_members.owners[
             c.Infra.FacadeMemberKind.FUNCTION
         ]
@@ -904,7 +1124,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             return scopes
         for selector in owned:
             module, _separator, primitive = selector.removeprefix(prefix).partition(" ")
-            closure = FlextInfraUtilitiesCodemodProject.implementation_owner_modules(
+            closure = FlextInfraUtilitiesRopeStructure.implementation_owner_modules(
                 snapshot.engine,
                 m.Infra.CodemodPrimitiveOwner(arg=(module, primitive)),
             )

@@ -554,6 +554,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             class_metadata: bool = False,
         ) -> tuple[str, ...] | None: ...
 
+        def import_dependencies(
+            self, package: str
+        ) -> tuple[frozenset[str], frozenset[str]]: ...
+
         def import_layouts(
             self,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]: ...

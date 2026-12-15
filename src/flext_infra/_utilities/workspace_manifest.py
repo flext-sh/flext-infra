@@ -73,7 +73,16 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        return u.validate_value(m.Infra.RepositoryDeltaSpec, values)
+        try:
+            declaration = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(values),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RepositoryDeltaSpec].fail_op(
+                "validate workspace repository declaration", exc
+            )
+        return r[p.Infra.RepositoryDeltaSpec].ok(declaration)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:

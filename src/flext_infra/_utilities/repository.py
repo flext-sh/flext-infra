@@ -1046,10 +1046,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
 
         """
         if policy_branch is None:
-            policy = u.validate_value(m.Infra.BranchPolicySpec, policy_section)
-            if policy.failure:
-                return r[str].from_failure(policy)
-            policy_branch = policy.value.integration_branch
+            try:
+                policy = u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(policy_section),
+                    m.Infra.BranchPolicySpec,
+                )
+            except m.ValidationError as exc:
+                return r[str].fail_op(
+                    f"validate branch policy for {repository_root}", exc
+                )
+            policy_branch = policy.integration_branch
         baseline = cls.repository_baseline_branch(
             repository_root,
             declared_branch=policy_branch,

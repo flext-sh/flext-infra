@@ -1179,8 +1179,8 @@ _builtin_require_environment: _builtin_require_interpreter
 #   5. the locked toolchain is installed from that lock, so a missing, bumped
 #      or newly declared tool (Python and uv included) is the one used next.
 # _upg_lifecycle then runs, in a fresh Make, the flext_infra steps from the
-# runtime environment <RUNTIME_ROOT>/.venv provisioned by setup (a missing
-# environment fails loudly; there is no other interpreter). The lock it reads is
+# runtime environment <RUNTIME_ROOT>/.venv provisioned by the shared frozen
+# installation recipe. The lock it reads is
 # the committed uv.lock (a project without one forms it first through the same
 # native writer). Its cooldown
 # admission (ADR-030 release eligibility) asks native uv which requirements
@@ -1261,6 +1261,7 @@ _upg_lifecycle: _builtin_setup_submodules
 	done; \
 	set +f; \
 	[ -f "$(RUNTIME_ROOT)/uv.lock" ] || $(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \

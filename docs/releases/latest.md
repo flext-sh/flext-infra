@@ -1,4 +1,4 @@
-# Release v0.12.7
+# Release v0.12.8
 
 <!-- TOC START -->
 
@@ -10,7 +10,7 @@
 
 ## Scope
 
-- Release version: 0.12.7
+- Release version: 0.12.8
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +20,8 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-wska0 work-in-progress save (#3273)
+- chore(release): v0.12.7 (#3264)
 - fix(make): align governed members to gitlinks before upg resolves locks (#3263)
 - chore(release): v0.12.6 (#3228)
 - docs: clarify Ruff repair policy and MRO CI applicability (#3262)

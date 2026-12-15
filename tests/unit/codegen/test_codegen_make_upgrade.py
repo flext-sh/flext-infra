@@ -256,6 +256,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         upgrade_steps = (
             '$(UV) lock --project "$(RUNTIME_ROOT)"',
+            "$(INSTALL_RUNTIME_RECIPE)",
             "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
             "$(UV) lock $(UV_UPGRADE_ARGS)",
             "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
@@ -268,8 +269,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
             ("\n_upg_lifecycle:\n", upgrade_steps),
         ):
             recipe = makefile.split(start, 1)[1].split("\n\n", 1)[0]
-            positions = [recipe.index(step) for step in steps]
-            tm.that(positions, eq=sorted(positions))
+            for step in steps:
+                tm.that(recipe, has=step)
+                recipe = recipe.split(step, 1)[1]
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
