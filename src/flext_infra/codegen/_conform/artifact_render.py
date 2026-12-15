@@ -524,11 +524,16 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         return document.flat_map(cls._release_declaration).flat_map(
             lambda section: result_type.create_from_callable(
-                lambda: m.Infra.ReleasePolicySpec.model_validate({
-                    "build_constraints": config.Infra.release.build_constraints,
-                    "maintenance_line": section.get("maintenance_line"),
-                    "finalize_maintenance": section.get("finalize_maintenance", False),
-                }),
+                lambda: m.Infra.ReleasePolicySpec.model_validate(
+                    {
+                        "build_constraints": config.Infra.release.build_constraints,
+                        "maintenance_line": section.get("maintenance_line"),
+                        "finalize_maintenance": section.get(
+                            "finalize_maintenance", False
+                        ),
+                    },
+                    context={"kind": c.ValidationInputKind.DOCUMENT},
+                ),
             ),
         )
 

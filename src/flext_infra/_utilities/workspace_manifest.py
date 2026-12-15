@@ -10,6 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -128,16 +129,16 @@ class FlextInfraUtilitiesWorkspaceManifest:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            m.Infra.WorkspaceManifestSpec,
-            loaded.value,
-        )
-        if validated.failure:
+        try:
+            validated = m.Infra.WorkspaceManifestSpec.model_validate_json(
+                json.dumps(loaded.value)
+            )
+        except c.EXC_ATTR_RUNTIME_VALIDATION as exc:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
                 f"workspace manifest model validation ({manifest_path})",
-                validated.error,
+                exc,
             )
-        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated.value,))
+        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated,))
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:

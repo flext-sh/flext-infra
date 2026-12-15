@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from warnings import catch_warnings, simplefilter
 
-from tests import m, tm
+from tests import m, tm, u
 
 
 class TestsFlextInfraRepositoryDeltaCompat:
@@ -19,9 +19,10 @@ class TestsFlextInfraRepositoryDeltaCompat:
         """An older checkout declaring the key still validates, with a warning."""
         with catch_warnings(record=True) as caught:
             simplefilter("always")
-            declaration = m.Infra.RepositoryDeltaSpec.model_validate({
-                "deferred_instances": ["config", "settings"],
-            })
+            declaration = u.Cli.config_decode(
+                {"deferred_instances": ["config", "settings"]},
+                m.Infra.RepositoryDeltaSpec,
+            )
         tm.that(
             any(issubclass(item.category, DeprecationWarning) for item in caught),
             eq=True,
