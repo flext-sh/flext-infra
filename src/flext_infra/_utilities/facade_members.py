@@ -30,7 +30,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodNative
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
@@ -1704,7 +1703,7 @@ class FlextInfraUtilitiesFacadeMembers:
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
         sources = sorted({
             *lineage,
-            *FlextInfraUtilitiesCodemodNative.codemod_own_package_names(project),
+            *FlextInfraUtilitiesCodegenNamespace.project_package_names(project),
         })
         rule_id = (
             f"{c.Infra.FACADE_MEMBER_RELOCATE_SHAPE}"

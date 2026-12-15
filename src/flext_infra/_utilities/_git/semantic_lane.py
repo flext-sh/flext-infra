@@ -224,8 +224,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         ).map(lambda output: output.stdout.strip())
         if attributes.failure:
             return r[bool].from_failure(attributes)
-        fields = attributes.value.split("\0")
-        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=False))
+        fields = attributes.value.removesuffix("\0").split("\0")
+        if len(fields) % 3:
+            return r[bool].fail("incomplete git check-attr record")
+        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
         regenerated = {
             path
             for path in conflicted

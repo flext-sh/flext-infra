@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
-from difflib import SequenceMatcher
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -1143,7 +1142,7 @@ class FlextInfraCodemodRenameSymbols:
                 else None,
             )
             if updated != current:
-                planned[path] = list(cls._content_rewrites(source, updated))
+                planned[path] = list(u.Infra.source_content_rewrites(source, updated))
 
     @staticmethod
     def _package_path(project: p.Infra.RopeProject, qualified: str) -> Path | None:
@@ -1279,50 +1278,6 @@ class FlextInfraCodemodRenameSymbols:
             )
         return True
 
-    @staticmethod
-    def _content_rewrites(
-        original: str,
-        updated: str,
-    ) -> tuple[p.Infra.SourceRewrite, ...]:
-        """Derive the minimal source spans between two contents of one file.
-
-        A line-level pass bounds the character-level pass to the changed lines,
-        so the cost follows the edit size instead of the file size squared.
-
-        Returns:
-            The ordered rewrites that turn ``original`` into ``updated``.
-
-        """
-        before = original.splitlines(keepends=True)
-        after = updated.splitlines(keepends=True)
-        offsets = [0]
-        for line in before:
-            offsets.append(offsets[-1] + len(line))
-        updated_offsets = [0]
-        for line in after:
-            updated_offsets.append(updated_offsets[-1] + len(line))
-        rewrites: list[p.Infra.SourceRewrite] = []
-        for kind, first, last, updated_first, updated_last in SequenceMatcher(
-            a=before, b=after, autojunk=False
-        ).get_opcodes():
-            if kind == "equal":
-                continue
-            base, new_base = offsets[first], updated_offsets[updated_first]
-            old_block = original[base : offsets[last]]
-            new_block = updated[new_base : updated_offsets[updated_last]]
-            rewrites.extend(
-                m.Infra.SourceRewrite(
-                    start=base + start,
-                    end=base + end,
-                    text=new_block[updated_start:updated_end],
-                )
-                for inner, start, end, updated_start, updated_end in SequenceMatcher(
-                    a=old_block, b=new_block, autojunk=False
-                ).get_opcodes()
-                if inner != "equal"
-            )
-        return tuple(rewrites)
-
     @classmethod
     def _record_campaign_change(
         cls,
@@ -1350,7 +1305,7 @@ class FlextInfraCodemodRenameSymbols:
             msg = f"CSV Rope campaign escaped known inventory: {path}"
             raise ValueError(msg)
         original = sources[path]
-        rewrites = cls._content_rewrites(original, change.new_contents)
+        rewrites = u.Infra.source_content_rewrites(original, change.new_contents)
         if rename_definitions:
             edits = planned.setdefault(path, [])
             edits.extend(edit for edit in rewrites if edit not in edits)

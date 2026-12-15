@@ -33,6 +33,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitRender,
+    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesPythonModel,
 )
 
@@ -167,7 +168,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                 and entry.package_dir.parent == entry.project_root
             }
             for name in (
-                FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     project, source_project=run.model.source_project
                 )
             )

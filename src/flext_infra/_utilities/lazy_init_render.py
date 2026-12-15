@@ -413,9 +413,11 @@ class FlextInfraUtilitiesLazyInitRender:
         if module.split(".", 1)[0] == root:
             current_parts, module_parts = current.split("."), module.split(".")
             common = 0
-            for left, right in zip(current_parts, module_parts, strict=False):
-                if left != right:
-                    break
+            while (
+                common < len(current_parts)
+                and common < len(module_parts)
+                and current_parts[common] == module_parts[common]
+            ):
                 common += 1
             return "." * (len(current_parts) - common + 1) + ".".join(
                 module_parts[common:]

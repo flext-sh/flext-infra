@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 from flext_cli import m
@@ -39,6 +40,10 @@ class FlextInfraModelsEnforcementCatalog:
         code: Annotated[
             t.NonEmptyStr | None,
             m.Field(description="Finding code the gate reports for the claim"),
+        ] = None
+        source: Annotated[
+            Path | None,
+            m.Field(description="Authenticated catalog declaring the owner and law"),
         ] = None
         active: Annotated[
             bool,

@@ -15,6 +15,9 @@ if TYPE_CHECKING:
     from flext_infra.codemod.loop.phase_accessor_rename import (
         FlextInfraCodemodLoopPhaseAccessorRename,
     )
+    from flext_infra.codemod.loop.phase_census_inline import (
+        FlextInfraCodemodLoopPhaseCensusInline,
+    )
     from flext_infra.codemod.loop.phase_cli_runtime_migration import (
         FlextInfraCodemodLoopPhaseCliRuntimeMigration,
     )
@@ -34,6 +37,7 @@ if TYPE_CHECKING:
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodLoopPhaseAccessorRename": ".phase_accessor_rename",
+    "FlextInfraCodemodLoopPhaseCensusInline": ".phase_census_inline",
     "FlextInfraCodemodLoopPhaseCliRuntimeMigration": ".phase_cli_runtime_migration",
     "FlextInfraCodemodLoopPhaseDuplicateApply": ".phase_duplicate_apply",
     "FlextInfraCodemodLoopPhaseFacadeComponents": ".phase_facade_components",
@@ -42,6 +46,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraCodemodLoopPhaseAccessorRename",
+    "FlextInfraCodemodLoopPhaseCensusInline",
     "FlextInfraCodemodLoopPhaseCliRuntimeMigration",
     "FlextInfraCodemodLoopPhaseDuplicateApply",
     "FlextInfraCodemodLoopPhaseFacadeComponents",

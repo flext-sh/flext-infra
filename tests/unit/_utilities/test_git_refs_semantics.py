@@ -11,6 +11,8 @@ from pathlib import Path
 import flext_infra
 from tests import c, m, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraGitRefsSemantics:
     """Prove the single canonical ref owner per fact through the public facade."""

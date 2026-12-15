@@ -375,7 +375,9 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
                 "classification": (classification),
                 "severity": (severity),
                 "origin": (
-                    c.Infra.ModFindingOrigin.OWNED_PATH
+                    c.Infra.ModFindingOrigin.ROPE
+                    if finding.get("origin") == c.Infra.ModFindingOrigin.ROPE
+                    else c.Infra.ModFindingOrigin.OWNED_PATH
                     if finding.get("origin") == "owned-path"
                     else c.Infra.ModFindingOrigin.AST_GREP
                 ),

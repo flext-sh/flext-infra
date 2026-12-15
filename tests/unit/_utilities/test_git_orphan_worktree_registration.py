@@ -13,6 +13,8 @@ import flext_infra
 from flext_infra import FlextInfraWorktreeService
 from tests import c, m, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraGitOrphanWorktreeRegistration:
     """Prove a registration whose checkout directory is gone is typed, not pruned."""

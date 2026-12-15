@@ -170,6 +170,18 @@ class FlextInfraConstantsCensus:
         "duplicate-apply": "make mod",
         "inline-helper": "make mod",
     })
+    CENSUS_KIND_CURES: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "wrapper": "manual-review",
+        "ceremony": "manual-review",
+        CENSUS_SINGLE_STATEMENT_KIND: "inline-helper",
+    })
+    "Owned cure of each shortest-form kind."
+    CENSUS_KIND_REASONS: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "wrapper": "requires delegation proof",
+        "ceremony": "ceremony class requires owner review",
+        CENSUS_SINGLE_STATEMENT_KIND: "call sites require review",
+    })
+    "Review reason of each shortest-form kind that is not fixable."
     "Individual validation command of each owned cure."
     CENSUS_MIN_REPEATED_EXPORTS: ClassVar[int] = 2
     "Occurrences that make one ``__all__`` entry a duplicate."

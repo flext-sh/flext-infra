@@ -22,6 +22,7 @@ from flext_infra.codemod import (
 )
 from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
+    FlextInfraCodemodLoopPhaseCensusInline,
     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
@@ -393,6 +394,7 @@ class FlextInfraModHandlers:
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
+            "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
             "accessor-rename": partial(
                 FlextInfraCodemodLoopPhaseAccessorRename, rope_project
             ),
@@ -1009,6 +1011,7 @@ class FlextInfraModHandlers:
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),
+                        FlextInfraCodemodLoopPhaseCensusInline(),
                         FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
                     )
                     if campaigns is not None

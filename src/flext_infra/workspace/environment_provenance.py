@@ -13,7 +13,6 @@ import sys
 from collections.abc import Mapping, MutableSequence, Sequence
 from functools import lru_cache
 from importlib.metadata import Distribution
-from json import dumps
 from pathlib import Path, PurePath, PureWindowsPath
 from sys import modules
 from urllib.parse import unquote, urlparse
@@ -407,8 +406,11 @@ class FlextInfraWorkspaceEnvironmentProvenance(
         document = u.Cli.toml_read_json(context.value.lock_path)
         if document.failure:
             return r[int].from_failure(document)
-        # TOML arrays are wire arrays; JSON mode preserves the strict tuple contract.
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(document.value))
+        locked = u.Cli.config_decode(
+            document.value,
+            m.Infra.LockedEnvironment,
+            source_path=context.value.lock_path,
+        )
         observed = FlextInfraWorkspaceDetector.load_workspace_spec(
             repository_root,
         )

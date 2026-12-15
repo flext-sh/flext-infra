@@ -685,7 +685,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
             FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(snapshot, root)
         )
         namespaces = frozenset(
-            FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(root)
+            FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(root)
         )
 
         exports = FlextInfraUtilitiesWorkspaceSnapshot.workspace_public_exports
@@ -748,7 +748,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         snapshot, root = context
         public = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         namespaces = frozenset(
-            FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(root)
+            FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(root)
         )
         run = FlextInfraUtilitiesPythonModel.python_model_run(snapshot.engine, {})
         upstreams: dict[tuple[str, str], t.StrTuple] = {}
@@ -2170,7 +2170,7 @@ class FlextInfraUtilitiesCodemodNativePackage:
         package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         bootstrap = law.snapshot_bootstrap_dependencies(snapshot, root, package)
         namespaces = frozenset(
-            FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(root)
+            FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(root)
         )
 
         def owner(module: str) -> str | None:

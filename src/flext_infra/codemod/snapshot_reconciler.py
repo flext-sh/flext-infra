@@ -266,10 +266,8 @@ class FlextInfraCodemodSnapshotReconciler:
 
         ``ast-grep test`` rejects a drifted or missing snapshot but accepts the
         snapshot file of a removed rule and the entry of a deleted test case.
-        Both are residue of an unreviewed change, so they are reported, never
-        deleted in place: ``make mod-snapshots`` regenerates the owner's
-        projections for a reviewed commit. ``rule_ids`` scopes the report to the
-        snapshots of a selected run; ``None`` audits the whole catalog.
+        Report both for review without changing the fixtures. A selection
+        limits the report to the requested rule IDs.
 
         Returns:
             The resulting ``Sequence[str]``.

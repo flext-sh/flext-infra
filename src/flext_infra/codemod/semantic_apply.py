@@ -1371,10 +1371,19 @@ class FlextInfraCodemodSemanticApply(
             return outcome.fail(
                 "consumer roots must be existing absolute checkout roots"
             )
+        workspace, *members = u.Infra.import_project_roots(root)
+        # An attached member elects its declared siblings as consumers; a
+        # workspace-root or standalone invocation keeps its own scope.
+        siblings = (
+            tuple(members)
+            if workspace.resolve() != root.resolve()
+            and any(root.resolve().is_relative_to(m.resolve()) for m in members)
+            else ()
+        )
         scopes = tuple(
             dict.fromkeys(
                 u.Infra.rope_repository_root(path).resolve()
-                for path in (root, *consumer_roots)
+                for path in (root, *siblings, *consumer_roots)
             )
         )
         if any(
@@ -2044,8 +2053,9 @@ class FlextInfraCodemodSemanticApply(
         ):
             if len(original_records) != len(current_records):
                 differences.append(f"candidate.{name}.length")
+                continue
             for index, (old, new) in enumerate(
-                zip(original_records, current_records, strict=False)
+                zip(original_records, current_records, strict=True)
             ):
                 old_fields = old.model_dump(mode="python")
                 new_fields = new.model_dump(mode="python")

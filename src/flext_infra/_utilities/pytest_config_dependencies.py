@@ -44,10 +44,9 @@ from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
-from flext_infra import FlextInfraConfig, c, p, t
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPytest,
     FlextInfraUtilitiesPytestCollection,
 )
 
@@ -59,7 +58,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
     """The runner's per-test config dependency recorder for pytest-testmon."""
 
     @classmethod
-    def config_dependencies_bind(cls, config: t.Infra.Pytest.Config) -> None:
+    def config_dependencies_bind(cls, config: t.Infra.TestRunner.Config) -> None:
         """Start recording per-test config dependencies for Testmon.
 
         Runs at session start, after every ``pytest_configure`` (project
@@ -178,7 +177,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
         def refresh_selection(
             self,
-            config: t.Infra.Pytest.Config,
+            config: t.Infra.TestRunner.Config,
             testmon_data: TestmonData,
         ) -> None:
             """Let Testmon's selection see this session's receipt refresh.
@@ -476,8 +475,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """End the running test's attribution after its teardown report."""
             self.current = None
 
-        @FlextInfraUtilitiesPytest.Pytest.hookimpl(tryfirst=True)
-        def pytest_runtest_logreport(self, report: t.Infra.Pytest.TestReport) -> None:
+        @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
+        def pytest_runtest_logreport(
+            self, report: t.Infra.TestRunner.TestReport
+        ) -> None:
             """Name config dependencies in the batch Testmon attaches on teardown.
 
             Testmon attaches each flushed batch to the teardown report of the

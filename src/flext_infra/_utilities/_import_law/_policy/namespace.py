@@ -157,7 +157,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             else init.is_file()
         ):
             if base != root or namespace_name not in (
-                FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     root, source_project=source_project
                 )
             ):

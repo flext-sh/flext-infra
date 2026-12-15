@@ -23,54 +23,50 @@ from types import CodeType, ModuleType, SimpleNamespace
 from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
-import pytest
 from flext_cli import u
-from pytest_markdown_docs import plugin as markdown_plugin
-from pytest_markdown_docs.plugin import extract_fence_tests
 
-from flext_infra import c, m, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesPytest,
-    FlextInfraUtilitiesPytestSuiteStop,
-)
+from flext_infra import FlextInfraTestRunner, c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPytestSuiteStop
 
 
 class FlextInfraUtilitiesPytestCollection:
     """Collection, Markdown and worker accounting for the runner's pytest plugin."""
 
     markdown_state: ClassVar[
-        t.Infra.Pytest.StashKey[p.Infra.PytestMarkdownCollection]
-    ] = pytest.StashKey()
-    collection_workers: ClassVar[t.Infra.Pytest.StashKey[set[str]]] = pytest.StashKey()
+        t.Infra.TestRunner.StashKey[p.Infra.PytestMarkdownCollection]
+    ] = FlextInfraTestRunner.nodes.StashKey()
+    collection_workers: ClassVar[t.Infra.TestRunner.StashKey[set[str]]] = (
+        FlextInfraTestRunner.nodes.StashKey()
+    )
     collection_worker_ids: ClassVar[
-        t.Infra.Pytest.StashKey[dict[str, tuple[str, ...]]]
-    ] = pytest.StashKey()
+        t.Infra.TestRunner.StashKey[dict[str, tuple[str, ...]]]
+    ] = FlextInfraTestRunner.nodes.StashKey()
     collection_worker_manifests: ClassVar[
-        t.Infra.Pytest.StashKey[dict[str, p.Infra.PytestCollectionManifest]]
-    ] = pytest.StashKey()
-    collection_inventory: ClassVar[t.Infra.Pytest.StashKey[t.StrTuple]] = (
-        pytest.StashKey()
+        t.Infra.TestRunner.StashKey[dict[str, p.Infra.PytestCollectionManifest]]
+    ] = FlextInfraTestRunner.nodes.StashKey()
+    collection_inventory: ClassVar[t.Infra.TestRunner.StashKey[t.StrTuple]] = (
+        FlextInfraTestRunner.nodes.StashKey()
     )
     testmon_select_plugin: ClassVar[str] = "TestmonSelect"
     "Name under which pytest-testmon registers its selecting plugin."
 
     @staticmethod
     def markdown_item(
-        item: t.Infra.Pytest.Item,
-    ) -> TypeIs[t.Infra.Pytest.MarkdownItem]:
+        item: t.Infra.TestRunner.Item,
+    ) -> TypeIs[t.Infra.TestRunner.MarkdownItem]:
         """Return whether ``item`` is a Markdown fence test of a Markdown file.
 
         Returns:
             Whether the SDK collected ``item`` from a Markdown text file.
 
         """
-        return isinstance(item, t.Infra.Pytest.MarkdownInlinePythonItem) and isinstance(
-            item.parent, t.Infra.Pytest.MarkdownTextFile
-        )
+        return isinstance(
+            item, FlextInfraTestRunner.markdown.MarkdownInlinePythonItem
+        ) and isinstance(item.parent, FlextInfraTestRunner.markdown.MarkdownTextFile)
 
     @staticmethod
     def markdown_origin(
-        definition: t.Infra.Pytest.FenceDefinition,
+        definition: t.Infra.TestRunner.FenceDefinition,
         root: Path,
     ) -> p.Infra.PytestMarkdownOrigin:
         """Bind the SDK definition without compiling or interpreting its source.
@@ -87,15 +83,15 @@ class FlextInfraUtilitiesPytestCollection:
         )
 
     @classmethod
-    def markdown_collect_start(cls, collector: t.Infra.Pytest.Collector) -> None:
+    def markdown_collect_start(cls, collector: t.Infra.TestRunner.Collector) -> None:
         """Measure eligibility before the real collector can omit any item."""
-        if not isinstance(collector, t.Infra.Pytest.MarkdownTextFile):
+        if not isinstance(collector, FlextInfraTestRunner.markdown.MarkdownTextFile):
             return
         parser = collector.config.hook.pytest_markdown_docs_markdown_it()
-        syntax = t.Infra.Pytest.FenceSyntax(
+        syntax = FlextInfraTestRunner.markdown.FenceSyntax(
             collector.config.getoption("markdowndocs_syntax")
         )
-        definitions = extract_fence_tests(
+        definitions = FlextInfraTestRunner.markdown.extract_fence_tests(
             parser,
             collector.path.read_text(encoding="utf-8"),
             start_line_offset=0,
@@ -113,7 +109,7 @@ class FlextInfraUtilitiesPytestCollection:
         )
 
     @classmethod
-    def markdown_item_collected(cls, item: t.Infra.Pytest.Item) -> None:
+    def markdown_item_collected(cls, item: t.Infra.TestRunner.Item) -> None:
         """Retain actual Markdown node identities before selector hooks run."""
         if not cls.markdown_item(item):
             return
@@ -132,14 +128,14 @@ class FlextInfraUtilitiesPytestCollection:
         ))
 
     @classmethod
-    def markdown_deselected(cls, items: list[t.Infra.Pytest.Item]) -> None:
+    def markdown_deselected(cls, items: list[t.Infra.TestRunner.Item]) -> None:
         """Account for selector effects through their public notification."""
         for item in items:
             if cls.markdown_item(item):
                 item.config.stash[cls.markdown_state].deselected.append(item.nodeid)
 
     @staticmethod
-    def markdown_module_scope(item: t.Infra.Pytest.Item) -> Generator[None]:
+    def markdown_module_scope(item: t.Infra.TestRunner.Item) -> Generator[None]:
         """Scope the unregistered execution module shipped by SDK 0.9.2.
 
         Remove this compatibility hook when the supplier owns registration.
@@ -147,7 +143,7 @@ class FlextInfraUtilitiesPytestCollection:
         interpreter-wide ``types.ModuleType`` remain untouched.
         """
         if (
-            not isinstance(item, t.Infra.Pytest.MarkdownInlinePythonItem)
+            not isinstance(item, FlextInfraTestRunner.markdown.MarkdownInlinePythonItem)
             or version("pytest-markdown-docs") != "0.9.2"
         ):
             yield
@@ -167,9 +163,9 @@ class FlextInfraUtilitiesPytestCollection:
             modules[name] = module
             return module
 
-        with FlextInfraUtilitiesPytest.Pytest.monkeypatch_context() as patch:
+        with FlextInfraTestRunner.nodes.MonkeyPatch.context() as patch:
             patch.setattr(
-                markdown_plugin,
+                FlextInfraTestRunner.markdown,
                 "types",
                 SimpleNamespace(ModuleType=registered_module),
             )
@@ -185,7 +181,7 @@ class FlextInfraUtilitiesPytestCollection:
                         del modules[name]
 
     @classmethod
-    def markdown_runtest_call(cls, item: t.Infra.Pytest.Item) -> Generator[None]:
+    def markdown_runtest_call(cls, item: t.Infra.TestRunner.Item) -> Generator[None]:
         """Observe the real runner without replacing its execution method.
 
         Raises:
@@ -280,7 +276,7 @@ class FlextInfraUtilitiesPytestCollection:
                 self.first_error = exception
 
     @staticmethod
-    def collection_add_options(parser: t.Infra.Pytest.Parser) -> None:
+    def collection_add_options(parser: t.Infra.TestRunner.Parser) -> None:
         """Require explicit activation by the canonical runner."""
         parser.addoption(
             c.Infra.PYTEST_SELECTED_COLLECTION_OPTION,
@@ -305,7 +301,7 @@ class FlextInfraUtilitiesPytestCollection:
         )
 
     @classmethod
-    def collection_configure(cls, config: t.Infra.Pytest.Config) -> None:
+    def collection_configure(cls, config: t.Infra.TestRunner.Config) -> None:
         """Record warnings once; Testmon keeps its native in-checkout default."""
         config.stash[cls.markdown_state] = m.Infra.PytestMarkdownCollection()
         if cls.suite_manifest_target(config) is not None:
@@ -324,7 +320,7 @@ class FlextInfraUtilitiesPytestCollection:
             )
 
     @classmethod
-    def collection_selection_active(cls, config: t.Infra.Pytest.Config) -> bool:
+    def collection_selection_active(cls, config: t.Infra.TestRunner.Config) -> bool:
         """Return whether the runner observes native Testmon selection.
 
         Returns:
@@ -340,7 +336,7 @@ class FlextInfraUtilitiesPytestCollection:
     def collection_keep_stable_files(
         cls,
         collection_path: Path,
-        config: t.Infra.Pytest.Config,
+        config: t.Infra.TestRunner.Config,
         plugin: object,
     ) -> bool | None:
         """Keep Testmon's stable files collected so the inventory is complete.
@@ -369,8 +365,8 @@ class FlextInfraUtilitiesPytestCollection:
     @classmethod
     def collection_record_inventory(
         cls,
-        config: t.Infra.Pytest.Config,
-        items: list[t.Infra.Pytest.Item],
+        config: t.Infra.TestRunner.Config,
+        items: list[t.Infra.TestRunner.Item],
     ) -> None:
         """Record the items after the selectors and before Testmon deselects.
 
@@ -385,7 +381,7 @@ class FlextInfraUtilitiesPytestCollection:
             )
 
     @staticmethod
-    def suite_manifest_target(config: t.Infra.Pytest.Config) -> Path | None:
+    def suite_manifest_target(config: t.Infra.TestRunner.Config) -> Path | None:
         """Read the existing manifest destination for an executing suite.
 
         Returns:
@@ -400,7 +396,7 @@ class FlextInfraUtilitiesPytestCollection:
         return Path(target)
 
     @staticmethod
-    def worker_identity(node: t.Infra.Pytest.WorkerController) -> str:
+    def worker_identity(node: t.Infra.TestRunner.WorkerController) -> str:
         """Read the native worker gateway identity as a validated string.
 
         Returns:
@@ -412,7 +408,9 @@ class FlextInfraUtilitiesPytestCollection:
         )
 
     @classmethod
-    def collection_configure_node(cls, node: t.Infra.Pytest.WorkerController) -> None:
+    def collection_configure_node(
+        cls, node: t.Infra.TestRunner.WorkerController
+    ) -> None:
         """Admit each actual native worker into this invocation's inventory.
 
         Raises:
@@ -431,7 +429,7 @@ class FlextInfraUtilitiesPytestCollection:
     @classmethod
     def collection_node_finished(
         cls,
-        node: t.Infra.Pytest.WorkerController,
+        node: t.Infra.TestRunner.WorkerController,
         ids: Sequence[str],
     ) -> None:
         """Retain the controller's native node order before test dispatch.
@@ -458,8 +456,8 @@ class FlextInfraUtilitiesPytestCollection:
     @classmethod
     def collection_node_down(
         cls,
-        node: t.Infra.Pytest.WorkerController,
-        error: t.Infra.Pytest.WorkerDownError,
+        node: t.Infra.TestRunner.WorkerController,
+        error: t.Infra.TestRunner.WorkerDownError,
     ) -> None:
         """Publish one manifest after every admitted worker supplies its facts.
 
@@ -511,7 +509,7 @@ class FlextInfraUtilitiesPytestCollection:
         cls.write_collection_manifest(reference, target)
 
     @classmethod
-    def collection_finish(cls, session: t.Infra.Pytest.Session) -> Generator[None]:
+    def collection_finish(cls, session: t.Infra.TestRunner.Session) -> Generator[None]:
         """Validate before xdist publishes worker IDs, preserving raw failures.
 
         Both manifest routes are runner-passed options: a session that names
@@ -579,7 +577,7 @@ class FlextInfraUtilitiesPytestCollection:
     @classmethod
     def collection_manifest(
         cls,
-        session: t.Infra.Pytest.Session,
+        session: t.Infra.TestRunner.Session,
     ) -> p.Infra.PytestCollectionManifest:
         """Bind final items and independent Markdown observations.
 
@@ -631,7 +629,7 @@ class FlextInfraUtilitiesPytestCollection:
             self.report.parent.mkdir(parents=True, exist_ok=True)
             self.report.write_text("", encoding="utf-8")
 
-        @FlextInfraUtilitiesPytest.Pytest.hookimpl(tryfirst=True)
+        @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
         def pytest_warning_recorded(self, warning_message: WarningMessage) -> None:
             """Record the real warning once before report-log serializes it."""
             category = warning_message.category

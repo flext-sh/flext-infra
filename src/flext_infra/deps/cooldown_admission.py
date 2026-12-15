@@ -178,19 +178,19 @@ class FlextInfraCooldownAdmission(s[bool]):
         if not targets:
             return result.ok({})
         lock_path = project_root / c.Infra.UV_LOCK_FILENAME
-        lock = u.Cli.toml_read_json(lock_path).flat_map(
-            lambda payload: u.validate_value(
-                m.Infra.LockedEnvironment, payload, strict=False
-            ),
-        )
-        if lock.failure:
-            return result.from_failure(lock)
+        document = u.Cli.toml_read_json(lock_path)
+        if document.failure:
+            return result.from_failure(document)
+        try:
+            lock = u.Cli.config_decode(
+                document.value, m.Infra.LockedEnvironment, source_path=lock_path
+            )
+        except m.ValidationError as exc:
+            return result.fail(str(exc))
         planned: dict[str, str] = {}
         for line, name, operator in targets:
             versions = sorted({
-                package.version
-                for package in lock.value.package
-                if package.name == name
+                package.version for package in lock.package if package.name == name
             })
             if len(versions) != 1:
                 return result.fail(
