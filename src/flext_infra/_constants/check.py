@@ -245,8 +245,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """
     # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
     # then reconcile the exact catalog count in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 124
-    """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
+    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -421,6 +421,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         """Owner engine whose declaration claims an enforcement law id."""
 
         AST_GREP = "ast-grep"
+        ROPE = "rope"
         RUFF = "ruff"
         GATE = "gate"
         CODEGEN = "codegen"

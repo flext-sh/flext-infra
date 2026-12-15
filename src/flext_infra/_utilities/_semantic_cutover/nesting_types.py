@@ -11,11 +11,11 @@ from collections.abc import Callable, Mapping, MutableMapping
 from pathlib import Path
 
 from flext_infra import c, m, p
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodBindingChain
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
@@ -163,7 +163,7 @@ class FlextInfraUtilitiesTypesSemanticNesting(
         """
         project, module, scope = native
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        proof = FlextInfraUtilitiesCodemodBindingChain
+        proof = FlextInfraUtilitiesRopeStructure
         actual = runtime.expression_name(scope, expression)
         if isinstance(actual, p.Infra.RopeImportedName) and not (
             proof.single_reaching_declarations(module, scope, expression)

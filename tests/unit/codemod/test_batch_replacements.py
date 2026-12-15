@@ -148,6 +148,54 @@ class TestsFlextInfraBatchReplacements:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("first", "second", "expected"),
+        [
+            (b"abcdef", b"bcd", b'value = "left"\n'),
+            (b"ab", b"ef", b'value = "leftcdright"\n'),
+            (b"abcd", b"cdef", None),
+            (b"abc", b"abc", None),
+        ],
+    )
+    def test_native_replacements_preserve_nested_and_reject_conflicting_spans(
+        self,
+        tmp_path: Path,
+        first: bytes,
+        second: bytes,
+        expected: bytes | None,
+    ) -> None:
+        """Compose independent native rules without silently losing a conflict."""
+        root = u.Tests.git_repository(tmp_path)
+        path = root / "subject.py"
+        original = b'value = "abcdef"\n'
+        report = self._report(path, original, matched=first, replacement=b"left")
+        start = original.index(second)
+        offsets: t.JsonDict = {"start": start, "end": start + len(second)}
+        replacement_offsets = m.Infra.ModReplacementOffsets.model_validate(offsets)
+        other = report.entries[0].model_copy(
+            update={
+                "rule_id": "second-native-rule",
+                "text": second.decode(),
+                "replacement": "right",
+                "range": {"byteOffset": offsets},
+                "replacement_offsets": replacement_offsets,
+            }
+        )
+        report = report.model_copy(update={"entries": (*report.entries, other)})
+        composed = codemod.FlextInfraModReplacements.compose(root, report)
+        if expected is None:
+            tm.fail(composed, has="native replacement")
+            tm.fail(
+                codemod.FlextInfraModReplacements.publish(root, report),
+                has="native replacement",
+            )
+        else:
+            plans = tm.ok(composed)
+            tm.that(len(plans), eq=1)
+            tm.that(plans[0].desired_content, eq=expected)
+        tm.that(path.read_bytes(), eq=original)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utf8_replacements_use_engine_byte_offsets(self, tmp_path: Path) -> None:
         """Test utf8 replacements use engine byte offsets."""
         root = u.Tests.git_repository(tmp_path)

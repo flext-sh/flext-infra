@@ -298,7 +298,9 @@ class FlextInfraUtilitiesSemanticOpaquePorts:
     ) -> tuple[p.Infra.RopeSourceModule, tuple[int, ...]] | None:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         owner, field, element = proof
-        module = owner.get_module()
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            owner.get_module()
+        )
         declaration = owner.get_ast()
         if not isinstance(declaration, ast.ClassDef):
             return None

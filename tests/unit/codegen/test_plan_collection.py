@@ -237,7 +237,7 @@ class TestsFlextInfraPlanCollection:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="valid string"
         ):
-            m.Infra.PlanCollectionSource.model_validate(source)
+            u.Cli.config_decode(source, m.Infra.PlanCollectionSource)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_plan_and_companion_are_snapshotted_without_writing(

@@ -292,7 +292,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 str,
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
-            self._providers: MutableMapping[str, t.Infra.RopePyModule] = {}
+            self._providers: MutableMapping[str, t.Infra.RopeSourceModule] = {}
             self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}

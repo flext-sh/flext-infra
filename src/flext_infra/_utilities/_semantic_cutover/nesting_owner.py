@@ -14,11 +14,10 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import ClassVar
 
-import pytest
 from flext_cli import u
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import c, e, p, r, t
+from flext_infra import FlextInfraTestRunner, c, e, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
@@ -155,7 +154,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             collection pattern tuples.
 
         """
-        manager = pytest.PytestPluginManager()
+        runner = FlextInfraTestRunner.nodes
+        manager = runner.PytestPluginManager()
         for plugin in ("main", "helpconfig", "python"):
             manager.import_plugin(plugin)
         # Blocking precedes native consider_env, which otherwise imports these
@@ -174,9 +174,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             "-o",
             "minversion=",
         ]
-        configured = pytest.Config(
+        configured = runner.Config(
             manager,
-            invocation_params=pytest.Config.InvocationParams(
+            invocation_params=runner.Config.InvocationParams(
                 args=arguments, plugins=None, dir=root
             ),
         )

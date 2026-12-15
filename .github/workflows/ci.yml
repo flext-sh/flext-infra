@@ -335,6 +335,7 @@ jobs:
           set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/private_dependency_git_auth.j2
           set -- "$@" src/flext_infra/templates/project/base/.github/workflows/_fragments/toolchain_cache_save.j2
           set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
+          set -- "$@" src/flext_infra/templates/project/base/.github/workflows/infra-maintenance.yml.j2
           set -- "$@" src/flext_infra/codegen/_conform/artifact_render.py
           set -- "$@" src/flext_infra/_models/_config/artifact.py
           set -- "$@" src/flext_infra/_models/codegen_render.py src/flext_infra/config/codegen.yaml

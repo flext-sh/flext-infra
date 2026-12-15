@@ -409,13 +409,22 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             return r[p.Infra.RefactorCsvCampaignsSpec].from_failure(document)
         if catalogue_inputs is not None:
             catalogue_inputs.extend(document.value.sources)
-        return u.validate_value(
-            m.Infra.RefactorCsvCampaignsSpec,
-            u.Cli.json_walk_path(
-                document.value.values,
-                ("Infra", "refactor_csv_campaigns"),
-            ),
-        )
+        try:
+            campaigns = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(
+                    u.Cli.json_walk_path(
+                        document.value.values,
+                        ("Infra", "refactor_csv_campaigns"),
+                    ),
+                ),
+                m.Infra.RefactorCsvCampaignsSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RefactorCsvCampaignsSpec].fail_op(
+                f"validate refactor campaigns for {repository_root}",
+                exc,
+            )
+        return r[p.Infra.RefactorCsvCampaignsSpec].ok(campaigns)
 
     @classmethod
     def project_codegen_inputs(
@@ -1107,10 +1116,18 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             return r[p.Infra.ProjectManagedArtifactsFragment].ok(
                 m.Infra.ProjectManagedArtifactsFragment(),
             )
-        return u.validate_value(
-            m.Infra.ProjectConfigDocument,
-            {"ManagedArtifacts": managed},
-        ).map(lambda document: document.ManagedArtifacts)
+        try:
+            document = u.Cli.config_decode(
+                {"ManagedArtifacts": managed},
+                m.Infra.ProjectConfigDocument,
+                source_path=source,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
+                f"validate project config source {source}",
+                exc,
+            )
+        return r[p.Infra.ProjectManagedArtifactsFragment].ok(document.ManagedArtifacts)
 
     @staticmethod
     def _merge_unique_keys[V](

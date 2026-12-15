@@ -3914,7 +3914,7 @@ class FlextInfraUtilitiesFacadeComponents:
         known = {
             *sys.stdlib_module_names,
             *native.codemod_facade_packages(snapshot, root),
-            *FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root),
+            *FlextInfraUtilitiesCodegenNamespace.project_package_names(root),
         }
         providers = FlextInfraUtilitiesCodemodNative.codemod_runtime_distributions(root)
         artifacts = FlextInfraUtilitiesProjectManagedArtifacts
@@ -3936,7 +3936,7 @@ class FlextInfraUtilitiesFacadeComponents:
         tiers = c.Infra.NON_PUBLIC_LAZY_ROOTS
         package_roots = {
             base / name
-            for name in FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root)
+            for name in FlextInfraUtilitiesCodegenNamespace.project_package_names(root)
             if name not in tiers
             for base in (resolved, resolved / c.Infra.DEFAULT_SRC_DIR)
         }

@@ -120,19 +120,23 @@ class TestsFlextInfraExecutionBudget:
         tm.that(peak, lte=total)
 
     @staticmethod
-    def test_scan_threads_of_a_batch_pool_stay_inside_the_total() -> None:
+    def test_scan_threads_of_a_batch_pool_stay_inside_the_total(
+        tmp_path: Path,
+    ) -> None:
         """Batch workers times their ast-grep scan threads never exceed the total."""
         total = min(
             FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
             u.Infra.process_cpus(),
         )
-        root = Path(flext_infra.__file__).resolve().parent
-        rule = (
-            root
-            / c.Infra.CODEMOD_CONFIG_RELPATH.parent
-            / c.Cli.RULES_DIR_NAME
-            / "config-dict-type-from-typings.yml"
+        project = tmp_path / "rules" / "ast-grep"
+        project.mkdir(parents=True)
+        (project / c.Infra.CODEMOD_CONFIG_FILENAME).write_text(
+            "scope: universal\n", encoding=c.DEFAULT_ENCODING
         )
+        rules = project / c.Cli.RULES_DIR_NAME
+        rules.mkdir()
+        rule = rules / "sample-rule.yml"
+        rule.write_text("id: sample-rule\n", encoding=c.DEFAULT_ENCODING)
         for requested in (1, 2, 64):
             width = u.Infra.pool_width(requested)
             with u.Infra.bounded_pool(requested):
