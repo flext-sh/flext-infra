@@ -631,7 +631,9 @@ class FlextInfraModelsCodemod:
         """One explicitly declared directory of native contract fixtures."""
 
         test_dir: t.Infra.DocumentPath = m.Field(
-            alias="testDir", description="Fixture directory relative to its catalog"
+            validation_alias=m.AliasChoices("testDir", "test_dir"),
+            serialization_alias="testDir",
+            description="Fixture directory relative to its catalog",
         )
 
     class CodemodRuleFixture(m.ContractModel):
@@ -670,7 +672,8 @@ class FlextInfraModelsCodemod:
         )
         test_configs: Sequence[FlextInfraModelsCodemod.RopeFixtureDirectory] = m.Field(
             default=(),
-            alias="testConfigs",
+            validation_alias=m.AliasChoices("testConfigs", "test_configs"),
+            serialization_alias="testConfigs",
             description="Declared native fixture directories owned by this catalog",
         )
 
