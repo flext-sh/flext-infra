@@ -10,8 +10,19 @@ from contextlib import ExitStack
 
 from flext_cli import FlextCli
 
-import flext_infra
-from flext_infra import c, e, h, m, p, r, t, u, workspace as workspace_services
+from flext_infra import (
+    c,
+    config,
+    e,
+    h,
+    m,
+    p,
+    r,
+    settings,
+    t,
+    u,
+    workspace as workspace_services,
+)
 from flext_infra.codegen import FlextInfraCodegenConform
 
 
@@ -103,7 +114,7 @@ class FlextInfraCodegenHandlers:
         if admitted.failure:
             return r[p.Infra.CodegenResult].from_failure(admitted)
         workspace_root = admitted.value.workspace_root
-        caller_root = flext_infra.settings.fetch_global().Infra.runtime_root
+        caller_root = settings.fetch_global().Infra.runtime_root
         if (
             caller_root is not None
             and not requested.is_relative_to(caller_root.resolve())
@@ -123,7 +134,7 @@ class FlextInfraCodegenHandlers:
                     u.Infra.gate_admitted(
                         c.Infra.GATE_ADMISSION_GENERATION,
                         requested,
-                        flext_infra.config.Infra.gate_admission.generation,
+                        config.Infra.gate_admission.generation,
                     )
                 )
             except FileNotFoundError as exc:

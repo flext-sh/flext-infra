@@ -12,8 +12,10 @@ from contextvars import ContextVar
 from typing import ClassVar
 
 from flext_infra import p, t
-from flext_infra._utilities import _rope
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeRuntimeBase,
+)
 
 
 class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase):
@@ -57,7 +59,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
                     f"Rope match retains no native syntax node: {type(match).__name__}"
                 )
                 raise TypeError(message)
-            return _rope.FlextInfraUtilitiesRopeAst.node_kind(node)
+            return FlextInfraUtilitiesRopeAst.node_kind(node)
 
     class SemanticFinder:
         """Native Rope matcher yielding kind-aware contract matches."""
@@ -250,7 +252,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         *,
         imports: bool,
         in_hierarchy: bool,
-        include_unsure: bool = False,
     ) -> t.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
@@ -273,7 +274,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             pyname,
             imports=imports,
             in_hierarchy=in_hierarchy,
-            unsure=(lambda _: True) if include_unsure else None,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
@@ -306,29 +306,19 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         return finder
 
     @classmethod
-    def name_offsets(cls, source: str, name: str) -> tuple[int, ...]:
-        """Read the native identifier index used by Rope Rename.
-
-        Returns:
-            Character offsets of the requested identifier.
-
-        Raises:
-            TypeError: If Rope returns an invalid identifier index.
-
-        """
-        offsets = cls.runtime_callable("rope.base.codeanalyze", "name_offsets")(
-            source, name
-        )
-        if not isinstance(offsets, tuple) or not all(
-            isinstance(offset, int) for offset in offsets
-        ):
-            message = "Rope name index contains invalid offsets"
-            raise TypeError(message)
-        return offsets
-
-    @classmethod
     def word_primary_range(cls, source: str, offset: int) -> tuple[int, int]:
-        return cls.word_finder(source).get_primary_range(offset)
+        word_finder = cls._word_finder(source)
+        primary_range = getattr(word_finder, "get_primary_range", None)
+        if not callable(primary_range):
+            msg = "rope Worder does not expose callable get_primary_range"
+            raise TypeError(msg)
+        value = primary_range(offset)
+        match value:
+            case tuple([int() as start, int() as end]):
+                return start, end
+            case _:
+                msg = "rope Worder returned invalid primary range"
+                raise TypeError(msg)
 
     @classmethod
     def word_call_regions(
@@ -339,8 +329,14 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         Returns:
             Distinct called-word regions, with strings and comments ignored.
 
+        Raises:
+            TypeError: When Rope cannot provide its declared word facts.
+
         """
-        finder = cls.word_finder(source)
+        finder = cls._word_finder(source)
+        if not isinstance(finder, p.Infra.RopeWorder):
+            message = "Rope word finder does not satisfy its source fact contract"
+            raise TypeError(message)
         regions: set[tuple[int, int]] = set()
         offset, limit = region
         while offset < limit:
@@ -357,27 +353,28 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         Returns:
             Rope's syntactic call fact for the primary at ``offset``.
 
+        Raises:
+            TypeError: If rope Worder does not expose callable
+                is_a_function_being_called; or if rope Worder returned a non-boolean
+                function-call fact.
+
         """
-        return cls.word_finder(source).is_a_function_being_called(offset)
+        word_finder = cls._word_finder(source)
+        is_called = getattr(word_finder, "is_a_function_being_called", None)
+        if not callable(is_called):
+            msg = "rope Worder does not expose callable is_a_function_being_called"
+            raise TypeError(msg)
+        value = is_called(offset)
+        if not isinstance(value, bool):
+            msg = "rope Worder returned a non-boolean function-call fact"
+            raise TypeError(msg)
+        return value
 
     @classmethod
-    def word_finder(cls, source: str) -> p.Infra.RopeWorder:
-        """Bind the native source reader once at the Rope boundary.
-
-        Returns:
-            The reader for this exact source.
-
-        Raises:
-            TypeError: If Rope does not provide the declared source operations.
-
-        """
-        finder = cls.runtime_callable("rope.base.worder", "Worder")(
+    def _word_finder(cls, source: str) -> p.AttributeProbe:
+        return cls.runtime_callable("rope.base.worder", "Worder")(
             source, handle_ignores=True
         )
-        if not isinstance(finder, p.Infra.RopeWorder):
-            message = "Rope word finder does not satisfy its source fact contract"
-            raise TypeError(message)
-        return finder
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeRuntimeMatching"]

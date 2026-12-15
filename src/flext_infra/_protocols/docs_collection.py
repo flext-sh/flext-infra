@@ -45,7 +45,7 @@ class FlextInfraProtocolsDocsCollection:
             ...
 
         @property
-        def root(self) -> Path:
+        def root(self) -> t.Infra.DocumentPath:
             """Declared physical source root."""
             ...
 
@@ -99,12 +99,12 @@ class FlextInfraProtocolsDocsCollection:
             ...
 
         @property
-        def canonical_dir(self) -> Path:
+        def canonical_dir(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical plan destination."""
             ...
 
         @property
-        def projection_root(self) -> Path | None:
+        def projection_root(self) -> t.Infra.DocumentPath | None:
             """Separately authorized absolute projection owner."""
             ...
 

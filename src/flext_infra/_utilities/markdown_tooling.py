@@ -6,18 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING
+from collections.abc import Mapping, Sequence
 
 from flext_cli import u
 
-from flext_infra import t
+from flext_infra import p, t
 from flext_infra._utilities import FlextInfraUtilitiesBase
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p
 
 
 class FlextInfraUtilitiesMarkdownTooling(FlextInfraUtilitiesBase):

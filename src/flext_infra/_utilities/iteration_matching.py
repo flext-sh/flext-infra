@@ -12,7 +12,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import _utilities
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
 from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
 
 if TYPE_CHECKING:
@@ -121,11 +121,9 @@ class FlextInfraUtilitiesIterationMatching(FlextInfraUtilitiesGitScope):
         """
         root = root.resolve()
         if policy is None:
-            policy = (
-                (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
-                .load_codegen_policy(root)
-                .unwrap()
-            )
+            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+                root
+            ).unwrap()
         return cls.scope_excluded_paths(
             root,
             cls.scope_matching_files(root, includes, scope_facts),

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 from tests import c, m, t, tm, u
@@ -39,7 +39,7 @@ class TestsFlextInfraModernizerPyrefly:
                 Sequence[str]]``.
 
         """
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(source),
         )
         if project_dir is not None:
@@ -432,7 +432,7 @@ class TestsFlextInfraModernizerPyrefly:
         )
         u.Tests.initialize_git_repo(dependency)
         u.Tests.initialize_git_repo(tmp_path)
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python({})
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
 
         _ = FlextInfraEnsurePyreflyConfigPhase(
             config.Infra.tooling,

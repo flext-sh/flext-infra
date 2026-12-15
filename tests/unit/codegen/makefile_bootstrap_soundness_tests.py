@@ -147,7 +147,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
     ) -> None:
         """Every upg flext_infra step uses the runtime interpreter; no side venv."""
         root, _ = u.Tests.render_make_environment(
-            tmp_path / "upg-runtime", c.Infra.MakeProfile.STANDALONE
+            tmp_path / "upg-runtime", c.Infra.MakeProfile.STANDALONE, makefile_only=True
         )
         rendered = (root / "Makefile").read_text(encoding=c.DEFAULT_ENCODING)
         lifecycle = rendered.split("_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
@@ -185,7 +185,7 @@ class TestsFlextInfraMakefileBootstrapSoundness:
         reaches it through the one ``NATIVE_ENV_UNSET`` prefix every native
         child shares, so the prefix definition is checked once.
         """
-        root, _ = u.Tests.render_make_environment(tmp_path, profile)
+        root, _ = u.Tests.render_make_environment(tmp_path, profile, makefile_only=True)
         lines = (
             (root / c.Infra.MAKEFILE_FILENAME)
             .read_text(encoding=c.DEFAULT_ENCODING)

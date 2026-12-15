@@ -8,19 +8,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import Annotated, Literal, Self
 
 from flext_core import m
 
-from flext_infra import t
+from flext_infra import c, t
 from flext_infra._models import FlextInfraModelsBase
 from flext_infra._models._config import (
     FlextInfraModelsConfigArtifact,
     FlextInfraModelsConfigWorkspace,
 )
-
-if TYPE_CHECKING:
-    from flext_infra import c
 
 
 class FlextInfraModelsDocsGeneration:

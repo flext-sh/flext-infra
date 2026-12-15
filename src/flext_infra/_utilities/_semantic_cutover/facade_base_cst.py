@@ -13,7 +13,11 @@ from typing import override
 
 import libcst as cst
 
-from flext_infra import FlextInfraSyntaxTree, _utilities, c, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesQualifiedNames,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticComposition,
     FlextInfraUtilitiesSemanticCutoverFacadeOwners,
@@ -115,7 +119,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                     original_node.names, FlextInfraSyntaxTree.nodes.ImportStar
                 )
                 or isinstance(updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar)
-                or _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                or FlextInfraUtilitiesQualifiedNames.dotted_name(
                     original_node.module,
                 )
                 != self.module
@@ -153,11 +157,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                 updated_node.names,
                 strict=True,
             ):
-                name = (_utilities.FlextInfraUtilitiesQualifiedNames).dotted_name(
-                    original.name
-                )
+                name = FlextInfraUtilitiesQualifiedNames.dotted_name(original.name)
                 bound = (
-                    _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                    FlextInfraUtilitiesQualifiedNames.dotted_name(
                         original.asname.name,
                     )
                     if original.asname is not None
@@ -370,7 +372,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                 raise ValueError(msg)
             return rewritten, tuple(changes)
 
-        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root, planned_sources=sources, source_project=source_project
         ) as (project, _sources):
             return cls._semantic_edits(

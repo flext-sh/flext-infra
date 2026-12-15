@@ -7,17 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import MutableMapping, MutableSequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities, p
-from flext_infra._utilities import _docs
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsGenerateProject
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
+    FlextInfraUtilitiesDocsContract,
+    FlextInfraUtilitiesDocsGenerateProject,
+    FlextInfraUtilitiesDocsRender,
+)
 
 
 class FlextInfraUtilitiesDocsGenerateRoot(
@@ -48,7 +52,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         return [
             (
                 repository_root / "mkdocs.yml",
-                _docs.FlextInfraUtilitiesDocsRender.docs_root_mkdocs(
+                FlextInfraUtilitiesDocsRender.docs_root_mkdocs(
                     inputs.workspace_contract,
                     src_paths,
                     repository_root=repository_root,
@@ -56,7 +60,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             ),
             (
                 repository_root / "docs/projects/generated/catalog.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_project_catalog_page(
+                FlextInfraUtilitiesDocsRender.docs_project_catalog_page(
                     catalog_entries, exclude_docs=inputs.exclude_docs, width=width
                 ),
             ),
@@ -68,6 +72,8 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         repository_root: Path,
         scopes: Sequence[p.Infra.DocScope],
         inputs: p.Infra.DocsRootInputs,
+        *,
+        source_project: p.Infra.RopeProject,
     ) -> p.Result[
         tuple[
             list[tuple[Path, str]],
@@ -81,6 +87,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             repository_root: Repository receiving the rendered root pages.
             scopes: Complete discovered docs scope set.
             inputs: Workspace-level contract, exclusions and source inputs.
+            source_project: Shared native project reading the candidate sources.
 
         Returns:
             The resulting ``(rendered, project scopes, scope modules)`` triple.
@@ -93,9 +100,11 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         src_paths: MutableSequence[str] = []
         root_api: list[tuple[Path, str]] = []
         for scope in scopes:
-            if scope.name == flext_infra.c.Infra.RK_ROOT:
+            if scope.name == c.Infra.RK_ROOT:
                 continue
-            if (scope.path / flext_infra.c.Infra.DEFAULT_SRC_DIR).is_dir():
+            if source_project.source_query(
+                scope.path / c.Infra.DEFAULT_SRC_DIR, "isdir"
+            ):
                 src_paths.append(
                     (scope.path / "src").relative_to(repository_root).as_posix(),
                 )
@@ -103,25 +112,28 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                 if scope.package_name:
                     root_api.extend(
                         FlextInfraUtilitiesDocsGenerateRoot.docs_project_api_artifacts(
-                            scope, width=width
+                            scope, width=width, source_project=source_project
                         ),
                     )
                 continue
             project_contract = (
-                _docs.FlextInfraUtilitiesDocsContract.docs_current_project_contract(
+                FlextInfraUtilitiesDocsContract.docs_current_project_contract(
                     scope.path,
-                    _docs.FlextInfraUtilitiesDocsApi.public_contract(
+                    FlextInfraUtilitiesDocsApi.public_contract(
                         scope.path,
                         scope.package_name,
+                        rope_project=source_project,
                     ),
-                    metadata_projection=scope.metadata_projection,
+                    source_project=source_project,
                 )
             )
             scope_modules[scope.name] = (
-                FlextInfraUtilitiesDocsGenerateRoot._module_names(scope)
+                FlextInfraUtilitiesDocsGenerateRoot._module_names(
+                    scope, source_project=source_project
+                )
             )
             catalog_entries.append(
-                flext_infra.m.Infra.DocsCatalogEntry(
+                m.Infra.DocsCatalogEntry(
                     name=scope.name,
                     project_class=scope.project_class,
                     package_name=scope.package_name,
@@ -140,20 +152,18 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             ),
             (
                 repository_root / "docs/api-reference/generated/overview.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_root_overview_page(
+                FlextInfraUtilitiesDocsRender.docs_root_overview_page(
                     inputs.workspace_contract,
                     project_count=len(project_scopes),
                     class_counts=tuple(
-                        flext_infra.m.Infra.DocsClassCount(
-                            project_class=name, count=count
-                        )
+                        m.Infra.DocsClassCount(project_class=name, count=count)
                         for name, count in sorted(class_counts.items())
                     ),
                     width=width,
                 ),
             ),
         ]
-        return flext_infra.r[
+        return r[
             tuple[
                 list[tuple[Path, str]],
                 list[p.Infra.DocScope],
@@ -180,7 +190,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         for scope in project_scopes:
             rendered.append((
                 repository_root / "docs/api-reference/generated" / f"{scope.name}.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_directive_page(
+                FlextInfraUtilitiesDocsRender.docs_directive_page(
                     f"{scope.name} Public API", scope.package_name, width=width
                 ),
             ))
@@ -193,7 +203,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             )
             rendered.append((
                 modules_root / "index.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_modules_index(
+                FlextInfraUtilitiesDocsRender.docs_modules_index(
                     scope, module_names, width=width
                 ),
             ))
@@ -204,19 +214,19 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                 )
                 rendered.append((
                     modules_root / f"{relative}.md",
-                    _docs.FlextInfraUtilitiesDocsRender.docs_directive_page(
+                    FlextInfraUtilitiesDocsRender.docs_directive_page(
                         module_name, module_name, width=width
                     ),
                 ))
             projects_index_entries.append(
-                flext_infra.m.Infra.DocsProjectIndexEntry(
+                m.Infra.DocsProjectIndexEntry(
                     name=scope.name,
                     module_count=len(module_names),
                 ),
             )
         rendered.append((
             repository_root / "docs/api-reference/generated/projects/index.md",
-            _docs.FlextInfraUtilitiesDocsRender.docs_root_projects_index(
+            FlextInfraUtilitiesDocsRender.docs_root_projects_index(
                 projects_index_entries, width=width
             ),
         ))
@@ -229,8 +239,8 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         rendered: Sequence[tuple[Path, str]],
     ) -> p.Result[
         tuple[
-            tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
-            tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
+            tuple[t.Infra.DocsRenderedArtifactTuple, ...],
+            tuple[t.Infra.DocsRenderedArtifactTuple, ...],
         ]
     ]:
         """Prune both generated docs trees against the rendered inventory.
@@ -247,10 +257,10 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             )
         )
         if api_pruned.failure:
-            return flext_infra.r[
+            return r[
                 tuple[
-                    tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
-                    tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...],
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...],
                 ]
             ].from_failure(api_pruned)
         projects_pruned = (
@@ -261,16 +271,16 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             )
         )
         if projects_pruned.failure:
-            return flext_infra.r[
+            return r[
                 tuple[
-                    tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
-                    tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...],
+                    tuple[t.Infra.DocsRenderedArtifactTuple, ...],
                 ]
             ].from_failure(projects_pruned)
-        return flext_infra.r[
+        return r[
             tuple[
-                tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
-                tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...],
+                tuple[t.Infra.DocsRenderedArtifactTuple, ...],
+                tuple[t.Infra.DocsRenderedArtifactTuple, ...],
             ]
         ].ok((api_pruned.value, projects_pruned.value))
 
@@ -279,7 +289,9 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         cls,
         repository_root: Path,
         scopes: Sequence[p.Infra.DocScope],
-    ) -> p.Result[tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]]:
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Render aggregate root targets from the complete discovered project set.
 
         Returns:
@@ -287,38 +299,59 @@ class FlextInfraUtilitiesDocsGenerateRoot(
                 ``p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]``.
 
         """
-        tooling = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_tooling_inputs(repository_root)
+        if source_project is None:
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                tuple(plan for scope in scopes for plan in scope.declared_files)
+            )
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *declared,
+                    *(
+                        scope.metadata_projection
+                        for scope in scopes
+                        if scope.metadata_projection is not None
+                    ),
+                ),
+                ordered=True,
+            )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                repository_root,
+                declared_files=declared,
+                project_roots=tuple(scope.path for scope in scopes),
+            ) as candidate:
+                return cls.docs_root_artifacts(
+                    repository_root, scopes, source_project=candidate
+                )
+        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+            repository_root
+        )
         if tooling.failure:
-            return flext_infra.r[
-                tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]
-            ].from_failure(tooling)
-        width = _docs.FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
+            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
+                tooling
+            )
+        width = FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
             tooling.value.document
         )
-        workspace_contract = (
-            _docs.FlextInfraUtilitiesDocsContract
-        ).docs_workspace_contract(
+        workspace_contract = FlextInfraUtilitiesDocsContract.docs_workspace_contract(
             repository_root,
+            source_project=source_project,
         )
-        exclude_docs = _docs.FlextInfraUtilitiesDocsRender.as_string_sequence(
+        exclude_docs = FlextInfraUtilitiesDocsRender.as_string_sequence(
             workspace_contract,
             "exclude_docs",
         )
         aggregated = cls._root_rendered(
             repository_root,
             scopes,
-            flext_infra.m.Infra.DocsRootInputs(
+            m.Infra.DocsRootInputs(
                 workspace_contract=workspace_contract,
                 markdown_width=width,
                 exclude_docs=exclude_docs,
             ),
+            source_project=source_project,
         )
         if aggregated.failure:
-            return flext_infra.r[
-                tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]
-            ].from_failure(
+            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
                 aggregated,
             )
         rendered, project_scopes, scope_modules = aggregated.value
@@ -331,9 +364,7 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         )
         pruned = cls._prune_generated(repository_root, rendered)
         if pruned.failure:
-            return flext_infra.r[
-                tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]
-            ].from_failure(
+            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
                 pruned,
             )
         return FlextInfraUtilitiesDocsGenerateRoot.docs_normalize_artifacts((
@@ -348,7 +379,8 @@ class FlextInfraUtilitiesDocsGenerateRoot(
         *,
         repository_root: Path,
         aggregate_scopes: Sequence[p.Infra.DocScope],
-    ) -> p.Result[tuple[flext_infra.t.Infra.DocsRenderedArtifactTuple, ...]]:
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Return the rendered artifact inventory for one docs scope.
 
         The scope label is the only topology input (see ``build_scopes``).
@@ -357,14 +389,16 @@ class FlextInfraUtilitiesDocsGenerateRoot(
             The rendered artifact inventory for one docs scope.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT:
+        if scope.name == c.Infra.RK_ROOT:
             return FlextInfraUtilitiesDocsGenerateRoot.docs_root_artifacts(
                 repository_root,
                 aggregate_scopes,
+                source_project=source_project,
             )
         return FlextInfraUtilitiesDocsGenerateRoot.docs_project_artifacts(
             scope,
             repository_root=repository_root,
+            source_project=source_project,
         )
 
 

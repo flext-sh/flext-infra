@@ -9,15 +9,11 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, c
-
-if TYPE_CHECKING:
-    from flext_infra import t
+from flext_infra import c, config, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesBase
 
 
 class FlextInfraUtilitiesManagedConflicts:
@@ -141,7 +137,7 @@ class FlextInfraUtilitiesManagedConflicts:
         return tuple(paths)
 
     @classmethod
-    def _header_path(cls, line: str) -> flext_infra.p.Result[tuple[str, ...]]:
+    def _header_path(cls, line: str) -> p.Result[tuple[str, ...]]:
         """Decode a complete native table/AoT header without a parallel grammar.
 
         Returns:
@@ -149,16 +145,14 @@ class FlextInfraUtilitiesManagedConflicts:
 
         """
         if not line.lstrip().startswith("["):
-            return flext_infra.r[tuple[str, ...]].ok(())
+            return r[tuple[str, ...]].ok(())
         parsed = u.Cli.toml_read_document(Path(c.PYPROJECT_FILENAME), source=line)
         if parsed.failure:
-            return flext_infra.r[tuple[str, ...]].from_failure(parsed)
+            return r[tuple[str, ...]].from_failure(parsed)
         paths = cls._toml_paths(parsed.value)
         if len(paths) != 1:
-            return flext_infra.r[tuple[str, ...]].fail(
-                "TOML header has no unique table path"
-            )
-        return flext_infra.r[tuple[str, ...]].ok(paths[0])
+            return r[tuple[str, ...]].fail("TOML header has no unique table path")
+        return r[tuple[str, ...]].ok(paths[0])
 
     @classmethod
     def _section_path(cls, section: str) -> tuple[str, ...] | None:
@@ -194,7 +188,7 @@ class FlextInfraUtilitiesManagedConflicts:
         cls,
         source: str,
         section: tuple[str, tuple[str, ...]],
-    ) -> flext_infra.p.Result[tuple[tuple[str, ...], ...]]:
+    ) -> p.Result[tuple[tuple[str, ...], ...]]:
         """Keep value paths and explicit headers of a complete native unit.
 
         Returns:
@@ -206,7 +200,7 @@ class FlextInfraUtilitiesManagedConflicts:
             Path(c.PYPROJECT_FILENAME), source=prefix + source
         )
         if parsed.failure:
-            return flext_infra.r[tuple[tuple[str, ...], ...]].from_failure(parsed)
+            return r[tuple[tuple[str, ...], ...]].from_failure(parsed)
         paths = [path for path in cls._toml_paths(parsed.value) if path != section[1]]
         quote: str | None = None
         depth = 0
@@ -215,9 +209,7 @@ class FlextInfraUtilitiesManagedConflicts:
             if not open_unit and quote is None:
                 header = cls._header_path(line)
                 if header.failure:
-                    return flext_infra.r[tuple[tuple[str, ...], ...]].from_failure(
-                        header
-                    )
+                    return r[tuple[tuple[str, ...], ...]].from_failure(header)
                 if header.value:
                     paths.append(header.value)
                     continue
@@ -225,7 +217,7 @@ class FlextInfraUtilitiesManagedConflicts:
                     continue
             quote, depth = cls._toml_scan_line(line, quote, depth)
             open_unit = cls._toml_open(quote, depth)
-        return flext_infra.r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
+        return r[tuple[tuple[str, ...], ...]].ok(tuple(paths))
 
     @classmethod
     def _complete_paths(
@@ -233,7 +225,7 @@ class FlextInfraUtilitiesManagedConflicts:
         source: str,
         section: tuple[str, tuple[str, ...]],
         state: tuple[str | None, int],
-    ) -> flext_infra.p.Result[tuple[tuple[str, ...], ...]]:
+    ) -> p.Result[tuple[tuple[str, ...], ...]]:
         """Parse a pending unit only once its strings and brackets are closed.
 
         Returns:
@@ -241,13 +233,11 @@ class FlextInfraUtilitiesManagedConflicts:
 
         """
         if cls._toml_open(*state):
-            return flext_infra.r[tuple[tuple[str, ...], ...]].fail(
-                "TOML unit is still open"
-            )
+            return r[tuple[tuple[str, ...], ...]].fail("TOML unit is still open")
         return cls._assignment_paths(source, section)
 
     @classmethod
-    def pyproject_regeneration_source(cls, source: str) -> flext_infra.p.Result[str]:
+    def pyproject_regeneration_source(cls, source: str) -> p.Result[str]:
         """Keep custom TOML while declared tool paths regenerate from their owner.
 
         The result contains recovered source bytes. Consumers validate the
@@ -259,7 +249,7 @@ class FlextInfraUtilitiesManagedConflicts:
         """
         spec = cls.pyproject_managed_file()
         if spec.failure:
-            return flext_infra.r[str].from_failure(spec)
+            return r[str].from_failure(spec)
         owned = tuple(f"tool.{name}" for name in spec.value.managed_tool_tables)
         preserved: list[str] = []
         pending: list[str] = []
@@ -269,12 +259,10 @@ class FlextInfraUtilitiesManagedConflicts:
         depth = 0
         for line in source.splitlines(keepends=True):
             header = (
-                cls._header_path(line)
-                if not pending
-                else flext_infra.r[tuple[str, ...]].ok(())
+                cls._header_path(line) if not pending else r[tuple[str, ...]].ok(())
             )
             if header.failure:
-                return flext_infra.r[str].from_failure(header)
+                return r[str].from_failure(header)
             if header.value:
                 section = (line.rstrip("\r\n"), header.value)
                 managed = cls._paths_are_owned((header.value,), owned)
@@ -297,7 +285,7 @@ class FlextInfraUtilitiesManagedConflicts:
             return u.Cli.toml_mapping_from_text_result(source).map(
                 lambda _payload: "".join(preserved),
             )
-        return flext_infra.r[str].ok("".join(preserved))
+        return r[str].ok("".join(preserved))
 
     @classmethod
     def recover_managed_assignments(
@@ -305,7 +293,7 @@ class FlextInfraUtilitiesManagedConflicts:
         content: str,
         *,
         conflict_sections: Sequence[str],
-    ) -> flext_infra.p.Result[str]:
+    ) -> p.Result[str]:
         """Recover identical generated assignments without choosing between values.
 
         Returns:
@@ -313,7 +301,7 @@ class FlextInfraUtilitiesManagedConflicts:
 
         """
         if cls._valid_toml(content):
-            return flext_infra.r[str].ok(content)
+            return r[str].ok(content)
         recovered: list[str] = []
         pending: list[str] = []
         assignments: MutableMapping[tuple[tuple[str, ...], ...], str] = {}
@@ -324,10 +312,10 @@ class FlextInfraUtilitiesManagedConflicts:
             header = (
                 cls._header_path(line)
                 if not pending and quote is None
-                else flext_infra.r[tuple[str, ...]].ok(())
+                else r[tuple[str, ...]].ok(())
             )
             if header.failure:
-                return flext_infra.r[str].from_failure(header)
+                return r[str].from_failure(header)
             if header.value:
                 section = (line.rstrip("\r\n"), header.value)
                 assignments.clear()
@@ -359,7 +347,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 None,
             )
             if previous is not None and previous != assignment:
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     "divergent managed TOML assignment in "
                     + u.Cli.toml_dot_path(*section[1]),
                 )
@@ -383,26 +371,22 @@ class FlextInfraUtilitiesManagedConflicts:
         return path is not None and cls._paths_are_owned((path,), owned)
 
     @staticmethod
-    def pyproject_managed_file() -> flext_infra.p.Result[
-        flext_infra.p.Infra.ManagedFileSpec
-    ]:
+    def pyproject_managed_file() -> p.Result[p.Infra.ManagedFileSpec]:
         """Return the pyproject ManagedFileSpec. Missing declaration is a bug.
 
         Returns:
             The pyproject ManagedFileSpec. Missing declaration is a bug.
 
         """
-        for item in flext_infra.config.Infra.codegen.managed_file_specs:
+        for item in config.Infra.codegen.managed_file_specs:
             if item.path.as_posix() == c.PYPROJECT_FILENAME:
-                return flext_infra.r[flext_infra.p.Infra.ManagedFileSpec].ok(item)
-        return flext_infra.r[flext_infra.p.Infra.ManagedFileSpec].fail(
+                return r[p.Infra.ManagedFileSpec].ok(item)
+        return r[p.Infra.ManagedFileSpec].fail(
             f"codegen.yaml templates.entries must own {c.PYPROJECT_FILENAME}",
         )
 
     @classmethod
-    def pyproject_section_markers(
-        cls, section_header: str
-    ) -> flext_infra.p.Result[Sequence[str]]:
+    def pyproject_section_markers(cls, section_header: str) -> p.Result[Sequence[str]]:
         """Render CUSTOM/MANAGED comments from the pyproject ManagedFileSpec.
 
         Returns:
@@ -411,10 +395,10 @@ class FlextInfraUtilitiesManagedConflicts:
         """
         spec_result = cls.pyproject_managed_file()
         if spec_result.failure:
-            return flext_infra.r[Sequence[str]].from_failure(spec_result)
+            return r[Sequence[str]].from_failure(spec_result)
         spec = spec_result.value
         if not (section_header.startswith("[") and section_header.endswith("]")):
-            return flext_infra.r[Sequence[str]].ok(())
+            return r[Sequence[str]].ok(())
         inner = section_header[1:-1]
         if inner == c.Infra.PROJECT:
             custom = ", ".join(spec.preserve_project_keys)
@@ -423,7 +407,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 *((f"# [CUSTOM] {custom}",) if custom else ()),
                 *((f"# [MANAGED] {managed}",) if managed else ()),
             )
-            return flext_infra.r[Sequence[str]].ok(markers)
+            return r[Sequence[str]].ok(markers)
         owned = next(
             (
                 item
@@ -433,14 +417,14 @@ class FlextInfraUtilitiesManagedConflicts:
             None,
         )
         if owned is not None:
-            return flext_infra.r[Sequence[str]].ok((f"# [MANAGED] {owned}",))
+            return r[Sequence[str]].ok((f"# [MANAGED] {owned}",))
         if inner.startswith("tool.") and not cls.toml_section_is_owned(
             inner,
             spec.conflict_sections,
         ):
             tool_table = ".".join(inner.split(".")[:2])
-            return flext_infra.r[Sequence[str]].ok((f"# [CUSTOM] {tool_table}",))
-        return flext_infra.r[Sequence[str]].ok(())
+            return r[Sequence[str]].ok((f"# [CUSTOM] {tool_table}",))
+        return r[Sequence[str]].ok(())
 
     @classmethod
     def recover_managed_toml(
@@ -448,7 +432,7 @@ class FlextInfraUtilitiesManagedConflicts:
         content: str,
         *,
         conflict_sections: Sequence[str],
-    ) -> flext_infra.p.Result[str]:
+    ) -> p.Result[str]:
         """Choose current bytes only for complete, explicitly owned native units.
 
         Returns:
@@ -456,11 +440,11 @@ class FlextInfraUtilitiesManagedConflicts:
 
         """
         if cls._valid_toml(content):
-            return flext_infra.r[str].ok(content)
+            return r[str].ok(content)
         while True:
             resolved = cls._recover_first_conflict(content, conflict_sections)
             if resolved.failure:
-                return flext_infra.r[str].from_failure(resolved)
+                return r[str].from_failure(resolved)
             content, changed = resolved.value
             if not changed:
                 return cls.recover_managed_assignments(
@@ -473,7 +457,7 @@ class FlextInfraUtilitiesManagedConflicts:
         cls,
         content: str,
         owned: Sequence[str],
-    ) -> flext_infra.p.Result[tuple[str, bool]]:
+    ) -> p.Result[tuple[str, bool]]:
         """Return source and progress for one actual block outside native strings."""
         lines = content.splitlines(keepends=True)
         recovered: list[str] = []
@@ -482,15 +466,13 @@ class FlextInfraUtilitiesManagedConflicts:
         quote: str | None = None
         for index, line in enumerate(lines):
             control = (
-                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(line)
+                FlextInfraUtilitiesBase.merge_conflict_control(line)
                 if quote is None
                 else None
             )
             if control is not None:
                 if control != c.Infra.MergeConflictControl.CURRENT:
-                    return flext_infra.r[tuple[str, bool]].fail(
-                        "orphan TOML merge-control marker"
-                    )
+                    return r[tuple[str, bool]].fail("orphan TOML merge-control marker")
                 resolved = cls._resolved_conflict_unit(
                     lines,
                     index,
@@ -499,19 +481,19 @@ class FlextInfraUtilitiesManagedConflicts:
                     owned,
                 )
                 if resolved.failure:
-                    return flext_infra.r[tuple[str, bool]].from_failure(resolved)
+                    return r[tuple[str, bool]].from_failure(resolved)
                 current, following = resolved.value
-                return flext_infra.r[tuple[str, bool]].ok((
+                return r[tuple[str, bool]].ok((
                     "".join((*recovered, *current, *lines[following:])),
                     True,
                 ))
             header = (
                 cls._header_path(line)
                 if not pending and quote is None
-                else flext_infra.r[tuple[str, ...]].ok(())
+                else r[tuple[str, ...]].ok(())
             )
             if header.failure:
-                return flext_infra.r[tuple[str, bool]].from_failure(header)
+                return r[tuple[str, bool]].from_failure(header)
             if header.value:
                 section = (line.rstrip("\r\n"), header.value)
                 recovered.append(line)
@@ -524,7 +506,7 @@ class FlextInfraUtilitiesManagedConflicts:
             if quote is None and u.Cli.toml_parse_text("".join(pending)) is not None:
                 recovered.extend(pending)
                 pending.clear()
-        return flext_infra.r[tuple[str, bool]].ok((content, False))
+        return r[tuple[str, bool]].ok((content, False))
 
     @classmethod
     def _resolved_conflict_unit(
@@ -534,7 +516,7 @@ class FlextInfraUtilitiesManagedConflicts:
         prefix: Sequence[str],
         section: tuple[str, tuple[str, ...]],
         owned: Sequence[str],
-    ) -> flext_infra.p.Result[tuple[list[str], int]]:
+    ) -> p.Result[tuple[list[str], int]]:
         """Validate every side with the shared prefix and suffix of its TOML unit.
 
         Returns:
@@ -546,19 +528,19 @@ class FlextInfraUtilitiesManagedConflicts:
         quote: str | None = None
         while True:
             control = (
-                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
+                FlextInfraUtilitiesBase.merge_conflict_control(lines[index])
                 if quote is None
                 else None
             )
             if control == c.Infra.MergeConflictControl.CURRENT:
                 block = cls._resolved_conflict_block(lines, index + 1)
                 if block.failure:
-                    return flext_infra.r[tuple[list[str], int]].from_failure(block)
+                    return r[tuple[list[str], int]].from_failure(block)
                 sides, index = block.value
                 if len(alternatives) == 1:
                     alternatives *= len(sides)
                 if len(alternatives) != len(sides):
-                    return flext_infra.r[tuple[list[str], int]].fail(
+                    return r[tuple[list[str], int]].fail(
                         "TOML assignment mixes conflict blocks with and without "
                         "an ancestor",
                     )
@@ -568,7 +550,7 @@ class FlextInfraUtilitiesManagedConflicts:
                 ]
                 current.extend(sides[0])
             elif control is not None:
-                return flext_infra.r[tuple[list[str], int]].fail(
+                return r[tuple[list[str], int]].fail(
                     "orphan TOML merge-control marker",
                 )
             else:
@@ -585,13 +567,13 @@ class FlextInfraUtilitiesManagedConflicts:
                 if not cls._paths_are_owned(paths, owned) or (
                     not paths and not cls._paths_are_owned((section[1],), owned)
                 ):
-                    return flext_infra.r[tuple[list[str], int]].fail(
+                    return r[tuple[list[str], int]].fail(
                         "merge conflict is outside owner-declared TOML sections: "
                         f"{u.Cli.toml_dot_path(*section[1]) or '<document-root>'}",
                     )
-                return flext_infra.r[tuple[list[str], int]].ok((current, index))
+                return r[tuple[list[str], int]].ok((current, index))
             if index >= len(lines):
-                return flext_infra.r[tuple[list[str], int]].from_failure(
+                return r[tuple[list[str], int]].from_failure(
                     next(item for item in parsed if item.failure),
                 )
 
@@ -600,7 +582,7 @@ class FlextInfraUtilitiesManagedConflicts:
         cls,
         lines: Sequence[str],
         index: int,
-    ) -> flext_infra.p.Result[tuple[list[list[str]], int]]:
+    ) -> p.Result[tuple[list[list[str]], int]]:
         """Keep all conflict alternatives, including the optional diff3 ancestor.
 
         Returns:
@@ -613,38 +595,38 @@ class FlextInfraUtilitiesManagedConflicts:
         while index < len(lines):
             line = lines[index]
             control = (
-                _utilities.FlextInfraUtilitiesBase.merge_conflict_control(line)
+                FlextInfraUtilitiesBase.merge_conflict_control(line)
                 if quote is None
                 else None
             )
             if control == c.Infra.MergeConflictControl.ANCESTOR:
                 if incoming or len(sides) != 1:
-                    return flext_infra.r[tuple[list[list[str]], int]].fail(
+                    return r[tuple[list[list[str]], int]].fail(
                         "nested or malformed TOML merge conflict",
                     )
                 sides.append([])
             elif control == c.Infra.MergeConflictControl.SEPARATOR:
                 if incoming:
-                    return flext_infra.r[tuple[list[list[str]], int]].fail(
+                    return r[tuple[list[list[str]], int]].fail(
                         "nested or malformed TOML merge conflict",
                     )
                 incoming = True
                 sides.append([])
             elif control == c.Infra.MergeConflictControl.INCOMING:
                 if not incoming:
-                    return flext_infra.r[tuple[list[list[str]], int]].fail(
+                    return r[tuple[list[list[str]], int]].fail(
                         "TOML merge conflict has no separator",
                     )
-                return flext_infra.r[tuple[list[list[str]], int]].ok((sides, index + 1))
+                return r[tuple[list[list[str]], int]].ok((sides, index + 1))
             elif control is not None:
-                return flext_infra.r[tuple[list[list[str]], int]].fail(
+                return r[tuple[list[list[str]], int]].fail(
                     "nested or malformed TOML merge conflict",
                 )
             else:
                 sides[-1].append(line)
                 quote = cls._toml_quote_after_line(line, quote)
             index += 1
-        return flext_infra.r[tuple[list[list[str]], int]].fail(
+        return r[tuple[list[list[str]], int]].fail(
             "TOML merge conflict has no closing marker",
         )
 

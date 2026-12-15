@@ -9,7 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 
 from flext_infra import m, p, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCoreResources,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesAliases,
+    FlextInfraUtilitiesRopeSourceBindingCollector,
+)
 
 
 class FlextInfraUtilitiesRopeSourceBasesInventory:
@@ -38,7 +44,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
 
         """
         provider = cls.source_provider(request, provider=provider)
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
             message = f"Captured file has no native source module: {request.path}"
             raise TypeError(message)
         parsed = provider.get_ast()
@@ -53,19 +59,20 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
             "provider": (provider),
             "package": (package),
             "required_line": (request.required_line),
+            "required_base_line": (request.required_base_line),
             "allow_conditional": (request.allow_conditional),
             "source_owned": (request.project.source_owned(request.path)),
             "definitions": (definitions),
             "lexical": (globals_),
         })
-        _rope.FlextInfraUtilitiesRopeSourceBindingCollector.collect(
+        FlextInfraUtilitiesRopeSourceBindingCollector.collect(
             spec,
             parsed.body,
             globals_,
             "",
         )
         globals_.update(
-            _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
+            FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
                 request.module,
                 request.path,
                 request.source,
@@ -80,7 +87,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
         request: p.Infra.SourceBindingInventoryRequest,
         *,
         provider: t.Infra.RopePyModule | None = None,
-    ) -> t.Infra.RopePyModule:
+    ) -> t.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
         An explicitly supplied mismatched provider raises ValueError with its
@@ -117,21 +124,19 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
                     }"
                 )
                 raise failure
-            return provider
-        resource = (
-            _rope.FlextInfraUtilitiesRopeCoreResources
-        ).resolve_resource_from_path(
+            return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(provider)
+        resource = FlextInfraUtilitiesRopeCoreResources.resolve_resource_from_path(
             request.project,
             request.path,
         )
         if resource is not None and resource.read() == request.source:
             native = request.project.get_pymodule(resource, force_errors=True)
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(native):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(native):
                 message = f"Captured file has no native source module: {request.path}"
                 raise TypeError(message)
             if native.source_code == request.source:
                 return native
-        return _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+        return FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             request.project,
             request.source,
             resource=resource,

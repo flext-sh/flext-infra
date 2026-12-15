@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import flext_infra
-from flext_infra import _typings
 from flext_infra.deps.phases import FlextInfraConsolidateGroupsPhase
 from tests import c, t, tm, u
 
@@ -28,7 +27,7 @@ class TestsFlextInfraDepsModernizerConsolidate:
             The resulting ``tuple[t.JsonMapping, Sequence[str]]``.
 
         """
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(source),
         )
         phase = FlextInfraConsolidateGroupsPhase()

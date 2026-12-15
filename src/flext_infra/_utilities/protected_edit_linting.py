@@ -16,20 +16,30 @@ import os
 import re
 import sys
 from collections import Counter
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, MutableSequence, Sequence
 from itertools import islice
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
 from flext_cli import FlextCliSettings, u
 
-import flext_infra
-from flext_infra import _utilities, c, codegen, gates, p, t
-from flext_infra._utilities import _git, _rope
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable, MutableSequence
-    from typing import ClassVar
+from flext_infra import c, codegen, config, gates, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesLintRecipes,
+    FlextInfraUtilitiesProcess,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitMutationScope,
+    FlextInfraUtilitiesGitSemanticPaths,
+    FlextInfraUtilitiesGitStateCheckpoint,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 
 
 class FlextInfraUtilitiesProtectedEditLinting:
@@ -68,12 +78,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """
         arguments = settings[0]
         try:
-            (_rope.FlextInfraUtilitiesRopeRuntimeModules).build_string_module(
-                None, source
-            )
-        except (
-            _rope.FlextInfraUtilitiesRopeRuntime
-        ).rope_syntax_errors() as syntax_error:
+            FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
+        except FlextInfraUtilitiesRopeRuntime.rope_syntax_errors() as syntax_error:
             raise SyntaxError(str(syntax_error)) from None
         if before_source is not None:
             return cls._normalize_edited_source(
@@ -89,14 +95,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
         repaired = cls._repaired_python_text(path, source, settings=arguments)
         if repaired.failure:
-            return flext_infra.r[str].from_failure(repaired)
+            return r[str].from_failure(repaired)
         text, width_clean = repaired.value
         # The repair's explicit E501 listing ran over these exact bytes and
         # reported no row. The destination's lint selection reports a subset of
         # those findings, so the width guard cannot find the failure it exists
         # for: a second Ruff run would only repeat the listing's answer.
         if width_clean:
-            return flext_infra.r[str].ok(text)
+            return r[str].ok(text)
         return cls._width_guarded(repository_root, path, text, None, settings=settings)
 
     @classmethod
@@ -131,16 +137,16 @@ class FlextInfraUtilitiesProtectedEditLinting:
             path, normalized, settings=arguments, diagnostics=diagnostics
         )
         if remaining.failure:
-            return flext_infra.r[str].from_failure(remaining)
+            return r[str].from_failure(remaining)
         width = c.Infra.FORMATTER_UNSATISFIED_CODE
         before_source, inherited = before or (None, frozenset[str]())
         if width not in remaining.value or width in inherited:
-            return flext_infra.r[str].ok(normalized)
+            return r[str].ok(normalized)
         original = f"ruff check failed for {path}: {width}\n" + "\n".join(
             detail for _name, _row, detail in diagnostics
         )
         tooling = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_tooling_inputs(repository_root)
             .unwrap()
             .document
@@ -152,22 +158,22 @@ class FlextInfraUtilitiesProtectedEditLinting:
             is c.Infra.LintFixRecipe.WRAP_LONG_LINE
         ]
         if not rows or (arguments and line_limit is None):
-            return flext_infra.r[str].fail(original)
+            return r[str].fail(original)
         limit = (
             line_limit
             if line_limit is not None
-            else (
-                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-            ).native_tool_setting(tooling, "ruff", "line-length", int)
+            else FlextInfraUtilitiesProjectManagedArtifacts.native_tool_setting(
+                tooling, "ruff", "line-length", int
+            )
         )
-        repaired = _utilities.FlextInfraUtilitiesLintRecipes.wrap_long_lines(
+        repaired = FlextInfraUtilitiesLintRecipes.wrap_long_lines(
             normalized, rows, limit=limit
         )
         formatted = (
             cls._ruff_stdin_pass(
                 path,
                 repaired,
-                (c.Infra.FORMAT, *flext_infra.config.Infra.codegen.make.ruff.format_apply),
+                (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply),
                 settings=arguments,
             )
             if before_source is None
@@ -198,9 +204,9 @@ class FlextInfraUtilitiesProtectedEditLinting:
         """
         return cls._ruff_stdin_codes(path, source, settings=settings).flat_map(
             lambda codes: (
-                flext_infra.r[str].fail(original)
+                r[str].fail(original)
                 if c.Infra.FORMATTER_UNSATISFIED_CODE in codes
-                else flext_infra.r[str].ok(source)
+                else r[str].ok(source)
             )
         )
 
@@ -221,7 +227,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
 
         """
         source = cls.remove_orphaned_text_imports(before_source, source)
-        result_type = flext_infra.r[tuple[str, frozenset[str]]]
+        result_type = r[tuple[str, frozenset[str]]]
         before_codes = cls._ruff_stdin_codes(path, before_source, settings=settings)
         if before_codes.failure:
             return result_type.from_failure(before_codes)
@@ -259,7 +265,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
 
         """
         before_source, source = rewrite
-        arguments = (c.Infra.FORMAT, *flext_infra.config.Infra.codegen.make.ruff.format_apply)
+        arguments = (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply)
         if source.startswith(c.Infra.AUTOGEN_MARKER):
             return cls._ruff_stdin_pass(path, source, arguments, settings=settings)
         formatted = cls._ruff_stdin_pass(
@@ -308,7 +314,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                         ))
             pending = remapped
             source = formatted.value
-        return flext_infra.r[str].ok(source)
+        return r[str].ok(source)
 
     @classmethod
     def normalized_codegen_changes(
@@ -325,7 +331,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             The file changes with normalized Python bytes, or the first failure.
 
         """
-        result_type = flext_infra.r[tuple[p.Cli.FileChange, ...]]
+        result_type = r[tuple[p.Cli.FileChange, ...]]
         staged_limits: dict[Path, int] = {}
         staged_settings = cls._staged_ruff_settings(plans, line_limits=staged_limits)
         # A plan that keeps its bytes changed nothing, so it has nothing to
@@ -363,8 +369,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 else original.content.decode(c.DEFAULT_ENCODING)
             )
         normalized: dict[Path, str] = {}
-        with _utilities.FlextInfraUtilitiesBase.bounded_pool(
-            flext_infra.config.Infra.codegen.lint_snapshot_workers, items=len(pending)
+        with FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers, items=len(pending)
         ) as pool:
             futures = {
                 pool.submit(
@@ -388,7 +394,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 normalized[futures[future]] = outcome.value
         return result_type.ok(
             tuple(
-                flext_infra.m.Cli.FileChange(
+                m.Cli.FileChange(
                     path=plan.path,
                     before=plan.before,
                     desired_content=normalized[plan.path].encode(c.DEFAULT_ENCODING),
@@ -440,20 +446,20 @@ class FlextInfraUtilitiesProtectedEditLinting:
             The written or deleted paths, or the first failure.
 
         """
-        result_type = flext_infra.r[tuple[Path, ...]]
+        result_type = r[tuple[Path, ...]]
         grouped: MutableMapping[Path, list[Path]] = {}
         for plan in plans:
             grouped.setdefault(plan.project, []).append(plan.path)
         for project, targets in grouped.items():
-            (
-                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-            ).contained_write_targets(project, targets, authority=root)
-        lock = _git.FlextInfraUtilitiesGitMutationScope.mutation_lock_path(root)
+            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
+                project, targets, authority=root
+            )
+        lock = FlextInfraUtilitiesGitMutationScope.mutation_lock_path(root)
         if lock.failure:
             return result_type.from_failure(lock)
         owners = tuple(dict.fromkeys((root, *(plan.project for plan in plans))))
         with (
-            _git.FlextInfraUtilitiesGitStateCheckpoint.state_leases(owners),
+            FlextInfraUtilitiesGitStateCheckpoint.state_leases(owners),
             u.Cli.file_changes_lock(lock.value),
         ):
             verified = u.Cli.atomic_verify_binary_file_states(
@@ -467,7 +473,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             published = u.Cli.publish_file_changes(
                 changes,
                 lock_path=lock.value,
-                directory_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
+                directory_mode=config.Infra.codegen.modes.directory_generated,
                 nonsecret_source_paths=tuple(
                     plan.path
                     for plan in plans
@@ -509,15 +515,15 @@ class FlextInfraUtilitiesProtectedEditLinting:
         for plan in plans:
             if plan.index_before is None:
                 continue
-            retired = _git.FlextInfraUtilitiesGitSemanticPaths.git_retire_index_file(
-                flext_infra.m.Infra.GitIndexRetirementRequest.model_validate({
+            retired = FlextInfraUtilitiesGitSemanticPaths.git_retire_index_file(
+                m.Infra.GitIndexRetirementRequest.model_validate({
                     "repo_root": (plan.project),
                     "entry": (plan.index_before),
                 }),
             )
             if retired.failure:
-                return flext_infra.r[bool].from_failure(retired)
-        return flext_infra.r[bool].ok(value=True)
+                return r[bool].from_failure(retired)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _prune_emptied_directories(
@@ -553,14 +559,14 @@ class FlextInfraUtilitiesProtectedEditLinting:
                         directory, required=True
                     )
                     if directory_state.failure:
-                        return flext_infra.r[bool].from_failure(directory_state)
+                        return r[bool].from_failure(directory_state)
                     removed = u.Cli.atomic_delete_empty_directory_guarded(
                         directory_state.value,
                         durable=FlextCliSettings.fetch_global().cli_publish_durable,
                     )
                     if removed.failure:
                         return removed
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def normalize_python_identity(cls, path: Path) -> p.Result[str]:
@@ -578,7 +584,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         executable = Path(cls._workspace_tool_command(c.Infra.RUFF)[0])
         resolved = u.Cli.run(
             (str(executable), c.Infra.CHECK, "--show-settings", str(path)),
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 cwd=cls._command_cwd(path, path.parent),
                 env=cls._command_env(),
                 remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
@@ -586,11 +592,11 @@ class FlextInfraUtilitiesProtectedEditLinting:
             ),
         )
         if resolved.failure:
-            return flext_infra.r[str].from_failure(resolved)
+            return r[str].from_failure(resolved)
         hasher = hashlib.sha256(executable.read_bytes())
-        hasher.update(flext_infra.config.Infra.codegen.make.ruff.model_dump_json().encode())
+        hasher.update(config.Infra.codegen.make.ruff.model_dump_json().encode())
         hasher.update(resolved.value.stdout.encode())
-        return flext_infra.r[str].ok(hasher.hexdigest())
+        return r[str].ok(hasher.hexdigest())
 
     @classmethod
     def normalize_python_text(
@@ -623,7 +629,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             those bytes reported no row, or Ruff's native failure.
 
         """
-        declared = flext_infra.config.Infra.codegen.make.ruff
+        declared = config.Infra.codegen.make.ruff
         return (
             cls
             ._ruff_stdin_pass(
@@ -676,13 +682,13 @@ class FlextInfraUtilitiesProtectedEditLinting:
             settings=settings,
         )
         if listed.failure:
-            return flext_infra.r[tuple[str, bool]].from_failure(listed)
+            return r[tuple[str, bool]].from_failure(listed)
         rows = {
             int(finding["location"]["row"])
             for finding in json.loads(listed.value or "[]")
         }
         if not rows:
-            return flext_infra.r[tuple[str, bool]].ok((source, True))
+            return r[tuple[str, bool]].ok((source, True))
         lines = source.splitlines(keepends=True)
         wrapped = False
         for row in rows:
@@ -697,11 +703,11 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
             wrapped = True
         if not wrapped:
-            return flext_infra.r[tuple[str, bool]].ok((source, False))
+            return r[tuple[str, bool]].ok((source, False))
         return cls._ruff_stdin_pass(
             path,
             "".join(lines),
-            (c.Infra.FORMAT, *flext_infra.config.Infra.codegen.make.ruff.format_apply),
+            (c.Infra.FORMAT, *config.Infra.codegen.make.ruff.format_apply),
             settings=settings,
         ).map(lambda formatted: (formatted, False))
 
@@ -723,7 +729,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             The repaired source, or Ruff's native failure.
 
         """
-        declared = flext_infra.config.Infra.codegen.make.ruff
+        declared = config.Infra.codegen.make.ruff
         return cls._ruff_stdin_pass(
             path,
             source,
@@ -834,7 +840,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             TypeError: If Ruff's JSON report is not a list of finding objects.
 
         """
-        declared = flext_infra.config.Infra.codegen.make.ruff
+        declared = config.Infra.codegen.make.ruff
         reported = cls._ruff_stdin_pass(
             path,
             source,
@@ -849,7 +855,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             settings=settings,
         )
         if reported.failure:
-            return flext_infra.r[frozenset[str]].from_failure(reported)
+            return r[frozenset[str]].from_failure(reported)
         report = u.Cli.json_loads(reported.value or "[]").unwrap()
         if not isinstance(report, list):
             msg = f"Ruff JSON report is not a list: {type(report).__name__}"
@@ -869,7 +875,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     diagnostics.append(
                         cls._ruff_diagnostic_excerpt(path, source, entry)
                     )
-        return flext_infra.r[frozenset[str]].ok(frozenset(codes))
+        return r[frozenset[str]].ok(frozenset(codes))
 
     @staticmethod
     def _ruff_diagnostic_excerpt(
@@ -925,7 +931,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                     *arguments,
                     *(str(path) for path in members),
                 ),
-                flext_infra.m.Cli.RunRequest(
+                m.Cli.RunRequest(
                     cwd=project,
                     env=cls._command_env(),
                     remove_env_keys=cls._COMMAND_ENV_REMOVE_KEYS,
@@ -933,8 +939,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 ),
             ).map(lambda _: True)
             if executed.failure:
-                return flext_infra.r[bool].from_failure(executed)
-        return flext_infra.r[bool].ok(value=True)
+                return r[bool].from_failure(executed)
+        return r[bool].ok(value=True)
 
     @classmethod
     def _ruff_stdin_pass(
@@ -970,7 +976,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 str(path),
                 "-",
             ),
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 check=False,
                 cwd=command_cwd,
                 env=environment,
@@ -980,19 +986,19 @@ class FlextInfraUtilitiesProtectedEditLinting:
             ),
         )
         if executed.failure:
-            return flext_infra.r[str].from_failure(executed)
+            return r[str].from_failure(executed)
         output = executed.value
-        outcome = _utilities.FlextInfraUtilitiesProcess.tool_outcome(
+        outcome = FlextInfraUtilitiesProcess.tool_outcome(
             output.outcome,
             findings=int(bool(output.stderr.strip())),
-            findings_exit_codes=flext_infra.config.Infra.tooling.tools.ruff.findings_exit_codes,
+            findings_exit_codes=config.Infra.tooling.tools.ruff.findings_exit_codes,
         )
         if outcome is c.Infra.ToolOutcome.ERROR:
-            return flext_infra.r[str].fail(
+            return r[str].fail(
                 f"ruff {arguments[0]} failed for {path}: "
                 f"{(output.stderr or output.stdout).strip()}"
             )
-        return flext_infra.r[str].ok(output.stdout)
+        return r[str].ok(output.stdout)
 
     @classmethod
     def normalize_sources(
@@ -1031,7 +1037,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             project = cls._command_cwd(path, root)
             grouped.setdefault(project, []).append(path)
         for project, paths in grouped.items():
-            context = flext_infra.m.Infra.GateContext(
+            context = m.Infra.GateContext(
                 repository_root=root,
                 reports_dir=root,
                 apply_fixes=True,
@@ -1039,22 +1045,20 @@ class FlextInfraUtilitiesProtectedEditLinting:
             )
             lint = gates.FlextInfraGatesRuffLint(root).fix(project, context)
             if lint.outcome is c.Infra.ToolOutcome.ERROR:
-                return flext_infra.r[bool].fail(
-                    lint.raw_output or "configured lint repair failed"
-                )
+                return r[bool].fail(lint.raw_output or "configured lint repair failed")
             formatted = gates.FlextInfraGatesRuffFormat(root).fix(project, context)
             if not formatted.result.passed:
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     formatted.raw_output or "configured format repair failed"
                 )
             checked = gates.FlextInfraGatesRuffLint(root).check_files(
                 paths, project, context
             )
             if not checked.result.passed:
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     checked.raw_output or "prepared source is not lint clean"
                 )
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def remove_orphaned_text_imports(cls, original: str, proposed: str) -> str:
@@ -1328,7 +1332,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
         }
         return tuple(
             gate
-            for gate in flext_infra.config.Infra.codegen.make.check_gates_ci
+            for gate in config.Infra.codegen.make.check_gates_ci
             if gate in lint_tool_gates
         )
 
@@ -1402,9 +1406,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
 
         """
         resolved_workspace = workspace.resolve()
-        project_root: Path | None = (
-            _utilities.FlextInfraUtilitiesDiscovery
-        ).project_root(py_file)
+        project_root: Path | None = FlextInfraUtilitiesDiscovery.project_root(py_file)
         if project_root is not None:
             return project_root
         # A planned file may sit in a directory its own plan creates; the
@@ -1526,8 +1528,8 @@ class FlextInfraUtilitiesProtectedEditLinting:
         # budget cut the gate short and reported the cut as lint errors,
         # reverting valid edits.
         timeout_budget = cls._gate_deadline() + 10
-        pool = _utilities.FlextInfraUtilitiesBase.bounded_pool(
-            flext_infra.config.Infra.codegen.lint_snapshot_workers,
+        pool = FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers,
             items=len(selected_tools),
             remaining=remaining,
         )
@@ -1553,7 +1555,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 tool_name = futures_by_tool[future]
                 _ = future.cancel()
                 results.append(
-                    flext_infra.m.Infra.LintGateResult(
+                    m.Infra.LintGateResult(
                         tool_name=tool_name,
                         execution_error=(
                             f"timeout {timeout_budget}s: lint gate "
@@ -1619,7 +1621,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             environment = dict(cls._command_env())
         run_result = u.Cli.run(
             cmd,
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 check=False,
                 cwd=command_cwd,
                 env=environment,
@@ -1644,18 +1646,18 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Diagnostic evidence and the independent first execution failure.
 
         """
-        output = flext_infra.m.Cli.CommandOutput.model_validate(
+        output = m.Cli.CommandOutput.model_validate(
             executed.unwrap(), from_attributes=True
         )
         parsed = FlextInfraUtilitiesProtectedEditLinting._lint_report_errors(
             tool_name, output.stdout
         )
         lines = parsed.value if parsed.success else ()
-        classification = _utilities.FlextInfraUtilitiesProcess.tool_outcome(
+        classification = FlextInfraUtilitiesProcess.tool_outcome(
             output.outcome,
             findings=len(lines),
             findings_exit_codes=(
-                flext_infra.config.Infra.tooling.tools.ruff.findings_exit_codes
+                config.Infra.tooling.tools.ruff.findings_exit_codes
                 if tool_name == c.Infra.RUFF
                 else (c.Cli.EXIT_CODE_FAILURE,)
             ),
@@ -1670,7 +1672,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
                 f"{(output.stderr or output.stdout).strip()}"
             )
         failure = failure or (str(parsed.error) if parsed.failure else None)
-        return flext_infra.m.Infra.LintGateResult(
+        return m.Infra.LintGateResult(
             tool_name=tool_name,
             errors=lines,
             output=output,
@@ -1687,10 +1689,10 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Complete diagnostic lines, or the original malformed-report failure.
 
         """
-        result = flext_infra.r[Sequence[str]]
+        result = r[Sequence[str]]
         if tool_name == c.Infra.PYREFLY:
             pyrefly = u.validate_value(
-                flext_infra.m.Infra.PyreflyReport, source, from_json=True, strict=True
+                m.Infra.PyreflyReport, source, from_json=True, strict=True
             )
             return pyrefly.map(
                 lambda observed: tuple(
@@ -1712,7 +1714,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             Complete diagnostic lines, or the original malformed-report failure.
 
         """
-        result = flext_infra.r[Sequence[str]]
+        result = r[Sequence[str]]
         loaded = u.Cli.json_loads(source)
         if loaded.failure or not isinstance(loaded.value, list):
             return (
@@ -1728,7 +1730,7 @@ class FlextInfraUtilitiesProtectedEditLinting:
             if not isinstance(location, dict):
                 return result.fail("Ruff JSON finding lacks its native location")
             issue = u.validate_value(
-                flext_infra.m.Infra.Issue,
+                m.Infra.Issue,
                 {
                     "file": finding.get("filename"),
                     "line": location.get("row"),
@@ -1851,13 +1853,11 @@ class FlextInfraUtilitiesProtectedEditLinting:
         snapshots_by_path: MutableMapping[
             Path, t.Infra.LintSnapshot[p.Infra.LintGateResult]
         ] = {}
-        share = _utilities.FlextInfraUtilitiesBase.bounded_pool_share(
-            flext_infra.config.Infra.codegen.lint_snapshot_workers,
-            items=len(ordered_paths),
+        share = FlextInfraUtilitiesBase.bounded_pool_share(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         )
-        with _utilities.FlextInfraUtilitiesBase.bounded_pool(
-            flext_infra.config.Infra.codegen.lint_snapshot_workers,
-            items=len(ordered_paths),
+        with FlextInfraUtilitiesBase.bounded_pool(
+            config.Infra.codegen.lint_snapshot_workers, items=len(ordered_paths)
         ) as pool:
             futures_by_path = {
                 pool.submit(

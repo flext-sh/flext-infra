@@ -8,15 +8,12 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
+from flext_cli import e
 from flext_core import c
 
 from flext_infra._constants import FlextInfraConstantsSharedInfra
-
-if TYPE_CHECKING:
-    from typing import ClassVar
-
 
 if TYPE_CHECKING:
     from flext_core import t
@@ -24,6 +21,20 @@ if TYPE_CHECKING:
 
 class FlextInfraConstantsPromoted:
     """``scripts/<verb>/<WHAT>`` command framework vocabulary for ``c.Infra``."""
+
+    class PromotedRegistryError(e.ValidationError):
+        """Raised when promoted command metadata or invocation is invalid."""
+
+        _default_error_code: ClassVar[str] = "PROMOTED_REGISTRY_ERROR"
+
+    class PromotedMissingHeaderError(PromotedRegistryError):
+        """Raised when a file carries no ``[tool.flext.command]`` header at all.
+
+        A file without a header is not a promoted command; a present but invalid
+        header is a defect, so the two never share an exception type.
+        """
+
+        _default_error_code: ClassVar[str] = "PROMOTED_MISSING_HEADER"
 
     @unique
     class PromotedHeader(StrEnum):

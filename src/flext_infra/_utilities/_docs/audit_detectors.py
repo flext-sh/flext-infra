@@ -9,19 +9,18 @@ from __future__ import annotations
 import re
 import sys
 import tempfile
-from collections.abc import MutableMapping, MutableSequence
+from collections.abc import MutableMapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _docs, _rope
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+from flext_infra import c, config, m, p
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsScope,
+)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
 
 class FlextInfraUtilitiesDocsAuditDetectors:
@@ -49,11 +48,11 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             return issues
         for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             rel = md_file.relative_to(scope.path).as_posix()
-            text = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            text = md_file.read_text(encoding=c.DEFAULT_ENCODING)
             for token in tokens:
                 if token in text:
                     issues.append(
-                        flext_infra.m.Infra.AuditIssue(
+                        m.Infra.AuditIssue(
                             file=rel,
                             issue_type=issue_type,
                             severity="medium",
@@ -78,11 +77,11 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         compiled = tuple(re.compile(pattern) for pattern in patterns)
         for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             rel = md_file.relative_to(scope.path).as_posix()
-            content = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            content = md_file.read_text(encoding=c.DEFAULT_ENCODING)
             for pattern in compiled:
                 if pattern.search(content):
                     issues.append(
-                        flext_infra.m.Infra.AuditIssue(
+                        m.Infra.AuditIssue(
                             file=rel,
                             issue_type="placeholder",
                             severity="medium",
@@ -121,10 +120,10 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             rel = md_file.relative_to(scope.path).as_posix()
             if Path(rel) in evidence:
                 continue
-            text = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            text = md_file.read_text(encoding=c.DEFAULT_ENCODING)
             for line_number, line in enumerate(text.splitlines(), start=1):
-                for match in flext_infra.c.Infra.MACHINE_PATH_RE.finditer(line):
-                    user = match.group(flext_infra.c.ContextScope.USER)
+                for match in c.Infra.MACHINE_PATH_RE.finditer(line):
+                    user = match.group(c.ContextScope.USER)
                     if user in container_identities:
                         continue
                     if FlextInfraUtilitiesDocsAuditDetectors._path_inside_root(
@@ -134,7 +133,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
                     ):
                         continue
                     issues.append(
-                        flext_infra.m.Infra.AuditIssue(
+                        m.Infra.AuditIssue(
                             file=rel,
                             issue_type="machine-path",
                             severity="high",
@@ -183,10 +182,10 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             The resulting ``Sequence[p.Infra.AuditIssue]``.
 
         """
-        if scope.name != flext_infra.c.Infra.RK_ROOT:
+        if scope.name != c.Infra.RK_ROOT:
             return []
         issues: MutableSequence[p.Infra.AuditIssue] = []
-        excluded = sorted(_docs.FlextInfraUtilitiesDocsScope.excluded_roots(scope.path))
+        excluded = sorted(FlextInfraUtilitiesDocsScope.excluded_roots(scope.path))
         patterns = [
             re.compile(rf"(^|[^A-Za-z0-9_]){re.escape(token)}[/\\]", re.IGNORECASE)
             for token in excluded
@@ -197,11 +196,11 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         ]:
             if not md_file.exists():
                 continue
-            text = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            text = md_file.read_text(encoding=c.DEFAULT_ENCODING)
             for token, pattern in zip(excluded, patterns, strict=True):
                 if pattern.search(text):
                     issues.append(
-                        flext_infra.m.Infra.AuditIssue(
+                        m.Infra.AuditIssue(
                             file=md_file.relative_to(scope.path).as_posix(),
                             issue_type="scope_boundary",
                             severity="high",
@@ -221,15 +220,14 @@ class FlextInfraUtilitiesDocsAuditDetectors:
 
         """
         issues: MutableSequence[p.Infra.AuditIssue] = []
-        api_reference = scope.path / flext_infra.c.Infra.DIR_DOCS / "api-reference"
+        api_reference = scope.path / c.Infra.DIR_DOCS / "api-reference"
         candidates: MutableSequence[Path] = (
             sorted(api_reference.rglob("*.md")) if api_reference.exists() else []
         )
         relative_paths = tuple(
-            path.relative_to(scope.path / flext_infra.c.Infra.DIR_DOCS)
-            for path in candidates
+            path.relative_to(scope.path / c.Infra.DIR_DOCS) for path in candidates
         )
-        excluded = _docs.FlextInfraUtilitiesDocsScope.excluded_doc_paths(
+        excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
             scope.path,
             relative_paths,
         )
@@ -242,7 +240,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             ):
                 continue
             issues.append(
-                flext_infra.m.Infra.AuditIssue(
+                m.Infra.AuditIssue(
                     file=rel,
                     issue_type="generated_ownership",
                     severity="medium",
@@ -261,15 +259,15 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             The resulting ``Sequence[p.Infra.AuditIssue]``.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT or not scope.package_name:
+        if scope.name == c.Infra.RK_ROOT or not scope.package_name:
             return []
-        with _rope.FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
-            contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        with FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
+            contract = FlextInfraUtilitiesDocsApi.public_contract(
                 scope.path,
                 scope.package_name,
                 rope_project=rope_project,
             )
-            return _docs.FlextInfraUtilitiesDocsApi.docstring_issues(
+            return FlextInfraUtilitiesDocsApi.docstring_issues(
                 scope.path, contract, rope_project=rope_project
             )
 
@@ -283,15 +281,15 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             The resulting ``m.Infra.DocstringCoverage | None``.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT or not scope.package_name:
+        if scope.name == c.Infra.RK_ROOT or not scope.package_name:
             return None
-        with _rope.FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
-            contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        with FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
+            contract = FlextInfraUtilitiesDocsApi.public_contract(
                 scope.path,
                 scope.package_name,
                 rope_project=rope_project,
             )
-            return _docs.FlextInfraUtilitiesDocsApi.docstring_coverage(
+            return FlextInfraUtilitiesDocsApi.docstring_coverage(
                 scope.path, contract, rope_project=rope_project
             )
 
@@ -315,15 +313,15 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         """
         findings: MutableSequence[p.Infra.AuditIssue] = []
         for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
-            content = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
-            if content.startswith(flext_infra.c.Infra.DOCS_PROJECTION_MARKER):
+            content = md_file.read_text(encoding=c.DEFAULT_ENCODING)
+            if content.startswith(c.Infra.DOCS_PROJECTION_MARKER):
                 continue
             rel = md_file.relative_to(scope.path).as_posix()
             for index, fence in enumerate(u.Cli.markdown_fences(content)):
                 if not FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
                     continue
                 findings.append(
-                    flext_infra.m.Infra.AuditIssue(
+                    m.Infra.AuditIssue(
                         file=rel,
                         issue_type="python_fence_language",
                         severity="medium",
@@ -358,8 +356,8 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         documents: MutableSequence[tuple[str, int, bytes]] = []
         for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             rel = md_file.relative_to(scope.path).as_posix()
-            content = md_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
-            if content.startswith(flext_infra.c.Infra.DOCS_PROJECTION_MARKER):
+            content = md_file.read_text(encoding=c.DEFAULT_ENCODING)
+            if content.startswith(c.Infra.DOCS_PROJECTION_MARKER):
                 # A projected guide's fences are validated once at their
                 # workspace source; re-linting the copy under the member's
                 # import order only reports the projection context.
@@ -402,22 +400,20 @@ class FlextInfraUtilitiesDocsAuditDetectors:
             command: MutableSequence[str] = [
                 sys.executable,
                 "-m",
-                flext_infra.c.Infra.RUFF,
-                flext_infra.c.Infra.VERB_CHECK,
-                *flext_infra.config.Infra.codegen.make.ruff.lint_check,
+                c.Infra.RUFF,
+                c.Infra.VERB_CHECK,
+                *config.Infra.codegen.make.ruff.lint_check,
                 "--extend-ignore",
-                ",".join(flext_infra.c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
+                ",".join(c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
                 "--no-cache",
                 "--output-format",
                 "concise",
             ]
-            manifest = scope.path / flext_infra.c.PYPROJECT_FILENAME
+            manifest = scope.path / c.PYPROJECT_FILENAME
             if manifest.is_file():
                 command.extend(("--config", manifest.as_posix()))
             command.append(scratch)
-            outcome = u.Cli.run(
-                command, flext_infra.m.Cli.RunRequest(check=False, cwd=scope.path)
-            )
+            outcome = u.Cli.run(command, m.Cli.RunRequest(check=False, cwd=scope.path))
             if outcome.failure:
                 return FlextInfraUtilitiesDocsAuditDetectors._codeblock_failure(
                     documents,
@@ -434,7 +430,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
                 lines = grouped.get((rel, index))
                 if lines:
                     found.append(
-                        flext_infra.m.Infra.AuditIssue(
+                        m.Infra.AuditIssue(
                             file=rel,
                             issue_type="python_codeblock",
                             severity="medium",
@@ -466,7 +462,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
 
         """
         return [
-            flext_infra.m.Infra.AuditIssue(
+            m.Infra.AuditIssue(
                 file=rel,
                 issue_type="python_codeblock",
                 severity="medium",

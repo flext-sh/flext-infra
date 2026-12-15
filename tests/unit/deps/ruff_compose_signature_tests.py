@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING
 from typing_extensions import TypeForm
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
 from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -128,7 +128,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 ),
             }
         )
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload('[project]\nname = "changed-owner-policy"\n'),
         )
         phase = FlextInfraEnsureRuffConfigPhase(
@@ -173,7 +173,7 @@ class TestsFlextInfraRuffProjectPolicy:
         tmp_path: Path,
     ) -> None:
         """Replace local masks with the complete declared native policy."""
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "retired-exemptions"\n'
                 '[tool.ruff.lint]\nignore = ["F401"]\nextend-ignore = ["F821"]\n'
@@ -250,7 +250,7 @@ class TestsFlextInfraRuffProjectPolicy:
         selected = project / surface / "selected.py"
         selected.parent.mkdir(parents=True, exist_ok=True)
         selected.write_text("import os\n", encoding="utf-8")
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 (project / c.PYPROJECT_FILENAME).read_text(encoding="utf-8"),
             ),
@@ -315,7 +315,7 @@ class TestsFlextInfraRuffProjectPolicy:
         source.write_text(
             '"""Values."""\n\nVALUES = [\n    0,\n    1\n]\n', encoding="utf-8"
         )
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 (project / c.PYPROJECT_FILENAME).read_text(encoding="utf-8"),
             ),

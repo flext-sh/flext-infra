@@ -9,9 +9,15 @@ from __future__ import annotations
 from contextlib import closing, nullcontext
 from pathlib import Path
 
-import flext_infra
-from flext_infra import _utilities, c, m, p
-from flext_infra._utilities import _git, _pyproject, _rope
+from flext_infra import c, config, m, p
+from flext_infra._utilities import FlextInfraUtilitiesDependencies
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitSemanticIdentity,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
+    FlextInfraUtilitiesGitWorktreeRoots,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesProjectDiscoveryShape:
@@ -31,18 +37,16 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             ordinary internal governance when neither fact is present.
 
         """
-        payload = _pyproject.FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
             repository_root / c.PYPROJECT_FILENAME, source_project=source_project
         )
-        dependency_owner = _utilities.FlextInfraUtilitiesDependencies
+        dependency_owner = FlextInfraUtilitiesDependencies
         dependencies = dependency_owner.declared_dependency_names_from_payload(payload)
         if any(name.startswith(c.Infra.PKG_PREFIX_HYPHEN) for name in dependencies):
             return c.Infra.ProjectKind.INTERNAL_FLEXT
-        declarations = (
-            (_git.FlextInfraUtilitiesGitWorktreeRoots)
-            .git_submodule_declarations(repository_root, source_project=source_project)
-            .unwrap()
-        )
+        declarations = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
+            repository_root, source_project=source_project
+        ).unwrap()
         if any(
             declaration.managed is True
             or (
@@ -63,15 +67,15 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         ) or cls._uses_flext_imports(repository_root, source_project):
             return c.Infra.ProjectKind.INTERNAL_FLEXT
         if (repository_root / c.GIT_DIR_NAME).exists():
-            identity = _git.FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+            identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
                 m.Infra.GitRepoRequest(repo_root=repository_root),
                 include_status=False,
             ).unwrap()
             if identity.upstream_remote and (
-                _git.FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+                FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
                     identity.upstream_remote
                 )
-                != _git.FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+                != FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
                     identity.origin_remote or ""
                 )
             ):
@@ -88,7 +92,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             Whether a source module imports a FLEXT package.
 
         """
-        native = _rope.FlextInfraUtilitiesRopeRuntime
+        native = FlextInfraUtilitiesRopeRuntime
         context = (
             nullcontext(source_project)
             if source_project is not None
@@ -96,7 +100,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
                 native.new_project(
                     str(root),
                     save_objectdb=False,
-                    filter_lists=(flext_infra.config.Infra.codegen.source_scan_ignored, ("",)),
+                    filter_lists=(config.Infra.codegen.source_scan_ignored, ("",)),
                     # The probe reads import statements only; it never resolves
                     # a compiled module, so no installed distribution is scanned.
                     extension_modules=(),
@@ -144,7 +148,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         """
         if not (path / c.Infra.GIT_DIR).exists():
             return False
-        identity = _git.FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+        identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
             m.Infra.GitRepoRequest(repo_root=path),
             include_status=False,
             include_topology=False,
@@ -214,15 +218,13 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             )
         ):
             return True
-        payload = _pyproject.FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
             pyproject_path, source_project=source_project
         )
         if not payload:
             return False
         dependency_names: set[str] = set(
-            (
-                _utilities.FlextInfraUtilitiesDependencies
-            ).declared_dependency_names_from_payload(
+            FlextInfraUtilitiesDependencies.declared_dependency_names_from_payload(
                 payload,
             ),
         )

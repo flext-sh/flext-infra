@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import _typings, c, r, t, u
+from flext_infra import c, r, t, u
 from flext_infra.deps import FlextInfraExtraPathsManager
 
 if TYPE_CHECKING:
@@ -100,7 +100,7 @@ class FlextInfraDepsPyreflyFixSteps:
         if not isinstance(sub_configs, list):
             return r[tuple[Sequence[str], bool]].ok(((), False))
         validated_configs: p.Result[t.JsonList] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.SEQ,
+            t.Infra.INFRA_SEQ_ADAPTER,
             sub_configs,
         )
         if validated_configs.failure:
@@ -116,7 +116,7 @@ class FlextInfraDepsPyreflyFixSteps:
             conf_out: t.JsonValue = conf
             if isinstance(conf, Mapping):
                 validated_conf: p.Result[t.JsonMapping] = u.validate_value(
-                    _typings.FlextInfraTypesAdapters.MAPPING,
+                    t.Infra.INFRA_MAPPING_ADAPTER,
                     conf,
                 )
                 if validated_conf.failure:

@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import c, infra, m, p, r, t, u
+from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.docs import FlextInfraDocAuditor, FlextInfraDocValidator
 from flext_infra.workspace import (
@@ -132,7 +131,7 @@ class FlextInfraWorkspaceRoutes:
             u.Infra.gate_repeat_refuse(
                 gate,
                 params.repository_root,
-                flext_infra.config.Infra.gate_admission.repeat.tests_full,
+                config.Infra.gate_admission.repeat.tests_full,
             )
         with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
@@ -286,9 +285,7 @@ class FlextInfraWorkspaceRoutes:
         )
         if complete:
             u.Infra.gate_repeat_refuse(
-                admission_gate,
-                root,
-                (flext_infra.config).Infra.gate_admission.repeat.check,
+                admission_gate, root, config.Infra.gate_admission.repeat.check
             )
         with u.Infra.gate_admitted(admission_gate, root, budget) as ticket:
             converged = cls._converge(root) if converge else r[int].ok(0)
@@ -331,7 +328,7 @@ class FlextInfraWorkspaceRoutes:
                 check=False,
                 cwd=root,
                 timeout=(
-                    flext_infra.config.Infra.gate_admission.converge.budget_seconds
+                    config.Infra.gate_admission.converge.budget_seconds
                     + c.Infra.TIMEOUT_KILL_AFTER_SECONDS
                 ),
                 output=c.Cli.ProcessOutputMode.INHERIT,

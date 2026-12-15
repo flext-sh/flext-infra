@@ -6,28 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
-from typing import TYPE_CHECKING, override
+from collections.abc import Mapping, MutableMapping, Sequence
+from typing import override
 
 import libcst as cst
 from libcst.codemod import CodemodContext
 from libcst.codemod.visitors import AddImportsVisitor, RemoveImportsVisitor
-from libcst.metadata import (
-    ImportAssignment,
-    MetadataWrapper,
-    ParentNodeProvider,
-    QualifiedNameProvider,
-    QualifiedNameSource,
-    ScopeProvider,
-)
+from libcst.metadata import MetadataWrapper, ParentNodeProvider, QualifiedNameProvider
 
-import flext_infra
-from flext_infra import _utilities, t
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
-
-    from flext_infra import p
+from flext_infra import FlextInfraSyntaxTree, p, t
+from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
 
 
 class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
@@ -36,231 +24,6 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
     Same-package absolute private imports are legal (imports are always
     absolute); only cross-owner private imports reach this rewrite.
     """
-
-    @classmethod
-    def retarget_imported_names(
-        cls,
-        source: str,
-        owner: str,
-        paths: tuple[str, str],
-        *,
-        member_target: Callable[[str], tuple[str, str] | None] | None = None,
-    ) -> str:
-        """Rewire proven imported names to an authenticated public member.
-
-        Returns:
-            Source with native import management and no lexical capture.
-
-        """
-        old, new = paths
-        wrapper = MetadataWrapper(cst.parse_module(source))
-        context = CodemodContext(wrapper=wrapper)
-        rewrite = cls.ImportedNameRewrite(context, (owner, old, new), member_target)
-        updated = wrapper.visit(rewrite)
-        if updated.deep_equals(wrapper.module):
-            return source
-        updated = rewrite.apply_guarded_imports(updated)
-        updated = AddImportsVisitor(context).transform_module(updated)
-        return RemoveImportsVisitor(context).transform_module(updated).code
-
-    class ImportedNameRewrite(cst.CSTTransformer):
-        """Retarget authenticated imports while preserving lexical bindings."""
-
-        METADATA_DEPENDENCIES = (
-            QualifiedNameProvider,
-            ScopeProvider,
-            ParentNodeProvider,
-        )
-
-        def __init__(
-            self,
-            context: CodemodContext,
-            identity: tuple[str, str, str],
-            member_target: Callable[[str], tuple[str, str] | None] | None,
-        ) -> None:
-            super().__init__()
-            self.context = context
-            self.owner, old, self.new = identity
-            self.identity = f"{self.owner}.{old}"
-            self.member_target = member_target
-            self.guards: dict[t.Infra.SyntaxTree.If, t.Infra.SyntaxTree.If] = {}
-            self.guarded_imports: dict[t.Infra.SyntaxTree.If, CodemodContext] = {}
-
-        @override
-        def leave_If(
-            self,
-            original_node: t.Infra.SyntaxTree.If,
-            updated_node: t.Infra.SyntaxTree.If,
-        ) -> t.Infra.SyntaxTree.If:
-            self.guards[original_node] = updated_node
-            return updated_node
-
-        def apply_guarded_imports(
-            self, module: t.Infra.SyntaxTree.Module
-        ) -> t.Infra.SyntaxTree.Module:
-            """Use native import insertion within each original typing guard.
-
-            Returns:
-                The module with typing-only imports at their original boundary.
-
-            """
-            for guard, context in self.guarded_imports.items():
-                updated = self.guards[guard]
-                suite = updated.body
-                if isinstance(
-                    suite, flext_infra.FlextInfraSyntaxTree.nodes.SimpleStatementSuite
-                ):
-                    statements = (cst.SimpleStatementLine(body=suite.body),)
-                else:
-                    statements = tuple(
-                        statement
-                        if isinstance(
-                            statement,
-                            flext_infra.FlextInfraSyntaxTree.nodes.BaseCompoundStatement,
-                        )
-                        else cst.ensure_type(statement, cst.SimpleStatementLine)
-                        for statement in cst.ensure_type(suite, cst.IndentedBlock).body
-                    )
-                body = AddImportsVisitor(context).transform_module(
-                    cst.Module(body=statements)
-                )
-                module = cst.ensure_type(
-                    module.deep_replace(
-                        updated,
-                        updated.with_changes(
-                            body=(
-                                updated.body.with_changes(body=body.body)
-                                if isinstance(
-                                    updated.body,
-                                    flext_infra.FlextInfraSyntaxTree.nodes.IndentedBlock,
-                                )
-                                else cst.IndentedBlock(body=body.body)
-                            )
-                        ),
-                    ),
-                    cst.Module,
-                )
-            return module
-
-        def import_context(
-            self, node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute
-        ) -> CodemodContext:
-            """Retain the original import's native lexical typing boundary.
-
-            Returns:
-                The native insertion context for the original binding.
-
-            Raises:
-                ValueError: If the imported reference has no lexical scope.
-
-            """
-            root = _utilities.FlextInfraUtilitiesQualifiedNames.lexical_root(node)
-            scope = self.get_metadata(ScopeProvider, node, None)
-            if scope is None:
-                msg = "imported reference has no lexical scope"
-                raise ValueError(msg)
-            if not isinstance(root, flext_infra.FlextInfraSyntaxTree.nodes.Name):
-                return self.context
-            for assignment in scope[root.value]:
-                if not isinstance(assignment, ImportAssignment):
-                    continue
-                parent = assignment.node
-                while parent is not None:
-                    if isinstance(
-                        parent, flext_infra.FlextInfraSyntaxTree.nodes.If
-                    ) and any(
-                        name.name == "typing.TYPE_CHECKING"
-                        for name in self.get_metadata(
-                            QualifiedNameProvider, parent.test, ()
-                        )
-                    ):
-                        return self.guarded_imports.setdefault(parent, CodemodContext())
-                    parent = self.get_metadata(ParentNodeProvider, parent, None)
-            return self.context
-
-        @override
-        def leave_Name(
-            self,
-            original_node: t.Infra.SyntaxTree.Name,
-            updated_node: t.Infra.SyntaxTree.Name,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            if self.member_target is not None:
-                return updated_node
-            return self.retarget(original_node, updated_node, (self.owner, self.new))
-
-        @override
-        def leave_Attribute(
-            self,
-            original_node: t.Infra.SyntaxTree.Attribute,
-            updated_node: t.Infra.SyntaxTree.Attribute,
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            if self.member_target is None:
-                return updated_node
-            names = tuple(self.get_metadata(QualifiedNameProvider, original_node, ()))
-            imported = tuple(
-                name
-                for name in names
-                if name.source is QualifiedNameSource.IMPORT
-                and name.name.startswith(f"{self.identity}.")
-            )
-            if not imported:
-                return updated_node
-            if len(names) != 1:
-                msg = "ambiguous imported member reference"
-                raise ValueError(msg)
-            target = self.member_target(imported[0].name)
-            if target is None:
-                return updated_node
-            return self.retarget(original_node, updated_node, target)
-
-        def retarget(
-            self,
-            original_node: t.Infra.SyntaxTree.Name | t.Infra.SyntaxTree.Attribute,
-            updated_node: t.Infra.SyntaxTree.BaseExpression,
-            target: tuple[str, str],
-        ) -> t.Infra.SyntaxTree.BaseExpression:
-            names = tuple(self.get_metadata(QualifiedNameProvider, original_node, ()))
-            if self.member_target is None and not any(
-                name.source is QualifiedNameSource.IMPORT and name.name == self.identity
-                for name in names
-            ):
-                return updated_node
-            if len(names) != 1:
-                msg = "ambiguous imported reference"
-                raise ValueError(msg)
-            scope = self.get_metadata(ScopeProvider, original_node, None)
-            if scope is None:
-                msg = "imported reference has no lexical scope"
-                raise ValueError(msg)
-            target_module, expression = target
-            target_receiver = expression.split(".")[0]
-            for assignment in scope[target_receiver]:
-                qualified = assignment.get_qualified_names_for(target_receiver)
-                if not qualified or any(
-                    name.source
-                    is not (
-                        QualifiedNameSource.IMPORT
-                        if target_module
-                        else QualifiedNameSource.LOCAL
-                    )
-                    or name.name
-                    != (
-                        f"{target_module}.{target_receiver}"
-                        if target_module
-                        else target_receiver
-                    )
-                    for name in qualified
-                ):
-                    msg = f"public import receiver is shadowed: {target_receiver}"
-                    raise ValueError(msg)
-            RemoveImportsVisitor.remove_unused_import_by_node(
-                self.context, original_node
-            )
-            if target_module:
-                AddImportsVisitor.add_needed_import(
-                    self.import_context(original_node), target_module, target_receiver
-                )
-            return cst.parse_expression(expression)
 
     class _DeclaredExports(cst.CSTTransformer):
         """Relocate imports without renaming their consumer-side bindings."""
@@ -280,10 +43,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
 
             if original_node.relative or isinstance(
                 updated_node.names,
-                flext_infra.FlextInfraSyntaxTree.nodes.ImportStar,
+                FlextInfraSyntaxTree.nodes.ImportStar,
             ):
                 return updated_node
-            dotted_name = _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name
+            dotted_name = FlextInfraUtilitiesQualifiedNames.dotted_name
             module = dotted_name(original_node.module)
             if not any(
                 f"{module}.{dotted_name(item.name)}" in self.exports
@@ -373,7 +136,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 )
                 raise ValueError(msg)
             parent = self.get_metadata(ParentNodeProvider, original_node)
-            if _utilities.FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
+            if FlextInfraUtilitiesQualifiedNames.rebinds_name_in_place(
                 parent,
                 original_node,
             ):
@@ -385,7 +148,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             # the target path. Rewriting the base there appends the nested
             # segment a second time and yields `m.Metadata.Metadata`.
             if (
-                isinstance(parent, flext_infra.FlextInfraSyntaxTree.nodes.Attribute)
+                isinstance(parent, FlextInfraSyntaxTree.nodes.Attribute)
                 and parent.value is original_node
                 and target.startswith(f"{original_node.value}.")
                 and target.endswith(f".{parent.attr.value}")
@@ -405,7 +168,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 The resulting ``cst.BaseSmallStatement | cst.RemovalSentinel``.
 
             """
-            module = _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+            module = FlextInfraUtilitiesQualifiedNames.dotted_name(
                 original_node.module,
             )
             module_name = module or ""
@@ -419,14 +182,14 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                 if package == module_name
             }
             if isinstance(
-                updated_node.names, flext_infra.FlextInfraSyntaxTree.nodes.ImportStar
+                updated_node.names, FlextInfraSyntaxTree.nodes.ImportStar
             ) or (not removed and not canonical):
                 return updated_node
             retained = [
                 imported
                 for imported in updated_node.names
                 if (
-                    name := _utilities.FlextInfraUtilitiesQualifiedNames.dotted_name(
+                    name := FlextInfraUtilitiesQualifiedNames.dotted_name(
                         imported.name,
                     )
                 )
@@ -436,7 +199,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             if not retained:
                 return cst.RemoveFromParent()
             return updated_node.with_changes(
-                names=_utilities.FlextInfraUtilitiesQualifiedNames.normalized_import_aliases(
+                names=FlextInfraUtilitiesQualifiedNames.normalized_import_aliases(
                     retained,
                     parenthesized=bool(updated_node.lpar),
                 ),
@@ -466,14 +229,12 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             """
             if (
                 self.inserted
-                or not isinstance(
-                    original_node.test, flext_infra.FlextInfraSyntaxTree.nodes.Name
-                )
+                or not isinstance(original_node.test, FlextInfraSyntaxTree.nodes.Name)
                 or original_node.test.value != "TYPE_CHECKING"
             ):
                 return updated_node
             if not isinstance(
-                updated_node.body, flext_infra.FlextInfraSyntaxTree.nodes.IndentedBlock
+                updated_node.body, FlextInfraSyntaxTree.nodes.IndentedBlock
             ):
                 msg = "TYPE_CHECKING boundary must use an indented block"
                 raise TypeError(msg)
@@ -535,22 +296,16 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
             pending: list[t.Infra.SyntaxTree.EmptyLine] = []
             for statement in statements:
                 if (
-                    isinstance(statement, flext_infra.FlextInfraSyntaxTree.nodes.If)
+                    isinstance(statement, FlextInfraSyntaxTree.nodes.If)
                     and statement in self.type_guards
                     and statement.orelse is None
                     and isinstance(
-                        statement.body,
-                        flext_infra.FlextInfraSyntaxTree.nodes.IndentedBlock,
+                        statement.body, FlextInfraSyntaxTree.nodes.IndentedBlock
                     )
                     and all(
-                        isinstance(
-                            line,
-                            flext_infra.FlextInfraSyntaxTree.nodes.SimpleStatementLine,
-                        )
+                        isinstance(line, FlextInfraSyntaxTree.nodes.SimpleStatementLine)
                         and all(
-                            isinstance(
-                                item, flext_infra.FlextInfraSyntaxTree.nodes.Pass
-                            )
+                            isinstance(item, FlextInfraSyntaxTree.nodes.Pass)
                             for item in line.body
                         )
                         for line in statement.body.body
@@ -563,8 +318,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                         pending.append(cst.EmptyLine(comment=header.comment))
                     for line in statement.body.body:
                         if isinstance(
-                            line,
-                            flext_infra.FlextInfraSyntaxTree.nodes.SimpleStatementLine,
+                            line, FlextInfraSyntaxTree.nodes.SimpleStatementLine
                         ):
                             pending.extend(line.leading_lines)
                             if line.trailing_whitespace.comment is not None:
@@ -580,8 +334,8 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImportCst:
                     if not isinstance(
                         statement,
                         (
-                            flext_infra.FlextInfraSyntaxTree.nodes.SimpleStatementLine,
-                            flext_infra.FlextInfraSyntaxTree.nodes.BaseCompoundStatement,
+                            FlextInfraSyntaxTree.nodes.SimpleStatementLine,
+                            FlextInfraSyntaxTree.nodes.BaseCompoundStatement,
                         ),
                     ):
                         msg = "statement cannot preserve exhausted guard comments"

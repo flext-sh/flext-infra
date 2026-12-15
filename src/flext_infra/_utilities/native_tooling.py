@@ -9,17 +9,12 @@ from __future__ import annotations
 import sysconfig
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import t
+from flext_infra import p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesBase
-
-if TYPE_CHECKING:
-    from flext_infra import p
 
 
 class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
@@ -84,22 +79,24 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
                         or "-stubs-" in part
                         for part in path.parts
                     ):
-                        return flext_infra.r[bool].fail(
+                        return r[bool].fail(
                             f"Local stub search roots are forbidden: {key}={value}"
                         )
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def diagnostic_exception_levels(
         document: p.Infra.ToolConfigDocument,
         checker: str,
         project_root: Path | None,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> Sequence[tuple[str, Mapping[str, str]]]:
         """Resolve each authorized exception root to one checker's native levels.
 
-        Roots are relative to the project that declares them. Without an
-        on-disk project (a pre-write scaffold) the declarations render as
-        written; with one, every declared root must exist.
+        Roots are relative to the project that declares them. Without a
+        project root (a declaration-only scaffold) the declarations render as
+        written; with one, every root must exist in the selected source view.
 
         Returns:
             Declaration-ordered roots paired with the checker's rule levels;
@@ -121,7 +118,13 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
             if (
                 project_root is not None
                 and not entry.is_file_name_glob
-                and not (project_root / entry.root).exists()
+                and not (
+                    (project_root / entry.root).exists()
+                    if source_project is None
+                    else source_project.source_query(
+                        project_root / entry.root, "exists"
+                    )
+                )
             ):
                 msg = (
                     f"diagnostic exception root {entry.root!r} does not exist "

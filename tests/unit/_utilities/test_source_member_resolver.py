@@ -195,6 +195,115 @@ class TestsFlextInfraSourceMemberResolver:
             )
 
     @staticmethod
+    def test_external_bases_are_resolved_only_for_requested_lineages(
+        tmp_path: Path, installed_dependency_path: Path
+    ) -> None:
+        """Keep final publications and inherited bindings without unrelated bases."""
+        (installed_dependency_path / "selective_provider.py").write_text(
+            "class Parent:\n"
+            "    def inherited(self):\n        return 'native'\n"
+            "class Replacement:\n    pass\n"
+            "BaseAlias = Parent\n"
+            "class Published(BaseAlias):\n    pass\n"
+            "class Unrelated(unknown_base()):\n    pass\n"
+            "BaseAlias = Replacement\n"
+            "Published.Child = Replacement\n"
+            "Alias = Published\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        root = tmp_path / "consumer"
+        root.mkdir()
+        with closing(u.Infra.init_rope_project(root)) as project:
+            resolver = u.Infra.source_member_resolver(project, sources={})
+            module = u.Infra.require_semantic_module(
+                project.get_module("selective_provider")
+            )
+            published = resolver(
+                m.Infra.SourceClassReference(
+                    target="selective_provider",
+                    attributes=("Alias", "Child"),
+                    qualified_base="selective_provider.Alias.Child",
+                )
+            )
+            tm.that(
+                published.get_object()
+                is module.get_attributes()["Replacement"].get_object(),
+                eq=True,
+            )
+            inherited = resolver("selective_provider.Alias.inherited")
+            parent = module.get_attributes()["Parent"].get_object()
+            tm.that(
+                inherited.get_object()
+                is parent.get_attributes()["inherited"].get_object(),
+                eq=True,
+            )
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                TypeError, match=r"selective_provider.*unknown_base"
+            ):
+                resolver(
+                    m.Infra.SourceClassReference(
+                        target="selective_provider",
+                        attributes=("Unrelated",),
+                        qualified_base="selective_provider.Unrelated",
+                    )
+                )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "factory", ["TypedDict", "NamedTuple"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ("", "Record(Factory)"), id="plain"
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                (
+                    "from typing import Generic, TypeVar\nT = TypeVar('T')\n",
+                    "Record(Factory, Generic[T])",
+                ),
+                id="subscribed-generic",
+            ),
+            flext_infra.FlextInfraTestRunner.nodes.param(
+                ("", "Record[T](Factory)"), id="pep695"
+            ),
+        ],
+    )
+    def test_external_constructed_bases_keep_the_declaring_class(
+        tmp_path: Path,
+        installed_dependency_path: Path,
+        factory: str,
+        declaration: tuple[str, str],
+    ) -> None:
+        """Native typing factories retain their established source identity."""
+        imports, header = declaration
+        (installed_dependency_path / "factory_provider.py").write_text(
+            f"from typing import {factory} as Factory\n"
+            f"{imports}class {header}:\n    value: str\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        root = tmp_path / "consumer"
+        root.mkdir()
+        with closing(u.Infra.init_rope_project(root)) as project:
+            binding = u.Infra.source_member_binding(
+                project,
+                m.Infra.SourceClassReference(
+                    target="factory_provider",
+                    attributes=("Record",),
+                    qualified_base="factory_provider.Record",
+                ),
+            )
+            declared = u.Infra.require_semantic_module(
+                project.get_module("factory_provider")
+            ).get_attributes()["Record"]
+            tm.that(binding.get_object() is declared.get_object(), eq=True)
+            tm.that(
+                binding.get_definition_location(),
+                eq=declared.get_definition_location(),
+            )
+
+    @staticmethod
     def test_unresolved_external_binding_cannot_reuse_an_earlier_import(
         tmp_path: Path, installed_dependency_path: Path
     ) -> None:

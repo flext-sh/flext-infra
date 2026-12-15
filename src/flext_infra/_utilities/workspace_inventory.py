@@ -10,8 +10,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import p
+from flext_infra import c, e, m, p, r
 
 
 class FlextInfraUtilitiesWorkspaceInventory:
@@ -22,8 +21,6 @@ class FlextInfraUtilitiesWorkspaceInventory:
         cls,
         root: Path,
         inputs: p.Infra.CodegenInputs,
-        *,
-        usage_only: bool = False,
     ) -> p.Result[tuple[p.Infra.ExternalConsumerSpec, ...]]:
         """Read selected host identities, retaining the first native failure.
 
@@ -31,26 +28,22 @@ class FlextInfraUtilitiesWorkspaceInventory:
             Governing guests, or the first transport or inventory failure.
 
         """
-        result = flext_infra.r[tuple[p.Infra.ExternalConsumerSpec, ...]]
+        result = r[tuple[p.Infra.ExternalConsumerSpec, ...]]
         command = inputs.spec.repository.workspace_inventory_command
-        if usage_only:
-            command = inputs.spec.repository.usage_inventory_command
         if not command:
             return result.ok(())
         executed = u.Cli.run(
             command,
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 cwd=root,
-                remove_env_keys=flext_infra.c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
             ),
         )
         if executed.failure:
             return result.from_failure(executed)
         try:
-            return cls._collect_consumers(
-                root, executed.value.stdout, usage_only=usage_only
-            )
-        except (flext_infra.e.PydanticValidationError, OSError) as exc:
+            return cls._collect_consumers(root, executed.value.stdout)
+        except (e.PydanticValidationError, OSError) as exc:
             return result.fail(
                 f"public host workspace inventory is invalid: {exc}",
                 exception=exc,
@@ -60,8 +53,6 @@ class FlextInfraUtilitiesWorkspaceInventory:
     def _collect_consumers(
         root: Path,
         payload: str,
-        *,
-        usage_only: bool = False,
     ) -> p.Result[tuple[p.Infra.ExternalConsumerSpec, ...]]:
         """Parse host ingress once and elect governing guests in inventory order.
 
@@ -69,10 +60,8 @@ class FlextInfraUtilitiesWorkspaceInventory:
             Ordered guest contracts, or the first rejected entry.
 
         """
-        result = flext_infra.r[tuple[p.Infra.ExternalConsumerSpec, ...]]
-        inventory = flext_infra.m.Infra.HostWorkspaceInventory.model_validate_json(
-            payload
-        )
+        result = r[tuple[p.Infra.ExternalConsumerSpec, ...]]
+        inventory = m.Infra.HostWorkspaceInventory.model_validate_json(payload)
         workspace_root = root.resolve(strict=True)
         consumers: list[p.Infra.ExternalConsumerSpec] = []
         identities: set[str | Path] = set()
@@ -87,7 +76,7 @@ class FlextInfraUtilitiesWorkspaceInventory:
             external_root = entry.path.resolve(strict=True)
             if external_root.is_relative_to(workspace_root):
                 continue
-            if not usage_only and entry.project_profile == "unclassified":
+            if entry.project_profile == "unclassified":
                 return result.fail(
                     "host governing project has no declared governance profile: "
                     f"{entry.project_id}"
@@ -102,13 +91,11 @@ class FlextInfraUtilitiesWorkspaceInventory:
                     f"host governing checkout is not a directory: {external_root}"
                 )
             own_flext = (
-                not usage_only
-                and entry.project_profile
-                is flext_infra.c.Infra.ProjectKind.INTERNAL_FLEXT
+                entry.project_profile is c.Infra.ProjectKind.INTERNAL_FLEXT
                 and entry.upstream_project_id is None
             )
             consumers.append(
-                flext_infra.m.Infra.ExternalConsumerSpec(
+                m.Infra.ExternalConsumerSpec(
                     name=entry.project_id,
                     root=external_root,
                     integration_branch=entry.effective_ref,

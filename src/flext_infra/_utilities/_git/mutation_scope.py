@@ -6,15 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-from flext_infra._utilities import _git
+from git import GitError
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from flext_infra import p
+from flext_infra import m, p, r
+from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
 
 
 class FlextInfraUtilitiesGitMutationScope:
@@ -32,14 +29,12 @@ class FlextInfraUtilitiesGitMutationScope:
 
         """
         try:
-            root, git_dir = _git.FlextInfraUtilitiesGitPhysicalScope.scope_paths(
+            root, git_dir = FlextInfraUtilitiesGitPhysicalScope.scope_paths(
                 request.repo_root
             )
-        except (_git.FlextInfraGitNative.git.GitError, OSError, ValueError) as exc:
-            return flext_infra.r.fail(str(exc), exception=exc)
-        return flext_infra.r.ok(
-            flext_infra.m.Infra.GitMutationScope(root=root, git_dir=git_dir)
-        )
+        except (GitError, OSError, ValueError) as exc:
+            return r.fail(str(exc), exception=exc)
+        return r.ok(m.Infra.GitMutationScope(root=root, git_dir=git_dir))
 
     @classmethod
     def mutation_lock_path(cls, root: Path) -> p.Result[Path]:
@@ -54,10 +49,10 @@ class FlextInfraUtilitiesGitMutationScope:
 
         """
         try:
-            lock_path = _git.FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
-        except (_git.FlextInfraGitNative.git.GitError, OSError, ValueError) as exc:
-            return flext_infra.r.fail(str(exc), exception=exc)
-        return flext_infra.r.ok(lock_path)
+            lock_path = FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
+        except (GitError, OSError, ValueError) as exc:
+            return r.fail(str(exc), exception=exc)
+        return r.ok(lock_path)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitMutationScope"]

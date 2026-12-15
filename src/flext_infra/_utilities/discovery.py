@@ -11,17 +11,13 @@ from importlib.machinery import PathFinder
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-import flext_infra
+from flext_infra import c, config, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
 )
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-
-if TYPE_CHECKING:
-    from flext_infra import t
-
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -54,39 +50,37 @@ class FlextInfraUtilitiesDiscovery(
         resolved = Path(file_path).resolve()
         candidate = (
             resolved.parent
-            if resolved.suffix
-            in {flext_infra.c.Infra.EXT_PYTHON, flext_infra.c.Infra.EXT_PYTHON_STUB}
+            if resolved.suffix in {c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB}
             # A project manifest belongs to the root it declares, never to a
             # parent discovered by walking above it.
-            or resolved.name == flext_infra.c.PYPROJECT_FILENAME
+            or resolved.name == c.PYPROJECT_FILENAME
             else resolved
         )
         wrapper_root: Path | None = None
         layout_root: Path | None = None
         for current in (candidate, *candidate.parents):
-            manifest = current / flext_infra.c.PYPROJECT_FILENAME
+            manifest = current / c.PYPROJECT_FILENAME
             if (
                 manifest.is_file()
                 if source_project is None
                 else source_project.source_query(manifest, "isfile")
             ):
                 return str(current)
-            if current.name == flext_infra.c.Infra.DEFAULT_SRC_DIR:
+            if current.name == c.Infra.DEFAULT_SRC_DIR:
                 wrapper_root = current.parent
                 continue
             # Without a manifest only ``src`` marks a root: every other folder
             # name is a namespace solely relative to a declared project root.
             if (
-                (current / flext_infra.c.Infra.DEFAULT_SRC_DIR).is_dir()
+                (current / c.Infra.DEFAULT_SRC_DIR).is_dir()
                 if source_project is None
                 else source_project.source_query(
-                    current / flext_infra.c.Infra.DEFAULT_SRC_DIR, "isdir"
+                    current / c.Infra.DEFAULT_SRC_DIR, "isdir"
                 )
             ):
                 relative = candidate.relative_to(current)
                 if layout_root is None and (
-                    not relative.parts
-                    or relative.parts[0] == flext_infra.c.Infra.DEFAULT_SRC_DIR
+                    not relative.parts or relative.parts[0] == c.Infra.DEFAULT_SRC_DIR
                 ):
                     layout_root = current
         discovered = layout_root or wrapper_root
@@ -112,9 +106,9 @@ class FlextInfraUtilitiesDiscovery(
             The resulting ``t.StrTuple``.
 
         """
-        if path_parts and path_parts[-1] == flext_infra.c.Infra.INIT_PY:
+        if path_parts and path_parts[-1] == c.Infra.INIT_PY:
             return path_parts[:-1]
-        if resolved.suffix == flext_infra.c.Infra.EXT_PYTHON and path_parts:
+        if resolved.suffix == c.Infra.EXT_PYTHON and path_parts:
             return (*path_parts[:-1], resolved.stem)
         return path_parts
 
@@ -126,11 +120,11 @@ class FlextInfraUtilitiesDiscovery(
             The package name when the path is a project root with src/<pkg>.
 
         """
-        src_dir = resolved / flext_infra.c.Infra.DEFAULT_SRC_DIR
+        src_dir = resolved / c.Infra.DEFAULT_SRC_DIR
         if not src_dir.is_dir():
             return ""
         for child in sorted(src_dir.iterdir()):
-            if child.is_dir() and (child / flext_infra.c.Infra.INIT_PY).is_file():
+            if child.is_dir() and (child / c.Infra.INIT_PY).is_file():
                 child_path: Path = child
                 return child_path.name
         return ""
@@ -143,15 +137,13 @@ class FlextInfraUtilitiesDiscovery(
             Whether a file is a pytest test module, not a production module.
 
         """
-        if flext_infra.c.Infra.DIR_TESTS not in file_path.parts:
+        if c.Infra.DIR_TESTS not in file_path.parts:
             return False
         file_name = file_path.name
         return (
-            file_name.startswith(flext_infra.c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX)
-            or file_name.endswith(
-                tuple(flext_infra.c.Infra.NAMESPACE_PYTEST_MODULE_SUFFIXES)
-            )
-            or file_name == flext_infra.c.Infra.NAMESPACE_PYTEST_CONFTEST_MODULE
+            file_name.startswith(c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX)
+            or file_name.endswith(tuple(c.Infra.NAMESPACE_PYTEST_MODULE_SUFFIXES))
+            or file_name == c.Infra.NAMESPACE_PYTEST_CONFTEST_MODULE
         )
 
     @staticmethod
@@ -198,12 +190,9 @@ class FlextInfraUtilitiesDiscovery(
             return package_name
         absolute_parts = cls._normalized_python_parts(resolved, resolved.parts)
         for index, part in enumerate(absolute_parts):
-            if (
-                part == flext_infra.c.Infra.DEFAULT_SRC_DIR
-                and absolute_parts[index + 1 :]
-            ):
+            if part == c.Infra.DEFAULT_SRC_DIR and absolute_parts[index + 1 :]:
                 return ".".join(absolute_parts[index + 1 :])
-        if resolved.name == flext_infra.c.Infra.INIT_PY:
+        if resolved.name == c.Infra.INIT_PY:
             top_level_parts = tuple(
                 part for part in absolute_parts if part and part != resolved.anchor
             )
@@ -275,7 +264,7 @@ class FlextInfraUtilitiesDiscovery(
         project_root = discovered_root
         if (
             resolved_root.is_dir()
-            and not (execution_dir / flext_infra.c.PYPROJECT_FILENAME).is_file()
+            and not (execution_dir / c.PYPROJECT_FILENAME).is_file()
         ):
             namespace_execution = (
                 discovered_root is not None
@@ -289,8 +278,8 @@ class FlextInfraUtilitiesDiscovery(
             if not namespace_execution:
                 project_root = resolved_root
         if project_root is not None and (
-            (project_root / flext_infra.c.PYPROJECT_FILENAME).is_file()
-            or (project_root / flext_infra.c.Infra.GIT_DIR).exists()
+            (project_root / c.PYPROJECT_FILENAME).is_file()
+            or (project_root / c.Infra.GIT_DIR).exists()
         ):
             return project_root
         return resolved_root
@@ -310,11 +299,11 @@ class FlextInfraUtilitiesDiscovery(
 
         """
         if not repository_root.exists() or not repository_root.is_dir():
-            return flext_infra.r[Sequence[Path]].ok([])
+            return r[Sequence[Path]].ok([])
         effective_skip = (
             skip_dirs
             if skip_dirs is not None
-            else frozenset(flext_infra.config.Infra.codegen.deps_discovery_excluded_dirs)
+            else frozenset(config.Infra.codegen.deps_discovery_excluded_dirs)
         )
         # Explicit project paths are a hard write-scope boundary. Without one,
         # discovery is strictly local to the repository supplied by the caller.
@@ -326,22 +315,22 @@ class FlextInfraUtilitiesDiscovery(
         all_files: list[Path] = []
         for scan_root in scan_roots:
             if scan_root.is_file():
-                if scan_root.name != flext_infra.c.PYPROJECT_FILENAME:
-                    return flext_infra.r[Sequence[Path]].fail(
+                if scan_root.name != c.PYPROJECT_FILENAME:
+                    return r[Sequence[Path]].fail(
                         f"explicit project file must be "
-                        f"{flext_infra.c.PYPROJECT_FILENAME}: {scan_root}",
+                        f"{c.PYPROJECT_FILENAME}: {scan_root}",
                     )
                 all_files.append(scan_root)
                 continue
             if not scan_root.is_dir():
-                return flext_infra.r[Sequence[Path]].fail(
+                return r[Sequence[Path]].fail(
                     f"explicit project path is not accessible: {scan_root}",
                 )
             try:
                 all_files.extend(
                     sorted(
                         path
-                        for path in scan_root.rglob(flext_infra.c.PYPROJECT_FILENAME)
+                        for path in scan_root.rglob(c.PYPROJECT_FILENAME)
                         if not any(
                             part.startswith(".") or part in effective_skip
                             for part in path.relative_to(scan_root).parts[:-1]
@@ -349,7 +338,7 @@ class FlextInfraUtilitiesDiscovery(
                     ),
                 )
             except OSError as exc:
-                return flext_infra.r[Sequence[Path]].fail_op("pyproject file scan", exc)
+                return r[Sequence[Path]].fail_op("pyproject file scan", exc)
         if project_paths is not None:
             all_files = [
                 path
@@ -358,7 +347,7 @@ class FlextInfraUtilitiesDiscovery(
                     path.is_relative_to(project_path) for project_path in project_paths
                 )
             ]
-        return flext_infra.r[Sequence[Path]].ok(all_files)
+        return r[Sequence[Path]].ok(all_files)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesDiscovery"]

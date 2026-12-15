@@ -18,16 +18,13 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
+from flext_infra import c, config
 
 
 class FlextInfraUtilitiesExecutionBudget:
@@ -41,7 +38,7 @@ class FlextInfraUtilitiesExecutionBudget:
             Environment overrides for the current process or its children.
 
         """
-        budget = flext_infra.config.Infra.execution_budget
+        budget = config.Infra.execution_budget
         jobs = budget.max_parallel
         flags, marker, assignments = env.get("MAKEFLAGS", "").partition(" -- ")
         pattern = r"(?<!\S)(?:-?j|--jobs)(?:[= ]?(\d+))?(?!\S)"
@@ -77,7 +74,7 @@ class FlextInfraUtilitiesExecutionBudget:
         if os.name == "posix":
             try:
                 current = os.getpriority(os.PRIO_PROCESS, 0)
-                floor = flext_infra.config.Infra.execution_budget.nice_floor
+                floor = config.Infra.execution_budget.nice_floor
                 if current < floor:
                     os.setpriority(os.PRIO_PROCESS, 0, floor)
             except OSError as exc:
@@ -145,12 +142,10 @@ class FlextInfraUtilitiesExecutionBudget:
             The host CPU count, at least one.
 
         """
-        lines = Path(flext_infra.c.Infra.PROC_CPUINFO).read_text(
-            encoding=flext_infra.c.DEFAULT_ENCODING
-        )
+        lines = Path(c.Infra.PROC_CPUINFO).read_text(encoding=c.DEFAULT_ENCODING)
         return (
             sum(
-                line.startswith(flext_infra.c.Infra.PROC_CPUINFO_PROCESSOR)
+                line.startswith(c.Infra.PROC_CPUINFO_PROCESSOR)
                 for line in lines.splitlines()
             )
             or 1
@@ -166,10 +161,8 @@ class FlextInfraUtilitiesExecutionBudget:
             The 1-minute load average divided by the host CPU count.
 
         """
-        source = Path(flext_infra.config.Infra.execution_budget.load_source)
-        load = float(
-            source.read_text(encoding=flext_infra.c.DEFAULT_ENCODING).split()[0]
-        )
+        source = Path(config.Infra.execution_budget.load_source)
+        load = float(source.read_text(encoding=c.DEFAULT_ENCODING).split()[0])
         return load / cls.host_cpus()
 
     @staticmethod
@@ -182,7 +175,7 @@ class FlextInfraUtilitiesExecutionBudget:
         """
         return (
             os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-        ) // flext_infra.c.Infra.BYTES_PER_GIB
+        ) // c.Infra.BYTES_PER_GIB
 
     @classmethod
     def pool_width(
@@ -204,7 +197,7 @@ class FlextInfraUtilitiesExecutionBudget:
 
         """
         physical_gib = cls.physical_memory_gib()
-        budget = flext_infra.config.Infra.execution_budget
+        budget = config.Infra.execution_budget
         width = min(
             requested,
             budget.max_parallel if remaining is None else remaining,
@@ -225,7 +218,7 @@ class FlextInfraUtilitiesExecutionBudget:
             The width one worker may spend, at least one.
 
         """
-        budget = flext_infra.config.Infra.execution_budget
+        budget = config.Infra.execution_budget
         total = budget.max_parallel if remaining is None else remaining
         return max(1, min(total, cls.process_cpus()) // max(1, width))
 

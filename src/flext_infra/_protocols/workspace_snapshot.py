@@ -20,15 +20,11 @@ if TYPE_CHECKING:
     )
 
 
-from typing import Protocol, runtime_checkable
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager
+from typing import Literal, Protocol, Self, runtime_checkable
 
 from flext_cli import FlextCliProtocols
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
-    from contextlib import AbstractContextManager
-    from typing import Literal, Self
-
 
 if TYPE_CHECKING:
     from pathlib import Path

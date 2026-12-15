@@ -18,8 +18,8 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import _utilities, p
+from flext_infra import c, m, p, r, settings
+from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
 
 
 class FlextInfraUtilitiesCodemodRulesDistributions:
@@ -30,22 +30,22 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         root: Path,
     ) -> p.Result[tuple[str, Sequence[str]]]:
 
-        pyproject = root / flext_infra.c.PYPROJECT_FILENAME
+        pyproject = root / c.PYPROJECT_FILENAME
         document = u.Cli.toml_read_document(pyproject)
         if document.failure:
-            return flext_infra.r[tuple[str, Sequence[str]]].from_failure(document)
+            return r[tuple[str, Sequence[str]]].from_failure(document)
         payload = u.Cli.toml_as_mapping(document.value)
-        project = payload.get(flext_infra.c.Infra.PROJECT) if payload else None
+        project = payload.get(c.Infra.PROJECT) if payload else None
         if not isinstance(project, Mapping):
-            return flext_infra.r[tuple[str, Sequence[str]]].fail(
+            return r[tuple[str, Sequence[str]]].fail(
                 f"missing [project] table: {pyproject}",
             )
         raw_name = project.get("name")
         if not isinstance(raw_name, str) or not raw_name.strip():
-            return flext_infra.r[tuple[str, Sequence[str]]].fail(
+            return r[tuple[str, Sequence[str]]].fail(
                 f"missing project.name: {pyproject}",
             )
-        raw_dependencies = project.get(flext_infra.c.Infra.DEPENDENCIES)
+        raw_dependencies = project.get(c.Infra.DEPENDENCIES)
         if raw_dependencies is None:
             # ``project.dependencies`` is spec-optional: a project with no
             # declared runtime dependency has an empty runtime closure, not a
@@ -55,19 +55,19 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
             raw_dependencies,
             str,
         ):
-            return flext_infra.r[tuple[str, Sequence[str]]].fail(
+            return r[tuple[str, Sequence[str]]].fail(
                 f"project.dependencies must be a sequence: {pyproject}",
             )
         dependencies: set[str] = set()
         for raw in raw_dependencies:
             if not isinstance(raw, str):
-                return flext_infra.r[tuple[str, Sequence[str]]].fail(
+                return r[tuple[str, Sequence[str]]].fail(
                     f"project dependency must be a string: {pyproject}",
                 )
             requirement = Requirement(raw)
             if requirement.marker is None or requirement.marker.evaluate():
                 dependencies.add(canonicalize_name(requirement.name))
-        return flext_infra.r[tuple[str, Sequence[str]]].ok((
+        return r[tuple[str, Sequence[str]]].ok((
             canonicalize_name(raw_name),
             tuple(sorted(dependencies)),
         ))
@@ -128,9 +128,8 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
 
         """
         return cls._observed_environment(
-            _utilities.FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
-                root,
-                runtime_root=flext_infra.settings.fetch_global().Infra.runtime_root,
+            FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
+                root, runtime_root=settings.fetch_global().Infra.runtime_root
             ).resolve()
         )
 
@@ -145,22 +144,20 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
             The observation, or the first failure.
 
         """
-        outcome = flext_infra.r[p.Infra.PythonEnvironmentObservation]
-        python = (_utilities.FlextInfraUtilitiesProjectDiscovery).environment_python(
-            environment
-        )
-        if not (environment / flext_infra.c.Infra.ENVIRONMENT_METADATA).is_file():
+        outcome = r[p.Infra.PythonEnvironmentObservation]
+        python = FlextInfraUtilitiesProjectDiscovery.environment_python(environment)
+        if not (environment / c.Infra.ENVIRONMENT_METADATA).is_file():
             return outcome.fail(
                 f"target repository environment is not provisioned: "
                 f"{environment}; run make setup in {environment.parent}",
             )
         probe = u.Cli.run(
-            (str(python), "-I", "-c", flext_infra.c.Infra.BINDING_PACKAGE_SCRIPT),
-            flext_infra.m.Cli.RunRequest(cwd=environment.parent),
+            (str(python), "-I", "-c", c.Infra.BINDING_PACKAGE_SCRIPT),
+            m.Cli.RunRequest(cwd=environment.parent),
         )
         if probe.failure:
             return outcome.from_failure(probe)
-        facts = flext_infra.m.Infra.PythonEnvironmentObservation.model_validate_json(
+        facts = m.Infra.PythonEnvironmentObservation.model_validate_json(
             probe.value.stdout,
         )
         if facts.prefix.resolve() != environment:
@@ -303,10 +300,10 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
                 continue
             declared_scope = cls._config_scope(provider_config)
             if declared_scope.failure:
-                return flext_infra.r[Mapping[str, Path]].from_failure(declared_scope)
+                return r[Mapping[str, Path]].from_failure(declared_scope)
             if declared_scope.value == scope:
                 providers[name] = provider_config
-        return flext_infra.r[Mapping[str, Path]].ok(providers)
+        return r[Mapping[str, Path]].ok(providers)
 
     @classmethod
     def _provider_order(
@@ -356,10 +353,10 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         # copy (<pkg>/config) of an installed wheel, or the config directory
         # beside src/ of an editable checkout (<root>/src/<pkg> -> <root>).
         configs = {
-            base / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH
+            base / c.Infra.CODEMOD_CONFIG_RELPATH
             for root in roots
             for base in (root, root.parents[1])
-            if (base / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH).is_file()
+            if (base / c.Infra.CODEMOD_CONFIG_RELPATH).is_file()
         }
         if len(configs) > 1:
             msg = f"distribution exports multiple codemod configs: {name}"
@@ -380,16 +377,14 @@ class FlextInfraUtilitiesCodemodRulesDistributions:
         """
         parsed = u.Cli.yaml_safe_load(config)
         if parsed.failure:
-            return flext_infra.r[str].from_failure(parsed)
-        scope = parsed.value.get(flext_infra.c.Infra.CODEMOD_SCOPE_KEY)
+            return r[str].from_failure(parsed)
+        scope = parsed.value.get(c.Infra.CODEMOD_SCOPE_KEY)
         if not isinstance(scope, str) or scope not in {
-            flext_infra.c.Infra.CODEMOD_SCOPE_UNIVERSAL,
-            flext_infra.c.Infra.CODEMOD_SCOPE_RUNTIME,
+            c.Infra.CODEMOD_SCOPE_UNIVERSAL,
+            c.Infra.CODEMOD_SCOPE_RUNTIME,
         }:
-            return flext_infra.r[str].fail(
-                f"codemod config has invalid scope: {config}"
-            )
-        return flext_infra.r[str].ok(scope)
+            return r[str].fail(f"codemod config has invalid scope: {config}")
+        return r[str].ok(scope)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesCodemodRulesDistributions"]

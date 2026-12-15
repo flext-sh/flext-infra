@@ -11,8 +11,11 @@ from pathlib import Path
 
 from flext_infra import c, p, r
 from flext_infra.codemod import FlextInfraCodemodDuplicateApply
-from flext_infra.refactor import _census
-from flext_infra.transformers import _semantic
+from flext_infra.refactor._census import (
+    FlextInfraRefactorCensusCollectHelpers,
+    FlextInfraRefactorCensusFilters,
+)
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
 
 class FlextInfraCodemodLoopPhaseDuplicateApply:
@@ -87,7 +90,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                 "\n".join(plan.reason for plan in outcome.plans),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
-        return _semantic.FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return FlextInfraTransformersSemanticPublication.edit_file_plans(
             root, outcome.edits, owner=FlextInfraCodemodLoopPhaseDuplicateApply.name
         )
 
@@ -103,14 +106,12 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         """
         project_objects: dict[str, list[p.Infra.Object]] = {}
         for module in rope_workspace.modules():
-            if not _census.FlextInfraRefactorCensusCollectHelpers.production_module(
+            if not FlextInfraRefactorCensusCollectHelpers.production_module(
                 module,
             ):
                 continue
             convention = rope_workspace.convention(module.file_path)
-            project = (
-                _census.FlextInfraRefactorCensusCollectHelpers
-            ).project_name_for_module(
+            project = FlextInfraRefactorCensusCollectHelpers.project_name_for_module(
                 module,
                 convention,
             )
@@ -123,7 +124,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                     include_references=False,
                 ),
             )
-        return _census.FlextInfraRefactorCensusFilters.duplicate_groups(
+        return FlextInfraRefactorCensusFilters.duplicate_groups(
             tuple(project_objects.values()),
         )
 

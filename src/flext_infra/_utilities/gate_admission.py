@@ -33,20 +33,19 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, m, p
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
-
+from flext_infra import c, config, m, p, settings
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProjectDiscovery,
+)
 
 if os.name != "nt":
     import fcntl
@@ -84,9 +83,7 @@ class FlextInfraUtilitiesGateAdmission:
             The versioned queue directory below the state home.
 
         """
-        return cls._state_home().joinpath(
-            *flext_infra.c.Infra.GATE_ADMISSION_STATE_PARTS
-        )
+        return cls._state_home().joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS)
 
     @classmethod
     def gate_admission_hot(cls, root: Path) -> str | None:
@@ -118,20 +115,18 @@ class FlextInfraUtilitiesGateAdmission:
                 loud, naming the snapshot path, instead of admitting blindly.
 
         """
-        load = _utilities.FlextInfraUtilitiesBase.host_load_per_cpu()
-        if load > flext_infra.config.Infra.execution_budget.load_per_cpu_ceiling:
+        load = FlextInfraUtilitiesBase.host_load_per_cpu()
+        if load > config.Infra.execution_budget.load_per_cpu_ceiling:
             return f"host load {load:.2f} per CPU"
-        override = u.Cli.process_env().get(
-            flext_infra.c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV
-        )
+        override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
             return None
         if override is None:
-            path = cls._state_home() / flext_infra.config.Infra.codegen.make.admission.pressure_file
+            path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
             path = Path(override)
             if not override.strip() or not path.is_absolute():
-                name = flext_infra.c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV
+                name = c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV
                 msg = f"{name} must be an absolute path"
                 raise ValueError(msg)
         try:
@@ -160,24 +155,21 @@ class FlextInfraUtilitiesGateAdmission:
                 f"valid for {snapshot.valid_seconds}s",
             )
             return None
-        if snapshot.level is flext_infra.c.Infra.HostPressureLevel.NORMAL:
+        if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
             return None
         return f"host pressure {snapshot.level}"
 
     @staticmethod
     def _warn_once(root: Path, key: str, message: str) -> None:
         """Warn once per snapshot: the last warned ``path mtime`` lives in ``root``."""
-        marker = root / flext_infra.c.Infra.GATE_ADMISSION_WARNED_FILE
-        if (
-            marker.is_file()
-            and marker.read_text(encoding=flext_infra.c.DEFAULT_ENCODING) == key
-        ):
+        marker = root / c.Infra.GATE_ADMISSION_WARNED_FILE
+        if marker.is_file() and marker.read_text(encoding=c.DEFAULT_ENCODING) == key:
             return
         u.Cli.atomic_write_text_file(marker, key).unwrap()
         u.warning(f"gate admission: {message}; admitting without it")
 
     @staticmethod
-    def gate_admission_class() -> flext_infra.c.Infra.GateAdmissionClass:
+    def gate_admission_class() -> c.Infra.GateAdmissionClass:
         """Read the admission class the invoking verb declares.
 
         The generated commit hook passes the declared
@@ -192,29 +184,27 @@ class FlextInfraUtilitiesGateAdmission:
             ValueError: If the variable names no declared class.
 
         """
-        marker = flext_infra.config.Infra.codegen.make.admission.hook_admission
-        value = _utilities.FlextInfraUtilitiesBase.env_value(
-            marker.variable, flext_infra.c.Infra.GateAdmissionClass.BATCH
+        marker = config.Infra.codegen.make.admission.hook_admission
+        value = FlextInfraUtilitiesBase.env_value(
+            marker.variable, c.Infra.GateAdmissionClass.BATCH
         )
         try:
-            return flext_infra.c.Infra.GateAdmissionClass(value)
+            return c.Infra.GateAdmissionClass(value)
         except ValueError as error:
             msg = f"{marker.variable}={value!r} names no admission class"
             raise ValueError(msg) from error
 
     @staticmethod
-    def gate_admission_ticket_class(
-        gate: str,
-    ) -> flext_infra.c.Infra.GateAdmissionClass:
+    def gate_admission_ticket_class(gate: str) -> c.Infra.GateAdmissionClass:
         """Classify one queued ticket by its gate name.
 
         Returns:
             ``interactive`` for the commit hook's gates, otherwise ``batch``.
 
         """
-        if gate in flext_infra.c.Infra.GATE_ADMISSION_INTERACTIVE_GATES:
-            return flext_infra.c.Infra.GateAdmissionClass.INTERACTIVE
-        return flext_infra.c.Infra.GateAdmissionClass.BATCH
+        if gate in c.Infra.GATE_ADMISSION_INTERACTIVE_GATES:
+            return c.Infra.GateAdmissionClass.INTERACTIVE
+        return c.Infra.GateAdmissionClass.BATCH
 
     @classmethod
     def gate_admission_commit_gate(cls, gate: str) -> str:
@@ -229,9 +219,9 @@ class FlextInfraUtilitiesGateAdmission:
             The interactive form under the marker, otherwise ``gate``.
 
         """
-        if cls.gate_admission_class() is flext_infra.c.Infra.GateAdmissionClass.BATCH:
+        if cls.gate_admission_class() is c.Infra.GateAdmissionClass.BATCH:
             return gate
-        return flext_infra.c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS.get(gate, gate)
+        return c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS.get(gate, gate)
 
     @staticmethod
     def gate_admission_mod_gate(*, selection: bool) -> str:
@@ -242,8 +232,8 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         if selection:
-            return flext_infra.c.Infra.GATE_ADMISSION_MODIFICATION
-        return flext_infra.c.Infra.GATE_ADMISSION_MODIFICATION_FULL
+            return c.Infra.GATE_ADMISSION_MODIFICATION
+        return c.Infra.GATE_ADMISSION_MODIFICATION_FULL
 
     @staticmethod
     def gate_admission_check_gate(*, complete: bool, converge: bool) -> str:
@@ -257,10 +247,10 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         return {
-            (True, True): flext_infra.c.Infra.GATE_ADMISSION_CHECK_FULL_CONVERGING,
-            (True, False): flext_infra.c.Infra.VERB_CHECK_FULL,
-            (False, True): flext_infra.c.Infra.GATE_ADMISSION_CHECK_CONVERGING,
-            (False, False): flext_infra.c.Infra.VERB_CHECK,
+            (True, True): c.Infra.GATE_ADMISSION_CHECK_FULL_CONVERGING,
+            (True, False): c.Infra.VERB_CHECK_FULL,
+            (False, True): c.Infra.GATE_ADMISSION_CHECK_CONVERGING,
+            (False, False): c.Infra.VERB_CHECK,
         }[complete, converge]
 
     @staticmethod
@@ -274,7 +264,7 @@ class FlextInfraUtilitiesGateAdmission:
             ``converge`` budget when the check converges first.
 
         """
-        extra = flext_infra.config.Infra.gate_admission.converge.budget_seconds if converge else 0
+        extra = config.Infra.gate_admission.converge.budget_seconds if converge else 0
         return m.Infra.RouteBudgetSpec(
             budget_seconds=gates_seconds + 2 * grace_seconds + extra,
             grace_seconds=grace_seconds,
@@ -313,9 +303,7 @@ class FlextInfraUtilitiesGateAdmission:
             The admitted ticket; its path is exported to every child process.
 
         """
-        inherited = u.Cli.process_env().get(
-            flext_infra.c.Infra.GATE_ADMISSION_TICKET_ENV
-        )
+        inherited = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_TICKET_ENV)
         if inherited is not None:
             yield cls._inherited_ticket(Path(inherited))
             return
@@ -354,7 +342,7 @@ class FlextInfraUtilitiesGateAdmission:
         heartbeat.start()
         try:
             admitted = cls._await_admission(root, ticket, (reclaimed, renewals), wait)
-            os.environ[flext_infra.c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
+            os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
             with u.Cli.process_deadline_scope(
                 None
                 if budget is None
@@ -366,7 +354,7 @@ class FlextInfraUtilitiesGateAdmission:
                 armed.set()
                 yield admitted
         finally:
-            os.environ.pop(flext_infra.c.Infra.GATE_ADMISSION_TICKET_ENV, None)
+            os.environ.pop(c.Infra.GATE_ADMISSION_TICKET_ENV, None)
             stop.set()
             heartbeat.join()
             with cls._queue_lock(root):
@@ -388,17 +376,11 @@ class FlextInfraUtilitiesGateAdmission:
             FileNotFoundError: At the first declared tool that does not resolve.
 
         """
-        owner_root = (
-            (_utilities.FlextInfraUtilitiesProjectDiscovery)
-            .runtime_environment_dir(
-                Path.cwd(),
-                runtime_root=flext_infra.settings.fetch_global().Infra.runtime_root,
-            )
-            .parent
-        )
-        resolved = (_utilities.FlextInfraUtilitiesMiseBinary).resolve_declared_tools(
-            owner_root
-        )
+        owner_root = FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
+            Path.cwd(),
+            runtime_root=settings.fetch_global().Infra.runtime_root,
+        ).parent
+        resolved = FlextInfraUtilitiesMiseBinary.resolve_declared_tools(owner_root)
         if resolved.failure:
             msg = (
                 "preflight: declared toolchain does not resolve before queueing: "
@@ -451,7 +433,7 @@ class FlextInfraUtilitiesGateAdmission:
             "This refusal is a failure, never a pass (FLEXT ADR-032).\n",
             error=True,
         )
-        raise SystemExit(flext_infra.c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
+        raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @classmethod
     def gate_repeat_record(
@@ -488,7 +470,7 @@ class FlextInfraUtilitiesGateAdmission:
             u.Cli.atomic_write_text_file(
                 ledger,
                 "".join(f"{entry.model_dump_json()}\n" for entry in (*kept, record)),
-                durability=flext_infra.c.Cli.WriteDurability.SCRATCH,
+                durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
 
     @classmethod
@@ -529,7 +511,7 @@ class FlextInfraUtilitiesGateAdmission:
             u.Cli.atomic_write_text_file(
                 ledger,
                 "".join(f"{entry.model_dump_json()}\n" for entry in (*kept, record)),
-                durability=flext_infra.c.Cli.WriteDurability.SCRATCH,
+                durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
 
     @classmethod
@@ -550,17 +532,17 @@ class FlextInfraUtilitiesGateAdmission:
             SystemExit: When the last recorded health is a failure or stale.
 
         """
-        converge = flext_infra.config.Infra.codegen.make.ci.converge_variable
+        converge = config.Infra.codegen.make.ci.converge_variable
         if cls._repeat_exempt() or u.Cli.process_env().get(converge):
             return
-        makefile = repository / flext_infra.c.Infra.MAKEFILE_FILENAME
+        makefile = repository / c.Infra.MAKEFILE_FILENAME
         if makefile.is_file() and f"{converge}=1" not in makefile.read_text(
             encoding="utf-8"
         ):
             return
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
-        repeat = flext_infra.config.Infra.gate_admission.repeat
+        repeat = config.Infra.gate_admission.repeat
         windows = {
             f"health-{gate}": window
             for gate, window in (
@@ -590,7 +572,7 @@ class FlextInfraUtilitiesGateAdmission:
                     f"repair and rerun it before heavy work.\n",
                     error=True,
                 )
-                raise SystemExit(flext_infra.c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
+                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
             if elapsed >= window:
                 u.Cli.emit_raw(
                     f"gate admission: refused heavy operation in {repository}: "
@@ -598,7 +580,7 @@ class FlextInfraUtilitiesGateAdmission:
                     f"{elapsed:.0f}s old (window {window}s); rerun it.\n",
                     error=True,
                 )
-                raise SystemExit(flext_infra.c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
+                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @staticmethod
     def _ci_runner() -> bool:
@@ -611,7 +593,7 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         env = u.Cli.process_env()
-        ci = flext_infra.config.Infra.codegen.make.ci
+        ci = config.Infra.codegen.make.ci
         return (
             env.get(ci.variable) == ci.value
             or env.get(ci.remote_variable) == ci.remote_value
@@ -626,8 +608,8 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         return cls._ci_runner() or (
-            u.Cli.process_env().get(flext_infra.c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
-            == flext_infra.c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
+            u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+            == c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
         )
 
     @staticmethod
@@ -635,8 +617,8 @@ class FlextInfraUtilitiesGateAdmission:
         digest = hashlib.sha256(str(repository.resolve()).encode()).hexdigest()
         return (
             root
-            / flext_infra.c.Infra.GATE_ADMISSION_HISTORY_DIR
-            / f"{digest[:16]}{flext_infra.c.Infra.GATE_ADMISSION_HISTORY_SUFFIX}"
+            / c.Infra.GATE_ADMISSION_HISTORY_DIR
+            / f"{digest[:16]}{c.Infra.GATE_ADMISSION_HISTORY_SUFFIX}"
         )
 
     @classmethod
@@ -652,9 +634,7 @@ class FlextInfraUtilitiesGateAdmission:
             return []
         return [
             m.Infra.GateRunRecord.model_validate_json(line)
-            for line in ledger.read_text(
-                encoding=flext_infra.c.DEFAULT_ENCODING
-            ).splitlines()
+            for line in ledger.read_text(encoding=c.DEFAULT_ENCODING).splitlines()
             if line.strip()
         ]
 
@@ -718,24 +698,21 @@ class FlextInfraUtilitiesGateAdmission:
                 None,
             )
             if duplicate is not None:
-                suffix = flext_infra.c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+                suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
                     f"gate admission: {gate} for {repository} already has live "
                     f"ticket {duplicate.sequence:020d}{suffix} "
                     f"({cls._holder_label(duplicate)}); a second enqueue is refused"
                 )
                 raise RuntimeError(msg)
-            counter = root / flext_infra.c.Infra.GATE_ADMISSION_SEQUENCE_FILE
+            counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
             sequence = (
-                int(counter.read_text(encoding=flext_infra.c.DEFAULT_ENCODING))
+                int(counter.read_text(encoding=c.DEFAULT_ENCODING))
                 if counter.is_file()
                 else 0
             ) + 1
             u.Cli.atomic_write_text_file(counter, str(sequence)).unwrap()
-            ticket = (
-                root
-                / f"{sequence:020d}{flext_infra.c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"
-            )
+            ticket = root / f"{sequence:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"
             liveness = cls._try_lock(cls._liveness_path(ticket))
             if liveness is None:
                 msg = f"gate admission liveness lock is already held: {ticket}"
@@ -798,10 +775,8 @@ class FlextInfraUtilitiesGateAdmission:
                 holders, waiting = cls._class_queue(live.values(), kind)
                 hot = (
                     None
-                    if u.Cli.process_env().get(
-                        flext_infra.c.Infra.GATE_REPEAT_HOOK_STAGE_ENV
-                    )
-                    == flext_infra.c.Infra.SETUP_PRE_COMMIT_STAGE
+                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    == c.Infra.SETUP_PRE_COMMIT_STAGE
                     else cls.gate_admission_hot(root)
                 )
                 # Workspace conflicts read every holder, whatever its class.
@@ -847,7 +822,7 @@ class FlextInfraUtilitiesGateAdmission:
                 raise TimeoutError(
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
-            time.sleep(flext_infra.config.Infra.gate_admission.poll_seconds)
+            time.sleep(config.Infra.gate_admission.poll_seconds)
 
     @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:
@@ -885,26 +860,23 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         kind = cls.gate_admission_ticket_class(gate)
-        if kind is flext_infra.c.Infra.GateAdmissionClass.INTERACTIVE:
-            return flext_infra.config.Infra.gate_admission.interactive.admission_wait_seconds
-        if (
-            cls.gate_admission_class()
-            is flext_infra.c.Infra.GateAdmissionClass.INTERACTIVE
-        ):
-            variable = flext_infra.config.Infra.codegen.make.admission.hook_admission.variable
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
+            return config.Infra.gate_admission.interactive.admission_wait_seconds
+        if cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE:
+            variable = config.Infra.codegen.make.admission.hook_admission.variable
             msg = (
                 f"gate {gate} is batch traffic and cannot take an interactive "
                 f"admission slot; only the commit hook's commit-stage check and "
                 f"tests run under {variable}"
             )
             raise ValueError(msg)
-        return flext_infra.config.Infra.execution_budget.admission_wait_seconds
+        return config.Infra.execution_budget.admission_wait_seconds
 
     @classmethod
     def _class_queue(
         cls,
         live: Iterable[m.Infra.GateTicket],
-        kind: flext_infra.c.Infra.GateAdmissionClass,
+        kind: c.Infra.GateAdmissionClass,
     ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
         """Split the live tickets of one admission class.
 
@@ -928,15 +900,15 @@ class FlextInfraUtilitiesGateAdmission:
         )
 
     @staticmethod
-    def _class_capacity(kind: flext_infra.c.Infra.GateAdmissionClass) -> int:
+    def _class_capacity(kind: c.Infra.GateAdmissionClass) -> int:
         """Read the declared capacity of one admission class.
 
         Returns:
             ``interactive.capacity`` for the interactive class, else ``capacity``.
 
         """
-        spec = flext_infra.config.Infra.gate_admission
-        if kind is flext_infra.c.Infra.GateAdmissionClass.INTERACTIVE:
+        spec = config.Infra.gate_admission
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
             return spec.interactive.capacity
         return spec.capacity
 
@@ -1025,7 +997,7 @@ class FlextInfraUtilitiesGateAdmission:
             True when either gate mutates and their repositories overlap.
 
         """
-        mutating = flext_infra.c.Infra.GATE_ADMISSION_MUTATING_GATES
+        mutating = c.Infra.GATE_ADMISSION_MUTATING_GATES
         if mine.gate not in mutating and holder.gate not in mutating:
             return False
         return cls._workspace_overlap(mine.repository, holder.repository)
@@ -1049,7 +1021,7 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         entries = tuple(root.iterdir())
-        suffix = flext_infra.c.Infra.GATE_ADMISSION_TICKET_SUFFIX
+        suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
         tickets = {path for path in entries if path.name.endswith(suffix)}
         live: dict[Path, m.Infra.GateTicket] = {}
         for ticket in sorted(tickets):
@@ -1105,14 +1077,10 @@ class FlextInfraUtilitiesGateAdmission:
             The start time in clock ticks since boot.
 
         """
-        stat = Path("/proc", str(pid), "stat").read_text(
-            encoding=flext_infra.c.DEFAULT_ENCODING
-        )
+        stat = Path("/proc", str(pid), "stat").read_text(encoding=c.DEFAULT_ENCODING)
         # Field 2 (comm) may hold spaces and parentheses: split after the last
         # ")" so the remaining fields start at field 3.
-        return int(
-            stat.rsplit(")", 1)[1].split()[flext_infra.c.Infra.PROC_STAT_START_INDEX]
-        )
+        return int(stat.rsplit(")", 1)[1].split()[c.Infra.PROC_STAT_START_INDEX])
 
     @classmethod
     def _pidfd(cls, pid: int, ticks: int | None) -> int | None:
@@ -1151,7 +1119,7 @@ class FlextInfraUtilitiesGateAdmission:
             parent = pending.pop()
             for children in Path("/proc", str(parent), "task").glob("*/children"):
                 try:
-                    text = children.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+                    text = children.read_text(encoding=c.DEFAULT_ENCODING)
                 except (FileNotFoundError, ProcessLookupError):
                     continue
                 for child in (int(item) for item in text.split()):
@@ -1245,16 +1213,14 @@ class FlextInfraUtilitiesGateAdmission:
             if not entry.name.isdecimal():
                 continue
             try:
-                stat = (entry / "stat").read_text(
-                    encoding=flext_infra.c.DEFAULT_ENCODING
-                )
+                stat = (entry / "stat").read_text(encoding=c.DEFAULT_ENCODING)
             except (FileNotFoundError, ProcessLookupError):
                 continue
             fields = stat.rsplit(")", 1)[1].split()
-            if int(fields[flext_infra.c.Infra.PROC_STAT_GROUP_INDEX]) == group:
+            if int(fields[c.Infra.PROC_STAT_GROUP_INDEX]) == group:
                 found.append((
                     int(entry.name),
-                    int(fields[flext_infra.c.Infra.PROC_STAT_START_INDEX]),
+                    int(fields[c.Infra.PROC_STAT_START_INDEX]),
                 ))
         return found
 
@@ -1310,8 +1276,8 @@ class FlextInfraUtilitiesGateAdmission:
     @classmethod
     def _sweep_orphans(cls, entries: Sequence[Path], tickets: set[Path]) -> None:
         """Delete lock files that no ticket owns and no flock holds."""
-        liveness = flext_infra.c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
-        suffix = f"{flext_infra.c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}"
+        liveness = c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX
+        suffix = f"{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}{liveness}"
         candidates = (
             path
             for path in entries
@@ -1367,7 +1333,7 @@ class FlextInfraUtilitiesGateAdmission:
             The renewal interval in seconds.
 
         """
-        ceiling = flext_infra.config.Infra.gate_admission.heartbeat_seconds
+        ceiling = config.Infra.gate_admission.heartbeat_seconds
         if budget is None:
             return float(ceiling)
         return float(
@@ -1375,8 +1341,7 @@ class FlextInfraUtilitiesGateAdmission:
                 1,
                 min(
                     ceiling,
-                    budget.budget_seconds
-                    // flext_infra.c.Infra.GATE_ADMISSION_HEARTBEAT_DIVISOR,
+                    budget.budget_seconds // c.Infra.GATE_ADMISSION_HEARTBEAT_DIVISOR,
                 ),
             )
         )
@@ -1416,14 +1381,14 @@ class FlextInfraUtilitiesGateAdmission:
     @staticmethod
     def _liveness_path(ticket: Path) -> Path:
         return ticket.with_name(
-            f"{ticket.name}{flext_infra.c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX}"
+            f"{ticket.name}{c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX}"
         )
 
     @staticmethod
     @contextmanager
     def _queue_lock(root: Path) -> Generator[None]:
         descriptor = os.open(
-            root / flext_infra.c.Infra.GATE_ADMISSION_QUEUE_LOCK,
+            root / c.Infra.GATE_ADMISSION_QUEUE_LOCK,
             os.O_RDWR | os.O_CREAT | os.O_CLOEXEC,
             0o600,
         )
@@ -1442,7 +1407,7 @@ class FlextInfraUtilitiesGateAdmission:
         u.Cli.atomic_write_text_file(
             ticket,
             record.model_dump_json(),
-            durability=flext_infra.c.Cli.WriteDurability.SCRATCH,
+            durability=c.Cli.WriteDurability.SCRATCH,
         ).unwrap()
 
 

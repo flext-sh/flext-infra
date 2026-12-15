@@ -11,8 +11,7 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar
 
-from flext_cli import m
-from flext_core import u
+from flext_cli import m, u
 from typing_extensions import TypeForm
 
 from flext_infra import p, t

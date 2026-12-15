@@ -358,7 +358,6 @@ class TestsFlextInfraCodegenMakeVerbs:
         # Each repository evaluates only itself: no _builtin-self-* fan-out.
         tm.that(makefile, lacks="_builtin-self-")
         tm.that(makefile, has="_builtin-mod: _builtin_mod_apply")
-        tm.that(makefile, has='$(foreach root,$(CONSUMER_ROOTS),--consumer-roots "$(root)")')
         profile = c.Infra.MakeProfile.STANDALONE
         for verb in config.Infra.codegen.make.verbs:
             if profile not in verb.profiles:

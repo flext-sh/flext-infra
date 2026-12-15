@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
-import flext_infra
-from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, r, u
+from flext_infra import FlextInfraProjectSelectionServiceBase, c, config, m, p, r, u
 
 
 class FlextInfraReleaseReleaseBoundary(FlextInfraProjectSelectionServiceBase[bool]):
@@ -65,7 +64,7 @@ class FlextInfraReleaseReleaseBoundary(FlextInfraProjectSelectionServiceBase[boo
             and path.parts[root_index].casefold() in c.Infra.RELEASE_OPERATIONAL_ROOTS
         ):
             return f"operational {kind} path: {name}"
-        codegen = flext_infra.config.Infra.codegen
+        codegen = config.Infra.codegen
         if name in {entry.destination for entry in codegen.templates.entries} or any(
             name == item.path.as_posix() for item in codegen.managed_file_specs
         ):

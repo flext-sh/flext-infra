@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -32,10 +31,7 @@ class FlextInfraRunService:
 
         """
         if not shutil.which(command[0]):
-            if shutil.which(command[0], mode=os.F_OK):
-                u.fatal("Command is not executable")
-                return c.Infra.PROCESS_COMMAND_DENIED_EXIT_CODE
-            u.fatal("Command not found")
+            u.fatal("Command not found or not executable")
             return c.Infra.PROCESS_COMMAND_NOT_FOUND_EXIT_CODE
         prefix = self.scope(config.Infra.execution_budget)
         u.Infra.apply_verb_budget()
@@ -47,13 +43,7 @@ class FlextInfraRunService:
         if started.failure:
             u.fatal("Cannot launch foreground command")
             return 1
-        while True:
-            try:
-                status = started.value.wait()
-                break
-            except KeyboardInterrupt:
-                # The terminal already signalled the child in our foreground group.
-                continue
+        status = started.value.wait()
         if status.failure:
             u.fatal(f"Cannot wait for command: {status.error}")
             return 1

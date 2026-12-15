@@ -101,7 +101,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         selected["pre_commit_files"] = list(patterns)
         payload["workflow"] = [*rows]
         payload["pre_commit"] = True
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         identity = u.Cli.json_pick_str(selected, "identity")
         step = next(step for step in make.workflow if step.identity == identity)
         rendered = tm.ok(

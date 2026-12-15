@@ -371,7 +371,7 @@ Infra:
       # locked entry with a plain `mise lock`, and mise computes the checksum
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
-      # self-managed mise, uv, direnv, taplo, gitleaks, scc, qlty,
+      # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
       # jscpd, waza, prek, gh, bd, rtk). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
@@ -404,6 +404,16 @@ Infra:
           binary: taplo
           arguments: [ --version ]
           pattern: "^taplo {version}$"
+      # ast-grep publishes glibc-only native binaries (GitHub release assets
+      # app-{x86_64,aarch64}-unknown-linux-gnu); no channel ships a musl
+      # build, so aqua locks the gnu asset for linux-x64-musl as well.
+      - name: ast-grep
+        selector: aqua:ast-grep/ast-grep
+        version: latest
+        version_probe:
+          binary: ast-grep
+          arguments: [ --version ]
+          pattern: "^ast-grep {version}$"
       - name: gitleaks
         version: latest
         version_probe:
@@ -472,10 +482,11 @@ Infra:
       # in the project toolchain every `git push` under make (release-tag,
       # wip save) fails at "No version is set for shim: bd".
       - name: beads
-        selector: github:marlon-costa-dc/beads
-        # Exact: our -dc fork is exempt from the cooldown (operator
-        # 2026-11-13) and must match the schema the shared ledgers run (v74).
-        version: 1.3.4-dc.1
+        # Upstream beads, paired with the host bd that ai-hub provisions
+        # (Corte C, ai-hub aihub-2ozpq: forks exterminated). Exact: it must
+        # match the schema the shared ledgers run (v74, no migration).
+        selector: github:gastownhall/beads
+        version: 1.4.0-rc.4
         form: table
         bin: bd
         version_probe:
@@ -2284,12 +2295,6 @@ Infra:
             policy: full
         .github/workflows/ci.yml:
           source: base/.github/workflows/ci.yml.j2
-          profiles: [ workspace, standalone ]
-          ownership:
-            owner: codegen
-            policy: full
-        .github/workflows/infra-maintenance.yml:
-          source: base/.github/workflows/infra-maintenance.yml.j2
           profiles: [ workspace, standalone ]
           ownership:
             owner: codegen

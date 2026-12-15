@@ -120,7 +120,7 @@ class TestsFlextInfraPromotedCommandStem:
         """Any other stem is a defect naming the one stem WHAT selects."""
         path = cls._write_command(tmp_path, name, what)
         with flext_infra.FlextInfraTestRunner.nodes.raises(
-            u.Infra.PromotedRegistryError,
+            c.Infra.PromotedRegistryError,
             match=re.escape(
                 f"{path}: header what={what} requires the file stem {expected}"
             ),

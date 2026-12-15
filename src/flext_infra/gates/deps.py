@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import ClassVar, override
 from uuid import uuid4
 
-import flext_infra
-from flext_infra import _typings, c, m, p, t, u
+from flext_infra import c, config, m, p, t, u
 from flext_infra.gates import FlextInfraGates
 
 
@@ -143,7 +142,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
         if not migrations:
             return ()
         payload = u.validate_value(
-            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING,
+            t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER,
             u.normalize_to_json_value(document.unwrap()),
         ).unwrap()
         changes = tuple(
@@ -285,7 +284,7 @@ class FlextInfraGatesDeps(FlextInfraGates):
             raise FileExistsError(report_dir)
         u.Cli.atomic_create_directory_chain_guarded(
             planned,
-            permission_mode=flext_infra.config.Infra.codegen.modes.directory_private,
+            permission_mode=config.Infra.codegen.modes.directory_private,
         ).unwrap()
         return report_dir
 

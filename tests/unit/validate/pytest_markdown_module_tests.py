@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import flext_infra
-from flext_infra import FlextInfraTestRunner, _utilities, config
+from flext_infra import config
 from tests import c, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -107,9 +107,7 @@ class TestsFlextInfraMarkdownModule:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    FlextInfraTestRunner.pytest_plugin_name(
-                        _utilities.FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-                    ),
+                    u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 ),
                 m.Cli.RunRequest(
                     check=False,

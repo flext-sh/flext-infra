@@ -17,8 +17,7 @@ from pathlib import Path
 
 from flext_cli import config as cli_config
 
-import flext_infra
-from flext_infra import c, codegen, m, p, r, t, u
+from flext_infra import c, codegen, config, m, p, r, t, u
 
 _PRIVATE_EXECUTABLE_MODE = 0o500
 
@@ -362,7 +361,7 @@ class FlextInfraNativeSetup:
                     cli_config.ProcessIsolation.compiler_resource_parts,
                 ),
                 cls._resource(
-                    flext_infra.config.Infra.name,
+                    config.Infra.name,
                     ("workspace", "resources", "native_isolation_probe.c"),
                 ),
             ),

@@ -537,11 +537,18 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ci_failure_upload_includes_its_hidden_report_paths(
-        rendered_project: Path,
+        tmp_path: Path,
     ) -> None:
-        """The artifact consumer includes declared reports and fails if absent."""
-        workflow = u.Cli.yaml_load_mapping(
-            rendered_project / ".github" / "workflows" / "ci.yml",
+        """Both native CI uploads retain receipts and exclude raw artifacts."""
+        branch = config.Infra.codegen.branch_policy.integration_branch
+        spec = u.Tests.Ci.workflow_spec(
+            dist="flext-demo",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch=branch,
+            ci_trigger_branches=u.Tests.Ci.ci_trigger_branches(branch),
+        )
+        workflow = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
+            tm.ok(u.Cli.yaml_parse(u.Tests.render_ci_workflow(spec))),
         )
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
         action = config.Infra.codegen.github_actions["upload-artifact"]
@@ -571,6 +578,47 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
             )
             tm.that(inputs["include-hidden-files"], eq=True)
             tm.that(inputs["if-no-files-found"], eq="error")
+        reports = tmp_path / spec.make.testmon_cache.reports_directory / "captured-run"
+        reports.mkdir(parents=True)
+        expected = {
+            reports / name
+            for name in (
+                "junit.xml",
+                "run-context.json",
+                "run-accounting.json",
+                "selection-plan.json",
+                "testmon-selection.json",
+                "testmon-inventory.json",
+                "selection-outcome.json",
+                "suite-outcome.json",
+                "cache-before.json",
+                "cache-after.json",
+            )
+        }
+        for report in expected | {
+            reports / name
+            for name in ("pytest.log", "suite.pstats", ".coverage", "private.json")
+        }:
+            report.touch()
+        by_name = {str(upload["name"]): upload for upload in uploads}
+        for name, condition in (
+            ("Upload execution reports", "!cancelled()"),
+            ("Upload gate receipts on failure", "failure()"),
+        ):
+            upload = by_name[name]
+            tm.that(upload["if"], has=condition)
+            paths = str(
+                u.Cli.JSON_MAPPING_ADAPTER.validate_python(upload["with"])["path"]
+            ).splitlines()
+            tm.that(
+                {
+                    report
+                    for pattern in paths
+                    for report in tmp_path.glob(pattern)
+                    if report.is_file()
+                },
+                eq=expected,
+            )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

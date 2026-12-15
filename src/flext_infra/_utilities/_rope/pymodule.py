@@ -11,8 +11,12 @@ from pathlib import Path
 from typing import overload
 
 from flext_infra import c, t
-from flext_infra._utilities import _rope
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeRuntimeBase,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
 
 
 class FlextInfraUtilitiesRopeCorePyModule:
@@ -47,15 +51,19 @@ class FlextInfraUtilitiesRopeCorePyModule:
         Raises:
             RuntimeError: If the binding has no defining module or matching tokens
                 are ambiguous on its definition line.
+            TypeError: If Rope returns an invalid identifier index.
 
         """
         if line < 1 or line > len(lines):
             return None
         line_start = sum(len(item) for item in lines[: line - 1])
         source_line = lines[line - 1]
-        matches = _rope.FlextInfraUtilitiesRopeRuntime.name_offsets(
-            "".join(lines), symbol
-        )
+        matches = FlextInfraUtilitiesRopeAst.name_offsets("".join(lines), symbol)
+        if not isinstance(matches, tuple) or not all(
+            isinstance(offset, int) for offset in matches
+        ):
+            msg = "rope name index contains invalid offsets"
+            raise TypeError(msg)
         offsets = tuple(
             offset
             for offset in matches
@@ -79,7 +87,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
         )
         if len(
             matching_offsets
-        ) > 1 and _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(pymodule):
+        ) > 1 and FlextInfraUtilitiesRopeRuntimeTypes.source_module(pymodule):
             index = pymodule.get_source_binding_index()
             accesses = tuple(
                 index.context_at(offset).access for offset in matching_offsets
@@ -105,7 +113,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
             The resulting ``bool``.
 
         """
-        if _rope.FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource):
+        if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource):
             return True
         path = Path(resource.real_path)
         return (path / "__init__.py").is_file() or path.with_suffix(".py").is_file()
@@ -142,14 +150,14 @@ class FlextInfraUtilitiesRopeCorePyModule:
                 non-source module.
 
         """
-        pymodule = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
+        pymodule = FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
             rope_project.get_pymodule(resource)
-            if _rope.FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource)
+            if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(resource)
             else rope_project.get_relative_module(resource.name, resource.parent, 1),
         )
-        if _rope.FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
+        if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
             resource
-        ) and not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(pymodule):
+        ) and not FlextInfraUtilitiesRopeRuntimeTypes.source_module(pymodule):
             msg = "rope file resource returned a non-source module"
             raise TypeError(msg)
         return pymodule
@@ -172,7 +180,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
 
         """
         resource = rope_project.find_module(package)
-        if resource is None or _rope.FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
+        if resource is None or FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
             resource
         ):
             return None
@@ -201,7 +209,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
 
         """
         runtime_errors: tuple[type[BaseException], ...] = (
-            *_rope.FlextInfraUtilitiesRopeRuntimeBase.runtime_errors(),
+            *FlextInfraUtilitiesRopeRuntimeBase.runtime_errors(),
             TypeError,
         )
         try:

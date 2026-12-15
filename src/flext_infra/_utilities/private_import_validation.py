@@ -6,16 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping
+from pathlib import Path
 
-from flext_infra import _utilities
-from flext_infra._utilities import _rope
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from pathlib import Path
-
-    from flext_infra import p
+from flext_infra import p
+from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 
 
 class FlextInfraUtilitiesPrivateImportValidation:
@@ -39,9 +35,7 @@ class FlextInfraUtilitiesPrivateImportValidation:
                 or if public facade import.
 
         """
-        module = (_rope.FlextInfraUtilitiesRopeRuntimeModules).build_string_module(
-            None, source
-        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
         layouts = module.get_source_binding_index().import_layouts()
         for module_name, symbols in removals.items():
             if any(
@@ -63,7 +57,7 @@ class FlextInfraUtilitiesPrivateImportValidation:
             if not present:
                 msg = f"public facade import {package}.{alias} missing in {file_path}"
                 raise ValueError(msg)
-        residue = _utilities.FlextInfraUtilitiesQualifiedNames.qualified_name_residue(
+        residue = FlextInfraUtilitiesQualifiedNames.qualified_name_residue(
             source,
             plan.replacements,
         )

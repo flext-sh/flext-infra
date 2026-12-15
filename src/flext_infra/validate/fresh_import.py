@@ -21,9 +21,10 @@ from typing import Annotated, cast, override
 from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import c, config, m, p, r, s, t, u
-from flext_infra.workspace import _environment
+from flext_infra import c, config, m, p, r, s, settings, t, u
+from flext_infra.workspace._environment import (
+    FlextInfraWorkspaceEnvironmentProvenanceModuleSource,
+)
 
 
 class FlextInfraValidateFreshImport(s[bool]):
@@ -41,9 +42,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                 "undeclared, the target checkout's own environment"
             ),
         ),
-    ] = m.Field(
-        default_factory=lambda: (flext_infra.settings).fetch_global().Infra.runtime_root
-    )
+    ] = m.Field(default_factory=lambda: settings.fetch_global().Infra.runtime_root)
 
     def build_report(
         self,
@@ -81,10 +80,7 @@ class FlextInfraValidateFreshImport(s[bool]):
                     summary="0 fresh-import probe(s) passed",
                 ),
             )
-        roots = tuple(
-            dict.fromkeys([*(item.package_name for item in layouts), *packages])
-        )
-        return self._execute_probes(probes, layouts, roots)
+        return self._execute_probes(probes, layouts)
 
     @staticmethod
     def _project_layouts(
@@ -280,9 +276,8 @@ class FlextInfraValidateFreshImport(s[bool]):
 
     def _execute_probes(
         self,
-        probes: MutableSequence[p.Infra.FreshImportProbe],
+        probes: Sequence[p.Infra.FreshImportProbe],
         layouts: Sequence[p.Infra.RopeProjectLayout],
-        roots: Sequence[str],
     ) -> p.Result[p.Infra.ValidationReport]:
         """Run every probe in the declared runtime and judge the outcomes.
 
@@ -296,29 +291,15 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
+        workers = u.Infra.pool_width(
+            config.Infra.codegen.fresh_import_workers, items=len(probes)
+        )
         # The deadline is the target's own policy: a consumer whose import is
         # slower declares it in its config/codegen.yaml layer.
         policy = u.Infra.load_codegen_inputs(self.repository_root)
         if policy.failure:
             return r[p.Infra.ValidationReport].from_failure(policy)
         deadline = policy.value.spec.fresh_import_timeout_seconds
-        probes.extend(
-            m.Infra.FreshImportProbe(
-                subject=f"{package}.{letter}",
-                code=c.Infra.FRESH_IMPORT_PRELUDE
-                + c.Infra.FRESH_IMPORT_FACADE_CODE.format(
-                    package=package,
-                    letter=letter,
-                    budget=policy.value.spec.fresh_import_max_modules,
-                ),
-            )
-            for package in roots
-            for letter in config.Infra.tooling.lazy_init.import_layer_order
-            if len(letter) == 1
-        )
-        workers = u.Infra.pool_width(
-            config.Infra.codegen.fresh_import_workers, items=len(probes)
-        )
         u.Cli.info(f"fresh-import: running {len(probes)} probes with {workers} workers")
 
         # Each source travels on stdin because the workspace export probe may
@@ -460,9 +441,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         """
         return (
             "from flext_core import c, p, r, t, u\n"
-            + getsource(
-                _environment.FlextInfraWorkspaceEnvironmentProvenanceModuleSource
-            )
+            + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")
@@ -693,11 +672,8 @@ class FlextInfraValidateFreshImport(s[bool]):
                 "make setup provisions it",
             )
         source = probe.code
-        if (
-            flext_infra.settings.Infra.profile
-            or flext_infra.settings.Infra.profile_children
-        ):
-            destination = flext_infra.settings.Infra.profile_output
+        if settings.Infra.profile or settings.Infra.profile_children:
+            destination = settings.Infra.profile_output
             if destination is None:
                 return r[p.Cli.CommandOutput].fail(
                     "fresh-import profiling requires the command profile destination"

@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import flext_infra
-from flext_infra import FlextInfraCli, _typings, config, infra
+from flext_infra import FlextInfraCli, config, infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, p, t, tm, u
 
@@ -489,8 +489,8 @@ class TestsFlextInfraModEvidenceInputs:
         encoded = receipt.path.read_bytes()
         restored = m.Infra.ModScanEvidence.model_validate_json(encoded)
         source_state = tm.not_none(report.entries[0].source_state)
-        content = _typings.FlextInfraTypesAdapters.STR.dump_json(
-            _typings.FlextInfraTypesAdapters.STR.validate_python(
+        content = t.Infra.STR_ADAPTER.dump_json(
+            t.Infra.STR_ADAPTER.validate_python(
                 source_state.model_dump(mode="json")["content"],
                 strict=True,
             ),

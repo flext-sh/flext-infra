@@ -10,7 +10,6 @@ from importlib import import_module
 from pathlib import Path
 
 import flext_infra
-from flext_infra._utilities import FlextInfraUtilitiesPytestConfigDependencies
 from tests import c, config, t, tm, u
 
 
@@ -61,7 +60,7 @@ class TestsFlextInfraPytestConfigReceipts:
         pytester.syspathinsert(source)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = pytester.path / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
+        recorder = u.Infra.ConfigDependencyRecorder(
             rootdir=pytester.path,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),
@@ -102,7 +101,7 @@ class TestsFlextInfraPytestConfigReceipts:
         root = u.Tests.infra_source_checkout(tmp_path)
         cache = config.Infra.codegen.make.testmon_cache
         receipts = root / cache.config_receipts_directory
-        recorder = FlextInfraUtilitiesPytestConfigDependencies.ConfigDependencyRecorder(
+        recorder = u.Infra.ConfigDependencyRecorder(
             rootdir=root,
             receipts=receipts,
             insensitive=frozenset(cache.config_insensitive_executables),

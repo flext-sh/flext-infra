@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, p, r, t
+from flext_infra import p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._protocol_models import (
     FlextInfraUtilitiesModelsProtocolBootstrapAdmission,
 )
@@ -34,7 +35,7 @@ class FlextInfraUtilitiesModelsProtocolBootstrapSources(
 
         """
         root = repository_root.expanduser().resolve()
-        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root
         ) as binding:
             project = binding[0]

@@ -13,7 +13,7 @@ from pathlib import Path
 from types import CodeType
 
 import flext_infra
-from flext_infra import FlextInfraCli, _typings, infra
+from flext_infra import FlextInfraCli, infra
 from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, p, r, t, tm, u
 
@@ -242,9 +242,7 @@ class TestsFlextInfraRefactorMainCli:
 
     @staticmethod
     def _strings(value: t.JsonValue) -> Sequence[str]:
-        result: Sequence[str] = (
-            _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(value)
-        )
+        result: Sequence[str] = t.Infra.STR_SEQ_ADAPTER.validate_python(value)
         return result
 
     @staticmethod
@@ -517,11 +515,11 @@ class TestsFlextInfraRefactorMainCli:
         tm.that(report.removal_candidates, eq=())
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_refactor_census_apply_retires_exclusive_test(
+    def test_refactor_census_apply_removes_unused_source_without_touching_tests(
         self,
         tmp_path: Path,
     ) -> None:
-        """Retire the exclusive test together with the production declaration."""
+        """Test refactor census apply removes unused source without touching tests."""
         workspace = self._build_test_only_workspace(tmp_path)
         service_file = workspace / "src" / "sample_pkg" / "service.py"
         test_file = workspace / "tests" / "test_service.py"
@@ -531,7 +529,7 @@ class TestsFlextInfraRefactorMainCli:
         service_source = service_file.read_text(encoding="utf-8")
         test_source = test_file.read_text(encoding="utf-8")
         tm.that(service_source, lacks="only_for_tests")
-        tm.that(test_source, lacks="only_for_tests")
+        tm.that(test_source, has="only_for_tests")
         tm.ok(self._parse_source_ast(service_source))
         tm.ok(self._parse_source_ast(test_source))
 

@@ -1,17 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
+from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from pathlib import Path
-
-    from flext_infra._constants import FlextInfraConstantsConfig
-
 
 if TYPE_CHECKING:
     from typing import Literal
@@ -209,7 +205,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def namespace_scan_dirs(self) -> Sequence[str]:
+        def namespace_scan_dirs(self) -> tuple[str, ...]:
             """Own namespace analysis roots."""
             ...
 
@@ -223,12 +219,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def usage_inventory_command(self) -> Sequence[str]:
-            """Read-only host inventory for production usage analysis."""
-            ...
-
-        @property
-        def workspace_inventory_command(self) -> Sequence[str]:
+        def workspace_inventory_command(self) -> tuple[str, ...]:
             """Structural member projected from the owning model.
 
             Own public host inventory argv; empty leaves host discovery unselected,
@@ -359,7 +350,7 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """Relative candidate worktree path."""
             ...
 

@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import operator
 from collections.abc import MutableMapping, Sequence
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-from flext_infra import _utilities, p
+from flext_infra import c, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesGit,
+    FlextInfraUtilitiesProjectDiscovery,
+)
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopePolicy
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class FlextInfraUtilitiesDocsScopeProjects(
@@ -37,7 +37,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
         owner = FlextInfraUtilitiesDocsScopeProjects
         discovered = owner.discover_projects(repository_root)
         if discovered.failure:
-            return flext_infra.r[Sequence[p.Infra.ProjectInfo]].from_failure(discovered)
+            return r[Sequence[p.Infra.ProjectInfo]].from_failure(discovered)
         projects = list(discovered.value)
         root = owner.absolute_lexical(repository_root)
         if all(project.path != root for project in projects):
@@ -50,7 +50,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
             if root_project is not None:
                 projects.append(root_project)
         if not names:
-            return flext_infra.r[Sequence[p.Infra.ProjectInfo]].ok(
+            return r[Sequence[p.Infra.ProjectInfo]].ok(
                 sorted(projects, key=operator.attrgetter("name")),
             )
         by_name: MutableMapping[str, p.Infra.ProjectInfo] = {}
@@ -63,10 +63,10 @@ class FlextInfraUtilitiesDocsScopeProjects(
                 by_name.setdefault(project.path.relative_to(root).as_posix(), project)
         missing = [name for name in names if name not in by_name]
         if missing:
-            return flext_infra.r[Sequence[p.Infra.ProjectInfo]].fail(
+            return r[Sequence[p.Infra.ProjectInfo]].fail(
                 f"unknown projects: {', '.join(sorted(missing))}",
             )
-        return flext_infra.r[Sequence[p.Infra.ProjectInfo]].ok(
+        return r[Sequence[p.Infra.ProjectInfo]].ok(
             sorted((by_name[name] for name in names), key=operator.attrgetter("name")),
         )
 
@@ -88,7 +88,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
         root = FlextInfraUtilitiesDocsScopeProjects.absolute_lexical(
             repository_root,
         )
-        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
             root, source_project=source_project
         )
         if declared.failure:
@@ -129,21 +129,17 @@ class FlextInfraUtilitiesDocsScopeProjects(
             return None
         has_src = (
             FlextInfraUtilitiesDocsScopeProjects.physical_directory_exists(
-                entry / flext_infra.c.Infra.DEFAULT_SRC_DIR,
+                entry / c.Infra.DEFAULT_SRC_DIR,
             )
             if source_project is None
-            else source_project.source_query(
-                entry / flext_infra.c.Infra.DEFAULT_SRC_DIR, "isdir"
-            )
+            else source_project.source_query(entry / c.Infra.DEFAULT_SRC_DIR, "isdir")
         )
         has_tests = (
             FlextInfraUtilitiesDocsScopeProjects.physical_directory_exists(
-                entry / flext_infra.c.Infra.DIR_TESTS,
+                entry / c.Infra.DIR_TESTS,
             )
             if source_project is None
-            else source_project.source_query(
-                entry / flext_infra.c.Infra.DIR_TESTS, "isdir"
-            )
+            else source_project.source_query(entry / c.Infra.DIR_TESTS, "isdir")
         )
         has_deps = bool(project_section.get("dependencies"))
         if (
@@ -155,21 +151,19 @@ class FlextInfraUtilitiesDocsScopeProjects(
             return None
         if source_project is None:
             has_manifest = FlextInfraUtilitiesDocsScopeProjects.physical_file_exists(
-                entry / flext_infra.c.Infra.GITMODULES,
+                entry / c.Infra.GITMODULES,
             )
         else:
-            source_project.source_state(
-                entry / flext_infra.c.Infra.GITMODULES, required=False
-            )
+            source_project.source_state(entry / c.Infra.GITMODULES, required=False)
             has_manifest = source_project.source_query(
-                entry / flext_infra.c.Infra.GITMODULES, "isfile"
+                entry / c.Infra.GITMODULES, "isfile"
             )
         make_profile = (
-            flext_infra.c.Infra.MakeProfile.WORKSPACE
+            c.Infra.MakeProfile.WORKSPACE
             if has_manifest
-            else flext_infra.c.Infra.MakeProfile.STANDALONE
+            else c.Infra.MakeProfile.STANDALONE
         )
-        return flext_infra.m.Infra.ProjectInfo(
+        return m.Infra.ProjectInfo(
             path=entry,
             name=project_state.project_name,
             stack="python/flext",
@@ -202,12 +196,12 @@ class FlextInfraUtilitiesDocsScopeProjects(
         if source_project is None:
             roots = owner.docs_repository_roots(repository_root)
             if roots.failure:
-                return flext_infra.r[Sequence[p.Infra.ProjectInfo]].from_failure(roots)
+                return r[Sequence[p.Infra.ProjectInfo]].from_failure(roots)
             repository_root = roots.value[0]
         else:
             repository_root = owner.absolute_lexical(repository_root)
             if not source_project.source_query(repository_root, "isdir"):
-                return flext_infra.r[Sequence[p.Infra.ProjectInfo]].fail(
+                return r[Sequence[p.Infra.ProjectInfo]].fail(
                     f"docs repository root is missing from source view: "
                     f"{repository_root}"
                 )
@@ -216,9 +210,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
             repository_root,
             source_project=source_project,
         )
-        project_roots = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).discover_project_candidates(
+        project_roots = FlextInfraUtilitiesProjectDiscovery.discover_project_candidates(
             repository_root,
             source_project=source_project,
         )
@@ -228,12 +220,10 @@ class FlextInfraUtilitiesDocsScopeProjects(
             if project_root.name == "cmd" or project_root.name in excluded:
                 continue
             has_root_src = (
-                owner.physical_directory_exists(
-                    project_root / flext_infra.c.Infra.DEFAULT_SRC_DIR
-                )
+                owner.physical_directory_exists(project_root / c.Infra.DEFAULT_SRC_DIR)
                 if source_project is None
                 else source_project.source_query(
-                    project_root / flext_infra.c.Infra.DEFAULT_SRC_DIR, "isdir"
+                    project_root / c.Infra.DEFAULT_SRC_DIR, "isdir"
                 )
             )
             if project_root == repository_root and not has_root_src:
@@ -250,8 +240,8 @@ class FlextInfraUtilitiesDocsScopeProjects(
                 continue
             projects.append(project_info)
         if not projects and root_project is not None:
-            return flext_infra.r[Sequence[p.Infra.ProjectInfo]].ok([root_project])
-        return flext_infra.r[Sequence[p.Infra.ProjectInfo]].ok(projects)
+            return r[Sequence[p.Infra.ProjectInfo]].ok([root_project])
+        return r[Sequence[p.Infra.ProjectInfo]].ok(projects)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesDocsScopeProjects"]

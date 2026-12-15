@@ -12,13 +12,13 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
-import flext_infra
 from flext_infra import (
     c,
     deps as dependency_services,
     m,
     p,
     r,
+    settings,
     u,
     workspace as workspace_services,
 )
@@ -898,8 +898,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             # superproject root for a submodule and the checkout's own root
             # otherwise.
             "environment_dir": u.Infra.runtime_environment_dir(
-                root,
-                runtime_root=(flext_infra.settings).fetch_global().Infra.runtime_root,
+                root, runtime_root=settings.fetch_global().Infra.runtime_root
             ),
             "planned_sources": {
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
@@ -1206,10 +1205,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ).resolve_tooling_context(
             m.Infra.ToolingContextRequest(
                 environment_dir=u.Infra.runtime_environment_dir(
-                    root,
-                    runtime_root=(flext_infra.settings)
-                    .fetch_global()
-                    .Infra.runtime_root,
+                    root, runtime_root=settings.fetch_global().Infra.runtime_root
                 ),
                 planned_sources={},
                 project_name=target.repository.distribution,
@@ -1267,7 +1263,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         entry: p.Infra.TemplateEntrySpec,
         target: p.Infra.RepositoryConformTarget,
         workspace: p.Infra.WorkspaceSpec,
-        codegen: p.Infra.CodegenConfigSpec,
     ) -> bool:
         """Whether the scaffold of this target can render one template entry.
 
@@ -1279,9 +1274,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return (
             entry.source is not None
             and target.make_profile in entry.profiles
-            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
-                codegen, target, entry
-            )
             and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             and (not entry.requires_release_protocol or target.publishes_release)
             and (not entry.requires_beads or workspace.beads is not None)
@@ -1331,7 +1323,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             self._scaffold_entry_destination(entry, target, project, codegen)
             for entry in codegen.templates.entries
             if entry.destination in required
-            and self._scaffold_entry_available(entry, target, workspace, codegen)
+            and self._scaffold_entry_available(entry, target, workspace)
         )
 
     def _control_bootstrap_outcome(
@@ -1652,7 +1644,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if (
                 profile not in entry.profiles
                 or (entry.requires_release_protocol and not target.publishes_release)
-                or not self._maintenance_enabled(codegen, target, entry)
                 or not u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             ):
                 if managed.policy != c.Infra.MANAGED_FILE_POLICY_FULL:
@@ -1685,18 +1676,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 u.Infra.codegen_raise_failure(path, rendered)
             planned.append(rendered.value)
         return self._artifact_dependency_plans(codegen, root, planned)
-
-    @staticmethod
-    def _maintenance_enabled(
-        codegen: p.Infra.CodegenConfigSpec,
-        target: p.Infra.RepositoryConformTarget,
-        entry: p.Infra.TemplateEntrySpec,
-    ) -> bool:
-        """Select the comment workflow only for distributions that opted in."""
-        return (
-            entry.destination != ".github/workflows/infra-maintenance.yml"
-            or target.repository.distribution in codegen.ci_infra_maintenance
-        )
 
     @staticmethod
     def _managed_file_skipped(
@@ -1819,9 +1798,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if (
             target.make_profile in entry.profiles
             and (not entry.requires_release_protocol or target.publishes_release)
-            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
-                render_inputs.codegen, target, entry
-            )
             and u.Infra.codegen_bootstrap_provider_available(
                 entry, render_inputs.workspace
             )
@@ -2178,9 +2154,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return any(
             entry.destination == relative.as_posix()
             and target.make_profile in entry.profiles
-            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
-                codegen, target, entry
-            )
             and (not entry.requires_beads or target.beads is not None)
             and (not entry.requires_release_protocol or target.publishes_release)
             for entry in codegen.templates.entries

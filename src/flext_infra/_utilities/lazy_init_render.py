@@ -12,19 +12,20 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities
-from flext_infra._utilities import _docs
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-
-    from flext_infra import p, t
+from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesLintRecipes,
+    FlextInfraUtilitiesNativeTooling,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 
 
 class FlextInfraUtilitiesLazyInitRender:
@@ -38,8 +39,8 @@ class FlextInfraUtilitiesLazyInitRender:
             The configured line length.
 
         """
-        return _utilities.FlextInfraUtilitiesNativeTooling.native_tool_setting(
-            flext_infra.config.Infra.tooling, "ruff", "line-length", int
+        return FlextInfraUtilitiesNativeTooling.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
         )
 
     @staticmethod
@@ -53,7 +54,7 @@ class FlextInfraUtilitiesLazyInitRender:
             ValueError: If the initializer has no declared owner.
 
         """
-        owner = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             Path(run.source_project.root.real_path),
             pkg_dir,
             source_project=run.source_project,
@@ -81,8 +82,8 @@ class FlextInfraUtilitiesLazyInitRender:
         """
         current = plan.context.current_pkg
         helpers = (
-            flext_infra.c.Infra.LAZY_BOOTSTRAP_HELPERS
-            if current == flext_infra.c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
+            c.Infra.LAZY_BOOTSTRAP_HELPERS
+            if current == c.Infra.LAZY_BOOTSTRAP_ROOT_PACKAGE
             else ()
         )
         public = {
@@ -97,11 +98,11 @@ class FlextInfraUtilitiesLazyInitRender:
         project_root = cls.lazy_init_project_root(model, plan.context.pkg_dir)
         first_party |= {current}
         rendered = u.Cli.template_render(
-            flext_infra.FlextInfraConfig.ssot_config_dir().parent
+            FlextInfraConfig.ssot_config_dir().parent
             / "templates"
-            / flext_infra.c.Infra.TEMPLATE_ROOT_INIT,
-            flext_infra.m.Infra.LazyInitRootRender(
-                autogen_header=flext_infra.c.Infra.AUTOGEN_HEADER,
+            / c.Infra.TEMPLATE_ROOT_INIT,
+            m.Infra.LazyInitRootRender(
+                autogen_header=c.Infra.AUTOGEN_HEADER,
                 docstring=cls._lazy_init_docstring(plan, project_root, model),
                 runtime_import_lines=cls._lazy_init_runtime_imports(helpers),
                 type_checking_lines="\n".join(
@@ -132,8 +133,8 @@ class FlextInfraUtilitiesLazyInitRender:
         known = model.project_notices.get(project_root)
         if known is None:
             view = model.source_project
-            artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-            scope_state = _docs.FlextInfraUtilitiesDocsScopeState
+            artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+            scope_state = FlextInfraUtilitiesDocsScopeState
             declaration = artifacts.load_repository_declaration_inputs(
                 project_root, source_project=view
             ).unwrap()
@@ -141,14 +142,14 @@ class FlextInfraUtilitiesLazyInitRender:
                 declaration.spec.project.documentation_language
                 if declaration.spec.project is not None
                 else scope_state.docs_documentation_language({
-                    "documentation_language": (flext_infra.m.Infra.ProjectSpec)
-                    .model_fields["documentation_language"]
-                    .get_default(),
+                    "documentation_language": m.Infra.ProjectSpec.model_fields[
+                        "documentation_language"
+                    ].get_default(),
                 })
             )
             known = (
                 language,
-                _utilities.FlextInfraUtilitiesLintRecipes.copyright_notice(
+                FlextInfraUtilitiesLintRecipes.copyright_notice(
                     project_root,
                     source_project=view,
                     declaration_inputs=declaration,
@@ -157,7 +158,7 @@ class FlextInfraUtilitiesLazyInitRender:
             model.project_notices[project_root] = known
         language, notice = known
         label = plan.context.current_pkg.replace("_", " ").replace("-", " ").strip()
-        summary = flext_infra.c.Infra.DocumentationText.PACKAGE_DOCSTRING.localized(
+        summary = c.Infra.DocumentationText.PACKAGE_DOCSTRING.localized(
             language
         ).format(package_name=" ".join(word.capitalize() for word in label.split()))
         return f'"""{summary}\n\n{notice}\n"""'
@@ -193,7 +194,7 @@ class FlextInfraUtilitiesLazyInitRender:
 
         """
         export, imported = item
-        return _utilities.FlextInfraUtilitiesCodegenNamespace.isort_member_key(
+        return FlextInfraUtilitiesCodegenNamespace.isort_member_key(
             imported or export
         ), export != imported
 
@@ -232,9 +233,7 @@ class FlextInfraUtilitiesLazyInitRender:
             *(helpers or ("install_lazy_exports",)),
         })
         return "\n".join(
-            cls.source_import_lines(
-                "", flext_infra.c.Infra.LAZY_BOOTSTRAP_MODULE, names
-            )
+            cls.source_import_lines("", c.Infra.LAZY_BOOTSTRAP_MODULE, names)
         )
 
     @staticmethod
@@ -322,10 +321,7 @@ class FlextInfraUtilitiesLazyInitRender:
             for name in ordered
             for module, attr in (entries[name],)
         )
-        declaration = (
-            f"{flext_infra.c.Infra.LAZY_IMPORTS}: "
-            f"{flext_infra.c.Infra.LAZY_IMPORTS_ANNOTATION}"
-        )
+        declaration = f"{c.Infra.LAZY_IMPORTS}: {c.Infra.LAZY_IMPORTS_ANNOTATION}"
         compact = f"{declaration} = {{{inner}}}"
         if len(compact) <= cls.lazy_init_width():
             return compact
@@ -392,7 +388,7 @@ class FlextInfraUtilitiesLazyInitRender:
         """
         removed = sorted(
             name
-            for name in flext_infra.c.Infra.LAZY_REMOVED_NAMES
+            for name in c.Infra.LAZY_REMOVED_NAMES
             if re.search(rf"\b{re.escape(name)}\b", source)
         )
         if removed:
@@ -417,9 +413,11 @@ class FlextInfraUtilitiesLazyInitRender:
         if module.split(".", 1)[0] == root:
             current_parts, module_parts = current.split("."), module.split(".")
             common = 0
-            for left, right in zip(current_parts, module_parts, strict=False):
-                if left != right:
-                    break
+            while (
+                common < len(current_parts)
+                and common < len(module_parts)
+                and current_parts[common] == module_parts[common]
+            ):
                 common += 1
             return "." * (len(current_parts) - common + 1) + ".".join(
                 module_parts[common:]

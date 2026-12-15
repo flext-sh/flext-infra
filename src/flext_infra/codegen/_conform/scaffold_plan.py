@@ -10,8 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import override
 
-import flext_infra
-from flext_infra import c, m, p, r, u
+from flext_infra import c, m, p, r, settings, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraCodegenScaffolder
 from flext_infra.codegen._conform import FlextInfraCodegenConformExistingPlan
 from flext_infra.deps import FlextInfraPyprojectModernizer
@@ -228,7 +227,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 self._scaffold_entry_destination(entry, target, project, codegen),
             )
             for entry in codegen.templates.entries
-            if self._scaffold_entry_available(entry, target, workspace, codegen)
+            if self._scaffold_entry_available(entry, target, workspace)
             and (entry.destination != c.PYPROJECT_FILENAME or contract.pyproject)
             and (
                 contract.delegates
@@ -260,8 +259,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             # The declared runtime root (Make's RUNTIME_ROOT) runs the
             # scaffold's code; undeclared, the scaffold owns its runtime.
             environment_dir=u.Infra.runtime_environment_dir(
-                root,
-                runtime_root=(flext_infra.settings).fetch_global().Infra.runtime_root,
+                root, runtime_root=settings.fetch_global().Infra.runtime_root
             ),
             planned_sources={
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
@@ -351,6 +349,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 compose_stems=bool(stems) and not seeds_only,
                 scaffold_entries=scaffold_entries,
                 render_inputs=render_inputs,
+                context=context.value,
             )
 
     def _scaffold_planned_entries(
@@ -502,6 +501,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
         compose_stems: bool,
         scaffold_entries: tuple[tuple[p.Infra.TemplateEntrySpec, str], ...],
         render_inputs: m.Infra.CodegenRenderInputs,
+        context: p.Infra.ProjectRenderContext,
     ) -> p.Result[Sequence[p.Infra.CodegenFilePlan]]:
         """Render the final pyproject over the sources the scaffold plans.
 
@@ -565,19 +565,13 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
             )
             if planned_inputs.tooling_runtime is tooling:
                 return result_type.ok(planned)
-            context = self._project_render_context(
-                planned_inputs,
-                planned_data_files=tuple(
-                    destination for _, destination in scaffold_entries
-                ),
-            )
-            if context.failure:
-                return result_type.from_failure(context)
             final = self._scaffold_entry_plan(
                 entry=pyproject_entry,
                 destination=c.PYPROJECT_FILENAME,
                 render_inputs=planned_inputs,
-                context=context.value,
+                context=context.model_copy(
+                    update={"tooling_runtime": planned_inputs.tooling_runtime}
+                ),
                 planned_manifests=self._candidate_manifests(planned),
             )
             return final.map(

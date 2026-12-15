@@ -12,6 +12,8 @@ from pathlib import Path
 import flext_infra
 from tests import m, p, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraGitFetchWorktreeCheckpoint:
     """Authenticate remote state before creating any local checkpoint reference."""

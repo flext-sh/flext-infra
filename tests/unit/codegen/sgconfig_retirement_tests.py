@@ -13,6 +13,8 @@ from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraSgconfigRetirement:
     """Publish bounded retirement while retaining live rule sources."""

@@ -6,16 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Mapping, Sequence
 from difflib import unified_diff
 from os.path import commonpath
 from pathlib import Path
 
-from rope.base import libutils
-
 from flext_infra import c, m, p, r, t, u
-from flext_infra.codemod import _rename
-from flext_infra.transformers import _semantic
+from flext_infra.codemod._rename import (
+    FlextInfraCodemodRenameSources,
+    FlextInfraCodemodRenameSymbols,
+)
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
 
 class FlextInfraApplyRenames:
@@ -101,7 +103,7 @@ class FlextInfraApplyRenames:
                 if not old.startswith(qualifier):
                     continue
                 for owner in owners:
-                    binding = _rename.FlextInfraCodemodRenameSymbols.resolve_member(
+                    binding = FlextInfraCodemodRenameSymbols.resolve_member(
                         project,
                         owner,
                         old.removeprefix(qualifier),
@@ -134,7 +136,7 @@ class FlextInfraApplyRenames:
         selected = set(candidates) | cls._definition_resource_paths(
             params, pairs, project
         )
-        return _rename.FlextInfraCodemodRenameSymbols.plan(
+        return FlextInfraCodemodRenameSymbols.plan(
             project,
             python,
             (pairs, params.bindings),
@@ -202,7 +204,7 @@ class FlextInfraApplyRenames:
             The authenticated states keyed by path and the scanned-file count.
 
         """
-        exclusions = _rename.FlextInfraCodemodRenameSources.exclusions(params)
+        exclusions = FlextInfraCodemodRenameSources.exclusions(params)
         needles = (
             tuple(old for old, _new in pairs)
             if cls._identifier_campaign(params, pairs)
@@ -230,9 +232,7 @@ class FlextInfraApplyRenames:
                 else source.state.model_copy(update={"content": content})
             )
         if params.text_globs:
-            text_states, text_scanned = (
-                _rename.FlextInfraCodemodRenameSources
-            ).inventory(
+            text_states, text_scanned = FlextInfraCodemodRenameSources.inventory(
                 snapshot.members,
                 params,
                 python_sources=False,
@@ -271,7 +271,7 @@ class FlextInfraApplyRenames:
             if path.suffix == c.Infra.EXT_PYTHON
         }
         candidates = (
-            _rename.FlextInfraCodemodRenameSources.symbol_paths(
+            FlextInfraCodemodRenameSources.symbol_paths(
                 python, frozenset(old for old, _new in pairs)
             )
             if cls._identifier_campaign(params, pairs)
@@ -348,22 +348,16 @@ class FlextInfraApplyRenames:
         if path in python_paths:
             if params.python_documentation and declared_text:
                 edits.extend(
-                    (_rename.FlextInfraCodemodRenameSources).documentation_edits(
-                        source, pairs
-                    ),
+                    FlextInfraCodemodRenameSources.documentation_edits(source, pairs),
                 )
         elif declared_text:
-            edits.extend(
-                (_rename.FlextInfraCodemodRenameSources).text_edits(source, pairs)
-            )
+            edits.extend(FlextInfraCodemodRenameSources.text_edits(source, pairs))
         desired = inventory[path].content
         if edits:
             resource = project.get_resource(path.relative_to(root).as_posix())
             changed = u.Infra.content_change(resource, source, edits)
             if path in python_paths:
-                libutils.get_string_module(
-                    project, changed.new_contents, resource=resource, force_errors=True
-                )
+                ast.parse(changed.new_contents, filename=str(path))
             desired = changed.new_contents.encode(c.DEFAULT_ENCODING)
         plan = m.Infra.SemanticFilePlan.model_validate({
             "project": (
@@ -471,24 +465,24 @@ class FlextInfraApplyRenames:
             return r[bool].ok(value=True)
 
         publication = (
-            _semantic.FlextInfraTransformersSemanticPublication
-        ).publish_semantic_file_plans(
-            plans,
-            repository_root=publication_root,
-            options=m.Infra.SemanticPublicationOptions(
-                plan_validator=verify,
-                projection_roots=tuple(
-                    path
-                    for path in roots
-                    if params.bindings
-                    and u.Infra.layout(path) is not None
-                    and any(
-                        plan.desired_content is not None
-                        and plan.path.is_relative_to(path)
-                        for plan in plans
-                    )
+            FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
+                plans,
+                repository_root=publication_root,
+                options=m.Infra.SemanticPublicationOptions(
+                    plan_validator=verify,
+                    projection_roots=tuple(
+                        path
+                        for path in roots
+                        if params.bindings
+                        and u.Infra.layout(path) is not None
+                        and any(
+                            plan.desired_content is not None
+                            and plan.path.is_relative_to(path)
+                            for plan in plans
+                        )
+                    ),
                 ),
-            ),
+            )
         )
         if publication.failure:
             return r[tuple[Sequence[Path], int]].from_failure(publication)
@@ -523,7 +517,7 @@ class FlextInfraApplyRenames:
             return r[p.Infra.ApplyRenamesReport].fail(
                 f"rename CSV disappeared: {csv_path}",
             )
-        pairs = _rename.FlextInfraCodemodRenameSources.pairs(
+        pairs = FlextInfraCodemodRenameSources.pairs(
             driver.content.decode(c.DEFAULT_ENCODING),
         )
         changed: Sequence[Path] = ()

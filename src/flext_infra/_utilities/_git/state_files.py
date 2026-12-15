@@ -9,19 +9,16 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p
+from flext_infra import m, p
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitRepo,
+    FlextInfraUtilitiesGitWorktreeIO,
+)
 
 
 class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
@@ -78,7 +75,7 @@ class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
             TypeError: If hash-object returned a non-text object identifier.
 
         """
-        with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(content) as stream:
+        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(content) as stream:
             oid = cls._repo(root).git.hash_object("--stdin", istream=stream)
         if not isinstance(oid, str):
             msg = "hash-object returned a non-text object identifier"
@@ -102,7 +99,7 @@ class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
         if observed.content is None and None in allowed:
             return
         if observed.content is not None:
-            captured = flext_infra.m.Infra.GitWorktreeFileState(
+            captured = m.Infra.GitWorktreeFileState(
                 path=path,
                 mode=observed.mode,
                 permissions=observed.permissions,
@@ -199,7 +196,7 @@ class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
             cls._state_require_payload(
                 root,
                 path,
-                flext_infra.m.Infra.GitWorktreeObservedFile(
+                m.Infra.GitWorktreeObservedFile(
                     content=os.fsencode(raw_target),
                     mode="120000",
                     permissions=link_mode,
@@ -223,7 +220,7 @@ class FlextInfraUtilitiesGitStateFiles(FlextInfraUtilitiesGitRepo):
             cls._state_require_payload(
                 root,
                 path,
-                flext_infra.m.Infra.GitWorktreeObservedFile(
+                m.Infra.GitWorktreeObservedFile(
                     content=before_file.content,
                     mode="100755" if permissions & stat.S_IXUSR else "100644",
                     permissions=permissions,

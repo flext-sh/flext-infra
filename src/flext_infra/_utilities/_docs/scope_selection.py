@@ -6,16 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections.abc import MutableMapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _docs, _pyproject
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+from flext_infra import c, m, p
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesDocsScopeSelection:
@@ -51,7 +47,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
             if scope is None:
                 msg = f"docs project selector does not resolve: {name}"
                 raise ValueError(msg)
-            if _docs.FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope) and any(
+            if FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope) and any(
                 selected.path == scope.path for selected in scopes
             ):
                 continue
@@ -121,7 +117,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
             msg = f"docs project selector escapes repository: {name}"
             raise ValueError(msg)
         project_root = repository_root / relative
-        roots = _docs.FlextInfraUtilitiesDocsScope.docs_repository_roots(
+        roots = FlextInfraUtilitiesDocsScope.docs_repository_roots(
             repository_root,
             (project_root,),
         )
@@ -131,26 +127,24 @@ class FlextInfraUtilitiesDocsScopeSelection:
             )
         if project_root not in roots.value:
             return None
-        if _docs.FlextInfraUtilitiesDocsScope.project_state(project_root).payload:
+        if FlextInfraUtilitiesDocsScope.project_state(project_root).payload:
             return FlextInfraUtilitiesDocsScopeSelection._governed_scope(
                 project_root,
                 output_dir,
                 repository_root=repository_root,
             )
-        if _docs.FlextInfraUtilitiesDocsScope.physical_file_exists(
-            project_root / flext_infra.c.PYPROJECT_FILENAME,
-        ) or not (_docs.FlextInfraUtilitiesDocsScope).docs_mkdocs_config_paths(
-            project_root
-        ):
+        if FlextInfraUtilitiesDocsScope.physical_file_exists(
+            project_root / c.PYPROJECT_FILENAME,
+        ) or not FlextInfraUtilitiesDocsScope.docs_mkdocs_config_paths(project_root):
             return None
-        return flext_infra.m.Infra.DocScope(
+        return m.Infra.DocScope(
             name=relative.as_posix(),
             path=project_root,
             report_dir=FlextInfraUtilitiesDocsScopeSelection._report_directory(
                 project_root,
                 output_dir,
             ),
-            project_class=flext_infra.c.Infra.DOCS_CURATED_PROJECT_CLASS,
+            project_class=c.Infra.DOCS_CURATED_PROJECT_CLASS,
             package_name="",
             repository_root_override=repository_root,
         )
@@ -194,7 +188,7 @@ class FlextInfraUtilitiesDocsScopeSelection:
 
         """
         resolved = project.path
-        return flext_infra.m.Infra.DocScope(
+        return m.Infra.DocScope(
             name=project.name,
             path=resolved,
             report_dir=FlextInfraUtilitiesDocsScopeSelection._report_directory(
@@ -203,10 +197,8 @@ class FlextInfraUtilitiesDocsScopeSelection:
             ),
             project_class=project.project_class,
             package_name=project.package_name,
-            documentation_language=(
-                _docs.FlextInfraUtilitiesDocsScope
-            ).docs_documentation_language(
-                _docs.FlextInfraUtilitiesDocsScope.project_state(resolved).docs_meta
+            documentation_language=FlextInfraUtilitiesDocsScope.docs_documentation_language(
+                FlextInfraUtilitiesDocsScope.project_state(resolved).docs_meta
             ),
             repository_root_override=repository_root,
         )
@@ -228,39 +220,33 @@ class FlextInfraUtilitiesDocsScopeSelection:
             The resulting ``m.Infra.DocScope``.
 
         """
-        payload = _docs.FlextInfraUtilitiesDocsScope.project_state(
+        payload = FlextInfraUtilitiesDocsScope.project_state(
             project_root, metadata_projection=projection
         ).payload
-        docs_meta = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).docs_meta_from_payload(payload)
-        project_name = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).project_name_from_payload(project_root, payload)
-        return flext_infra.m.Infra.DocScope(
+        docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
+        project_name = FlextInfraUtilitiesPyprojectConform.project_name_from_payload(
+            project_root, payload
+        )
+        return m.Infra.DocScope(
             name=project_name,
             metadata_projection=(
-                flext_infra.m.Infra.CodegenFilePlan.model_validate(
-                    projection, from_attributes=True
-                )
+                m.Infra.CodegenFilePlan.model_validate(projection, from_attributes=True)
                 if projection is not None
                 else None
             ),
-            documentation_language=(
-                _docs.FlextInfraUtilitiesDocsScope
-            ).docs_documentation_language(docs_meta),
+            documentation_language=FlextInfraUtilitiesDocsScope.docs_documentation_language(
+                docs_meta
+            ),
             path=project_root,
             report_dir=FlextInfraUtilitiesDocsScopeSelection._report_directory(
                 project_root,
                 output_dir,
             ),
-            project_class=_docs.FlextInfraUtilitiesDocsScope.classify_project_from_meta(
+            project_class=FlextInfraUtilitiesDocsScope.classify_project_from_meta(
                 project_name,
                 docs_meta,
             ),
-            package_name=(
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).package_name_from_payload(
+            package_name=FlextInfraUtilitiesPyprojectConform.package_name_from_payload(
                 project_root,
                 payload,
                 docs_meta,

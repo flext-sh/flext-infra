@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import shutil
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import flext_infra
 from flext_infra import FlextInfraCli, config
-from flext_infra.workspace import FlextInfraBindingService
+from flext_infra.workspace import (
+    FlextInfraBindingService,
+    FlextInfraWorkspaceDetector,
+    FlextInfraWorkspaceFlextEditable,
+)
 from tests import c, m, p, t, tm, u
 from tests.unit.codegen.test_make_bootstrap_publication import (
     TestsMakeBootstrapPublication as _BootstrapWorkspace,
@@ -24,9 +29,91 @@ pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsLiveEditableProvenance:
     """Local editable provenance authenticates the live checkout independently."""
 
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="session")
     @staticmethod
-    def _workspace(root: Path) -> tuple[Path, tuple[Path, ...]]:
-        workspace, members = _BootstrapWorkspace.workspace(root)
+    def editable_session_runtime(
+        tmp_path_factory: t.Tests.TempPathFactory,
+        scratch_root: Path,
+    ) -> Iterator[p.Tests.SessionRuntime]:
+        """Own the physical editable workspace for this worker session.
+
+        Yields:
+            The runtime that restores each case's sources, Git and environment.
+
+        """
+        runtime = u.Tests.SessionRuntime(
+            tmp_path_factory.mktemp("live-editable"), storage=scratch_root
+        )
+        try:
+            yield runtime
+        finally:
+            runtime.close()
+
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def editable_workspace(
+        editable_session_runtime: p.Tests.SessionRuntime,
+    ) -> Iterator[tuple[Path, tuple[Path, ...]]]:
+        """Lease one native installation at its authenticated stable source path.
+
+        Yields:
+            The isolated workspace root and its declared members.
+
+        """
+        with editable_session_runtime.lease(
+            TestsLiveEditableProvenance._workspace, mutable_environment=True
+        ) as root:
+            spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+            yield root, tuple(root / member.path for member in spec.subprojects)
+
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def selected_workspace(
+        editable_workspace: tuple[Path, tuple[Path, ...]],
+    ) -> tuple[Path, tuple[Path, ...]]:
+        """Prepare the real selected installation consumed by mutation scenarios.
+
+        Returns:
+            The workspace with its successfully published selection receipt.
+
+        """
+        root, _ = editable_workspace
+        baseline = TestsLiveEditableProvenance._verify(root)
+        tm.that(u.Cli.process_succeeded(baseline.outcome), eq=True, msg=baseline.stderr)
+        tm.that(TestsLiveEditableProvenance._select(root), eq=0)
+        return editable_workspace
+
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def selected_probe_workspace(
+        selected_workspace: tuple[Path, tuple[Path, ...]],
+    ) -> tuple[Path, Path, Path, str]:
+        """Prepare a real refreshed module before testing failed-build recovery.
+
+        Returns:
+            The workspace, member, installed probe path and expected probe value.
+
+        """
+        root, members = selected_workspace
+        member = members[0]
+        module, value = TestsLiveEditableProvenance._probe(member)
+        tm.that(TestsLiveEditableProvenance._select(root), eq=0)
+        return root, member, module, value
+
+    @staticmethod
+    def _probe(member: Path) -> tuple[Path, str]:
+        package = u.Infra.project_package_name(member)
+        module = member / "src" / package / "live_probe.py"
+        value = "strict-membership-source"
+        module.write_text(f"LIVE_VALUE = {value!r}\n", encoding=c.DEFAULT_ENCODING)
+        excluded = member / "excluded_source"
+        excluded.mkdir()
+        (excluded / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        return module, value
+
+    @staticmethod
+    def _workspace(parent: Path) -> Path:
+        workspace, members = _BootstrapWorkspace.workspace(parent)
         u.Tests.git_run(workspace, "submodule", "absorbgitdirs")
         manifest = workspace / c.PYPROJECT_FILENAME
         document = u.Tests.toml_doc(manifest.read_text(encoding=c.DEFAULT_ENCODING))
@@ -54,21 +141,36 @@ class TestsLiveEditableProvenance:
             "declare real editable workspace build",
         )
         uv = u.Tests.managed_uv()
-        tm.ok(
-            u.Cli.run(
-                (
-                    uv,
-                    "sync",
-                    "--all-packages",
-                    "--link-mode",
-                    config.Infra.codegen.toolchain.uv_link_mode,
-                ),
-                m.Cli.RunRequest(
-                    cwd=workspace, remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS
-                ),
-            ).map(lambda _: True),
-        )
-        return workspace, members
+        # This integration fixture owns its full installed graph; recreate the
+        # bootstrap environment so no generator-runtime path hook survives sync.
+        for command in (
+            (
+                uv,
+                "venv",
+                "--clear",
+                "--python",
+                sys.executable,
+                str(u.Infra.runtime_environment_dir(workspace)),
+            ),
+            (
+                uv,
+                "sync",
+                "--all-packages",
+                "--link-mode",
+                config.Infra.codegen.toolchain.uv_link_mode,
+            ),
+        ):
+            tm.ok(
+                u.Cli.run(
+                    command,
+                    m.Cli.RunRequest(
+                        cwd=workspace,
+                        output=c.Cli.ProcessOutputMode.INHERIT,
+                        remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                    ),
+                ).map(lambda _: True),
+            )
+        return workspace
 
     @staticmethod
     def _verify(root: Path) -> p.Cli.CommandOutput:
@@ -131,13 +233,13 @@ class TestsLiveEditableProvenance:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_live_member_commit_does_not_invalidate_correct_editable_origin(
         self,
-        tmp_path: Path,
+        editable_workspace: tuple[Path, tuple[Path, ...]],
     ) -> None:
         """The installed editable imports new committed code.
 
         The import succeeds before the superproject promotes the member gitlink.
         """
-        root, members = self._workspace(tmp_path)
+        root, members = editable_workspace
         member = members[0]
         package = u.Infra.project_package_name(member)
         module = member / "src" / package / "live_probe.py"
@@ -204,23 +306,39 @@ class TestsLiveEditableProvenance:
         ])
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_strict_selection_refreshes_membership_without_preuninstall(
+    def test_selection_admits_installed_sources(
         self,
-        tmp_path: Path,
+        editable_workspace: tuple[Path, tuple[Path, ...]],
     ) -> None:
-        """Native selection rebuilds links and retains the prior install on failure."""
-        root, members = self._workspace(tmp_path)
-        member = members[0]
-        package = u.Infra.project_package_name(member)
+        """Native selection publishes sources with verified installed provenance."""
+        root, _ = editable_workspace
         tm.that(self._select(root), eq=0)
-        module = member / "src" / package / "live_probe.py"
-        value = "strict-membership-source"
-        module.write_text(f"LIVE_VALUE = {value!r}\n", encoding=c.DEFAULT_ENCODING)
-        excluded = member / "excluded_source"
-        excluded.mkdir()
-        (excluded / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        tm.ok(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_selection_refreshes_membership(
+        self,
+        selected_workspace: tuple[Path, tuple[Path, ...]],
+    ) -> None:
+        """Native selection refreshes strict links for newly added source files."""
+        root, members = selected_workspace
+        member = members[0]
+        _, value = self._probe(member)
         tm.that(self._select(root), eq=0)
         self._import(root, member, value)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_strict_selection_preserves_install_through_failure_and_refresh(
+        self,
+        selected_probe_workspace: tuple[Path, Path, Path, str],
+    ) -> None:
+        """A failed native build retains the install until a repaired refresh."""
+        root, member, module, value = selected_probe_workspace
+        package = u.Infra.project_package_name(member)
         receipt = root / c.Infra.FLEXT_EDITABLE_SELECTION_RELATIVE_PATH
         admitted = receipt.read_bytes()
         setup = member / "setup.py"
@@ -265,12 +383,11 @@ class TestsLiveEditableProvenance:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_distribution_missing_dependency_blocks_receipt_publication(
         self,
-        tmp_path: Path,
+        selected_workspace: tuple[Path, tuple[Path, ...]],
         capfd: t.Tests.CaptureFixture[str],
     ) -> None:
         """A receipt-bound requirement owner cannot excuse a missing dependency."""
-        root, members = self._workspace(tmp_path)
-        tm.that(self._select(root), eq=0)
+        root, members = selected_workspace
         receipt = root / c.Infra.FLEXT_EDITABLE_SELECTION_RELATIVE_PATH
         admitted = receipt.read_bytes()
         manifest = members[0] / c.PYPROJECT_FILENAME
@@ -290,10 +407,10 @@ class TestsLiveEditableProvenance:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selection_rejects_duplicate_native_metadata_without_rebinding(
         self,
-        tmp_path: Path,
+        editable_workspace: tuple[Path, tuple[Path, ...]],
     ) -> None:
         """Two real installed metadata records never authorize source replacement."""
-        root, members = self._workspace(tmp_path)
+        root, members = editable_workspace
         tm.that(self._select(root), eq=0)
         observed = tm.ok(
             FlextInfraBindingService.consumer_package_environment(
@@ -340,13 +457,17 @@ class TestsLiveEditableProvenance:
     def test_live_editable_origin_still_rejects_foreign_identity(
         self,
         tmp_path: Path,
+        selected_workspace: tuple[Path, tuple[Path, ...]],
         defect: str,
     ) -> None:
         """A valid baseline cannot authorize a foreign URL, Git store or install."""
-        root, members = self._workspace(tmp_path)
+        root, members = selected_workspace
         member = members[0]
-        baseline = self._verify(root)
-        tm.that(u.Cli.process_succeeded(baseline.outcome), eq=True, msg=baseline.stderr)
+        tm.ok(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )
         if defect == "origin":
             u.Tests.git_run(
                 member,
@@ -392,3 +513,8 @@ class TestsLiveEditableProvenance:
         result = self._verify(root)
         tm.ok(result.outcome.raw_return_code != 0)
         tm.ok(bool(result.stderr.strip() or result.stdout.strip()))
+        tm.fail(
+            FlextInfraWorkspaceFlextEditable.admitted_sources(
+                root, verify_installation=True
+            )
+        )

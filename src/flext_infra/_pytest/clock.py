@@ -22,13 +22,9 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from threading import get_ident
-from types import FrameType
-from typing import IO, TYPE_CHECKING
+from types import FrameType, TracebackType
+from typing import IO, ClassVar, Self
 from uuid import uuid4
-
-if TYPE_CHECKING:
-    from types import TracebackType
-    from typing import ClassVar, Self
 
 
 class FlextInfraPytestClock:

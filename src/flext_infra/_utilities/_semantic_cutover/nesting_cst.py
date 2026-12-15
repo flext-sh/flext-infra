@@ -7,9 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import libcst as cst
 from libcst.codemod import CodemodContext
@@ -20,23 +19,19 @@ from libcst.metadata import (
     WhitespaceInclusivePositionProvider,
 )
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _rope, _semantic_cutover
+from flext_infra import FlextInfraSyntaxTree, c, m, p, t
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
     FlextInfraUtilitiesSemanticCutoverNestingReferences,
+    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-
-    from flext_infra import t
 
 
 class FlextInfraUtilitiesSemanticCutoverNestingCst(
@@ -79,7 +74,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         return tuple(
             FlextInfraUtilitiesRopeRuntimeRefactors.unwrap_class_rewrites(
                 source,
-                flext_infra.m.Infra.ClassBlockLayout(
+                m.Infra.ClassBlockLayout(
                     header_start=header.line,
                     header_end=header.end_line,
                     body_end=scope.get_end(),
@@ -104,7 +99,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         declaration = next(
             node
             for node, span in wrapper.resolve(PositionProvider).items()
-            if isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.ClassDef)
+            if isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
             and span.start.line == owner.get_scope().get_start()
         ).with_changes(leading_lines=())
         block = wrapper.module.code_for_node(declaration)
@@ -123,7 +118,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         lines = source.splitlines(keepends=True)
         start = sum(len(line) for line in lines[: header.line - 1])
         end = sum(len(line) for line in lines[: header.end_line])
-        return flext_infra.m.Infra.SourceRewrite(
+        return m.Infra.SourceRewrite(
             start=start,
             end=end,
             text=bare[: end - start + len(bare) - len(block)],
@@ -206,7 +201,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             The unchanged class, static function or source-derived ClassVar body.
 
         """
-        if item.category == flext_infra.c.Infra.StatementCategory.FUNC_DEF:
+        if item.category == c.Infra.StatementCategory.FUNC_DEF:
             return "@staticmethod\n" + body
         members = cls._nesting_statement_parts(item)
         if len(members) > 1:
@@ -234,9 +229,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             return body
         annotation = cls._member_annotation(item, *native)
         if annotation is not None:
-            parts = (
-                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-            ).expression_segments(item.text, 0, len(item.text), "=")
+            parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+                item.text, 0, len(item.text), "="
+            )
             value = item.text[parts[-1][0] : parts[-1][1]]
             return (
                 f"{cls._native_member_name(item)}: "
@@ -296,7 +291,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             end = module.lines.get_line_start(region.end.line) + region.end.column
             code = (
                 node.decorators[0]
-                if isinstance(node, flext_infra.FlextInfraSyntaxTree.DEFINITION_TYPES)
+                if isinstance(node, FlextInfraSyntaxTree.DEFINITION_TYPES)
                 and node.decorators
                 else node
             )
@@ -316,9 +311,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                     indentation,
                 )
             )
-            edits.append(
-                flext_infra.m.Infra.SourceRewrite(start=begin, end=end, text="")
-            )
+            edits.append(m.Infra.SourceRewrite(start=begin, end=end, text=""))
         return edits, "\n".join(members)
 
     @staticmethod
@@ -382,7 +375,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         declaration = next(
             item
             for item in wrapper.module.body
-            if isinstance(item, flext_infra.FlextInfraSyntaxTree.nodes.ClassDef)
+            if isinstance(item, FlextInfraSyntaxTree.nodes.ClassDef)
             and positions[item].start.line == node.lineno
         )
         member = declaration.body.body[0]
@@ -417,8 +410,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         last = min(module.lines.get_line_end(owner.get_end()) + 1, len(source))
         if owner.get_body_start() == owner.get_start():
             regions = (
-                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-            ).expression_segments(header.text, 0, len(header.text), ":")
+                FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+                    header.text, 0, len(header.text), ":"
+                )
+            )
             match regions:
                 case [_, body_region]:
                     first = header.start_offset + body_region[0]
@@ -434,7 +429,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                 )
             )
             return (
-                flext_infra.m.Infra.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=first, end=last, text="\n" + retained + nested
                 ),
             )
@@ -445,16 +440,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         ]
         if len(own_body) == 1 and own_body[0].text.strip() == "pass":
             return (
-                flext_infra.m.Infra.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=first, end=last, text=source[first:code_start] + nested
                 ),
             )
         if own_body and owner.pyobject.get_doc() is not None:
             first = min(own_body[0].end_offset + 1, len(source))
         return (
-            flext_infra.m.Infra.SourceRewrite(
-                start=first, end=first, text="\n" + nested + "\n"
-            ),
+            m.Infra.SourceRewrite(start=first, end=first, text="\n" + nested + "\n"),
         )
 
     @classmethod
@@ -544,7 +537,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             if is_pytest:
                 return ()
             return (
-                flext_infra.m.Infra.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=len(source),
                     end=len(source),
                     text=f"\n__all__: list[str] = [{owner_name!r}]\n",
@@ -554,19 +547,19 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         for item in exports:
             if is_pytest:
                 edits.append(
-                    flext_infra.m.Infra.SourceRewrite(
+                    m.Infra.SourceRewrite(
                         start=item.start_offset,
                         end=min(item.end_offset + 1, len(source)),
                         text="",
                     )
                 )
                 continue
-            parts = (
-                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-            ).expression_segments(item.text, 0, len(item.text), "=")
+            parts = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+                item.text, 0, len(item.text), "="
+            )
             begin, end = parts[-1]
             edits.append(
-                flext_infra.m.Infra.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=item.start_offset + begin,
                     end=item.start_offset + end,
                     text=cls._nested_exports(
@@ -599,17 +592,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             project, source, resource=resource
         )
         facts = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        typing = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+        typing = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
             project.get_module("typing")
         )
         selection = cls._nesting_selection(module, facts, definitions)
         wrapper = MetadataWrapper(cst.parse_module(source), unsafe_skip_copy=True)
         if any(
             item.category
-            in {
-                flext_infra.c.Infra.StatementCategory.ASSIGN,
-                flext_infra.c.Infra.StatementCategory.ANN_ASSIGN,
-            }
+            in {c.Infra.StatementCategory.ASSIGN, c.Infra.StatementCategory.ANN_ASSIGN}
             and cls._member_annotation(item, module, typing) is not None
             for selected in selection[0]
             for item in cls._nesting_statement_parts(selected)
@@ -693,7 +683,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             if Path(resource.real_path).name == "conftest.py"
             else frozenset(definitions),
             composition=not any(
-                isinstance(node, flext_infra.FlextInfraSyntaxTree.nodes.ClassDef)
+                isinstance(node, FlextInfraSyntaxTree.nodes.ClassDef)
                 and node.name.value == owner_name
                 for node in wrapper.module.body
             ),
@@ -733,9 +723,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             and isinstance(node.value, ast.Call)
             and isinstance(node.value.func, ast.Attribute)
             and node.value.func.attr == "publish"
-            and isinstance(
-                node.value.func.value, flext_infra.c.Infra.AST_NAME_REFERENCE_TYPES
-            )
+            and isinstance(node.value.func.value, c.Infra.AST_NAME_REFERENCE_TYPES)
             for node in owner.body
         ):
             return source
@@ -772,7 +760,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         metadata: list[str] = []
         registrations = False
         patterns = cls._pytest_collection_patterns(Path(project.root.real_path))
-        original = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        original = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         for node in owner.body:
             if isinstance(node, ast.ClassDef):
                 if (
@@ -783,7 +771,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                     )
                 ):
                     bindings[node.name] = node.name
-            elif isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
+            elif isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 if original_bindings is not None and node.name not in original_bindings:
                     continue
                 if cls._pytest_function_publication(
@@ -791,7 +779,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
                 ):
                     bindings[node.name] = f"{node.name}.__func__"
                     registrations = True
-            elif isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES):
+            elif isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES):
                 for name in cls._pytest_metadata_names(node, original_bindings):
                     bindings[name] = name
                     metadata.append(name)
@@ -868,7 +856,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
     ) -> str:
         project, resource = native
         if any(
-            isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
+            isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
             and any(
                 isinstance(target, ast.Name) and target.id == "__all__"
                 for target in (
@@ -891,7 +879,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
             resource,
             source,
             (
-                flext_infra.m.Infra.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=insertion,
                     end=insertion,
                     text=f"\n    __all__: list[str] = {exports}\n",
@@ -948,11 +936,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
-            (
-                flext_infra.m.Infra.SourceRewrite(
-                    start=insertion, end=insertion, text=bootstrap
-                ),
-            ),
+            (m.Infra.SourceRewrite(start=insertion, end=insertion, text=bootstrap),),
         ).new_contents
 
     @staticmethod
@@ -966,14 +950,14 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
 
         """
         if ";" not in statement.text or statement.category not in {
-            flext_infra.c.Infra.StatementCategory.ASSIGN,
-            flext_infra.c.Infra.StatementCategory.ANN_ASSIGN,
-            flext_infra.c.Infra.StatementCategory.TYPE_ALIAS,
+            c.Infra.StatementCategory.ASSIGN,
+            c.Infra.StatementCategory.ANN_ASSIGN,
+            c.Infra.StatementCategory.TYPE_ALIAS,
         }:
             return (statement,)
-        regions = (
-            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-        ).expression_segments(statement.text, 0, len(statement.text), ";")
+        regions = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+            statement.text, 0, len(statement.text), ";"
+        )
         if len(regions) <= 1:
             return (statement,)
         return tuple(
@@ -990,13 +974,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
 
     @staticmethod
     def _native_member_name(statement: p.Infra.LogicalStatement) -> str:
-        if statement.category == flext_infra.c.Infra.StatementCategory.TYPE_ALIAS:
+        if statement.category == c.Infra.StatementCategory.TYPE_ALIAS:
             return FlextInfraUtilitiesRopeStructure.header_name(
                 statement.text.partition("=")[0],
             )
         if statement.category in {
-            flext_infra.c.Infra.StatementCategory.CLASS_DEF,
-            flext_infra.c.Infra.StatementCategory.FUNC_DEF,
+            c.Infra.StatementCategory.CLASS_DEF,
+            c.Infra.StatementCategory.FUNC_DEF,
         }:
             return FlextInfraUtilitiesRopeStructure.header_name(statement.text)
         return FlextInfraUtilitiesRopeStructure.target_name(statement)
@@ -1007,12 +991,12 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         module: p.Infra.RopePyModule,
         typing: p.Infra.RopeSemanticModule,
     ) -> str | None:
-        types = _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
+        types = FlextInfraUtilitiesSemanticFamilyTypeReferences
         if (
             statement.category
             not in {
-                flext_infra.c.Infra.StatementCategory.ANN_ASSIGN,
-                flext_infra.c.Infra.StatementCategory.ASSIGN,
+                c.Infra.StatementCategory.ANN_ASSIGN,
+                c.Infra.StatementCategory.ASSIGN,
             }
             or len(
                 types.expression_segments(statement.text, 0, len(statement.text), "=")

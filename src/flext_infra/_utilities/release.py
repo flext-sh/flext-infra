@@ -11,18 +11,14 @@ import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-import flext_infra
-from flext_infra import _utilities
-
-if TYPE_CHECKING:
-    from flext_infra import p
+from flext_infra import c, p, r
+from flext_infra._utilities import FlextInfraUtilitiesDependencies
 
 
 class FlextInfraUtilitiesRelease:
@@ -43,10 +39,10 @@ class FlextInfraUtilitiesRelease:
             or relative.is_absolute()
             or any(part in {".", ".."} for part in relative.parts)
         ):
-            return flext_infra.r[Path].fail(f"unsafe archive member path: {name}")
+            return r[Path].fail(f"unsafe archive member path: {name}")
         if not relative.parts:
-            return flext_infra.r[Path].fail(f"unsafe archive member path: {name}")
-        return flext_infra.r[Path].ok(Path(*relative.parts))
+            return r[Path].fail(f"unsafe archive member path: {name}")
+        return r[Path].ok(Path(*relative.parts))
 
     @staticmethod
     def materialize_tar_tree(
@@ -61,16 +57,16 @@ class FlextInfraUtilitiesRelease:
         """
         members = FlextInfraUtilitiesRelease._validated_tar_members(archive)
         if members.failure:
-            return flext_infra.r[bool].from_failure(members)
+            return r[bool].from_failure(members)
         validated_members = members.value
         if destination.exists():
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"release stage directory already exists: {destination}",
             )
         try:
             destination.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            return flext_infra.r[bool].fail_op(
+            return r[bool].fail_op(
                 f"create release stage parent {destination.parent}",
                 exc,
             )
@@ -89,11 +85,11 @@ class FlextInfraUtilitiesRelease:
                     return written
                 staging.rename(destination)
         except OSError as exc:
-            return flext_infra.r[bool].fail_op(
+            return r[bool].fail_op(
                 f"materialize release archive into {destination}",
                 exc,
             )
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _validated_tar_members(
@@ -108,7 +104,7 @@ class FlextInfraUtilitiesRelease:
         try:
             members = tuple(archive.getmembers())
         except tarfile.TarError as exc:
-            return flext_infra.r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail_op(
+            return r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail_op(
                 "read release archive members",
                 exc,
             )
@@ -116,21 +112,19 @@ class FlextInfraUtilitiesRelease:
         for member in members:
             path_result = FlextInfraUtilitiesRelease.archive_member_path(member.name)
             if path_result.failure:
-                return flext_infra.r[
-                    tuple[tuple[tarfile.TarInfo, Path], ...]
-                ].from_failure(
+                return r[tuple[tuple[tarfile.TarInfo, Path], ...]].from_failure(
                     path_result,
                 )
             if member.issym() or member.islnk():
-                return flext_infra.r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail(
+                return r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail(
                     f"release archive contains symbolic or hard link: {member.name}",
                 )
             if not member.isdir() and not member.isfile():
-                return flext_infra.r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail(
+                return r[tuple[tuple[tarfile.TarInfo, Path], ...]].fail(
                     f"release archive contains unsupported member: {member.name}",
                 )
             validated_members.append((member, path_result.value))
-        return flext_infra.r[tuple[tuple[tarfile.TarInfo, Path], ...]].ok(
+        return r[tuple[tuple[tarfile.TarInfo, Path], ...]].ok(
             tuple(validated_members),
         )
 
@@ -152,7 +146,7 @@ class FlextInfraUtilitiesRelease:
                 try:
                     member_path.mkdir(parents=True, exist_ok=True)
                 except OSError as exc:
-                    return flext_infra.r[bool].fail_op(
+                    return r[bool].fail_op(
                         f"create release archive directory {member_path}",
                         exc,
                     )
@@ -160,31 +154,31 @@ class FlextInfraUtilitiesRelease:
             try:
                 member_path.parent.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                return flext_infra.r[bool].fail_op(
+                return r[bool].fail_op(
                     f"create release archive parent {member_path.parent}",
                     exc,
                 )
             extracted = archive.extractfile(member)
             if extracted is None:
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     f"release archive could not open member: {member.name}",
                 )
             try:
                 member_path.write_bytes(extracted.read())
             except OSError as exc:
-                return flext_infra.r[bool].fail_op(
+                return r[bool].fail_op(
                     f"write release archive member {member_path}",
                     exc,
                 )
             finally:
                 extracted.close()
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def plan_bump(
         subjects: Sequence[str],
-        bump_types: Mapping[str, flext_infra.c.Infra.VersionBump],
-    ) -> p.Result[flext_infra.c.Infra.VersionBump]:
+        bump_types: Mapping[str, c.Infra.VersionBump],
+    ) -> p.Result[c.Infra.VersionBump]:
         """Derive the release bump from the merged pull-request subjects.
 
         Every subject is the merge commit of one pull request, so it carries the
@@ -198,27 +192,25 @@ class FlextInfraUtilitiesRelease:
             The resulting ``p.Result[c.Infra.VersionBump]``.
 
         """
-        order = tuple(flext_infra.c.Infra.VersionBump)
-        bump = flext_infra.c.Infra.VersionBump.NONE
+        order = tuple(c.Infra.VersionBump)
+        bump = c.Infra.VersionBump.NONE
         for subject in subjects:
-            if flext_infra.c.Infra.PULL_REQUEST_MERGE_SUBJECT_RE.match(subject):
-                return flext_infra.r[flext_infra.c.Infra.VersionBump].fail(
+            if c.Infra.PULL_REQUEST_MERGE_SUBJECT_RE.match(subject):
+                return r[c.Infra.VersionBump].fail(
                     "merged pull request without a Conventional Commits title: "
                     f"{subject!r}",
                 )
-            match = flext_infra.c.Infra.CONVENTIONAL_SUBJECT_RE.match(subject)
+            match = c.Infra.CONVENTIONAL_SUBJECT_RE.match(subject)
             if match is None:
                 continue
             candidate = (
-                flext_infra.c.Infra.VersionBump.MAJOR
+                c.Infra.VersionBump.MAJOR
                 if match.group("breaking")
-                else bump_types.get(
-                    match.group("type"), flext_infra.c.Infra.VersionBump.NONE
-                )
+                else bump_types.get(match.group("type"), c.Infra.VersionBump.NONE)
             )
             if order.index(candidate) > order.index(bump):
                 bump = candidate
-        return flext_infra.r[flext_infra.c.Infra.VersionBump].ok(bump)
+        return r[c.Infra.VersionBump].ok(bump)
 
     @staticmethod
     def release_subject(subject: str, version: str) -> bool:
@@ -231,7 +223,7 @@ class FlextInfraUtilitiesRelease:
             The resulting ``bool``.
 
         """
-        match = flext_infra.c.Infra.RELEASE_COMMIT_SUBJECT_RE.match(subject)
+        match = c.Infra.RELEASE_COMMIT_SUBJECT_RE.match(subject)
         return match is not None and match.group("version") == version
 
     @staticmethod
@@ -280,15 +272,15 @@ class FlextInfraUtilitiesRelease:
             u.write_file(
                 output_path,
                 "\n".join(lines).rstrip() + "\n",
-                encoding=flext_infra.c.DEFAULT_ENCODING,
+                encoding=c.DEFAULT_ENCODING,
             )
         except OSError as exc:
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"failed to write {kind} {output_path}: {exc}",
                 exception=exc,
             )
         u.fetch_logger(__name__).info("release_notes_written", path=str(output_path))
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def generate_notes(
@@ -316,7 +308,7 @@ class FlextInfraUtilitiesRelease:
         listed = "\n".join(
             raw
             for raw in changes.splitlines()
-            if flext_infra.c.Infra.CONVENTIONAL_SUBJECT_RE.match(
+            if c.Infra.CONVENTIONAL_SUBJECT_RE.match(
                 " ".join(raw.split()).removeprefix("- "),
             )
         )
@@ -340,12 +332,11 @@ class FlextInfraUtilitiesRelease:
         """
         return u.Cli.files_read_text(notes).flat_map(
             lambda text: (
-                flext_infra.r[bool].ok(value=True)
-                if len(text) <= flext_infra.c.Infra.GH_RELEASE_BODY_MAX_CHARS
-                else flext_infra.r[bool].fail(
+                r[bool].ok(value=True)
+                if len(text) <= c.Infra.GH_RELEASE_BODY_MAX_CHARS
+                else r[bool].fail(
                     f"release notes {notes} have {len(text)} characters; GitHub "
-                    f"accepts a release body of "
-                    f"{flext_infra.c.Infra.GH_RELEASE_BODY_MAX_CHARS}",
+                    f"accepts a release body of {c.Infra.GH_RELEASE_BODY_MAX_CHARS}",
                 )
             ),
         )
@@ -404,16 +395,16 @@ class FlextInfraUtilitiesRelease:
             line = " ".join(raw.split())
             if not line:
                 continue
-            escaped = flext_infra.c.Infra.MARKDOWN_INLINE_ESCAPE_RE.sub(
+            escaped = c.Infra.MARKDOWN_INLINE_ESCAPE_RE.sub(
                 r"\\\1",
                 line.removeprefix("- "),
             )
             rendered.append(
                 textwrap.fill(
                     escaped,
-                    width=flext_infra.c.Infra.RELEASE_NOTES_LINE_LENGTH,
+                    width=c.Infra.RELEASE_NOTES_LINE_LENGTH,
                     initial_indent="- ",
-                    subsequent_indent=flext_infra.c.Infra.RELEASE_NOTES_CONTINUATION_INDENT,
+                    subsequent_indent=c.Infra.RELEASE_NOTES_CONTINUATION_INDENT,
                     break_long_words=False,
                     break_on_hyphens=False,
                 ),
@@ -441,8 +432,8 @@ class FlextInfraUtilitiesRelease:
                 notes_path=notes_path,
             )
         except OSError as exc:
-            return flext_infra.r[bool].fail_op("changelog update", exc)
-        return flext_infra.r[bool].ok(value=True)
+            return r[bool].fail_op("changelog update", exc)
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _write_changelog_files(
@@ -453,13 +444,13 @@ class FlextInfraUtilitiesRelease:
         notes_path: Path,
     ) -> None:
         """Write the docs changelog plus the latest and tagged release notes."""
-        docs = repository_root / flext_infra.c.Infra.DIR_DOCS
+        docs = repository_root / c.Infra.DIR_DOCS
         changelog_path = docs / "CHANGELOG.md"
         latest_path = docs / "releases" / "latest.md"
         tagged_path = docs / "releases" / f"{tag}.md"
-        notes_text = notes_path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+        notes_text = notes_path.read_text(encoding=c.DEFAULT_ENCODING)
         existing = (
-            changelog_path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+            changelog_path.read_text(encoding=c.DEFAULT_ENCODING)
             if changelog_path.exists()
             else "# Changelog\n\n"
         )
@@ -469,10 +460,10 @@ class FlextInfraUtilitiesRelease:
             tag=tag,
         )
         changelog_path.parent.mkdir(parents=True, exist_ok=True)
-        u.write_file(changelog_path, updated, encoding=flext_infra.c.DEFAULT_ENCODING)
+        u.write_file(changelog_path, updated, encoding=c.DEFAULT_ENCODING)
         latest_path.parent.mkdir(parents=True, exist_ok=True)
-        u.write_file(latest_path, notes_text, encoding=flext_infra.c.DEFAULT_ENCODING)
-        u.write_file(tagged_path, notes_text, encoding=flext_infra.c.DEFAULT_ENCODING)
+        u.write_file(latest_path, notes_text, encoding=c.DEFAULT_ENCODING)
+        u.write_file(tagged_path, notes_text, encoding=c.DEFAULT_ENCODING)
         u.fetch_logger(__name__).info(
             "release_changelog_written",
             path=str(changelog_path),
@@ -531,7 +522,7 @@ class FlextInfraUtilitiesRelease:
         for name, path in targets:
             declared = cls._release_runtime_dependencies(path)
             if declared.failure:
-                return flext_infra.r[Sequence[Sequence[str]]].from_failure(declared)
+                return r[Sequence[Sequence[str]]].from_failure(declared)
             # A dependency outside the selection is not an edge: it is already
             # on the index or out of scope, and treating it as an edge would
             # deadlock the graph on a package this release never publishes.
@@ -555,29 +546,29 @@ class FlextInfraUtilitiesRelease:
             The runtime dependency names declared by one project.
 
         """
-        pyproject = path / flext_infra.c.PYPROJECT_FILENAME
+        pyproject = path / c.PYPROJECT_FILENAME
         if not pyproject.is_file():
-            return flext_infra.r[Sequence[str]].fail(
-                f"release project has no {flext_infra.c.PYPROJECT_FILENAME}: {path}",
+            return r[Sequence[str]].fail(
+                f"release project has no {c.PYPROJECT_FILENAME}: {path}",
             )
         document = u.Cli.toml_read_document(pyproject)
         if document.failure:
-            return flext_infra.r[Sequence[str]].from_failure(document)
+            return r[Sequence[str]].from_failure(document)
         payload = u.Cli.toml_as_mapping(document.value)
-        project = payload.get(flext_infra.c.Infra.PROJECT) if payload else None
+        project = payload.get(c.Infra.PROJECT) if payload else None
         if not isinstance(project, Mapping):
-            return flext_infra.r[Sequence[str]].ok(())
-        requirements = project.get(flext_infra.c.Infra.DEPENDENCIES)
+            return r[Sequence[str]].ok(())
+        requirements = project.get(c.Infra.DEPENDENCIES)
         if not isinstance(requirements, Sequence) or isinstance(requirements, str):
-            return flext_infra.r[Sequence[str]].ok(())
-        return flext_infra.r[Sequence[str]].ok(
+            return r[Sequence[str]].ok(())
+        return r[Sequence[str]].ok(
             tuple(
                 sorted({
                     name
                     for requirement in requirements
                     if isinstance(requirement, str)
                     and (
-                        name := _utilities.FlextInfraUtilitiesDependencies.dep_name(
+                        name := FlextInfraUtilitiesDependencies.dep_name(
                             requirement,
                         )
                     )
@@ -597,10 +588,10 @@ class FlextInfraUtilitiesRelease:
         try:
             parsed = Version(version)
         except InvalidVersion as exc:
-            return flext_infra.r[str].fail_op("parse internal dependency version", exc)
+            return r[str].fail_op("parse internal dependency version", exc)
         if parsed.major == 0:
-            return flext_infra.r[str].ok(f"~={version}")
-        return flext_infra.r[str].ok(f">={version},<{parsed.major + 1}")
+            return r[str].ok(f"~={version}")
+        return r[str].ok(f">={version},<{parsed.major + 1}")
 
     @staticmethod
     def release_identity_verdict(
@@ -615,18 +606,18 @@ class FlextInfraUtilitiesRelease:
         name, raw_version = identity
         project, version = expectation.project, expectation.version
         if name is None or canonicalize_name(name) != canonicalize_name(project):
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"artifact Name mismatch: expected {project}, found {name}"
             )
         try:
             expected, actual = Version(version), Version(raw_version)
         except InvalidVersion as exc:
-            return flext_infra.r[bool].fail_op("validate artifact Version", exc)
+            return r[bool].fail_op("validate artifact Version", exc)
         if actual != expected:
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"artifact Version mismatch: expected {expected}, found {actual}",
             )
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def release_requirement_pins_verdict(
@@ -642,25 +633,23 @@ class FlextInfraUtilitiesRelease:
             try:
                 requirement = Requirement(text)
             except InvalidRequirement as exc:
-                return flext_infra.r[bool].fail_op("parse artifact requirement", exc)
+                return r[bool].fail_op("parse artifact requirement", exc)
             dependency = canonicalize_name(requirement.name)
             # A direct reference is source-declared; only fleet pins derive.
             if requirement.url is not None or not dependency.startswith(
-                flext_infra.c.Infra.PKG_PREFIX_HYPHEN,
+                c.Infra.PKG_PREFIX_HYPHEN,
             ):
                 continue
             pin = (
                 cls.release_specifier(versions[dependency])
                 if dependency in versions
-                else flext_infra.r[str].fail(
-                    f"internal dependency version unknown: {dependency}"
-                )
+                else r[str].fail(f"internal dependency version unknown: {dependency}")
             )
             if pin.failure or str(requirement.specifier) != pin.value:
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     f"artifact contains unpinned FLEXT dependency: {text}",
                 )
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def release_pinned_requirement(
@@ -672,13 +661,13 @@ class FlextInfraUtilitiesRelease:
             The rendered text and whether it keeps a direct reference.
 
         """
-        result_type = flext_infra.r[tuple[str, bool]]
+        result_type = r[tuple[str, bool]]
         try:
             parsed = Requirement(requirement)
         except InvalidRequirement as exc:
             return result_type.fail_op("parse release requirement", exc)
         name = canonicalize_name(parsed.name)
-        if not name.startswith(flext_infra.c.Infra.PKG_PREFIX_HYPHEN):
+        if not name.startswith(c.Infra.PKG_PREFIX_HYPHEN):
             return result_type.ok((requirement.strip(), parsed.url is not None))
         if name not in versions:
             return result_type.fail(

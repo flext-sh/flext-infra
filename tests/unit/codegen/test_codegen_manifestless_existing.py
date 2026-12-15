@@ -10,9 +10,9 @@ from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
 import flext_infra
-from flext_infra import _typings, config, infra
+from flext_infra import config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, e, m, p, tm, u
+from tests import c, e, m, p, t, tm, u
 
 
 # Exemplar: conform materializes a full managed tree on disk, so the render
@@ -38,10 +38,8 @@ class TestsFlextInfraCodegenManifestlessExisting:
         # Git source is a source-less internal dependency, which conform
         # refuses loudly by design.
         custom_dev_requirement = 'custom-dev-tool>=0.1; python_version < "3.0"'
-        pyproject_payload = (
-            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
-                u.Tests.toml_payload(pyproject_source),
-            )
+        pyproject_payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
+            u.Tests.toml_payload(pyproject_source),
         )
         dev_groups = u.Cli.toml_mapping_ensure_table(
             pyproject_payload,

@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import _typings, c, m, p, r, u
+from flext_infra import c, config, m, p, r, t, u
 from flext_infra.deps._modernizer import FlextInfraPyprojectModernizerTooling
 
 
@@ -147,9 +146,7 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
             return result_type.ok(2)
         found = u.Infra.find_all_pyproject_files(
             self.root,
-            skip_dirs=frozenset(
-                (flext_infra.config).Infra.codegen.pyproject_scan_excluded_dirs
-            ),
+            skip_dirs=frozenset(config.Infra.codegen.pyproject_scan_excluded_dirs),
             project_paths=(
                 tuple(path / c.PYPROJECT_FILENAME for path in project_paths.value)
                 if source_migration is not None
@@ -339,7 +336,7 @@ class FlextInfraPyprojectModernizerRun(FlextInfraPyprojectModernizerTooling):
         canonical_dev: Sequence[str] = (
             ()
             if source_migration is not None or root_state.failure
-            else _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(
+            else t.Infra.STR_SEQ_ADAPTER.validate_python(
                 u.Infra.canonical_dev_dependencies_from_payload(
                     root_state.value.payload
                 ),

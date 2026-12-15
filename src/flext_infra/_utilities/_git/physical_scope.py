@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra._utilities import _git
+from git import Repo
+from git.repo.fun import is_git_dir
+
+from flext_infra import c
 
 
 class FlextInfraUtilitiesGitPhysicalScope:
@@ -31,11 +33,9 @@ class FlextInfraUtilitiesGitPhysicalScope:
             message = f"mutation scope is not a physical directory: {root}"
             raise ValueError(message)
         for candidate in (resolved, *resolved.parents):
-            marker = candidate / flext_infra.c.Infra.GIT_DIR
+            marker = candidate / c.Infra.GIT_DIR
             if marker.exists() or marker.is_symlink():
-                with _git.FlextInfraGitNative.git.Repo(
-                    candidate, search_parent_directories=False
-                ) as repo:
+                with Repo(candidate, search_parent_directories=False) as repo:
                     if (
                         repo.bare
                         or repo.working_tree_dir is None
@@ -47,7 +47,7 @@ class FlextInfraUtilitiesGitPhysicalScope:
                         )
                         raise ValueError(message)
                     return resolved, Path(repo.git_dir).resolve()
-            if _git.FlextInfraGitNative.fun.is_git_dir(candidate):
+            if is_git_dir(candidate):
                 message = (
                     "mutation scope belongs to Git storage rather than a "
                     f"worktree: {root}"
@@ -67,9 +67,9 @@ class FlextInfraUtilitiesGitPhysicalScope:
         directory = (
             git_dir
             if git_dir is not None
-            else scope_root / flext_infra.c.Infra.TRANSACTION_STATE_DIRNAME
+            else scope_root / c.Infra.TRANSACTION_STATE_DIRNAME
         )
-        return directory / flext_infra.c.Infra.MUTATION_LOCK_NAME
+        return directory / c.Infra.MUTATION_LOCK_NAME
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitPhysicalScope"]

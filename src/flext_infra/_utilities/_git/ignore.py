@@ -6,19 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from itertools import pairwise
 from operator import itemgetter
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, p
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
+from flext_infra import FlextInfraConfig, c, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
 
 
 class FlextInfraUtilitiesGitignore:
@@ -33,7 +32,7 @@ class FlextInfraUtilitiesGitignore:
 
         """
         return (
-            flext_infra.FlextInfraConfig.ssot_config_dir().parent
+            FlextInfraConfig.ssot_config_dir().parent
             / "templates"
             / codegen.templates.root
         ).resolve()
@@ -66,8 +65,8 @@ class FlextInfraUtilitiesGitignore:
             # inside the engine's own tree only. Installed environments are
             # never consulted, where divergent member libraries would leak in
             # as artifact sources.
-            engine_root = flext_infra.FlextInfraConfig.ssot_config_dir().parent.parent
-            package = _utilities.FlextInfraUtilitiesDiscovery.declared_package_dir(
+            engine_root = FlextInfraConfig.ssot_config_dir().parent.parent
+            package = FlextInfraUtilitiesDiscovery.declared_package_dir(
                 entry.source_package,
                 search_paths=(str(engine_root),),
             )
@@ -109,7 +108,7 @@ class FlextInfraUtilitiesGitignore:
     def render_project_gitignore(
         codegen: p.Infra.CodegenConfigSpec,
         *,
-        profile: flext_infra.c.Infra.MakeProfile,
+        profile: c.Infra.MakeProfile,
         project_name: str,
         workspace: p.Infra.WorkspaceSpec | None = None,
         project_dir: Path | None = None,
@@ -127,29 +126,29 @@ class FlextInfraUtilitiesGitignore:
             (
                 item
                 for item in codegen.templates.entries
-                if item.destination == flext_infra.c.Infra.GITIGNORE
+                if item.destination == c.Infra.GITIGNORE
             ),
             None,
         )
         if entry is None:
-            return flext_infra.r[str].fail(
+            return r[str].fail(
                 "gitignore template is missing from codegen configuration",
             )
         if entry.source is None:
-            return flext_infra.r[str].fail(
+            return r[str].fail(
                 "gitignore codegen entry must declare a render template source",
             )
         templates_root = FlextInfraUtilitiesGitignore.codegen_templates_root(codegen)
         project_patterns: Sequence[str] = ()
         preserved_blocks: tuple[p.Infra.ProjectGitignorePreservedBlock, ...] = ()
         if project_dir is not None:
-            managed = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            managed = FlextInfraUtilitiesProjectManagedArtifacts
             resolved = managed.load_project_managed_artifacts(project_dir)
             if resolved.failure:
-                return flext_infra.r[str].from_failure(resolved)
+                return r[str].from_failure(resolved)
             project_patterns = resolved.value.artifacts.Gitignore.patterns
             preserved_blocks = resolved.value.artifacts.Gitignore.preserved_blocks
-        context = flext_infra.m.Infra.GitignoreRenderSpec.model_validate({
+        context = m.Infra.GitignoreRenderSpec.model_validate({
             "gitignore_sections": (
                 FlextInfraUtilitiesGitignore.gitignore_sections(
                     codegen,
@@ -165,7 +164,7 @@ class FlextInfraUtilitiesGitignore:
             return rendered
         suffix = FlextInfraUtilitiesGitignore.gitignore_runtime_suffix(codegen)
         if suffix.failure:
-            return flext_infra.r[str].from_failure(suffix)
+            return r[str].from_failure(suffix)
         return FlextInfraUtilitiesGitignore.preserve_project_gitignore_blocks(
             rendered.value,
             project_dir,
@@ -188,27 +187,27 @@ class FlextInfraUtilitiesGitignore:
 
         """
         if not blocks:
-            return flext_infra.r[str].ok(rendered)
+            return r[str].ok(rendered)
 
-        destination = project_dir / flext_infra.c.Infra.GITIGNORE
+        destination = project_dir / c.Infra.GITIGNORE
         markers = frozenset(
             marker for block in blocks for marker in (block.begin, block.end)
         )
         if any(line in markers for line in rendered.splitlines()):
-            return flext_infra.r[str].fail(
+            return r[str].fail(
                 f"generated gitignore claims a declared external block: {destination}",
             )
         snapshot = u.Cli.atomic_read_binary_file_state(destination, required=False)
         if snapshot.failure:
-            return flext_infra.r[str].from_failure(snapshot)
+            return r[str].from_failure(snapshot)
         content = snapshot.value.content
         if content is None:
-            return flext_infra.r[str].ok(rendered)
+            return r[str].ok(rendered)
         if runtime_suffix and not rendered.endswith(runtime_suffix):
             error = ValueError(
                 f"generated gitignore lacks its declared runtime policy: {destination}",
             )
-            return flext_infra.r[str].fail(str(error), exception=error)
+            return r[str].fail(str(error), exception=error)
         prefix = rendered.removesuffix(runtime_suffix) if runtime_suffix else rendered
         composed = FlextInfraUtilitiesGitignore._compose_preserved_blocks(
             prefix,
@@ -236,7 +235,7 @@ class FlextInfraUtilitiesGitignore:
         if composed.failure or not runtime_suffix:
             return composed
         separator = "" if composed.value.endswith("\n\n") else "\n"
-        return flext_infra.r[str].ok(composed.value + separator + runtime_suffix)
+        return r[str].ok(composed.value + separator + runtime_suffix)
 
     @staticmethod
     def gitignore_runtime_suffix(codegen: p.Infra.CodegenConfigSpec) -> p.Result[str]:
@@ -248,21 +247,21 @@ class FlextInfraUtilitiesGitignore:
         """
         sections = FlextInfraUtilitiesGitignore._runtime_gitignore_sections(codegen)
         if not sections:
-            return flext_infra.r[str].ok("")
+            return r[str].ok("")
         entry = next(
             (
                 item
                 for item in codegen.templates.entries
-                if item.destination == flext_infra.c.Infra.GITIGNORE
+                if item.destination == c.Infra.GITIGNORE
             ),
             None,
         )
         if entry is None or entry.source is None:
             error = ValueError("gitignore rendering source is not declared")
-            return flext_infra.r[str].fail(str(error), exception=error)
+            return r[str].fail(str(error), exception=error)
         return u.Cli.template_render(
             FlextInfraUtilitiesGitignore.codegen_templates_root(codegen) / entry.source,
-            flext_infra.m.Infra.GitignoreRenderSpec.model_validate({
+            m.Infra.GitignoreRenderSpec.model_validate({
                 "gitignore_sections": (sections)
             }),
         )
@@ -285,10 +284,10 @@ class FlextInfraUtilitiesGitignore:
             if text in found:
                 found[text].append(index)
             elif any(text.startswith(marker) for marker in markers):
-                return flext_infra.r[MutableMapping[str, list[int]]].fail(
+                return r[MutableMapping[str, list[int]]].fail(
                     f"malformed gitignore preserved marker: {destination}: {text!r}",
                 )
-        return flext_infra.r[MutableMapping[str, list[int]]].ok(found)
+        return r[MutableMapping[str, list[int]]].ok(found)
 
     @staticmethod
     def _block_sections(
@@ -310,7 +309,7 @@ class FlextInfraUtilitiesGitignore:
             if not begins and not ends:
                 continue
             if len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]:
-                return flext_infra.r[tuple[tuple[int, int, str], ...]].fail(
+                return r[tuple[tuple[int, int, str], ...]].fail(
                     f"ambiguous gitignore preserved block "
                     f"{block.begin!r}: {destination}",
                 )
@@ -321,10 +320,10 @@ class FlextInfraUtilitiesGitignore:
             ))
         sections.sort(key=itemgetter(0))
         if any(previous[1] >= current[0] for previous, current in pairwise(sections)):
-            return flext_infra.r[tuple[tuple[int, int, str], ...]].fail(
+            return r[tuple[tuple[int, int, str], ...]].fail(
                 f"overlapping gitignore preserved blocks: {destination}",
             )
-        return flext_infra.r[tuple[tuple[int, int, str], ...]].ok(tuple(sections))
+        return r[tuple[tuple[int, int, str], ...]].ok(tuple(sections))
 
     @staticmethod
     def _compose_preserved_blocks(
@@ -340,14 +339,14 @@ class FlextInfraUtilitiesGitignore:
             The resulting ``p.Result[str]``.
 
         """
-        lines = content.decode(flext_infra.c.DEFAULT_ENCODING).splitlines(keepends=True)
+        lines = content.decode(c.DEFAULT_ENCODING).splitlines(keepends=True)
         located = FlextInfraUtilitiesGitignore._locate_block_markers(
             lines,
             markers,
             destination,
         )
         if located.failure:
-            return flext_infra.r[str].from_failure(located)
+            return r[str].from_failure(located)
         sections = FlextInfraUtilitiesGitignore._block_sections(
             blocks,
             located.value,
@@ -355,7 +354,7 @@ class FlextInfraUtilitiesGitignore:
             destination,
         )
         if sections.failure:
-            return flext_infra.r[str].from_failure(sections)
+            return r[str].from_failure(sections)
         composed = rendered
         for _, _, external in sections.value:
             if composed and not composed.endswith("\n"):
@@ -363,13 +362,13 @@ class FlextInfraUtilitiesGitignore:
             if composed and not composed.endswith("\n\n"):
                 composed += "\n"
             composed += external
-        return flext_infra.r[str].ok(composed)
+        return r[str].ok(composed)
 
     @staticmethod
     def gitignore_sections(
         codegen: p.Infra.CodegenConfigSpec,
         *,
-        profile: flext_infra.c.Infra.MakeProfile,
+        profile: c.Infra.MakeProfile,
         project_name: str | None = None,
         workspace: p.Infra.WorkspaceSpec | None = None,
         project_patterns: Sequence[str] = (),
@@ -400,10 +399,7 @@ class FlextInfraUtilitiesGitignore:
         # descends far enough to reach the subproject itself. Only the
         # workspace root carries that policy; a subproject never does.
         member_patterns: list[str] = []
-        if (
-            workspace is not None
-            and profile is flext_infra.c.Infra.MakeProfile.WORKSPACE
-        ):
+        if workspace is not None and profile is c.Infra.MakeProfile.WORKSPACE:
             for declared_repository in workspace.subprojects:
                 parts = declared_repository.path.as_posix().strip("/").split("/")
                 # Every ancestor is unignored so git can descend into the
@@ -418,7 +414,7 @@ class FlextInfraUtilitiesGitignore:
                         member_patterns.append(pattern)
         if member_patterns:
             sections.append(
-                flext_infra.m.Infra.ScaffoldGitignoreSectionSpec(
+                m.Infra.ScaffoldGitignoreSectionSpec(
                     name="WHITELIST: governed workspace subprojects (derived)",
                     patterns=tuple(member_patterns),
                 ),
@@ -427,8 +423,8 @@ class FlextInfraUtilitiesGitignore:
             override = codegen.layout.project_overrides.get(project_name)
             if override is not None and override.gitignore_additions:
                 sections.append(
-                    flext_infra.m.Infra.ScaffoldGitignoreSectionSpec(
-                        name=flext_infra.c.Infra.GITIGNORE_LAYOUT_SECTION_NAME,
+                    m.Infra.ScaffoldGitignoreSectionSpec(
+                        name=c.Infra.GITIGNORE_LAYOUT_SECTION_NAME,
                         patterns=override.gitignore_additions,
                     ),
                 )
@@ -437,8 +433,8 @@ class FlextInfraUtilitiesGitignore:
             # know (local caches, generated runtime state); they are declared in
             # its own config/*.yaml and appended as one derived section.
             sections.append(
-                flext_infra.m.Infra.ScaffoldGitignoreSectionSpec(
-                    name=flext_infra.c.Infra.GITIGNORE_PROJECT_SECTION_NAME,
+                m.Infra.ScaffoldGitignoreSectionSpec(
+                    name=c.Infra.GITIGNORE_PROJECT_SECTION_NAME,
                     patterns=tuple(project_patterns),
                 ),
             )
@@ -464,7 +460,7 @@ class FlextInfraUtilitiesGitignore:
         )
         if local_projections:
             return (
-                flext_infra.m.Infra.ScaffoldGitignoreSectionSpec(
+                m.Infra.ScaffoldGitignoreSectionSpec(
                     name="RUNTIME: local projections (derived)",
                     patterns=local_projections,
                 ),

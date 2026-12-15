@@ -77,7 +77,7 @@ class FlextInfraRefactorCensusProject(
                     self._violation(
                         item,
                         kind="unused",
-                        description="Object has no production consumers",
+                        description="Object has no non-definition references",
                     ),
                 )
             if (

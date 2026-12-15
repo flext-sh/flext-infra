@@ -25,10 +25,11 @@ from rope.base.project import NoProject, Project
 from rope.base.resourceobserver import ChangeIndicator
 from rope.base.resources import File, Folder
 
-import flext_infra
-from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope
-from flext_infra._utilities._rope import FlextInfraRopeNativeProject
+from flext_infra import c, config, m, p, t
+from flext_infra._utilities._rope import (
+    FlextInfraRopeNativeProject,
+    FlextInfraUtilitiesRopeRuntime,
+)
 
 
 class FlextInfraRopeProject(FlextInfraRopeNativeProject):
@@ -47,7 +48,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         """
         with (
             super().frozen_layout(),
-            _rope.FlextInfraUtilitiesRopeRuntime.annotation_alias_context(),
+            FlextInfraUtilitiesRopeRuntime.annotation_alias_context(),
         ):
             yield self
 
@@ -746,11 +747,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         if not isinstance(files, self.OverlayFiles):
             return
         files.rescan()
-        _rope.FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
+        FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._invalidate_source_finders()
-        (_rope.FlextInfraUtilitiesRopeRuntime).project_core(
-            self
-        ).module_cache.forget_all_data()
+        FlextInfraUtilitiesRopeRuntime.project_core(self).module_cache.forget_all_data()
 
     @property
     def source_plans(self) -> tuple[p.Infra.CodegenFilePlan, ...]:
@@ -846,7 +845,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     for path, source in analysis_files.items()
                 },
             )
-            with _rope.FlextInfraUtilitiesRopeRuntime.annotation_alias_context():
+            with FlextInfraUtilitiesRopeRuntime.annotation_alias_context():
                 yield self
         finally:
             primary = sys.exception()
@@ -909,7 +908,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             before != after for _, before, after in changed
         )
         if changed_epoch:
-            _rope.FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
+            FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
             self._invalidate_source_finders()
@@ -918,7 +917,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             # conclusions belong to that epoch; retaining their ASTs is safe,
             # retaining those conclusions is not. Relative lookups need this
             # too, although they are absent from the absolute finder memo.
-            _rope.FlextInfraUtilitiesRopeRuntime.project_core(
+            FlextInfraUtilitiesRopeRuntime.project_core(
                 self
             ).module_cache.forget_all_data()
 
@@ -1063,14 +1062,14 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
         """
         lookup_anchor = path not in {
-            path / root for root in flext_infra.config.Infra.source_scan.roots
+            path / root for root in config.Infra.source_scan.roots
         } and (
             path == Path(self.root.real_path)
             or self.source_query(path / c.PYPROJECT_FILENAME, "isfile")
         )
         source_names = frozenset(
             Path(root).parts[0]
-            for root in flext_infra.config.Infra.source_scan.roots
+            for root in config.Infra.source_scan.roots
             if Path(root).parts
         )
         files_view = self.fscommands
@@ -1393,7 +1392,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         super()._init_other_parts()
         self._source_view_lock = RLock()
         if isinstance(self.fscommands, self.OverlayFiles):
-            core = _rope.FlextInfraUtilitiesRopeRuntime.project_core(self)
+            core = FlextInfraUtilitiesRopeRuntime.project_core(self)
             core.observer.timekeeper = self.OverlayChangeIndicator(self.fscommands)
 
 

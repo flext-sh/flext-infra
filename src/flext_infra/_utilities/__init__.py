@@ -156,6 +156,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.pytest_suite_stop import (
         FlextInfraUtilitiesPytestSuiteStop,
     )
+    from flext_infra._utilities.pytest_surface import FlextInfraUtilitiesPytest
     from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
     from flext_infra._utilities.qualified_names import FlextInfraUtilitiesQualifiedNames
     from flext_infra._utilities.refactor import FlextInfraUtilitiesRefactor
@@ -257,6 +258,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
+    "FlextInfraUtilitiesPytest": ".pytest_surface",
     "FlextInfraUtilitiesPytestCollection": ".pytest_collection",
     "FlextInfraUtilitiesPytestConfigDependencies": ".pytest_config_dependencies",
     "FlextInfraUtilitiesPytestPlugin": ".pytest_plugin",
@@ -347,6 +349,7 @@ __all__ = (
     "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
+    "FlextInfraUtilitiesPytest",
     "FlextInfraUtilitiesPytestCollection",
     "FlextInfraUtilitiesPytestConfigDependencies",
     "FlextInfraUtilitiesPytestPlugin",

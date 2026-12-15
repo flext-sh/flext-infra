@@ -9,16 +9,64 @@ from __future__ import annotations
 import ast
 import textwrap
 from collections.abc import Mapping, MutableSequence, Sequence
+from difflib import SequenceMatcher
 from operator import itemgetter
 from pathlib import Path
 
-from flext_infra import _utilities, c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesDiscovery, _rope
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeBase
+from flext_infra import c, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeBase,
+)
 
 
 class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
     """Text-oriented helpers shared by Rope-backed refactors."""
+
+    @staticmethod
+    def source_content_rewrites(
+        original: str,
+        updated: str,
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Bound character comparisons to lines that changed.
+
+        Returns:
+            Ordered edits that turn the original source into the updated source.
+
+        """
+        before = original.splitlines(keepends=True)
+        after = updated.splitlines(keepends=True)
+        offsets = [0]
+        for line in before:
+            offsets.append(offsets[-1] + len(line))
+        updated_offsets = [0]
+        for line in after:
+            updated_offsets.append(updated_offsets[-1] + len(line))
+        rewrites: list[p.Infra.SourceRewrite] = []
+        for kind, first, last, updated_first, updated_last in SequenceMatcher(
+            a=before, b=after, autojunk=False
+        ).get_opcodes():
+            if kind == "equal":
+                continue
+            base, new_base = offsets[first], updated_offsets[updated_first]
+            old_block = original[base : offsets[last]]
+            new_block = updated[new_base : updated_offsets[updated_last]]
+            rewrites.extend(
+                m.Infra.SourceRewrite(
+                    start=base + start,
+                    end=base + end,
+                    text=new_block[updated_start:updated_end],
+                )
+                for inner, start, end, updated_start, updated_end in SequenceMatcher(
+                    a=old_block, b=new_block, autojunk=False
+                ).get_opcodes()
+                if inner != "equal"
+            )
+        return tuple(rewrites)
 
     @classmethod
     def source_class_fields(
@@ -37,7 +85,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: A direct field has competing annotated declarations.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Class field declarations require a native source module"
@@ -78,7 +126,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: Rope reports competing return-annotation roots.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Return annotations require a native source module"
@@ -116,7 +164,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             ValueError: A parameter has competing native annotation roots.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Parameter annotations require a native source module"
@@ -180,7 +228,7 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             TypeError: The declaring module is not a native source module.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         module = owner.get_module()
         if not runtime.source_module(module):
             message = "Type parameters require a native source module"
@@ -383,16 +431,14 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
             TypeError: If the resource is not a Rope file resource.
 
         """
-        if not _rope.FlextInfraUtilitiesRopeRuntime.file_resource(resource):
+        if not FlextInfraUtilitiesRopeRuntime.file_resource(resource):
             msg = f"expected a Rope file resource: {resource.path}"
             raise TypeError(msg)
         source: str = resource.read()
         for start, end, replacement in sorted(changes, key=itemgetter(0), reverse=True):
             source = source[:start] + replacement + source[end:]
         if apply and source != resource.read():
-            (
-                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-            ).contained_write_targets(
+            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
                 Path(rope_project.root.real_path), (Path(resource.real_path),)
             )
             resource.write(source)

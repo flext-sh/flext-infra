@@ -7,14 +7,18 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities
-from flext_infra._utilities import FlextInfraUtilitiesProjectRoot, _git
-
-if TYPE_CHECKING:
-    from flext_infra import p
+from flext_infra import c, config, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesMiseBinary,
+    FlextInfraUtilitiesProcess,
+    FlextInfraUtilitiesProjectRoot,
+)
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitMutationScope,
+    FlextInfraUtilitiesGitSemanticRefs,
+    FlextInfraUtilitiesGitWorktreeRoots,
+)
 
 
 class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
@@ -28,11 +32,11 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The elected physical root or the original discovery failure.
 
         """
-        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=project_root),
+        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+            m.Infra.GitRepoRequest(repo_root=project_root),
         )
         if identity.failure:
-            return flext_infra.r[Path].from_failure(identity)
+            return r[Path].from_failure(identity)
         git_root = identity.value.repository_root.resolve()
         submitted = project_root.expanduser().resolve()
         project = cls.nearest_project_root(git_root, submitted) or git_root
@@ -46,36 +50,33 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The declared runtime owner or the original discovery failure.
 
         """
-        runtime = _git.FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=project_root)
+        runtime = FlextInfraUtilitiesGitWorktreeRoots.git_repository_root(
+            m.Infra.GitRepoRequest(repo_root=project_root)
         )
         if runtime.failure:
-            return flext_infra.r[Path].from_failure(runtime)
+            return r[Path].from_failure(runtime)
         attached = runtime.value.repository_root.resolve()
-        if (
-            attached != git_root
-            and (attached / flext_infra.c.PYPROJECT_FILENAME).is_file()
-        ):
+        if attached != git_root and (attached / c.PYPROJECT_FILENAME).is_file():
             declarations = (
-                _git.FlextInfraUtilitiesGitWorktreeRoots
-            ).git_submodule_declarations(attached)
+                FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(attached)
+            )
             if declarations.failure:
-                return flext_infra.r[Path].from_failure(declarations)
+                return r[Path].from_failure(declarations)
             if not any(
                 (attached / member.path).resolve() == git_root
                 for member in declarations.value
             ):
-                return flext_infra.r[Path].fail(
+                return r[Path].fail(
                     f"attached runtime has no original member declaration: {git_root}"
                 )
-            return flext_infra.r[Path].ok(attached)
+            return r[Path].ok(attached)
         scope = cls._native_resolution_scope(project_root, git_root)
         if scope.failure:
-            return flext_infra.r[Path].from_failure(scope)
+            return r[Path].from_failure(scope)
         return (
             cls._native_resolution_owner(project_root, scope.value)
             if scope.value != project_root
-            else flext_infra.r[Path].ok(project_root)
+            else r[Path].ok(project_root)
         )
 
     @classmethod
@@ -93,12 +94,12 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
                 parent
                 for parent in project_root.parents
                 if (project_root == git_root or parent.is_relative_to(git_root))
-                and (parent / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                and (parent / c.PYPROJECT_FILENAME).is_file()
             ),
             None,
         )
         if enclosing is None:
-            return flext_infra.r[Path].ok(project_root)
+            return r[Path].ok(project_root)
         return cls._enclosing_git_scope(project_root, enclosing)
 
     @staticmethod
@@ -109,16 +110,16 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The containing Git scope or the original ownership failure.
 
         """
-        result_type = flext_infra.r[Path]
-        ownership = _git.FlextInfraUtilitiesGitMutationScope.git_mutation_scope(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=enclosing),
+        result_type = r[Path]
+        ownership = FlextInfraUtilitiesGitMutationScope.git_mutation_scope(
+            m.Infra.GitRepoRequest(repo_root=enclosing),
         )
         if ownership.failure:
             return result_type.from_failure(ownership)
         if ownership.value.git_dir is None:
             return result_type.ok(project_root)
-        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=enclosing),
+        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+            m.Infra.GitRepoRequest(repo_root=enclosing),
         )
         if identity.failure:
             return result_type.from_failure(identity)
@@ -128,9 +129,7 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
                 "native association is outside its containing Git repository",
             )
         return result_type.ok(
-            scope
-            if (scope / flext_infra.c.PYPROJECT_FILENAME).is_file()
-            else enclosing,
+            scope if (scope / c.PYPROJECT_FILENAME).is_file() else enclosing,
         )
 
     @staticmethod
@@ -147,26 +146,26 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
             The authenticated native owner or the original discovery failure.
 
         """
-        result_type = flext_infra.r[Path]
-        identity = _git.FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=reader_root),
+        result_type = r[Path]
+        identity = FlextInfraUtilitiesGitSemanticRefs.git_show_toplevel(
+            m.Infra.GitRepoRequest(repo_root=reader_root),
         )
         if identity.failure:
             return result_type.from_failure(identity)
         git_root = identity.value.repository_root.resolve()
-        binary = _utilities.FlextInfraUtilitiesMiseBinary.managed_mise_binary(
-            flext_infra.c.Infra.UV, project_root
+        binary = FlextInfraUtilitiesMiseBinary.managed_mise_binary(
+            c.Infra.UV, project_root
         )
         if binary.failure:
             return result_type.from_failure(binary)
-        discovered = _utilities.FlextInfraUtilitiesProcess.native_probe(
+        discovered = FlextInfraUtilitiesProcess.native_probe(
             (str(binary.value), "workspace", "dir", "--project", str(project_root)),
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 check=False,
                 cwd=project_root,
-                timeout=flext_infra.c.Infra.TIMEOUT_SHORT,
-                env={"MISE_AUTO_INSTALL": flext_infra.c.ParserBooleanToken.ZERO},
-                remove_env_keys=flext_infra.config.Infra.codegen.make.native_environment_unset,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
+                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
             ),
         )
         if discovered.failure:

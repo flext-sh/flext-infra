@@ -15,21 +15,15 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
+from collections.abc import Sequence
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import c
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p
+from flext_infra import c, p, settings
 
 
 class FlextInfraUtilitiesDerivationCache:
@@ -43,7 +37,7 @@ class FlextInfraUtilitiesDerivationCache:
             The cache directory below the Infra work directory.
 
         """
-        path = flext_infra.settings.work_dir / cache.value
+        path = settings.work_dir / cache.value
         u.Cli.ensure_dir(path).unwrap()
         return path
 
@@ -217,15 +211,6 @@ class FlextInfraUtilitiesDerivationCache:
             ).splitlines()
             if line.strip() and Path(line.strip()).is_dir()
         )
-        if not roots and (origin := installed.origin) is not None:
-            # Setuptools' editable finder installs executable .pth lines.
-            # Resolve its declared top-level packages without executing the finder.
-            project = Path.from_uri(origin.url)
-            roots = sorted(
-                project / name
-                for name in (installed.read_text("top_level.txt") or "").splitlines()
-                if name.isidentifier() and (project / name).is_dir()
-            )
         if not roots:
             msg = f"editable distribution names no source directory: {installed.name}"
             raise ValueError(msg)

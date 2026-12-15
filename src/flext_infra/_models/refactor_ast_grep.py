@@ -10,12 +10,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
 
-from flext_cli import m
-from flext_core import u
+from flext_cli import m, u
 from typing_extensions import TypeForm
 
 from flext_infra import c, t
-from flext_infra._models import FlextInfraModelsBase
+from flext_infra._models import FlextInfraModelsBase, FlextInfraModelsCodemod
 
 
 class FlextInfraModelsRefactorGrep:
@@ -41,6 +40,10 @@ class FlextInfraModelsRefactorGrep:
             bool,
             m.Field(description="Whether the rule declares an automated fix"),
         ]
+        native_contract: Annotated[
+            FlextInfraModelsCodemod.RopeContractRule | None,
+            m.Field(description="Native contract from its authenticated catalog"),
+        ] = None
         owned_path_suffix: Annotated[
             Literal[".pyi"] | None,
             m.Field(
@@ -140,6 +143,7 @@ class FlextInfraModelsRefactorGrep:
             """
             if self.owned_path_suffix is not None and any((
                 self.fixable,
+                self.native_contract,
                 self.owner,
                 self.consumers_of,
                 self.relocation,
@@ -207,6 +211,13 @@ class FlextInfraModelsRefactorGrep:
                 ),
             ),
         ] = None
+        catalogue_inputs: Annotated[
+            tuple[m.Cli.AtomicFileState, ...],
+            m.Field(
+                exclude=True,
+                description="Original native catalogs authenticated by this rule plan",
+            ),
+        ] = ()
 
     class CodemodPackageExportsFacts(FlextInfraModelsBase.FrozenArbitrary):
         """What each package of one project publishes, where it lives, what it holds."""

@@ -9,9 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, cast, override
 
-import flext_infra
-from flext_infra import c, m, p, r, s, t, u
-from flext_infra.codegen import _conform
+from flext_infra import c, config, m, p, r, s, t, u
+from flext_infra.codegen._conform import FlextInfraCodegenConformExecute
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -119,9 +118,7 @@ class FlextInfraWorkspacePropagation(s[bool]):
             )
         base = u.Infra.resolve_integration_branch(
             consumer_root,
-            policy_branch=(
-                flext_infra.config
-            ).Infra.codegen.branch_policy.integration_branch,
+            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
             declared=consumer.integration_branch,
         )
         if base.failure:
@@ -232,9 +229,7 @@ class FlextInfraWorkspacePropagation(s[bool]):
         member_root = self.root / member.path
         base = u.Infra.resolve_integration_branch(
             member_root,
-            policy_branch=(
-                flext_infra.config
-            ).Infra.codegen.branch_policy.integration_branch,
+            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
             declared=(
                 workspace.integration.branch
                 if workspace.integration is not None
@@ -258,7 +253,7 @@ class FlextInfraWorkspacePropagation(s[bool]):
                 subject=c.Infra.PROPAGATION_COMMIT_SUBJECT,
                 body_file=body.value,
             ),
-            lambda: _conform.FlextInfraCodegenConformExecute.execute_request(
+            lambda: FlextInfraCodegenConformExecute.execute_request(
                 m.Infra.CodegenGenerateRequest(
                     root=member_root,
                     scope=c.Infra.CodegenConformScope.ALL,

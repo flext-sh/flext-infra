@@ -7,12 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from flext_infra import c
 
 
 class FlextInfraUtilitiesLintSourcePositions:
@@ -46,8 +43,8 @@ class FlextInfraUtilitiesLintSourcePositions:
 
         """
         return len(
-            line.encode(flext_infra.c.DEFAULT_ENCODING)[:col_offset].decode(
-                flext_infra.c.DEFAULT_ENCODING,
+            line.encode(c.DEFAULT_ENCODING)[:col_offset].decode(
+                c.DEFAULT_ENCODING,
             ),
         )
 
@@ -69,10 +66,7 @@ class FlextInfraUtilitiesLintSourcePositions:
 
         """
         for node in ast.walk(tree):
-            if (
-                isinstance(node, flext_infra.c.Infra.AST_DEFINITION_TYPES)
-                and node.lineno == line
-            ):
+            if isinstance(node, c.Infra.AST_DEFINITION_TYPES) and node.lineno == line:
                 return node
         msg = f"{path}: no class or function is defined at line {line}"
         raise ValueError(msg)
@@ -95,7 +89,7 @@ class FlextInfraUtilitiesLintSourcePositions:
         enclosing = [
             node
             for node in ast.walk(tree)
-            if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
             and node.lineno <= line <= (node.end_lineno or node.lineno)
         ]
         if not enclosing:
@@ -120,7 +114,7 @@ class FlextInfraUtilitiesLintSourcePositions:
 
         """
         for node in ast.walk(tree):
-            if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 docstring = cls._docstring_expr(node)
                 if docstring is not None and docstring.lineno == line:
                     return node
