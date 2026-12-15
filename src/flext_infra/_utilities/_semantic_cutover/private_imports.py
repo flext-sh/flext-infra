@@ -39,6 +39,56 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
     package; imports inside one package are absolute and stay as written.
     """
 
+    @classmethod
+    def relocate_declared_exports(
+        cls,
+        source: str,
+        exports: Mapping[str, tuple[str, str]],
+    ) -> str:
+        """Keep lexical scopes and ``as`` aliases while selecting public owners.
+
+        Returns:
+            The resulting ``str``.
+
+        """
+        if not exports:
+            return source
+        lines = source.splitlines(keepends=True)
+        replacements: list[tuple[int, int, list[str]]] = []
+        for node in ast.walk(ast.parse(source)):
+            if (
+                not isinstance(node, ast.ImportFrom)
+                or node.level
+                or node.module is None
+            ):
+                continue
+            module = node.module
+            if not any(
+                f"{module}.{imported.name}" in exports for imported in node.names
+            ):
+                continue
+            first = lines[node.lineno - 1]
+            indent = first[: len(first) - len(first.lstrip())]
+            statements: list[str] = []
+            for imported in node.names:
+                destination = exports.get(f"{module}.{imported.name}")
+                public_module, public_name = (
+                    destination if destination is not None else (module, imported.name)
+                )
+                asname = imported.asname
+                if asname is None and public_name != imported.name:
+                    asname = imported.name
+                statement = f"from {public_module} import {public_name}"
+                if asname is not None and asname != public_name:
+                    statement = f"{statement} as {asname}"
+                statements.append(f"{indent}{statement}\n")
+            replacements.append(
+                (node.lineno - 1, node.end_lineno or node.lineno, statements)
+            )
+        for start, end, statements in reversed(replacements):
+            lines[start:end] = statements
+        return "".join(lines)
+
     @staticmethod
     def _is_type_only(
         parents: Mapping[int, t.Infra.RopeAstNode],
