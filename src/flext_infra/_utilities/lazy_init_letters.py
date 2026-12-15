@@ -16,21 +16,22 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities
-from flext_infra._utilities import _pyproject, _rope
-
-if TYPE_CHECKING:
-    from flext_infra import p, t
+from flext_infra import c, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesPythonModel,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesLazyInitLetters:
     """Elect inherited facade letters over one lazy-init run."""
 
     @staticmethod
-    def lazy_init_text(run: flext_infra.m.Infra.LazyInitRun, path: Path) -> str | None:
+    def lazy_init_text(run: m.Infra.LazyInitRun, path: Path) -> str | None:
         """Return one source through the run's view, ``None`` when absent.
 
         Returns:
@@ -42,7 +43,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @staticmethod
     def lazy_init_public_root(
-        run: flext_infra.m.Infra.LazyInitRun, project_root: Path
+        run: m.Infra.LazyInitRun, project_root: Path
     ) -> Path | None:
         """Return the project's declared public ``src`` package directory.
 
@@ -52,16 +53,12 @@ class FlextInfraUtilitiesLazyInitLetters:
         """
         package = run.packages.get(project_root)
         if package is None:
-            package = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).project_package_name(
+            package = FlextInfraUtilitiesPyprojectConform.project_package_name(
                 project_root, source_project=run.model.source_project
             )
             run.packages[project_root] = package
         return (
-            project_root.joinpath(
-                flext_infra.c.Infra.DEFAULT_SRC_DIR, *package.split(".")
-            )
+            project_root.joinpath(c.Infra.DEFAULT_SRC_DIR, *package.split("."))
             if package
             else None
         )
@@ -69,7 +66,7 @@ class FlextInfraUtilitiesLazyInitLetters:
     @classmethod
     def lazy_init_resolve_aliases(
         cls,
-        run: flext_infra.m.Infra.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         context: p.Infra.LazyInitPackageContext,
         lazy_map: t.MutableLazyAliasMap,
     ) -> None:
@@ -81,7 +78,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         publisher. A transitive dependency does not establish publication.
         Local owners win; manifest facets require identical upstream bindings.
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         pkg_dir, current = context.pkg_dir, context.current_pkg
         entry = run.index.packages_by_dir.get(str(pkg_dir))
         project = entry.project_root if entry is not None else None
@@ -94,8 +91,8 @@ class FlextInfraUtilitiesLazyInitLetters:
         local_owners = {
             owner[0]
             for child in view.source_children(pkg_dir)
-            if child.suffix == flext_infra.c.Infra.EXT_PYTHON
-            and child.name != flext_infra.c.Infra.INIT_PY
+            if child.suffix == c.Infra.EXT_PYTHON
+            and child.name != c.Infra.INIT_PY
             and child.stem.isidentifier()
             and view.source_query(child, "isfile")
             and (
@@ -154,7 +151,7 @@ class FlextInfraUtilitiesLazyInitLetters:
     @classmethod
     def lazy_init_inherit_source(
         cls,
-        run: flext_infra.m.Infra.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         context: p.Infra.LazyInitPackageContext,
         lazy_map: t.MutableLazyAliasMap,
     ) -> None:
@@ -202,7 +199,7 @@ class FlextInfraUtilitiesLazyInitLetters:
     @classmethod
     def _lazy_init_inherited_facets(
         cls,
-        run: flext_infra.m.Infra.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         context: p.Infra.LazyInitPackageContext,
         lazy_map: t.MutableLazyAliasMap,
         local_owners: set[str],
@@ -222,7 +219,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             msg = f"lazy-init public root has no repository owner: {context.pkg_dir}"
             raise ValueError(msg)
         declaration = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_repository_declaration_inputs(project, source_project=view)
             .unwrap()
             .spec.project
@@ -254,7 +251,7 @@ class FlextInfraUtilitiesLazyInitLetters:
     @classmethod
     def _lazy_init_imported_facets(
         cls,
-        run: flext_infra.m.Infra.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         context: p.Infra.LazyInitPackageContext,
         upstream: str,
     ) -> Sequence[str]:
@@ -269,12 +266,12 @@ class FlextInfraUtilitiesLazyInitLetters:
         imported: list[str] = []
         for child in view.source_children(context.pkg_dir):
             if (
-                child.suffix != flext_infra.c.Infra.EXT_PYTHON
-                or child.name == flext_infra.c.Infra.INIT_PY
+                child.suffix != c.Infra.EXT_PYTHON
+                or child.name == c.Infra.INIT_PY
                 or not view.source_query(child, "isfile")
             ):
                 continue
-            module = _utilities.FlextInfraUtilitiesPythonModel.python_model_module_at(
+            module = FlextInfraUtilitiesPythonModel.python_model_module_at(
                 run.model, child, f"{context.current_pkg}.{child.stem}"
             )
             for name, target in module.imports.items():
@@ -290,7 +287,7 @@ class FlextInfraUtilitiesLazyInitLetters:
     @classmethod
     def _lazy_init_inherits(
         cls,
-        run: flext_infra.m.Infra.LazyInitRun,
+        run: m.Infra.LazyInitRun,
         target: tuple[str, str],
         root_package: str,
     ) -> bool:
@@ -308,7 +305,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
         """
         module, letter = cls._lazy_init_declaration(run, target)
-        if module == flext_infra.c.Infra.LAZY_BOOTSTRAP_MODULE:
+        if module == c.Infra.LAZY_BOOTSTRAP_MODULE:
             return False
         return letter or (
             bool(root_package)
@@ -317,7 +314,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_declaration(
-        cls, run: flext_infra.m.Infra.LazyInitRun, target: tuple[str, str]
+        cls, run: m.Infra.LazyInitRun, target: tuple[str, str]
     ) -> tuple[str, bool]:
         """Return the module that binds a published name and its letter status.
 
@@ -347,7 +344,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_route_declaration(
-        cls, run: flext_infra.m.Infra.LazyInitRun, target: tuple[str, str]
+        cls, run: m.Infra.LazyInitRun, target: tuple[str, str]
     ) -> tuple[tuple[str, bool], bool]:
         """Walk one publication route for ``_lazy_init_declaration``.
 
@@ -376,10 +373,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             )
             if plan is not None and (
                 plan.action
-                not in {
-                    flext_infra.c.Infra.LazyInitAction.WRITE,
-                    flext_infra.c.Infra.LazyInitAction.RETAIN,
-                }
+                not in {c.Infra.LazyInitAction.WRITE, c.Infra.LazyInitAction.RETAIN}
                 or attribute not in plan.exports
             ):
                 return ("", False), final
@@ -395,7 +389,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_module_binding(
-        cls, run: flext_infra.m.Infra.LazyInitRun, target: tuple[str, str], path: Path
+        cls, run: m.Infra.LazyInitRun, target: tuple[str, str], path: Path
     ) -> tuple[tuple[str, bool] | None, tuple[str, str]]:
         """Read one route hop at the module source that publishes the name.
 
@@ -407,7 +401,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If an authored module publishes a name it never binds.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         module_name, attribute = target
         module = python.python_model_module_at(run.model, path, module_name)
         if python.python_model_defines(module, attribute):
@@ -426,7 +420,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         provider, name = imported.rpartition(".")[::2]
         if not provider:
             text = cls.lazy_init_text(run, path)
-            if text is not None and text.startswith(flext_infra.c.Infra.AUTOGEN_MARKER):
+            if text is not None and text.startswith(c.Infra.AUTOGEN_MARKER):
                 return ("", False), target
             msg = f"lazy-init published name has no static binding: {target}"
             raise ValueError(msg)
@@ -434,7 +428,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @staticmethod
     def _lazy_init_source(
-        run: flext_infra.m.Infra.LazyInitRun, module_name: str
+        run: m.Infra.LazyInitRun, module_name: str
     ) -> tuple[Path | None, Path]:
         """Return a module's package directory, if any, and its source file.
 
@@ -450,7 +444,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         """
         package_dir = run.index.package_dir_by_name.get(module_name)
         if package_dir is not None:
-            return package_dir, package_dir / flext_infra.c.Infra.INIT_PY
+            return package_dir, package_dir / c.Infra.INIT_PY
         indexed = run.model.module_files.get(module_name)
         if indexed is not None:
             return None, indexed
@@ -460,14 +454,12 @@ class FlextInfraUtilitiesLazyInitLetters:
             raise ValueError(msg)
         found = Path(elected.real_path)
         return (
-            (found, found / flext_infra.c.Infra.INIT_PY)
-            if elected.is_folder()
-            else (None, found)
+            (found, found / c.Infra.INIT_PY) if elected.is_folder() else (None, found)
         )
 
     @staticmethod
     def _lazy_init_facet_binding(
-        run: flext_infra.m.Infra.LazyInitRun, target: tuple[str, str]
+        run: m.Infra.LazyInitRun, target: tuple[str, str]
     ) -> p.Infra.RopePyName:
         """Resolve the effective publication route through the run's native engine.
 
@@ -489,8 +481,8 @@ class FlextInfraUtilitiesLazyInitLetters:
             if (
                 plan.action
                 not in {
-                    flext_infra.c.Infra.LazyInitAction.WRITE,
-                    flext_infra.c.Infra.LazyInitAction.RETAIN,
+                    c.Infra.LazyInitAction.WRITE,
+                    c.Infra.LazyInitAction.RETAIN,
                 }
                 or attribute not in plan.exports
             ):
@@ -506,28 +498,24 @@ class FlextInfraUtilitiesLazyInitLetters:
         else:
             msg = f"lazy-init cyclic facet publication: {target}"
             raise ValueError(msg)
-        reference = flext_infra.m.Infra.SourceClassReference(
+        reference = m.Infra.SourceClassReference(
             target=target[0],
             attributes=(target[1],),
             qualified_base=f"{target[0]}.{target[1]}",
         )
-        binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(
+        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
             run.model.source_project,
             ".".join(reference.attributes),
             module_name=reference.target,
         )
-        _rope.FlextInfraUtilitiesRopeRuntime.require_class_object(
+        FlextInfraUtilitiesRopeRuntime.require_class_object(
             binding.get_object(), reference.qualified_base
         )
         return binding
 
     @classmethod
     def _lazy_init_facade_chain(
-        cls,
-        run: flext_infra.m.Infra.LazyInitRun,
-        packages: Sequence[str],
-        *,
-        within: Path | None,
+        cls, run: m.Infra.LazyInitRun, packages: Sequence[str], *, within: Path | None
     ) -> Sequence[str]:
         """Expand facade parents breadth-first, nearest first.
 
@@ -555,7 +543,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def lazy_init_parent_packages(
-        cls, run: flext_infra.m.Infra.LazyInitRun, pkg_dir: Path
+        cls, run: m.Infra.LazyInitRun, pkg_dir: Path
     ) -> Sequence[str]:
         """Return the facade parents declared by ``constants.py`` class bases.
 
@@ -566,7 +554,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         cached = run.parents.get(pkg_dir)
         if cached is None:
             entry = run.index.packages_by_dir.get(str(pkg_dir))
-            constants = pkg_dir / flext_infra.c.Infra.CONSTANTS_PY
+            constants = pkg_dir / c.Infra.CONSTANTS_PY
             cached = (
                 cls._lazy_init_constants_parents(
                     run,
@@ -582,11 +570,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_constants_parents(
-        cls,
-        run: flext_infra.m.Infra.LazyInitRun,
-        path: Path,
-        current: str,
-        seen: set[Path],
+        cls, run: m.Infra.LazyInitRun, path: Path, current: str, seen: set[Path]
     ) -> Sequence[str]:
         """Follow ``*Constants`` class bases, recursing into same-package owners.
 
@@ -597,7 +581,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If a declared base resolves to no package.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         seen.add(path)
         entry = run.index.modules_by_path.get(str(path))
         module = python.python_model_module_at(
@@ -607,7 +591,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         targets = tuple(
             f"{target}.{tail}" if tail else target
             for name, bases in module.classes.items()
-            if flext_infra.c.Infra.LAZY_INIT_CONSTANTS_MARKER in name
+            if c.Infra.LAZY_INIT_CONSTANTS_MARKER in name
             for base in bases
             for head, _, tail in (base.partition("."),)
             if (target := imports.get(head))
@@ -651,7 +635,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @staticmethod
     def _lazy_init_package_dir(
-        run: flext_infra.m.Infra.LazyInitRun, package: str
+        run: m.Infra.LazyInitRun, package: str
     ) -> tuple[Path | None, bool]:
         """Return a package's directory and whether this run indexes it.
 
@@ -675,7 +659,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_declared_letters(
-        cls, run: flext_infra.m.Infra.LazyInitRun, package: str
+        cls, run: m.Infra.LazyInitRun, package: str
     ) -> frozenset[str]:
         """Return the facade letters a package's own modules declare.
 
@@ -687,7 +671,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             The declared letters.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         cached = run.declared.get(package)
         if cached is None:
             package_dir, indexed = cls._lazy_init_package_dir(run, package)
@@ -697,15 +681,15 @@ class FlextInfraUtilitiesLazyInitLetters:
                 for child in (
                     view.source_children(package_dir) if package_dir is not None else ()
                 )
-                if child.suffix == flext_infra.c.Infra.EXT_PYTHON
-                and not (indexed and child.name == flext_infra.c.Infra.INIT_PY)
+                if child.suffix == c.Infra.EXT_PYTHON
+                and not (indexed and child.name == c.Infra.INIT_PY)
                 and view.source_query(child, "isfile")
                 for letter in python.python_model_letters(
                     python.python_model_module_at(
                         run.model,
                         child,
                         package
-                        if child.name == flext_infra.c.Infra.INIT_PY
+                        if child.name == c.Infra.INIT_PY
                         else f"{package}.{child.stem}",
                     )
                 )
@@ -715,7 +699,7 @@ class FlextInfraUtilitiesLazyInitLetters:
 
     @classmethod
     def _lazy_init_package_names(
-        cls, run: flext_infra.m.Infra.LazyInitRun, package: str
+        cls, run: m.Infra.LazyInitRun, package: str
     ) -> frozenset[str]:
         """Return a parent's effective published names, never candidate declarations.
 
@@ -726,7 +710,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If an installed parent is a module, not a package.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         package_dir, indexed = cls._lazy_init_package_dir(run, package)
         if package_dir is None:
             msg = (
@@ -739,22 +723,17 @@ class FlextInfraUtilitiesLazyInitLetters:
             return (
                 frozenset(plan.exports)
                 if plan.action
-                in {
-                    flext_infra.c.Infra.LazyInitAction.WRITE,
-                    flext_infra.c.Infra.LazyInitAction.RETAIN,
-                }
+                in {c.Infra.LazyInitAction.WRITE, c.Infra.LazyInitAction.RETAIN}
                 else frozenset()
             )
-        init_path = package_dir / flext_infra.c.Infra.INIT_PY
+        init_path = package_dir / c.Infra.INIT_PY
         text = cls.lazy_init_text(run, init_path)
         names: Sequence[str] = ()
-        generated = text is not None and text.startswith(
-            flext_infra.c.Infra.AUTOGEN_MARKER
-        )
+        generated = text is not None and text.startswith(c.Infra.AUTOGEN_MARKER)
         if text is not None and not (
             indexed
             and generated
-            and _utilities.FlextInfraUtilitiesBase.first_merge_conflict_marker(text)
+            and FlextInfraUtilitiesBase.first_merge_conflict_marker(text)
         ):
             module = python.python_model_module_at(run.model, init_path, package)
             declared = python.python_model_exports(module)

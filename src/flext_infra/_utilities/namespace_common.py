@@ -6,16 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from pathlib import Path
 
-import flext_infra
-from flext_infra._utilities import _rope
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from pathlib import Path
-
-    from flext_infra import t
+from flext_infra import c, t
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraUtilitiesRefactorNamespaceCommon:
@@ -59,7 +54,7 @@ class FlextInfraUtilitiesRefactorNamespaceCommon:
         """
         if not imports:
             return list(lines)
-        insert_idx = _rope.FlextInfraUtilitiesRopeSource.find_import_insert_position(
+        insert_idx = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
             past_existing=False,
         )
@@ -79,7 +74,7 @@ class FlextInfraUtilitiesRefactorNamespaceCommon:
 
         """
         parts = source_file.parts
-        src_dir: str = flext_infra.c.Infra.DEFAULT_SRC_DIR
+        src_dir: str = c.Infra.DEFAULT_SRC_DIR
         if src_dir in parts:
             src_index = parts.index(src_dir)
             if src_index + 1 < len(parts):

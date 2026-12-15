@@ -1,6 +1,10 @@
 """Declarative sed-by-list text rules for the ``make mod`` cascade.
 
-Each declaration owns its match count and converges before publication.
+Capability imported from the flext-infra ``0.20.0-dev`` line and namespaced
+into this makemod cascade beside the ast-grep fixed point: every rule is one
+list entry in ``config/rules/mod/sed.yaml``, one rewrite is a list-driven regex
+replacement with an exact expected-count receipt, and the phase reaches a
+verified rewrite fixed point before the canonical validate gate runs.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -8,16 +12,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import functools
 import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
 
-from rope.base import exceptions, libutils, project
-
-import flext_infra
-from flext_infra import FlextInfraConfig, c, m, p, r, t, u
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
 
 
 class FlextInfraModTextGateEngine:
@@ -839,15 +841,7 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                try:
-                    libutils.get_string_module(
-                        project.get_no_project(), updated, force_errors=True
-                    )
-                except exceptions.ModuleSyntaxError as exc:
-                    return outcome.fail(
-                        f"{path}:{exc.lineno}: {exc.message_}",
-                        error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
-                    )
+                ast.parse(updated, filename=str(path))
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
@@ -856,7 +850,7 @@ class FlextInfraModTextGateEngine:
                     desired_content=updated.encode(c.DEFAULT_ENCODING),
                     desired_mode=before.value.mode
                     if before.value.content is not None
-                    else flext_infra.config.Infra.codegen.modes.file_default,
+                    else config.Infra.codegen.modes.file_default,
                     owner="mod-text",
                 )
             )

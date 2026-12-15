@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from typing import TYPE_CHECKING, override
 
-from flext_infra import _typings, c, m, p, r, s, t, u
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra.validate import FlextInfraNamespaceValidator
 
 if TYPE_CHECKING:
@@ -46,9 +46,7 @@ class FlextInfraCodegenCensus(s[str]):
                 "total_violations": total_violations,
                 "total_fixable": total_fixable,
             }
-            return r[str].ok(
-                _typings.FlextInfraTypesAdapters.MAPPING.dump_json(payload).decode()
-            )
+            return r[str].ok(t.Infra.INFRA_MAPPING_ADAPTER.dump_json(payload).decode())
         lines: MutableSequence[str] = [
             (
                 f"  {report.project}: {report.total} violations"

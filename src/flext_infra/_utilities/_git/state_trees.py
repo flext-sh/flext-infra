@@ -11,10 +11,11 @@ from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitStateSnapshot
+from flext_infra import c, m, p
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitStateSnapshot,
+    FlextInfraUtilitiesGitWorktreeIO,
+)
 
 
 class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
@@ -36,7 +37,15 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         ):
             repo.git.read_tree(commit)
             raw = repo.git.ls_files("--stage", "-z", "--", *cls._state_pathspecs(paths))
-        return cls._index_entries(raw)
+        entries: list[p.Infra.GitWorktreeIndexEntry] = []
+        for row in raw.split("\0"):
+            if row:
+                metadata, path = row.split("\t", 1)
+                mode, oid, _stage = metadata.split()
+                entries.append(
+                    m.Infra.GitWorktreeIndexEntry(path=Path(path), mode=mode, oid=oid),
+                )
+        return tuple(entries)
 
     @classmethod
     def state_index_update(
@@ -53,9 +62,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
             GIT_INDEX_FILE=str(index_file) if index_file else None,
         ):
             if removed or entries:
-                absent_oid = flext_infra.c.ParserBooleanToken.ZERO * len(
-                    repo.head.commit.hexsha
-                )
+                absent_oid = c.ParserBooleanToken.ZERO * len(repo.head.commit.hexsha)
                 removals = "".join(
                     f"0 {absent_oid}\t{path.as_posix()}\0" for path in removed
                 )
@@ -64,7 +71,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
                     for entry in entries
                 )
                 payload = (removals + additions).encode("utf-8", "surrogateescape")
-                with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(payload) as stream:
+                with FlextInfraUtilitiesGitWorktreeIO.git_stdin(payload) as stream:
                     repo.git.update_index("-z", "--index-info", istream=stream)
 
     @classmethod
@@ -142,9 +149,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         snapshot: p.Infra.GitWorktreeStateSnapshot,
     ) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
         return tuple(
-            flext_infra.m.Infra.GitWorktreeIndexEntry(
-                path=file.path, mode=file.mode, oid=file.oid
-            )
+            m.Infra.GitWorktreeIndexEntry(path=file.path, mode=file.mode, oid=file.oid)
             for file in snapshot.files
         )
 
@@ -166,9 +171,7 @@ class FlextInfraUtilitiesGitStateTrees(FlextInfraUtilitiesGitStateSnapshot):
         ):
             msg = "checkpoint parents do not preserve both recorded layers"
             raise ValueError(msg)
-        recorded = flext_infra.m.Infra.GitWorktreeStateSnapshot.model_validate_json(
-            commit.message
-        )
+        recorded = m.Infra.GitWorktreeStateSnapshot.model_validate_json(commit.message)
         if recorded != snapshot:
             msg = "checkpoint metadata does not match its snapshot"
             raise ValueError(msg)

@@ -10,9 +10,18 @@ import ast
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, override
 
-from flext_infra import _utilities, c
-from flext_infra._utilities import _rope
+from flext_infra import c
+from flext_infra._utilities import (
+    FlextInfraUtilitiesTransformerHeader,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverModelFieldsBindings,
@@ -78,7 +87,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             ValueError: If the native field metadata has no original callee AST.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         tree = module.get_ast()
         if rule.call_target is None:
             msg = f"{rule.id}: native field metadata has no original callee AST"
@@ -100,7 +109,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         if (
             invocation is None
             or constraint is None
-            or not _rope.FlextInfraUtilitiesRopeRuntimeRefactors.semantic_capture(
+            or not FlextInfraUtilitiesRopeRuntimeRefactors.semantic_capture(
                 project, module, invocation.func, constraint, name=rule.call_target
             )
         ):
@@ -267,7 +276,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             Calls whose evaluation moves into the field annotation.
 
         """
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         calls = refactors.word_call_regions(module.source_code, match.get_region())
         if rule.defaulted_field and rule.value_default is not None:
             begin, end = refactors.semantic_capture_region(
@@ -302,7 +311,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         contract = match.get_ast("contract")
         if not isinstance(contract, ast.AST):
             return ()
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         scope = runtime.scope_at(module, match.get_region()[0])
         annotated = runtime.qualified_name(project, "typing.Annotated")
         regions: list[tuple[int, int]] = []
@@ -355,9 +364,9 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         keyword = call.keywords[0]
         if keyword.arg != "default_factory" or not isinstance(keyword.value, ast.Name):
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         builtin = (
-            _rope.FlextInfraUtilitiesRopeRuntimeTypes
+            FlextInfraUtilitiesRopeRuntimeTypes
             .require_semantic_module(project.get_module("__builtin__"))
             .get_attributes()
             .get(keyword.value.id)
@@ -375,7 +384,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             module, scope, keyword.value.id
         ):
             return False
-        if not _rope.FlextInfraUtilitiesRopeRuntimeRefactors.semantic_capture(
+        if not FlextInfraUtilitiesRopeRuntimeRefactors.semantic_capture(
             project, module, call.func, constraint, name=rule.call_target
         ):
             return False
@@ -402,9 +411,9 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         """
         # Earlier phases rewrote the working sources; the native inventory
         # reads exactly those planned bytes.
-        with (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_planned_source_view(source_project, sources):
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            source_project, sources
+        ):
             models = cls._pydantic_model_classes(sources, source_project=source_project)
             return cls._semantic_edits(
                 cls._editable_sources(sources),
@@ -425,9 +434,9 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         source_project: p.Infra.RopeProject,
         models: frozenset[tuple[Path, int]],
     ) -> t.Infra.TransformResult:
-        module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
             source_project.get_pymodule(
-                _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                     source_project, path
                 )
             )
@@ -449,13 +458,13 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         cls._require_unshadowed_guard(tree)
         for start, end, replacement in sorted(replacements, reverse=True):
             lines[start:end] = [replacement]
-        with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+        with FlextInfraUtilitiesRopeModulePatch.candidate_module(
             module, "".join(lines)
         ) as candidate:
-            updated = _rope.FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
+            updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
                 candidate, module="flext_core", name="u"
             )
-        with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+        with FlextInfraUtilitiesRopeModulePatch.candidate_module(
             module, updated
         ) as candidate:
             protocol_updated, protocol_changes = cls._wrap_model_protocol_fields(
@@ -582,8 +591,8 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             ValueError: A native module differs from its authenticated source.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
-        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        types = FlextInfraUtilitiesRopeRuntimeTypes
         base = runtime.qualified_name(
             source_project, c.Infra.PYDANTIC_MODEL_IDENTITY
         ).get_object()
@@ -696,7 +705,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             Source with the required runtime import.
 
         """
-        return _utilities.FlextInfraUtilitiesTransformerHeader.ensure_alias_import(
+        return FlextInfraUtilitiesTransformerHeader.ensure_alias_import(
             source, "flext_core", "t", runtime_required=True
         )
 

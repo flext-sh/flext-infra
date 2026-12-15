@@ -7,18 +7,17 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from collections.abc import MutableMapping
+from collections.abc import MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _docs
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
+from flext_infra import c, config, m, p
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsContract,
+    FlextInfraUtilitiesDocsGithubLinks,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,8 +34,8 @@ class FlextInfraUtilitiesDocsFix:
             A corrected link target when a simple fix is possible.
 
         """
-        if _docs.FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(raw_link):
-            return _docs.FlextInfraUtilitiesDocsGithubLinks.docs_rewrite_github_url(
+        if FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(raw_link):
+            return FlextInfraUtilitiesDocsGithubLinks.docs_rewrite_github_url(
                 raw_link,
                 repository_root=md_file.parent,
             )
@@ -44,8 +43,8 @@ class FlextInfraUtilitiesDocsFix:
         # Any URL scheme (``data:``, ``mailto:``...) names no file: probing it
         # as a path stats an unbounded payload and fails with ENAMETOOLONG.
         if not (
-            _docs.FlextInfraUtilitiesDocsBase.docs_url_scheme(raw_link)
-            or raw_link.startswith(flext_infra.c.Infra.DOCS_FRAGMENT_PREFIX)
+            FlextInfraUtilitiesDocsBase.docs_url_scheme(raw_link)
+            or raw_link.startswith(c.Infra.DOCS_FRAGMENT_PREFIX)
         ):
             base = raw_link.split("#", maxsplit=1)[0]
             if (
@@ -84,17 +83,17 @@ class FlextInfraUtilitiesDocsFix:
         common = (
             sys.executable,
             "-m",
-            flext_infra.c.Infra.RUFF,
-            flext_infra.c.Infra.VERB_CHECK,
+            c.Infra.RUFF,
+            c.Infra.VERB_CHECK,
             "--extend-ignore",
-            ",".join(flext_infra.c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
+            ",".join(c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
             "--stdin-filename",
             f"{rel}#block.py",
             "-",
         )
         replacements: MutableMapping[p.Cli.MarkdownFence, tuple[str, str]] = {}
         for fence in filter(
-            _docs.FlextInfraUtilitiesDocsBase.docs_is_python_fence,
+            FlextInfraUtilitiesDocsBase.docs_is_python_fence,
             u.Cli.markdown_fences(content),
         ):
             try:
@@ -103,26 +102,23 @@ class FlextInfraUtilitiesDocsFix:
                 msg = f"Ruff could not fix {rel}: {exc}"
                 raise RuntimeError(msg) from exc
             fixed = u.Cli.run(
-                (*common, *flext_infra.config.Infra.codegen.make.ruff.lint_fix),
-                flext_infra.m.Cli.RunRequest(
+                (*common, *config.Infra.codegen.make.ruff.lint_fix),
+                m.Cli.RunRequest(
                     check=False, cwd=scope.path, input_data=fence.code.encode()
                 ),
             ).unwrap()
-            if (
-                fixed.outcome.raw_return_code
-                not in flext_infra.c.Infra.RUFF_COMPLETED_EXIT_CODES
-            ):
+            if fixed.outcome.raw_return_code not in c.Infra.RUFF_COMPLETED_EXIT_CODES:
                 msg = f"Ruff could not fix {rel}: {fixed.stdout}\n{fixed.stderr}"
                 raise RuntimeError(msg)
             verified = u.Cli.run(
-                (*common, *flext_infra.config.Infra.codegen.make.ruff.lint_check),
-                flext_infra.m.Cli.RunRequest(
+                (*common, *config.Infra.codegen.make.ruff.lint_check),
+                m.Cli.RunRequest(
                     check=False, cwd=scope.path, input_data=fixed.stdout.encode()
                 ),
             ).unwrap()
             if (
                 verified.outcome.raw_return_code
-                not in flext_infra.c.Infra.RUFF_COMPLETED_EXIT_CODES
+                not in c.Infra.RUFF_COMPLETED_EXIT_CODES
             ):
                 msg = (
                     f"Ruff could not verify {rel}: {verified.stdout}\n{verified.stderr}"
@@ -148,7 +144,7 @@ class FlextInfraUtilitiesDocsFix:
             fence: (info_format.format(language), fence.code)
             for fence in u.Cli.markdown_fences(content)
             for language, _, marker in (fence.info.partition(" "),)
-            if marker.strip() == flext_infra.c.Infra.MARKDOWN_CODE_SKIP_MARKER
+            if marker.strip() == c.Infra.MARKDOWN_CODE_SKIP_MARKER
             and not language.startswith("{")
         }
         return (
@@ -170,10 +166,10 @@ class FlextInfraUtilitiesDocsFix:
         """
         replacements: MutableMapping[p.Cli.MarkdownFence, tuple[str, str]] = {}
         for fence in u.Cli.markdown_fences(content):
-            if not _docs.FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
+            if not FlextInfraUtilitiesDocsBase.docs_fence_hides_python(fence):
                 continue
             replacements[fence] = (
-                _docs.FlextInfraUtilitiesDocsBase.docs_python_info(fence),
+                FlextInfraUtilitiesDocsBase.docs_python_info(fence),
                 fence.code,
             )
         return u.Cli.markdown_rewrite_fences(content, replacements), len(replacements)
@@ -199,19 +195,17 @@ class FlextInfraUtilitiesDocsFix:
         )
         updated, fence_count = FlextInfraUtilitiesDocsFix.docs_rewrite_bare_notest(
             updated,
-            flext_infra.c.Infra.DOCS_NOTEST_ATTR_INFO_FORMAT,
+            c.Infra.DOCS_NOTEST_ATTR_INFO_FORMAT,
         )
         updated, promoted = (
             FlextInfraUtilitiesDocsFix.docs_promote_hidden_python_fences(updated)
         )
-        updated, toc_changed = (
-            _docs.FlextInfraUtilitiesDocsContract
-        ).contract_update_toc(
+        updated, toc_changed = FlextInfraUtilitiesDocsContract.contract_update_toc(
             updated,
         )
         return (
             updated,
-            flext_infra.m.Infra.DocsPhaseItemModel(
+            m.Infra.DocsPhaseItemModel(
                 phase="fix",
                 file=md_file.as_posix(),
                 links=link_count + fence_count,
@@ -228,10 +222,10 @@ class FlextInfraUtilitiesDocsFix:
         apply: bool,
     ) -> None:
         """Persist the standard fix summary and markdown report."""
-        _docs.FlextInfraUtilitiesDocsBase.docs_write_phase_reports(
+        FlextInfraUtilitiesDocsBase.docs_write_phase_reports(
             scope,
             phase="fix",
-            table=flext_infra.m.Cli.TableRenderRequest(
+            table=m.Cli.TableRenderRequest(
                 title="Docs Fix Report",
                 columns=("file", "link_fixes", "toc_updates"),
                 rows=tuple(

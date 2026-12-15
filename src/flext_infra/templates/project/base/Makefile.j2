@@ -818,8 +818,8 @@ _builtin_require_environment: _builtin_require_interpreter
 #   5. the locked toolchain is installed from that lock, so a missing, bumped
 #      or newly declared tool (Python and uv included) is the one used next.
 # _upg_lifecycle then runs, in a fresh Make, the flext_infra steps from the
-# runtime environment <RUNTIME_ROOT>/.venv provisioned by setup (a missing
-# environment fails loudly; there is no other interpreter). The lock it reads is
+# runtime environment <RUNTIME_ROOT>/.venv provisioned by the shared frozen
+# installation recipe. The lock it reads is
 # the committed uv.lock (a project without one forms it first through the same
 # native writer). Its cooldown
 # admission (ADR-030 release eligibility) asks native uv which requirements
@@ -853,7 +853,11 @@ _upg_toolchain: _builtin_require_workspace
 	$(MISE_INSTALL) \
 	printf 'upg: locks classified, Mise locks current, locked toolchain provisioned\n'
 
-_upg_lifecycle:
+# Upgrade composes the recorded workspace, never a drifted checkout: setup may
+# have moved clean members to their gitlinks after an earlier resolution, so the
+# same WIP-preserving alignment runs before any member lock is written (ADR-038
+# decisions 4 and 6: the gitlink is the remote-commit authority).
+_upg_lifecycle: _builtin_setup_submodules
 	+@set -eu; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
@@ -871,6 +875,7 @@ _upg_lifecycle:
 	done; \
 	set +f; \
 	[ -f "$(RUNTIME_ROOT)/{{ uv_lock_filename }}" ] || $(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE); \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps cooldown-admission --repository-root "$(RUNTIME_ROOT)"; \
 	{{ uv_lock_resolution(true) }} \
 	PATH="$$(dirname "$$mise_bin"):$$PATH" $(PROJECT_FLEXT_INFRA) deps upg-bounds --repository-root "$(RUNTIME_ROOT)"; \
@@ -993,7 +998,6 @@ _builtin_gen_all: _builtin_require_interpreter
 	$(if $(IN_CI),:,{{ direnv_allow_governed() }})
 
 # Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# CONSUMER_ROOTS declares read-only projects for cross-repository analysis.
 # LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
 # RULES ids select the rule catalog. An unselected run uses the active catalog.
 _builtin_mod_apply: _builtin_require_environment
@@ -1002,7 +1006,7 @@ _builtin_mod_apply: _builtin_require_environment
 	for law in $(strip $(LAWS)); do selection="$$selection --laws $$law"; done; \
 	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
 	for rule in $(strip $(RULES)); do selection="$$selection $$rule_flag $$rule"; done; \
-	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.modification_profile_path }}" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection $(foreach root,$(CONSUMER_ROOTS),--consumer-roots "$(root)")
+	$(if $(MOD_PROFILE),FLEXT_INFRA_PROFILE=$(MOD_PROFILE) ,)FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.modification_profile_path }}" $(PROJECT_FLEXT_INFRA) refactor mod --repository-root "$(PROJECT_ROOT)"$$selection
 
 # Public operations invoke only their own canonical implementation.
 _builtin-build: _builtin_build_artifacts

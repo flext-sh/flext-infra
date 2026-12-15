@@ -1283,11 +1283,6 @@ class FlextInfraProtocolsRefactor:
         """Structural data contract projected from the owning model."""
 
         @property
-        def index(self) -> t.Infra.RopeBindingIndex:
-            """Native lexical bindings of this source revision."""
-            ...
-
-        @property
         def scope(self) -> FlextInfraProtocolsRefactor.ImportLawScope:
             """Module facts of the pass."""
             ...
@@ -1300,6 +1295,11 @@ class FlextInfraProtocolsRefactor:
         @property
         def parents(self) -> Mapping[int, ast.AST]:
             """Child node id to parent node map."""
+            ...
+
+        @property
+        def bindings(self) -> Mapping[str, ast.stmt]:
+            """Module-level statement binding each top name."""
             ...
 
         @property

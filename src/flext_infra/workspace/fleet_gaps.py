@@ -10,8 +10,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import override
 
-import flext_infra
-from flext_infra import c, m, p, r, s, t, u
+from flext_infra import c, config, m, p, r, s, t, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -237,9 +236,7 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
         """
         base = u.Infra.resolve_integration_branch(
             repo_root,
-            policy_branch=(
-                flext_infra.config
-            ).Infra.codegen.branch_policy.integration_branch,
+            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
             declared=declared,
         )
         if base.failure:

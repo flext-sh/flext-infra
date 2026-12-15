@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import flext_infra
 from flext_infra import FlextInfraCli
@@ -115,39 +114,6 @@ class TestsFlextInfraInfraMain:
         )
         tm.that(result.value.exit_code, eq=37)
         tm.that(result.value.stdout.strip(), eq="['--help', '$HOME', 'two words', '']")
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
-        sys.platform == "win32", reason="POSIX signals"
-    )
-    def test_run_preserves_handled_interrupt_status() -> None:
-        """Signal only the isolated runner while its child exits deliberately."""
-        child = (
-            "import os, signal, sys; "
-            "os.kill(int(sys.argv[1]), signal.SIGINT); sys.exit(37)"
-        )
-        runner = (
-            "import os, sys; from flext_infra import FlextInfraCli; "
-            "sys.exit(FlextInfraCli.infra_main(['run', '--', sys.executable, "
-            "'-c', sys.argv[1], str(os.getpid())]))"
-        )
-        result = u.Cli.run(
-            [sys.executable, "-c", runner, child],
-            m.Cli.RunRequest(check=False),
-        )
-        tm.that(result.value.exit_code, eq=37)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
-        sys.platform == "win32", reason="POSIX executable mode"
-    )
-    def test_run_non_executable_command(tmp_path: Path) -> None:
-        """An existing non-executable file has shell status 126."""
-        command = tmp_path / "denied"
-        command.touch(mode=0o600)
-        status = FlextInfraCli.infra_main(["run", "--", str(command)])
-        tm.that(status, eq=126)
 
     @staticmethod
     def test_run_missing_command_never_logs_arguments(

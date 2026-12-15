@@ -6,14 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
+from flext_infra import FlextInfraConfig, c
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -50,17 +47,17 @@ class FlextInfraUtilitiesProjectRoot:
                 else source_project.source_query(parent, "isdir")
             )
             if is_directory and (
-                (parent / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                (parent / c.PYPROJECT_FILENAME).is_file()
                 if source_project is None
                 else source_project.source_query(
-                    parent / flext_infra.c.PYPROJECT_FILENAME, "isfile"
+                    parent / c.PYPROJECT_FILENAME, "isfile"
                 )
             ):
                 return parent
             if parent == boundary:
                 _, declaration_path, _ = (
-                    flext_infra.FlextInfraConfig.config_layer_paths_for_repository(
-                        boundary, filename=flext_infra.c.Infra.CODEGEN_CONFIG_FILENAME
+                    FlextInfraConfig.config_layer_paths_for_repository(
+                        boundary, filename=c.Infra.CODEGEN_CONFIG_FILENAME
                     )
                 )
                 if not (
@@ -69,7 +66,7 @@ class FlextInfraUtilitiesProjectRoot:
                     else source_project.source_query(declaration_path, "isfile")
                 ):
                     return None
-                artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+                artifacts = FlextInfraUtilitiesProjectManagedArtifacts
                 declaration = artifacts.load_repository_declaration_inputs(
                     boundary, source_project=source_project
                 ).unwrap()

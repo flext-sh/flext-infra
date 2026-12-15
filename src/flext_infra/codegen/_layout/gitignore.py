@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra.codegen import _layout
+from flext_infra.codegen._layout import FlextInfraCodegenLayoutPlan
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -60,7 +60,7 @@ class FlextInfraCodegenLayoutGitignore:
             rendered = u.Infra.render_project_gitignore(
                 inputs.spec,
                 profile=managed.value,
-                project_name=_layout.FlextInfraCodegenLayoutPlan.layout_project_name(
+                project_name=FlextInfraCodegenLayoutPlan.layout_project_name(
                     project_dir,
                 ),
                 workspace=workspace,

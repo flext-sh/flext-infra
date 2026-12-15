@@ -27,7 +27,7 @@ class FlextInfraModelsBase:
         )
 
         repository_root: Path = m.Field(
-            default=Path("."),
+            default_factory=Path,
             validate_default=True,
             description="Repository root",
         )

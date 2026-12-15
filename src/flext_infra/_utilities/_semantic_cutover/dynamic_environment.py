@@ -11,8 +11,18 @@ from collections import Counter
 from collections.abc import Mapping, MutableMapping
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraConfig, _utilities, c, m, p, t
-from flext_infra._utilities import _pyproject, _rope
+from flext_infra import FlextInfraConfig, c, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+)
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
 )
@@ -42,7 +52,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             source: str,
             bindings: Mapping[str, int],
         ) -> None:
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             self.runtime = runtime
             self.module = module
             self.source = source
@@ -260,7 +270,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             bindings = Counter(
                 name for node in ast.walk(tree) for name in cls.bound_identifiers(node)
             )
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             module = runtime.build_string_module(
                 source_project,
                 source,
@@ -307,15 +317,15 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
                         "dynamic environment migration cannot resolve wildcard imports"
                     )
                     raise ValueError(msg)
-            updated = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            updated = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                 runtime.file_resource_at(source_project, path),
                 source,
                 tuple(planner.edits),
             ).new_contents
-            with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+            with FlextInfraUtilitiesRopeModulePatch.candidate_module(
                 module, updated
             ) as candidate:
-                updated = _rope.FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
+                updated = FlextInfraUtilitiesRopeModulePatch.ensure_from_import(
                     candidate, module=package, name="settings"
                 )
             return updated, ("routed config-owned environment keys through settings",)
@@ -375,15 +385,15 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             ValueError: A supplied policy belongs to another root or epoch.
 
         """
-        payload = _pyproject.FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
             owner_root / c.PYPROJECT_FILENAME, source_project=source_project
         )
-        project_name = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).project_name_from_payload(owner_root, payload)
-        package_name = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).project_package_name(owner_root, source_project=source_project)
+        project_name = FlextInfraUtilitiesPyprojectConform.project_name_from_payload(
+            owner_root, payload
+        )
+        package_name = FlextInfraUtilitiesPyprojectConform.project_package_name(
+            owner_root, source_project=source_project
+        )
         if owner_root == repository_root.resolve():
             return project_name, package_name, codegen
         captured = (
@@ -392,11 +402,9 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             else None
         )
         if captured is None:
-            captured = (
-                (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
-                .load_codegen_inputs(owner_root, source_project=source_project)
-                .unwrap()
-            )
+            captured = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+                owner_root, source_project=source_project
+            ).unwrap()
         layers = FlextInfraConfig.config_layer_paths_for_repository(
             owner_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
         )
@@ -436,7 +444,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
         for path, source in sources.items():
             if path.parent.name != package.rsplit(".", maxsplit=1)[-1]:
                 continue
-            owner_root = _utilities.FlextInfraUtilitiesDiscovery.project_root(
+            owner_root = FlextInfraUtilitiesDiscovery.project_root(
                 path, source_project=source_project
             )
             if owner_root is None:
@@ -446,7 +454,7 @@ class FlextInfraUtilitiesSemanticCutoverDynamicEnvironment(
             if package_name != package:
                 continue
             if (
-                _utilities.FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
+                FlextInfraUtilitiesCodegenNamespace.runtime_singleton_export(
                     path.name,
                     project_name=project_name,
                     codegen=owner_codegen,

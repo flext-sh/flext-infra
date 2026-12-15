@@ -7,18 +7,24 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping, MutableMapping
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, t
-from flext_infra._utilities import _docs
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, MutableMapping
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsCommandContract,
+    FlextInfraUtilitiesDocsContract,
+    FlextInfraUtilitiesDocsGeneratePlan,
+    FlextInfraUtilitiesDocsRender,
+)
 
 
 class FlextInfraUtilitiesDocsGuides:
@@ -85,36 +91,34 @@ class FlextInfraUtilitiesDocsGuides:
     @staticmethod
     def docs_make_contract_plans(
         repository_root: Path,
-        declared_files: tuple[flext_infra.p.Infra.CodegenFilePlan, ...] = (),
-    ) -> flext_infra.p.Result[tuple[flext_infra.m.Infra.CodegenFilePlan, ...]]:
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
+    ) -> p.Result[tuple[m.Infra.CodegenFilePlan, ...]]:
         """Plan the declared catalog section against its original guide.
 
         Returns:
             The mixed-file effect, empty when undeclared, or the original failure.
 
         """
-        result = flext_infra.r[tuple[flext_infra.m.Infra.CodegenFilePlan, ...]]
-        owner = (_utilities.FlextInfraUtilitiesProjectDiscovery).runtime_owner_root(
-            repository_root
-        )
+        result = r[tuple[m.Infra.CodegenFilePlan, ...]]
+        owner = FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(repository_root)
         if owner.failure:
             return result.from_failure(owner)
         repository_root = owner.value
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(repository_root)
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            repository_root
+        )
         if loaded.failure:
             return result.from_failure(loaded)
         make = loaded.value.spec.make
         if make.docs.contract_guide is None:
             return result.ok(())
         path = repository_root / make.docs.contract_guide
-        declared = (
-            _utilities.FlextInfraUtilitiesCodegenFilePlan
-        ).codegen_compose_file_plans(declared_files)
+        declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+            declared_files
+        )
         previous = next((plan for plan in declared if plan.path == path), None)
         captured = (
-            flext_infra.r[flext_infra.p.Cli.AtomicFileState].ok(previous.before)
+            r[p.Cli.AtomicFileState].ok(previous.before)
             if previous is not None
             else u.Cli.atomic_read_binary_file_state(path, required=True)
         )
@@ -125,16 +129,16 @@ class FlextInfraUtilitiesDocsGuides:
         )
         if content is None:
             return result.fail(f"declared Make contract guide is absent: {path}")
-        source = content.decode(flext_infra.c.DEFAULT_ENCODING)
-        return _docs.FlextInfraUtilitiesDocsRender.docs_make_contract(make).map(
+        source = content.decode(c.DEFAULT_ENCODING)
+        return FlextInfraUtilitiesDocsRender.docs_make_contract(make).map(
             lambda rendered: (
-                flext_infra.m.Infra.CodegenFilePlan(
+                m.Infra.CodegenFilePlan(
                     project=repository_root,
                     path=path,
                     before=captured.value,
                     desired_content=FlextInfraUtilitiesDocsGuides._make_contract_content(
                         source, u.Cli.markdown_align_tables(rendered.rendered), path
-                    ).encode(flext_infra.c.DEFAULT_ENCODING),
+                    ).encode(c.DEFAULT_ENCODING),
                     desired_mode=(
                         previous.desired_mode
                         if previous is not None
@@ -192,8 +196,8 @@ class FlextInfraUtilitiesDocsGuides:
             f"on:\n\n[{title}]({guide_url})\n",
             width,
         )
-        return _docs.FlextInfraUtilitiesDocsContract.contract_update_toc(
-            f"{flext_infra.c.Infra.DOCS_PROJECTION_MARKER}\n"
+        return FlextInfraUtilitiesDocsContract.contract_update_toc(
+            f"{c.Infra.DOCS_PROJECTION_MARKER}\n"
             f"<!-- Source of truth: `<workspace-root>/docs/guides/{guide_name}`; "
             "adjust that workspace source, never this member projection. -->\n\n"
             f"{body}",
@@ -213,22 +217,20 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         lines = content.split("\n")
-        index = flext_infra.c.Infra.DOCS_OWNED_HEADER_LINES
+        index = c.Infra.DOCS_OWNED_HEADER_LINES
         recorded: str | None = None
         if (
             len(lines) > index
-            and lines[index].startswith(
-                flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_PREFIX
-            )
-            and lines[index].endswith(flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX)
+            and lines[index].startswith(c.Infra.DOCS_PROJECTION_DIGEST_PREFIX)
+            and lines[index].endswith(c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX)
         ):
             recorded = lines[index][
-                len(flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_PREFIX) : -len(
-                    flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX
+                len(c.Infra.DOCS_PROJECTION_DIGEST_PREFIX) : -len(
+                    c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX
                 )
             ]
             del lines[index]
-        covered = "\n".join(lines).encode(flext_infra.c.DEFAULT_ENCODING)
+        covered = "\n".join(lines).encode(c.DEFAULT_ENCODING)
         return recorded, hashlib.sha256(covered).hexdigest()
 
     @classmethod
@@ -241,18 +243,18 @@ class FlextInfraUtilitiesDocsGuides:
         """
         _, digest = cls.docs_guide_projection_digest(content)
         lines = content.split("\n")
-        index = flext_infra.c.Infra.DOCS_OWNED_HEADER_LINES
+        index = c.Infra.DOCS_OWNED_HEADER_LINES
         lines.insert(
             index,
-            f"{flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_PREFIX}{digest}"
-            f"{flext_infra.c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX}",
+            f"{c.Infra.DOCS_PROJECTION_DIGEST_PREFIX}{digest}"
+            f"{c.Infra.DOCS_PROJECTION_DIGEST_SUFFIX}",
         )
         return "\n".join(lines)
 
     @classmethod
     def docs_verify_owned_guide_projections(
         cls, destination_root: Path
-    ) -> flext_infra.p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
+    ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Fail closed on a member guide projection that is not generated bytes.
 
         A standalone checkout has no workspace source to regenerate from, so
@@ -268,15 +270,13 @@ class FlextInfraUtilitiesDocsGuides:
         for path in sorted(cls._owned_destinations(destinations)):
             recorded, actual = cls.docs_guide_projection_digest(destinations[path])
             if recorded != actual:
-                return flext_infra.r[
-                    tuple[t.Infra.DocsRenderedArtifactTuple, ...]
-                ].fail(
+                return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
                     f"generated guide projection differs from its generated bytes "
                     f"(recorded={recorded}, actual={actual}): {path}; change "
                     "<workspace-root>/docs/guides and regenerate through make "
                     "check from the workspace root",
                 )
-        return flext_infra.r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(())
+        return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].ok(())
 
     @staticmethod
     def docs_sanitize_internal_anchor_links(content: str) -> str:
@@ -287,11 +287,8 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         preserved = (
-            *(
-                f"{scheme}:"
-                for scheme in sorted(flext_infra.c.Infra.DOCS_EXTERNAL_SCHEMES)
-            ),
-            flext_infra.c.Infra.DOCS_FRAGMENT_PREFIX,
+            *(f"{scheme}:" for scheme in sorted(c.Infra.DOCS_EXTERNAL_SCHEMES)),
+            c.Infra.DOCS_FRAGMENT_PREFIX,
         )
 
         # The declared scheme catalog is the only authority for what survives:
@@ -306,7 +303,7 @@ class FlextInfraUtilitiesDocsGuides:
     def _classified_guide_sources(
         source_root: Path,
         destination_root: Path,
-        declared_files: tuple[flext_infra.p.Infra.CodegenFilePlan, ...] = (),
+        declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
     ) -> tuple[MutableMapping[Path, str], MutableMapping[Path, str]]:
         """Read the canonical guides and their current scope projections.
 
@@ -316,7 +313,7 @@ class FlextInfraUtilitiesDocsGuides:
         """
         sources, destinations = (
             {
-                path: path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+                path: path.read_text(encoding=c.DEFAULT_ENCODING)
                 for path in sorted(root.glob("*.md"))
                 if path.name != "README.md" and path.is_file()
             }
@@ -328,9 +325,7 @@ class FlextInfraUtilitiesDocsGuides:
             if plan.desired_content is None:
                 sources.pop(plan.path, None)
             else:
-                sources[plan.path] = plan.desired_content.decode(
-                    flext_infra.c.DEFAULT_ENCODING
-                )
+                sources[plan.path] = plan.desired_content.decode(c.DEFAULT_ENCODING)
         return sources, destinations
 
     @staticmethod
@@ -363,7 +358,7 @@ class FlextInfraUtilitiesDocsGuides:
             # The source-of-truth declaration names the owning guide; the
             # regeneration marker above it is rewritten on every projection.
             if (
-                len(lines) >= flext_infra.c.Infra.DOCS_OWNED_HEADER_LINES
+                len(lines) >= c.Infra.DOCS_OWNED_HEADER_LINES
                 and lines[1] in source_headers
             ):
                 owned.add(path)
@@ -372,12 +367,12 @@ class FlextInfraUtilitiesDocsGuides:
     @classmethod
     def _rendered_guide_artifacts(
         cls,
-        scope: flext_infra.p.Infra.DocScope,
+        scope: p.Infra.DocScope,
         workspace_root: Path,
         sources: Mapping[Path, str],
         destinations: Mapping[Path, str],
         width: int,
-    ) -> flext_infra.p.Result[list[t.Infra.DocsRenderedArtifactTuple]]:
+    ) -> p.Result[list[t.Infra.DocsRenderedArtifactTuple]]:
         """Render every canonical guide and drop retired owned projections.
 
         Returns:
@@ -388,15 +383,11 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         owned = cls._owned_destinations(destinations)
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             workspace_root,
         )
         if loaded.failure:
-            return flext_infra.r[list[t.Infra.DocsRenderedArtifactTuple]].from_failure(
-                loaded
-            )
+            return r[list[t.Infra.DocsRenderedArtifactTuple]].from_failure(loaded)
         effective_verbs = (
             *loaded.value.spec.make.verbs,
             *(
@@ -405,17 +396,17 @@ class FlextInfraUtilitiesDocsGuides:
                 else ()
             ),
         )
-        destination_root = scope.path / flext_infra.c.Infra.DIR_DOCS / "guides"
+        destination_root = scope.path / c.Infra.DIR_DOCS / "guides"
         artifacts: list[t.Infra.DocsRenderedArtifactTuple] = []
         for source_path, source in sorted(sources.items()):
             destination = destination_root / source_path.name
             if destination in destinations and destination not in owned:
-                return flext_infra.r[list[t.Infra.DocsRenderedArtifactTuple]].fail(
+                return r[list[t.Infra.DocsRenderedArtifactTuple]].fail(
                     f"canonical guide collides with protected custom guide: "
                     f"{destination}",
                 )
             relative_path = source_path.relative_to(workspace_root).as_posix()
-            contract_mixin = _docs.FlextInfraUtilitiesDocsCommandContract
+            contract_mixin = FlextInfraUtilitiesDocsCommandContract
             issues = contract_mixin.docs_command_contract_content_issues(
                 source,
                 relative_path=relative_path,
@@ -429,9 +420,9 @@ class FlextInfraUtilitiesDocsGuides:
                 source,
                 scope.name,
                 source_path.name,
-                _docs.FlextInfraUtilitiesDocsRender.docs_governance_link(
-                    flext_infra.c.Infra.GITHUB_REPO_URL,
-                    f"{flext_infra.c.Infra.DIR_DOCS}/guides/{source_path.name}",
+                FlextInfraUtilitiesDocsRender.docs_governance_link(
+                    c.Infra.GITHUB_REPO_URL,
+                    f"{c.Infra.DIR_DOCS}/guides/{source_path.name}",
                     governance_source=scope.governance_source,
                 ),
                 width=width,
@@ -447,16 +438,16 @@ class FlextInfraUtilitiesDocsGuides:
         artifacts.extend(
             (scope.path, path, None) for path in sorted(owned - expected_paths)
         )
-        return flext_infra.r[list[t.Infra.DocsRenderedArtifactTuple]].ok(artifacts)
+        return r[list[t.Infra.DocsRenderedArtifactTuple]].ok(artifacts)
 
     @classmethod
     def docs_project_guides_artifacts(
         cls,
-        scope: flext_infra.p.Infra.DocScope,
+        scope: p.Infra.DocScope,
         *,
         repository_root: Path,
         width: int,
-    ) -> flext_infra.p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
+    ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Plan root-owned guide projections from the canonical guides.
 
         The canonical guides belong to the containing workspace elected by the
@@ -472,20 +463,18 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         if not scope.path.is_relative_to(repository_root):
-            return flext_infra.r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
+            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
                 f"docs guide scope escapes repository {repository_root}: {scope.path}",
             )
-        workspace = _utilities.FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
+        workspace = FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
             repository_root,
         )
         if workspace.failure:
-            return flext_infra.r[
-                tuple[t.Infra.DocsRenderedArtifactTuple, ...]
-            ].from_failure(
+            return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
                 workspace,
             )
-        source_root = workspace.value / flext_infra.c.Infra.DIR_DOCS / "guides"
-        destination_root = scope.path / flext_infra.c.Infra.DIR_DOCS / "guides"
+        source_root = workspace.value / c.Infra.DIR_DOCS / "guides"
+        destination_root = scope.path / c.Infra.DIR_DOCS / "guides"
         if source_root == destination_root.resolve():
             # Same-root inputs are authoritative, never their own projections;
             # a standalone member's owned projections verify their digests.
@@ -501,7 +490,7 @@ class FlextInfraUtilitiesDocsGuides:
             width,
         )
         return artifacts.flat_map(
-            _docs.FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
+            FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
         )
 
 

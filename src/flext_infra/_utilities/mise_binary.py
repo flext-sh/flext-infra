@@ -10,15 +10,11 @@ import os
 import shutil
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities
-
-if TYPE_CHECKING:
-    from flext_infra import p
+from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesProcess
 
 
 class FlextInfraUtilitiesMiseBinary:
@@ -41,18 +37,16 @@ class FlextInfraUtilitiesMiseBinary:
         tool = next(
             (
                 item
-                for item in flext_infra.config.Infra.codegen.toolchain.tools
+                for item in config.Infra.codegen.toolchain.tools
                 if item.name == name
             ),
             None,
         )
         if tool is None:
-            return flext_infra.r[Path].fail(
-                f"tool is not declared by the toolchain owner: {name}"
-            )
-        reader = shutil.which(flext_infra.c.Infra.MISE)
+            return r[Path].fail(f"tool is not declared by the toolchain owner: {name}")
+        reader = shutil.which(c.Infra.MISE)
         if reader is None:
-            return flext_infra.r[Path].fail(
+            return r[Path].fail(
                 "Mise executable is absent from PATH; activate the provisioned "
                 "environment or use 'mise exec --' via the installed executable; "
                 "run make setup only if Mise has not been provisioned"
@@ -62,19 +56,15 @@ class FlextInfraUtilitiesMiseBinary:
         # attached member shares its containing workspace's runtime.
         manifest_root = FlextInfraUtilitiesMiseBinary._mise_manifest_root(owner_root)
         if manifest_root is None:
-            return flext_infra.r[Path].fail(
-                f"runtime manifest does not declare {selector}"
-            )
+            return r[Path].fail(f"runtime manifest does not declare {selector}")
         requested = FlextInfraUtilitiesMiseBinary._committed_mise_tool_request(
             manifest_root,
             selector,
         )
         if requested.failure:
-            return flext_infra.r[Path].from_failure(requested)
+            return r[Path].from_failure(requested)
         if not requested.value:
-            return flext_infra.r[Path].fail(
-                f"runtime manifest does not declare {selector}"
-            )
+            return r[Path].fail(f"runtime manifest does not declare {selector}")
         return FlextInfraUtilitiesMiseBinary.locked_mise_version(
             manifest_root,
             tool=selector,
@@ -124,7 +114,7 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         resolved: list[Path] = []
-        tools = flext_infra.config.Infra.codegen.toolchain.tools
+        tools = config.Infra.codegen.toolchain.tools
         dormant = FlextInfraUtilitiesMiseBinary.mise_dormant_credentials(
             tools, os.environ
         )
@@ -140,9 +130,9 @@ class FlextInfraUtilitiesMiseBinary:
                 )
                 if declared.success and not declared.value:
                     continue
-                return flext_infra.r[tuple[Path, ...]].from_failure(outcome)
+                return r[tuple[Path, ...]].from_failure(outcome)
             resolved.append(outcome.value)
-        return flext_infra.r[tuple[Path, ...]].ok(tuple(resolved))
+        return r[tuple[Path, ...]].ok(tuple(resolved))
 
     @staticmethod
     def _manifest_declares(owner_root: Path, selector: str) -> p.Result[bool]:
@@ -159,9 +149,7 @@ class FlextInfraUtilitiesMiseBinary:
         return requested.map(bool)
 
     @staticmethod
-    def managed_mise_process_options(
-        runtime_root: Path,
-    ) -> flext_infra.m.Cli.ProcessOptions:
+    def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
         """Bind native discovery to the admitted runtime, as generated Make does.
 
         Project manifests keep project scope. The optional global and system
@@ -174,16 +162,14 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         config_root = runtime_root / ".mise"
-        return flext_infra.m.Cli.ProcessOptions(
+        return m.Cli.ProcessOptions(
             env={
-                flext_infra.c.Infra.MISE_CEILING_PATHS: str(runtime_root.parent),
-                "MISE_OVERRIDE_CONFIG_FILENAMES": (
-                    flext_infra.c.Infra
-                ).MISE_TOML_FILENAME,
+                c.Infra.MISE_CEILING_PATHS: str(runtime_root.parent),
+                "MISE_OVERRIDE_CONFIG_FILENAMES": c.Infra.MISE_TOML_FILENAME,
                 "MISE_CONFIG_DIR": str(config_root),
                 "MISE_GLOBAL_CONFIG_FILE": str(config_root / "config.toml"),
                 "MISE_SYSTEM_CONFIG_DIR": str(config_root),
-                "MISE_AUTO_INSTALL": flext_infra.c.ParserBooleanToken.ZERO,
+                "MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO,
             },
             remove_env_keys=(
                 "MISE_SYSTEM_CONFIG_FILE",
@@ -217,9 +203,9 @@ class FlextInfraUtilitiesMiseBinary:
             The installed self-managed executable, never a tool shim.
 
         """
-        selected = shutil.which(flext_infra.c.Infra.MISE)
+        selected = shutil.which(c.Infra.MISE)
         if selected is None:
-            return flext_infra.r[Path].fail(
+            return r[Path].fail(
                 "Mise executable is absent from PATH; activate the provisioned "
                 "environment or use 'mise exec --' via the installed executable; "
                 "run make setup only if Mise has not been provisioned"
@@ -259,14 +245,14 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         if not declared:
-            return flext_infra.r[Path].ok(reader.resolve(strict=True))
+            return r[Path].ok(reader.resolve(strict=True))
         return FlextInfraUtilitiesMiseBinary.locked_mise_version(
             owner_root,
-            flext_infra.config.Infra.codegen.toolchain.mise_selector,
+            config.Infra.codegen.toolchain.mise_selector,
             declared[0],
         ).flat_map(
             lambda pinned: FlextInfraUtilitiesMiseBinary._managed_mise_path(
-                flext_infra.c.Infra.MISE,
+                c.Infra.MISE,
                 owner_root,
                 reader.resolve(strict=True),
                 options=options,
@@ -295,15 +281,13 @@ class FlextInfraUtilitiesMiseBinary:
         """
         lock_path = FlextInfraUtilitiesMiseBinary._mise_lock_path(owner_root)
         manifest = (
-            None
-            if lock_path is None
-            else lock_path.parent / flext_infra.c.Infra.MISE_TOML_FILENAME
+            None if lock_path is None else lock_path.parent / c.Infra.MISE_TOML_FILENAME
         )
         if manifest is None or not manifest.is_file():
-            return flext_infra.r[tuple[str] | tuple[()]].ok(())
+            return r[tuple[str] | tuple[()]].ok(())
         return FlextInfraUtilitiesMiseBinary._committed_mise_tool_request(
             manifest.parent,
-            flext_infra.config.Infra.codegen.toolchain.mise_selector,
+            config.Infra.codegen.toolchain.mise_selector,
         )
 
     @staticmethod
@@ -318,31 +302,29 @@ class FlextInfraUtilitiesMiseBinary:
         """
         manifest_root = FlextInfraUtilitiesMiseBinary._mise_manifest_root(owner_root)
         if manifest_root is None:
-            return flext_infra.r[tuple[str] | tuple[()]].ok(())
-        manifest = manifest_root / flext_infra.c.Infra.MISE_TOML_FILENAME
+            return r[tuple[str] | tuple[()]].ok(())
+        manifest = manifest_root / c.Infra.MISE_TOML_FILENAME
         payload = u.Cli.toml_mapping_from_text(
-            manifest.read_text(encoding=flext_infra.c.DEFAULT_ENCODING),
+            manifest.read_text(encoding=c.DEFAULT_ENCODING),
         )
         if payload is None:
-            return flext_infra.r[tuple[str] | tuple[()]].fail(
-                f"{manifest} is not valid TOML"
-            )
+            return r[tuple[str] | tuple[()]].fail(f"{manifest} is not valid TOML")
         tools = payload.get("tools", {})
         if not isinstance(tools, Mapping):
-            return flext_infra.r[tuple[str] | tuple[()]].fail(
+            return r[tuple[str] | tuple[()]].fail(
                 f"{manifest} has a malformed [tools] table",
             )
         release = tools.get(selector)
         if release is None:
-            return flext_infra.r[tuple[str] | tuple[()]].ok(())
+            return r[tuple[str] | tuple[()]].ok(())
         if isinstance(release, Mapping):
             release = release.get("version")
         if not isinstance(release, str) or not release:
-            return flext_infra.r[tuple[str] | tuple[()]].fail(
+            return r[tuple[str] | tuple[()]].fail(
                 f"{manifest} declares a malformed Mise entry for "
                 f"{selector}: {release!r}",
             )
-        return flext_infra.r[tuple[str] | tuple[()]].ok((release,))
+        return r[tuple[str] | tuple[()]].ok((release,))
 
     @staticmethod
     def mise_self_identity(
@@ -355,24 +337,24 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         binary = binary.resolve(strict=True)
-        identity = _utilities.FlextInfraUtilitiesProcess.native_probe(
+        identity = FlextInfraUtilitiesProcess.native_probe(
             (str(binary), "--version"),
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 check=False,
                 cwd=owner_root,
-                timeout=flext_infra.c.Infra.TIMEOUT_SHORT,
-                env=flext_infra.c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT,
+                timeout=c.Infra.TIMEOUT_SHORT,
+                env=c.Infra.MISE_IDENTITY_PROBE_ENVIRONMENT,
             ),
         )
         if identity.failure:
-            return flext_infra.r[Path].from_failure(identity)
+            return r[Path].from_failure(identity)
         output = identity.value
         if output.stdout.split()[:1] != [pinned]:
-            return flext_infra.r[Path].fail(
+            return r[Path].fail(
                 f"Mise reader {binary} differs from lock: expected={pinned} "
                 f"observed={output.stdout.strip()}; run make setup"
             )
-        return flext_infra.r[Path].ok(binary)
+        return r[Path].ok(binary)
 
     @staticmethod
     def _managed_mise_path(
@@ -383,31 +365,27 @@ class FlextInfraUtilitiesMiseBinary:
         options: p.Cli.ProcessOptions | None = None,
     ) -> p.Result[Path]:
         launch = (
-            flext_infra.m.Cli.ProcessOptions.model_validate(
-                options, from_attributes=True
-            )
+            m.Cli.ProcessOptions.model_validate(options, from_attributes=True)
             if options is not None
-            else flext_infra.m.Cli.ProcessOptions(
-                env={flext_infra.c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
+            else m.Cli.ProcessOptions(
+                env={c.Infra.MISE_CEILING_PATHS: str(owner_root.parent)},
             )
         )
-        located = _utilities.FlextInfraUtilitiesProcess.native_probe(
+        located = FlextInfraUtilitiesProcess.native_probe(
             (str(reader), "-C", str(owner_root), "which", name),
-            flext_infra.m.Cli.RunRequest.model_validate({
+            m.Cli.RunRequest.model_validate({
                 **dict(launch),
                 "cwd": owner_root,
-                "timeout": flext_infra.c.Infra.TIMEOUT_SHORT,
+                "timeout": c.Infra.TIMEOUT_SHORT,
                 "check": False,
             }),
         )
         if located.failure:
-            return flext_infra.r[Path].from_failure(located)
+            return r[Path].from_failure(located)
         binary = Path(located.value.stdout.strip())
         if not binary.is_absolute() or not binary.is_file():
-            return flext_infra.r[Path].fail(
-                f"managed executable is not an absolute file: {binary}"
-            )
-        return flext_infra.r[Path].ok(binary.resolve(strict=True))
+            return r[Path].fail(f"managed executable is not an absolute file: {binary}")
+        return r[Path].ok(binary.resolve(strict=True))
 
     @classmethod
     def locked_mise_version(
@@ -429,9 +407,8 @@ class FlextInfraUtilitiesMiseBinary:
         """
         lock_path = cls._mise_lock_path(execution_root)
         if lock_path is None:
-            return flext_infra.r[str].fail(
-                f"no {flext_infra.c.Infra.MISE_LOCK_FILENAME} above {execution_root} "
-                f"pins "
+            return r[str].fail(
+                f"no {c.Infra.MISE_LOCK_FILENAME} above {execution_root} pins "
                 f"{tool}; run make upg so generation stays offline",
             )
         return cls._pinned_mise_lock_version(lock_path, tool=tool, selector=selector)
@@ -448,7 +425,7 @@ class FlextInfraUtilitiesMiseBinary:
             (
                 candidate
                 for candidate in (owner_root, *owner_root.parents)
-                if (candidate / flext_infra.c.Infra.MISE_TOML_FILENAME).is_file()
+                if (candidate / c.Infra.MISE_TOML_FILENAME).is_file()
             ),
             None,
         )
@@ -463,9 +440,9 @@ class FlextInfraUtilitiesMiseBinary:
         """
         return next(
             (
-                candidate / flext_infra.c.Infra.MISE_LOCK_FILENAME
+                candidate / c.Infra.MISE_LOCK_FILENAME
                 for candidate in (execution_root, *execution_root.parents)
-                if (candidate / flext_infra.c.Infra.MISE_LOCK_FILENAME).is_file()
+                if (candidate / c.Infra.MISE_LOCK_FILENAME).is_file()
             ),
             None,
         )
@@ -486,17 +463,17 @@ class FlextInfraUtilitiesMiseBinary:
         """
         entries_result = cls._mise_lock_tool_entries(lock_path, tool=tool)
         if entries_result.failure:
-            return flext_infra.r[str].from_failure(entries_result)
+            return r[str].from_failure(entries_result)
         for entry in entries_result.value:
             locked = cls._locked_entry_version(entry)
             if locked is None:
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     f"{lock_path} has a malformed [[tools.{tool}]] entry: {entry!r}",
                 )
             pinned, specifiers = locked
             if selector in specifiers or selector == pinned:
-                return flext_infra.r[str].ok(pinned)
-        return flext_infra.r[str].fail(
+                return r[str].ok(pinned)
+        return r[str].fail(
             f"{lock_path} pins no {tool} for selector {selector!r}; run make upg",
         )
 
@@ -505,7 +482,7 @@ class FlextInfraUtilitiesMiseBinary:
         lock_path: Path,
         *,
         tool: str,
-    ) -> p.Result[Sequence[flext_infra.t.JsonValue]]:
+    ) -> p.Result[Sequence[t.JsonValue]]:
         """Read one tool's lock entries from the committed mise.lock.
 
         Returns:
@@ -513,28 +490,26 @@ class FlextInfraUtilitiesMiseBinary:
 
         """
         payload = u.Cli.toml_mapping_from_text(
-            lock_path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING),
+            lock_path.read_text(encoding=c.DEFAULT_ENCODING),
         )
         if payload is None:
-            return flext_infra.r[Sequence[flext_infra.t.JsonValue]].fail(
-                f"{lock_path} is not valid TOML"
-            )
+            return r[Sequence[t.JsonValue]].fail(f"{lock_path} is not valid TOML")
         tools = payload.get("tools", {})
         if not isinstance(tools, Mapping):
-            return flext_infra.r[Sequence[flext_infra.t.JsonValue]].fail(
+            return r[Sequence[t.JsonValue]].fail(
                 f"{lock_path} has a malformed [tools] table",
             )
         entries = tools.get(tool)
         if not isinstance(entries, list):
-            return flext_infra.r[Sequence[flext_infra.t.JsonValue]].fail(
+            return r[Sequence[t.JsonValue]].fail(
                 f"{lock_path} pins no [[tools.{tool}]] entry",
             )
-        return flext_infra.r[Sequence[flext_infra.t.JsonValue]].ok(entries)
+        return r[Sequence[t.JsonValue]].ok(entries)
 
     @staticmethod
     def _locked_entry_version(
-        entry: flext_infra.t.JsonValue,
-    ) -> tuple[str, Sequence[flext_infra.t.JsonValue]] | None:
+        entry: t.JsonValue,
+    ) -> tuple[str, Sequence[t.JsonValue]] | None:
         """Return one lock entry's pinned version and specifiers when wellformed.
 
         Returns:
@@ -546,7 +521,7 @@ class FlextInfraUtilitiesMiseBinary:
         pinned = entry.get("version")
         specifiers = entry.get("specifiers", ())
         if not isinstance(pinned, str) or not isinstance(
-            specifiers, flext_infra.c.SEQUENCE_PAIR_TYPES
+            specifiers, c.SEQUENCE_PAIR_TYPES
         ):
             return None
         return pinned, specifiers

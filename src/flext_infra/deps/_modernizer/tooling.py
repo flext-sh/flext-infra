@@ -9,9 +9,12 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import _typings, c, m, p, r, t, u
+from flext_infra import c, m, p, r, t, u
 from flext_infra.deps._modernizer import FlextInfraPyprojectModernizerDocument
-from flext_infra.deps.phases import FlextInfraToolTablesPhase
+from flext_infra.deps.phases import (
+    FlextInfraConsolidateGroupsPhase,
+    FlextInfraToolTablesPhase,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,8 +42,11 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
             One canonical pyproject using the same phases as workspace apply.
 
         """
+        parsed = self._read_document_state(path, source=source)
+        if parsed.failure:
+            return r[str].from_failure(parsed)
         conformed = self._conformed_document_state(
-            source, path=path, topology=topology, codegen=codegen
+            parsed.value, topology=topology, codegen=codegen
         )
         if conformed.failure:
             return r[str].from_failure(conformed)
@@ -57,33 +63,35 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
 
     def _conformed_document_state(
         self,
-        source: str,
+        state: p.Infra.PyprojectDocumentState,
         *,
-        path: Path,
         topology: p.Infra.PyprojectDeclaredTopology,
         codegen: p.Infra.CodegenConfigSpec,
         tool_config: p.Infra.ToolConfigDocument | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[tuple[p.Infra.PyprojectDocumentState, Sequence[str]]]:
-        """Read and apply canonical phases before a consumer chooses rendering.
+        """Apply canonical phases before a consumer chooses rendering.
 
         Returns:
             The validated document state and its phase changes.
 
         """
         result_type = r[tuple[p.Infra.PyprojectDocumentState, Sequence[str]]]
-        state = self._read_document_state(path, source=source)
-        if state.failure:
-            return result_type.from_failure(state)
-        changes = self._apply_document_phases(
-            state.value,
-            canonical_dev=u.Infra.canonical_dev_dependencies_from_payload(
-                state.value.payload
+        canonical_dev = u.Infra.canonical_dev_dependencies_from_payload(state.payload)
+        changes = (
+            *self._normalize_build_payload(state.payload),
+            *FlextInfraConsolidateGroupsPhase().apply_payload(
+                state.payload, canonical_dev
             ),
-            topology=topology,
-            codegen=codegen,
-            tool_config=tool_config,
+            *self._apply_document_phases(
+                state,
+                topology=topology,
+                codegen=codegen,
+                tool_config=tool_config,
+                source_project=source_project,
+            ),
         )
-        return result_type.ok((state.value, changes))
+        return result_type.ok((state, changes))
 
     def resolve_tooling_context(
         self,
@@ -107,6 +115,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         conformed = self._conformed_seed_payload(
             request,
             tool_config=tool_config,
+            source_project=source_project,
         )
         if conformed.failure:
             return result_type.from_failure(conformed)
@@ -118,6 +127,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
                 path=project_dir,
                 planned_sources=tuple(request.planned_sources),
                 repository_namespace_packages=request.topology.repository_namespace_packages,
+                source_project=source_project,
             ),
         )
         return self.tooling_context_from_payload(
@@ -206,7 +216,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
             or {}
         )
         group_dev = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             groups.get(c.Infra.DEV, []),
             strict=True,
         )
@@ -227,6 +237,7 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         request: p.Infra.ToolingContextRequest,
         *,
         tool_config: p.Infra.ToolConfigDocument,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[t.MutableJsonMapping]:
         """Conform a seeded native document before projecting its managed tables.
 
@@ -273,12 +284,18 @@ class FlextInfraPyprojectModernizerTooling(FlextInfraPyprojectModernizerDocument
         }
         # Atomic scaffolds provide validated future roots;
         # existing repositories keep filesystem discovery through empty ones.
+        parsed = self._read_document_state(
+            request.path,
+            source=u.Cli.toml_dumps(u.Cli.toml_document_from_mapping(seed)),
+        )
+        if parsed.failure:
+            return result_type.from_failure(parsed)
         conformed = self._conformed_document_state(
-            u.Cli.toml_dumps(u.Cli.toml_document_from_mapping(seed)),
-            path=request.path,
+            parsed.value,
             topology=request.topology,
             codegen=request.codegen,
             tool_config=tool_config,
+            source_project=source_project,
         )
         if conformed.failure:
             return result_type.from_failure(conformed)

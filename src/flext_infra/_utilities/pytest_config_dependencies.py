@@ -44,8 +44,11 @@ from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
-import flext_infra
-from flext_infra import FlextInfraTestRunner, _utilities, p, t
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesPytestCollection,
+)
 
 if TYPE_CHECKING:
     from testmon.testmon_core import TestmonData
@@ -68,12 +71,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 Testmon's data.
 
         """
-        receipts = config.getoption(flext_infra.c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION)
+        receipts = config.getoption(c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION)
         if receipts is None:
             return
-        cache = (
-            flext_infra.FlextInfraConfig.fetch_global().Infra.codegen.make.testmon_cache
-        )
+        cache = FlextInfraConfig.fetch_global().Infra.codegen.make.testmon_cache
         worker = hasattr(config, "workerinput")
         recorder = cls.ConfigDependencyRecorder(
             rootdir=config.rootpath,
@@ -143,12 +144,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
             """
             root = self.receipts.parent
-            layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
+            layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
             package_dir = None if layout is None else layout.package_dir
             for directory in (root, *(() if package_dir is None else (package_dir,))):
-                for source in sorted(
-                    (directory / flext_infra.c.CONFIG_DIR_NAME).glob("*.yaml")
-                ):
+                for source in sorted((directory / c.CONFIG_DIR_NAME).glob("*.yaml")):
                     self.sources[os.path.realpath(source)] = self.relative(source)
             if package_dir is not None and find_spec(package_dir.name) is not None:
                 singleton = getattr(import_module(package_dir.name), "config", None)
@@ -204,7 +203,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 if name.startswith(prefix):
                     del cache[name]
             testmon_data.determine_stable()
-            name = _utilities.FlextInfraUtilitiesPytestCollection.testmon_select_plugin
+            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
             if config.pluginmanager.get_plugin(name) is None:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
@@ -242,7 +241,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             node's class lacks model metadata.
 
             """
-            depth = flext_infra.c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
+            depth = c.Infra.PYTEST_CONFIG_RECEIPT_DEPTH
             leaves: dict[tuple[str, ...], str] = {}
             nodes: list[tuple[tuple[str, ...], p.BaseModel, dict[str, str]]] = []
             pending: list[tuple[tuple[str, ...], p.BaseModel]] = [((), singleton)]
@@ -261,7 +260,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                     owned[name] = leaves[key] = self.receipt(key, value)
             if self.controller:
                 current = {self.receipts / Path(name).name for name in leaves.values()}
-                suffix = flext_infra.c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
+                suffix = c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
                 for stale in self.receipts.glob(f"*{suffix}"):
                     if stale not in current:
                         stale.unlink()
@@ -297,7 +296,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
             """
             path = self.receipts / (
-                ".".join(key) + flext_infra.c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
+                ".".join(key) + c.Infra.PYTEST_CONFIG_RECEIPT_SUFFIX
             )
             if self.controller:
                 canonical = json.dumps(self.canonical(value), separators=(",", ":"))
@@ -369,7 +368,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """Record each read of an observed model's leaf fields."""
             original = model.__getattribute__
             record = self.record
-            whole_reads = flext_infra.c.Infra.PYTEST_CONFIG_WHOLE_READS
+            whole_reads = c.Infra.PYTEST_CONFIG_WHOLE_READS
 
             def observed(instance: p.BaseModel, name: str) -> t.Infra.ConfigLeafValue:
                 value = original(instance, name)
@@ -444,7 +443,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                         if source is not None:
                             self.record(frozenset({source}))
             elif (
-                event in flext_infra.c.Infra.PYTEST_CONFIG_SPAWN_EVENTS
+                event in c.Infra.PYTEST_CONFIG_SPAWN_EVENTS
                 and self.program(event, arguments) not in self.insensitive
             ):
                 self.record(frozenset(self.sources.values()), spawn=True)

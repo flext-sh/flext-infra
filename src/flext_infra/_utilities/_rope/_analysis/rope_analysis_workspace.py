@@ -10,9 +10,14 @@ import operator
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import _utilities, c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot, _rope
+from flext_infra import c, config, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesIterationDirectory,
+    FlextInfraUtilitiesIterationWorkspace,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesRopeAnalysisWorkspace:
@@ -31,20 +36,18 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
 
         """
         root = project_root.resolve()
-        names = frozenset(flext_infra.config.Infra.codegen.generated_sources)
-        ignored = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).excluded_parts() - names
+        names = frozenset(config.Infra.codegen.generated_sources)
+        ignored = FlextInfraUtilitiesProjectDiscovery.excluded_parts() - names
         packages: set[str] = set()
-        for scan_root in flext_infra.config.Infra.source_scan.roots:
+        for scan_root in config.Infra.source_scan.roots:
             base = root / scan_root
             if not base.is_dir():
                 continue
             for name in names:
                 for directory in base.rglob(name):
-                    package = (
-                        _utilities.FlextInfraUtilitiesProjectDiscovery
-                    ).package_name_for_dir(directory, project_root=root)
+                    package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                        directory, project_root=root
+                    )
                     if (
                         directory.is_dir()
                         and package
@@ -68,7 +71,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
         """
         planned = {path.resolve(): source for path, source in planned_sources.items()}
         files = (
-            _utilities.FlextInfraUtilitiesIterationWorkspace.iter_python_files(
+            FlextInfraUtilitiesIterationWorkspace.iter_python_files(
                 m.Infra.SourceScanRequest(project_roots=(root,)),
             ).unwrap()
             if root.is_dir()
@@ -78,9 +81,11 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
         sources: MutableMapping[Path, str] = {}
         for file_path in dict.fromkeys((*files, *planned)):
             path = file_path.resolve()
-            if not path.is_relative_to(root) or (
-                _utilities.FlextInfraUtilitiesIterationDirectory
-            ).source_scan_ignored_path(root, path):
+            if not path.is_relative_to(
+                root
+            ) or FlextInfraUtilitiesIterationDirectory.source_scan_ignored_path(
+                root, path
+            ):
                 continue
             if path in planned:
                 sources[path] = planned[path]
@@ -88,7 +93,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
             resource = source_project.get_resource(
                 path.relative_to(native_root).as_posix()
             )
-            source = _rope.FlextInfraUtilitiesRopeRuntime.require_file_resource(
+            source = FlextInfraUtilitiesRopeRuntime.require_file_resource(
                 resource, path
             ).read()
             sources[path] = source
@@ -139,7 +144,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
             resolved_file_path, source_project=rope_project
         ) or not resolved_file_path.is_relative_to(resolved_root):
             return None
-        if _utilities.FlextInfraUtilitiesProjectDiscovery.excluded_parts().intersection(
+        if FlextInfraUtilitiesProjectDiscovery.excluded_parts().intersection(
             resolved_file_path.relative_to(resolved_root).parts[:-1],
         ):
             # The scan-ignore SSOT owns source visibility everywhere: a
@@ -151,16 +156,14 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
         is_package_init = resolved_file_path.name in {c.Infra.INIT_PY, c.Infra.INIT_PYI}
         owner = directory_facts.get(package_dir)
         if owner is None:
-            directory_root = (
-                _utilities.FlextInfraUtilitiesProjectDiscovery
-            ).nearest_project_root(
+            directory_root = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 Path(rope_project.root.real_path),
                 resolved_file_path,
                 source_project=rope_project,
             )
             owner = (
                 directory_root,
-                _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
                     package_dir,
                     project_root=directory_root,
                     source_project=rope_project,
@@ -174,7 +177,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
             file_path=resolved_file_path,
             resource_path=resolved_file_path.relative_to(resolved_root).as_posix(),
             module_name=(
-                _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                     resolved_file_path,
                     project_root=project_root,
                     source_project=rope_project,

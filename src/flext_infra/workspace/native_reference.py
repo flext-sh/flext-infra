@@ -389,28 +389,28 @@ class FlextInfraWorkspaceNativeReference:
             The declared names of swap-backed ``STORE_ATTR`` writes.
 
         """
-        return frozenset(
-            instruction.argval
-            for index, instruction in enumerate(instructions)
-            if instruction.opname == c.Infra.OpCode.STORE_ATTR
-            and isinstance(instruction.argval, str)
-            and instruction.argval in declarations
-            and index > 0
-            and instructions[index - 1].opname == c.Infra.OpCode.SWAP
-            and any(
-                load.opname == c.Infra.OpCode.LOAD_GLOBAL
-                and load.argval in global_receivers - rebound_globals
-                and copy.opname == c.Infra.OpCode.COPY
-                and read.opname == c.Infra.OpCode.LOAD_ATTR
-                and read.argval == instruction.argval
-                for load, copy, read in zip(
-                    instructions[:index],
-                    instructions[1:index],
-                    instructions[2:index],
-                    strict=False,
-                )
-            )
-        )
+        receivers = global_receivers - rebound_globals
+        reads: set[str] = set()
+        writes: set[str] = set()
+        for index, instruction in enumerate(instructions[2:], start=2):
+            if not isinstance(instruction.argval, str):
+                continue
+            previous = instructions[index - 1]
+            if (
+                instruction.opname == c.Infra.OpCode.LOAD_ATTR
+                and previous.opname == c.Infra.OpCode.COPY
+                and instructions[index - 2].opname == c.Infra.OpCode.LOAD_GLOBAL
+                and instructions[index - 2].argval in receivers
+            ):
+                reads.add(instruction.argval)
+            elif (
+                instruction.opname == c.Infra.OpCode.STORE_ATTR
+                and previous.opname == c.Infra.OpCode.SWAP
+                and instruction.argval in declarations
+                and instruction.argval in reads
+            ):
+                writes.add(instruction.argval)
+        return frozenset(writes)
 
     @classmethod
     def _classified_writer(
@@ -5789,10 +5789,13 @@ class FlextInfraWorkspaceNativeReference:
             cold = expected_code.model_dump()
             field = next((key for key in live if live[key] != cold[key]), None)
             witnesses = (actual_code.witness or b"", expected_code.witness or b"")
-            pairs = zip(*witnesses, strict=False)
             offset = next(
-                (i for i, (a, b) in enumerate(pairs) if a != b),
-                min(map(len, witnesses)) if witnesses[0] != witnesses[1] else None,
+                (
+                    i
+                    for i, (a, b) in enumerate(itertools.zip_longest(*witnesses))
+                    if a != b
+                ),
+                None,
             )
             return r[bool].fail(
                 "producer executed code differs from native import: "

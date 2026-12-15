@@ -11,21 +11,16 @@ from typing import ClassVar
 
 from flext_cli import cli
 
-import flext_infra
-from flext_infra import c, infra, m, p, r, t, u
+from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
-from flext_infra.codemod import (
-    FlextInfraCodemodAstScan,
-    FlextInfraCodemodSemanticApply,
-    FlextInfraCodemodSnapshotRefresh,
-)
+from flext_infra.codemod import FlextInfraCodemodAstScan, FlextInfraCodemodSemanticApply
 from flext_infra.refactor import (
     FlextInfraNamespaceEnforcer,
     FlextInfraRefactorViolationsSweep,
     FlextInfraWrapperRootNamespaceRefactor,
 )
 from flext_infra.services import FlextInfraCliModProgress
-from flext_infra.transformers import _semantic
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
 
 class FlextInfraRefactorRoutes:
@@ -156,7 +151,7 @@ class FlextInfraRefactorRoutes:
                 return r[t.Cli.ResultValue].fail(
                     "module move effects escape the declared repository"
                 )
-            publication = _semantic.FlextInfraTransformersSemanticPublication
+            publication = FlextInfraTransformersSemanticPublication
             published = publication.publish_semantic_artifact_plans(
                 plans.value,
                 repository_root=root,
@@ -214,7 +209,7 @@ class FlextInfraRefactorRoutes:
                 return r[t.Cli.ResultValue].from_failure(resolved)
             prepared = resolved.value
         writes = not (request.check or request.dry_run_mode)
-        repeat = flext_infra.config.Infra.gate_admission.repeat
+        repeat = config.Infra.gate_admission.repeat
         gate = u.Infra.gate_admission_mod_gate(selection=bool(selection))
         if writes:
             u.Infra.gate_repeat_refuse(
@@ -226,7 +221,7 @@ class FlextInfraRefactorRoutes:
         with u.Infra.gate_admitted(
             gate,
             request.repository_root,
-            flext_infra.config.Infra.gate_admission.modification,
+            config.Infra.gate_admission.modification,
         ) as ticket:
             result = (
                 infra.mod(request, progress)
@@ -349,15 +344,6 @@ class FlextInfraRefactorRoutes:
             help_text="Replay text rules in the declared candidate worktree",
             model_cls=m.Infra.ModTextCommand,
             handler=execute_mod_text_candidate,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="mod-snapshots",
-            help_text=(
-                "Regenerate the owned ast-grep rule-test snapshots from their "
-                "tests; dry-run fails while any snapshot differs"
-            ),
-            model_cls=FlextInfraCodemodSnapshotRefresh,
-            handler=FlextInfraCodemodSnapshotRefresh.execute_command,
         ),
         m.Cli.ResultCommandRoute(
             name="ast",

@@ -6,12 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import ClassVar
+from typing import ClassVar
 
 
 class FlextInfraConstantsCli:
@@ -21,10 +18,8 @@ class FlextInfraConstantsCli:
     "Exit code reported by a command group that completed successfully."
     PROCESS_TIMEOUT_EXIT_CODE: ClassVar[int] = 124
     "Exit code emitted by the canonical wall-time limiter."
-    PROCESS_COMMAND_DENIED_EXIT_CODE: ClassVar[int] = 126
-    "POSIX shell exit code for an existing command without execute permission."
     PROCESS_COMMAND_NOT_FOUND_EXIT_CODE: ClassVar[int] = 127
-    "POSIX shell exit code for a command that could not be located."
+    "POSIX shell exit code for an executable that could not be located or started."
     PROCESS_SIGNAL_EXIT_OFFSET: ClassVar[int] = 128
     "POSIX shell offset used to encode a terminating signal."
     PROCESS_EXIT_ERROR_CODE: ClassVar[str] = "EXTERNAL_PROCESS_EXIT"

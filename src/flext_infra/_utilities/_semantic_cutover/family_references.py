@@ -9,7 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeStructure,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
@@ -49,7 +52,7 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
             The resulting ``bool``.
 
         """
-        finder = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             flatten.project,
             flatten.wrapper_name,
             flatten.wrapper,
@@ -141,7 +144,7 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
         name, replacement = name_replacement
         start, end = occurrence.get_word_range()
         primary_start, primary_end = (
-            _rope.FlextInfraUtilitiesRopeRuntimeRefactors.word_primary_range(
+            FlextInfraUtilitiesRopeRuntimeRefactors.word_primary_range(
                 source,
                 occurrence.offset,
             )
@@ -177,8 +180,8 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
             The resulting ``list[p.Infra.SourceRewrite]``.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-        statements = _rope.FlextInfraUtilitiesRopeStructure.logical_statements(source)
+        runtime = FlextInfraUtilitiesRopeRuntimeRefactors
+        statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
         opaque = tuple(
             (start, end) for start, end, _metadata in runtime.ignored_regions(source)
         )

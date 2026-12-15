@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities._import_law.graph import (
         FlextInfraUtilitiesImportLawGraph,
     )
-    from flext_infra._utilities._import_law.lazy import FlextInfraUtilitiesImportLawLazy
     from flext_infra._utilities._import_law.normalization import (
         FlextInfraUtilitiesImportLawNormalization,
     )
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesImportLawAst": ".ast",
     "FlextInfraUtilitiesImportLawGraph": ".graph",
-    "FlextInfraUtilitiesImportLawLazy": ".lazy",
     "FlextInfraUtilitiesImportLawNormalization": ".normalization",
     "FlextInfraUtilitiesImportLawPlacement": ".placement",
     "FlextInfraUtilitiesImportLawPolicy": ".policy",
@@ -43,7 +41,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 __all__ = (
     "FlextInfraUtilitiesImportLawAst",
     "FlextInfraUtilitiesImportLawGraph",
-    "FlextInfraUtilitiesImportLawLazy",
     "FlextInfraUtilitiesImportLawNormalization",
     "FlextInfraUtilitiesImportLawPlacement",
     "FlextInfraUtilitiesImportLawPolicy",

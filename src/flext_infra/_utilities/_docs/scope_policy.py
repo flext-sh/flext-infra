@@ -6,19 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _typings, _utilities
+from flext_infra import c, p, t
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
@@ -32,8 +27,8 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
             The minimal docs policy settings path.
 
         """
-        dir_docs: str = flext_infra.c.Infra.DIR_DOCS
-        docs_config: str = flext_infra.c.Infra.DOCS_CONFIG_FILENAME
+        dir_docs: str = c.Infra.DIR_DOCS
+        docs_config: str = c.Infra.DOCS_CONFIG_FILENAME
         return repository_root / dir_docs / docs_config
 
     @staticmethod
@@ -81,7 +76,7 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
         if not isinstance(value, dict):
             msg = f"docs config root must be a mapping: {path}"
             raise TypeError(msg)
-        validated = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(value)
+        validated = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(value)
         return dict(validated)
 
     @staticmethod
@@ -155,11 +150,9 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
 
         """
         if policy is None:
-            policy = (
-                (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
-                .load_codegen_policy(project_root)
-                .unwrap()
-            )
+            policy = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_policy(
+                project_root
+            ).unwrap()
         return frozenset(
             relative_path
             for relative_path in relative_paths
@@ -180,7 +173,7 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
             Whether the path is excluded by the typed copy policy.
 
         """
-        candidate = Path(flext_infra.c.Infra.DIR_DOCS) / relative_path
+        candidate = Path(c.Infra.DIR_DOCS) / relative_path
         return any(
             path.full_match(pattern)
             for path in (candidate, *candidate.parents)
@@ -203,7 +196,7 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
             docs_meta,
         )
         return (
-            project_name.startswith(flext_infra.c.Infra.PKG_PREFIX_HYPHEN)
+            project_name.startswith(c.Infra.PKG_PREFIX_HYPHEN)
             and project_name
             not in FlextInfraUtilitiesDocsScopePolicy.excluded_roots(
                 repository_root,
@@ -227,14 +220,14 @@ class FlextInfraUtilitiesDocsScopePolicy(FlextInfraUtilitiesDocsScopeState):
         if isinstance(configured, str) and configured.strip():
             return configured.strip()
         integration_prefixes = tuple(
-            f"{flext_infra.c.Infra.PKG_PREFIX_HYPHEN}{prefix.removeprefix('Flext').lower()}-"
-            for prefix in flext_infra.c.Infra.INTEGRATION_CLASS_PREFIXES
+            f"{c.Infra.PKG_PREFIX_HYPHEN}{prefix.removeprefix('Flext').lower()}-"
+            for prefix in c.Infra.INTEGRATION_CLASS_PREFIXES
         )
         if project_name.startswith(integration_prefixes):
             return "integration"
-        if project_name == f"{flext_infra.c.Infra.PKG_PREFIX_HYPHEN}infra":
+        if project_name == f"{c.Infra.PKG_PREFIX_HYPHEN}infra":
             return "infra"
-        if project_name == f"{flext_infra.c.Infra.PKG_PREFIX_HYPHEN}tests":
+        if project_name == f"{c.Infra.PKG_PREFIX_HYPHEN}tests":
             return "test"
         return "domain"
 

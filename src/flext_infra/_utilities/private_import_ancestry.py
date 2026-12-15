@@ -7,15 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from importlib.util import resolve_name
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import t
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+from flext_infra import c, t
 
 
 class FlextInfraUtilitiesPrivateImportAncestry:
@@ -49,7 +44,7 @@ class FlextInfraUtilitiesPrivateImportAncestry:
                     self._bind_import(names, node)
                 elif isinstance(node, ast.ClassDef):
                     self._collect_class(node, scope=scope, names=names)
-                elif isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES):
+                elif isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES):
                     self._bind_assignment(node, scope=scope, names=names)
 
         def _reference(self, node: ast.expr, names: t.MutableStrMapping) -> str:
@@ -122,9 +117,7 @@ class FlextInfraUtilitiesPrivateImportAncestry:
                 if isinstance(target, ast.Name):
                     names[target.id] = (
                         self._reference(value, names)
-                        if isinstance(
-                            value, flext_infra.c.Infra.AST_NAME_REFERENCE_TYPES
-                        )
+                        if isinstance(value, c.Infra.AST_NAME_REFERENCE_TYPES)
                         else f"{scope}.{target.id}"
                     )
 

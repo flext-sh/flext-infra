@@ -7,19 +7,18 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities
-from flext_infra._utilities import _docs
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeBuild
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
+from flext_infra import c, config, m
+from flext_infra._utilities import FlextInfraUtilitiesGit
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsScope,
+    FlextInfraUtilitiesDocsScopeBuild,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -44,7 +43,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         """
         normalized = u.norm_str(target, case="lower").lstrip("<")
         scheme = urlsplit(normalized).scheme
-        if scheme == flext_infra.c.Infra.DOCS_INSECURE_WEB_SCHEME:
+        if scheme == c.Infra.DOCS_INSECURE_WEB_SCHEME:
             msg = f"insecure documentation URL is prohibited; use HTTPS: {target}"
             raise ValueError(msg)
         return scheme
@@ -59,7 +58,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         """
         return (
             FlextInfraUtilitiesDocsBase.docs_url_scheme(target)
-            == flext_infra.c.Infra.DOCS_SECURE_WEB_SCHEME
+            == c.Infra.DOCS_SECURE_WEB_SCHEME
         )
 
     @staticmethod
@@ -76,7 +75,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
         """
         return FlextInfraUtilitiesDocsBase.docs_fence_language(fence).startswith(
-            flext_infra.c.Infra.MARKDOWN_CODE_LANGUAGE
+            c.Infra.MARKDOWN_CODE_LANGUAGE
         )
 
     @staticmethod
@@ -108,10 +107,8 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
         info = fence.info.strip()
         if info.startswith("{"):
-            return info.replace(
-                f".{language}", f".{flext_infra.c.Infra.MARKDOWN_CODE_LANGUAGE}", 1
-            )
-        return f"{flext_infra.c.Infra.MARKDOWN_CODE_LANGUAGE}{info[len(language) :]}"
+            return info.replace(f".{language}", f".{c.Infra.MARKDOWN_CODE_LANGUAGE}", 1)
+        return f"{c.Infra.MARKDOWN_CODE_LANGUAGE}{info[len(language) :]}"
 
     @staticmethod
     def docs_fence_hides_python(fence: p.Cli.MarkdownFence) -> bool:
@@ -128,20 +125,17 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
         """
         language = FlextInfraUtilitiesDocsBase.docs_fence_language(fence)
-        malformed = flext_infra.c.Infra.MARKDOWN_CODE_LANGUAGE in language and not (
-            language.startswith(flext_infra.c.Infra.MARKDOWN_CODE_LANGUAGE)
+        malformed = c.Infra.MARKDOWN_CODE_LANGUAGE in language and not (
+            language.startswith(c.Infra.MARKDOWN_CODE_LANGUAGE)
         )
-        if (
-            language not in flext_infra.c.Infra.MARKDOWN_CODE_HIDDEN_LANGUAGES
-            and not malformed
-        ):
+        if language not in c.Infra.MARKDOWN_CODE_HIDDEN_LANGUAGES and not malformed:
             return False
         try:
             tree = ast.parse(fence.code)
         except SyntaxError:
             return False
         return any(
-            isinstance(node, flext_infra.c.Infra.MARKDOWN_CODE_PYTHON_DECLARATIONS)
+            isinstance(node, c.Infra.MARKDOWN_CODE_PYTHON_DECLARATIONS)
             for node in ast.walk(tree)
         )
 
@@ -155,7 +149,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         """
         return (
             FlextInfraUtilitiesDocsBase.docs_url_scheme(target)
-            in flext_infra.c.Infra.DOCS_EXTERNAL_SCHEMES
+            in c.Infra.DOCS_EXTERNAL_SCHEMES
         )
 
     @staticmethod
@@ -166,13 +160,13 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             The resulting ``Sequence[Path]``.
 
         """
-        docs_root = repository_root / flext_infra.c.Infra.DIR_DOCS
+        docs_root = repository_root / c.Infra.DIR_DOCS
         search_root = docs_root if docs_root.is_dir() else repository_root
         return sorted(
             path
             for path in search_root.rglob("*.md")
             if not any(
-                part in flext_infra.config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
+                part in config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
                 for part in path.relative_to(search_root).parts
             )
         )
@@ -209,7 +203,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
         """
         scope_root = scope.path
-        docs_root = scope_root / flext_infra.c.Infra.DIR_DOCS
+        docs_root = scope_root / c.Infra.DIR_DOCS
         search_root = docs_root if docs_root.is_dir() else scope_root
         files = tuple(
             path
@@ -217,18 +211,18 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             if path.suffix == ".md"
             and path.is_relative_to(search_root)
             and not any(
-                part in flext_infra.config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
+                part in config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
                 for part in path.relative_to(search_root).parts
             )
         )
-        if scope.name == flext_infra.c.Infra.RK_ROOT:
+        if scope.name == c.Infra.RK_ROOT:
             relative_paths = tuple(
                 path.relative_to(docs_root)
                 if path.is_relative_to(docs_root)
                 else path.relative_to(scope_root)
                 for path in files
             )
-            excluded = _docs.FlextInfraUtilitiesDocsScope.excluded_doc_paths(
+            excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
                 scope_root,
                 relative_paths,
                 policy=policy,
@@ -243,7 +237,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             for path in files
             if path.is_relative_to(docs_root)
         )
-        excluded = _docs.FlextInfraUtilitiesDocsScope.excluded_doc_paths(
+        excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
             scope_root,
             relative_paths,
             policy=policy,
@@ -272,7 +266,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         return u.Cli.atomic_write_text_file(
             path,
             "\n".join(lines).rstrip() + "\n",
-            durability=flext_infra.c.Cli.WriteDurability.SCRATCH,
+            durability=c.Cli.WriteDurability.SCRATCH,
         )
 
     @staticmethod
@@ -289,9 +283,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         return u.Cli.json_write(
             path,
             payload,
-            flext_infra.m.Cli.JsonWriteOptions(
-                durability=flext_infra.c.Cli.WriteDurability.SCRATCH
-            ),
+            m.Cli.JsonWriteOptions(durability=c.Cli.WriteDurability.SCRATCH),
         )
 
     @staticmethod
@@ -304,8 +296,8 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
     ) -> None:
         """Persist the phase summary and its corresponding Markdown report."""
         payload = u.json_mapping_adapter().validate_python({
-            flext_infra.c.Infra.RK_SUMMARY: {
-                flext_infra.c.Infra.RK_SCOPE: scope.name,
+            c.Infra.RK_SUMMARY: {
+                c.Infra.RK_SCOPE: scope.name,
                 "changed_files": len(table.rows),
                 "apply": apply,
             },
@@ -340,7 +332,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
         FlextInfraUtilitiesDocsBase.docs_write_phase_reports(
             scope,
             phase="fmt",
-            table=flext_infra.m.Cli.TableRenderRequest(
+            table=m.Cli.TableRenderRequest(
                 title="Docs Format Report",
                 columns=("file",),
                 rows=tuple((item.file,) for item in items),
@@ -373,7 +365,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
                     for scope in scopes
                 ],
             ),
-            catch=flext_infra.c.EXC_OS_TYPE_VALUE,
+            catch=c.EXC_OS_TYPE_VALUE,
             op_name="docs scope execution",
         )
 
@@ -390,10 +382,10 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
 
         """
         lock_path = (
-            _utilities.FlextInfraUtilitiesGit
+            FlextInfraUtilitiesGit
             .mutation_lock_path(repository_root)
             .unwrap()
-            .with_name(flext_infra.c.Infra.DOCS_OUTPUT_LOCK_FILENAME)
+            .with_name(c.Infra.DOCS_OUTPUT_LOCK_FILENAME)
         )
         _ = u.Cli.atomic_plan_directory_chain(lock_path.parent).unwrap()
         return lock_path
@@ -416,9 +408,9 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             created: list[p.Cli.AtomicDirectoryState] = []
             _ = u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
+                permission_mode=config.Infra.codegen.modes.directory_generated,
                 created=created,
-                durability=flext_infra.c.Cli.WriteDurability.SCRATCH,
+                durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
             u.Cli.verify_guarded_directory_chain(plan, created)
             report = handler(scope)

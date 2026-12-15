@@ -12,7 +12,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, u
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 
 
 class FlextInfraRefactorCensusObjects:
@@ -64,25 +64,68 @@ class FlextInfraRefactorCensusObjects:
 
     @staticmethod
     def unused(item: p.Infra.Object, *, source_project: p.Infra.RopeProject) -> bool:
-        """Exclude test consumers from production reachability.
+        """Report a public object with collected evidence of zero references.
+
+        A reference from any surface, tests and examples included, proves the
+        object used: production reachability counts stay separate, but removal
+        requires the all-surface evidence to be empty.
 
         Returns:
-            Whether the native inventory proves absence of production callers.
+            Whether the object is proven unused and is no pytest entry point.
 
         """
         return (
             item.reference_evidence_collected
             and not item.is_facade_member
             and item.references_count == 0
-            and all(
-                site.surface == c.Infra.DIR_TESTS for site in item.all_reference_sites
-            )
-            and not item.name.startswith("__")
+            and not item.all_reference_sites
+            and not item.name.startswith("_")
             and not FlextInfraRefactorCensusObjects._is_pytest_entry_point(item)
+            and not FlextInfraRefactorCensusObjects._is_published_export(
+                item, source_project=source_project
+            )
             and not FlextInfraRefactorCensusObjects._is_main_guard_entry_point(
                 item, source_project=source_project
             )
         )
+
+    @staticmethod
+    def _is_published_export(
+        item: p.Infra.Object, *, source_project: p.Infra.RopeProject
+    ) -> bool:
+        """Keep package ABI bindings even when Rope sees only typing imports.
+
+        Returns:
+            The resulting ``bool``.
+
+        """
+        if item.scope_path != item.name:
+            return False
+        package_name = item.module_name.rpartition(".")[0]
+        package_dir = Path(item.file_path).parent
+        while package_name:
+            init_path = package_dir / c.Infra.INIT_PY
+            if init_path.is_file():
+                module = u.Infra.resolve_pymodule(
+                    source_project,
+                    source_project.get_file(
+                        init_path.relative_to(
+                            Path(source_project.root.real_path)
+                        ).as_posix()
+                    ),
+                )
+                for export_name in u.Infra.public_export_names_source(module):
+                    module_name, original_name = u.Infra.imported_symbol_binding_source(
+                        module.source_code,
+                        current_module=package_name,
+                        symbol_name=export_name,
+                        package_module=True,
+                    )
+                    if module_name == item.module_name and original_name == item.name:
+                        return True
+            package_name = package_name.rpartition(".")[0]
+            package_dir = package_dir.parent
+        return False
 
     @staticmethod
     def _is_main_guard_entry_point(
@@ -109,9 +152,7 @@ class FlextInfraRefactorCensusObjects:
                 .as_posix(),
             ),
         )
-        return item.name in (
-            _rope.FlextInfraUtilitiesRopeAnalysis
-        ).main_guard_entry_names(
+        return item.name in FlextInfraUtilitiesRopeAnalysis.main_guard_entry_names(
             module,
         )
 
@@ -168,11 +209,6 @@ class FlextInfraRefactorCensusObjects:
             suggested_action=suggested_action,
             runtime_reference_sites=item.runtime_reference_sites,
             script_reference_sites=item.script_reference_sites,
-            test_reference_sites=tuple(
-                site
-                for site in item.all_reference_sites
-                if site.surface == c.Infra.DIR_TESTS
-            ),
         )
 
     @staticmethod
@@ -503,10 +539,18 @@ class FlextInfraRefactorCensusObjects:
         parameters = tuple(argument.arg for argument in node.args.args)
         if isinstance(call.func, ast.Name) and call.func.id in parameters:
             return ""
-        bound = tuple(
-            child.id for child in ast.walk(call) if isinstance(child, ast.Name)
+        # Every declared parameter is evaluated exactly once and in declaration
+        # order: an unused or repeated parameter would drop or duplicate the
+        # argument's evaluation when the call is inlined.
+        used = sorted(
+            (
+                child
+                for child in ast.walk(call)
+                if isinstance(child, ast.Name) and child.id in parameters
+            ),
+            key=lambda child: (child.lineno, child.col_offset),
         )
-        if any(bound.count(name) > 1 for name in parameters):
+        if tuple(child.id for child in used) != parameters:
             return ""
         return ast.unparse(call)
 
@@ -634,11 +678,57 @@ class FlextInfraRefactorCensusObjects:
         return bool(census_kinds & selectors)
 
     @classmethod
+    def _sites_inlinable(
+        cls,
+        name: str,
+        sites: Sequence[p.Infra.ReferenceSite],
+        sources: Mapping[Path, str],
+    ) -> bool:
+        """Whether every reference site is one plain call of the helper.
+
+        Rope's inline binds call arguments to parameters; a site with keyword
+        or unpacked arguments, or one that is not a direct call, would not
+        reproduce the original evaluation. A helper without sites is unused and
+        belongs to the removal classification, not to the inline cure.
+
+        Returns:
+            True when at least one site exists and all of them are plain calls.
+
+        """
+        if not sites:
+            return False
+        for site in sites:
+            source = sources.get(Path(site.file_path))
+            if source is None or site.offset is None:
+                return False
+            try:
+                tree = ast.parse(source)
+            except SyntaxError:
+                return False
+            calls = [
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == name
+                and node.lineno == site.line
+            ]
+            if len(calls) != 1:
+                return False
+            call = calls[0]
+            if call.keywords or any(
+                isinstance(argument, ast.Starred) for argument in call.args
+            ):
+                return False
+        return True
+
+    @classmethod
     def _module_shortest_rows(
         cls,
         path: Path,
         tree: ast.Module,
         by_site: Mapping[tuple[str, str], p.Infra.Object],
+        sources: Mapping[Path, str],
         *,
         census_kinds: frozenset[str] | None,
     ) -> tuple[p.Infra.ShortestFormCensus, ...]:
@@ -655,8 +745,7 @@ class FlextInfraRefactorCensusObjects:
             *,
             canonical: str,
             kind: str,
-            reason: str,
-            cure: str,
+            fixable: bool = False,
         ) -> None:
             if not cls._kind_wanted(kind, census_kinds):
                 return
@@ -674,8 +763,11 @@ class FlextInfraRefactorCensusObjects:
                     "users": (
                         cls._object_reference_sites(by_site.get((str(path), node.name)))
                     ),
-                    "reason": (reason),
-                    "cure": (cure),
+                    "file_path": (path),
+                    "line": (node.lineno),
+                    "fixable": (fixable),
+                    "reason": ("" if fixable else c.Infra.CENSUS_KIND_REASONS[kind]),
+                    "cure": (c.Infra.CENSUS_KIND_CURES[kind]),
                 }),
             )
 
@@ -691,26 +783,25 @@ class FlextInfraRefactorCensusObjects:
                         node,
                         canonical=forwarded,
                         kind="wrapper",
-                        reason="requires delegation proof",
-                        cure=c.Infra.CENSUS_MANUAL_CURE,
                     )
                     continue
                 inlined = cls._single_statement_target(node)
                 if inlined:
+                    sites = cls._object_reference_sites(
+                        by_site.get((str(path), node.name))
+                    )
+                    provable = cls._sites_inlinable(node.name, sites, sources)
                     row(
                         node,
                         canonical=inlined,
                         kind=c.Infra.CENSUS_SINGLE_STATEMENT_KIND,
-                        reason="",
-                        cure=c.Infra.CENSUS_INLINE_CURE,
+                        fixable=provable,
                     )
             elif isinstance(node, ast.ClassDef) and cls._is_ceremony(node):
                 row(
                     node,
                     canonical="owner value or type",
                     kind="ceremony",
-                    reason="ceremony class requires owner review",
-                    cure=c.Infra.CENSUS_MANUAL_CURE,
                 )
         return tuple(rows)
 
@@ -828,7 +919,11 @@ class FlextInfraRefactorCensusObjects:
             ):
                 shortest.extend(
                     cls._module_shortest_rows(
-                        path, tree, by_site, census_kinds=census_kinds
+                        path,
+                        tree,
+                        by_site,
+                        sources,
+                        census_kinds=census_kinds,
                     )
                 )
         duplicate_rows = (
@@ -847,6 +942,23 @@ class FlextInfraRefactorCensusObjects:
 
         """
         return c.Infra.CENSUS_CURE_COMMANDS.get(cure, c.Infra.CENSUS_MANUAL_CURE)
+
+    @staticmethod
+    def _is_flext_owned(value: p.ModuleOwned) -> bool:
+        """Return True iff `value`'s defining module is in the flext package tree.
+
+        Used to filter the parent inventory so that builtin attributes
+        inherited by str/int/dict/list constants do not pollute collision
+        candidates with names like `count`, `index`, `replace`, etc.
+
+        Returns:
+            True iff `value`'s defining module is in the flext package tree.
+
+        """
+        module_name = getattr(value, "__module__", "")
+        if not isinstance(module_name, str):
+            return False
+        return module_name.startswith(c.Infra.PKG_PREFIX_UNDERSCORE)
 
 
 __all__: list[str] = ["FlextInfraRefactorCensusObjects"]

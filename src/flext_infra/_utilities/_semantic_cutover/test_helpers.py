@@ -6,19 +6,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities
-from flext_infra._utilities import _rope
+from flext_infra import c, m, p
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCorePyModule,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticHelperReferences,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesSemanticTestHelpers(
@@ -29,19 +29,19 @@ class FlextInfraUtilitiesSemanticTestHelpers(
     @classmethod
     def _test_helper_edits(
         cls,
-        workspace: flext_infra.p.Infra.RopeWorkspaceDsl,
+        workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
-    ) -> tuple[flext_infra.p.Infra.SemanticMigrationEdit, ...]:
+    ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
         editable = {
             path.resolve(): source
             for path, source in sources.items()
-            if not source.startswith(flext_infra.c.Infra.AUTOGEN_MARKER)
+            if not source.startswith(c.Infra.AUTOGEN_MARKER)
         }
         candidates = tuple(
             path
             for path in sorted(editable)
             if path.is_relative_to(workspace.repository_root)
-            and flext_infra.c.Infra.DIR_TESTS in path.parts
+            and c.Infra.DIR_TESTS in path.parts
             and (
                 workspace.convention(path).module_policy.is_fixture_module
                 or (path.stem.startswith("_") and path.stem != "__init__")
@@ -53,7 +53,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         changes: MutableMapping[Path, list[str]] = {}
         for path in candidates:
             while True:
-                project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+                project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                     workspace.rope_project,
                     working,
                 )
@@ -80,28 +80,26 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     for edit in planned:
                         working[edit.file_path] = edit.updated_source
                         changes.setdefault(edit.file_path, []).extend(edit.changes)
-                    with (
-                        _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-                    ).facade_source_project(
+                    with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                         workspace.repository_root,
                         planned_sources=working,
                         source_project=project,
                     ) as (native, _captured):
-                        module = (
-                            _rope.FlextInfraUtilitiesRopeCorePyModule
-                        ).resolve_pymodule(
+                        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                             native,
-                            (
-                                _rope.FlextInfraUtilitiesRopeRuntimeModules
-                            ).file_resource_at(native, path),
+                            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                                native, path
+                            ),
                         )
                         working[path] = (
-                            _rope.FlextInfraUtilitiesRopeModulePatch
-                        ).remove_runtime_alias_export(module, alias=move.class_name)
+                            FlextInfraUtilitiesRopeModulePatch.remove_runtime_alias_export(
+                                module, alias=move.class_name
+                            )
+                        )
                 finally:
                     project.close()
         return tuple(
-            flext_infra.m.Infra.SemanticMigrationEdit(
+            m.Infra.SemanticMigrationEdit(
                 file_path=path,
                 original_source=sources[path],
                 updated_source=working[path],
@@ -114,12 +112,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
     @classmethod
     def _shared_helper_move(
         cls,
-        workspace: flext_infra.p.Infra.RopeWorkspaceDsl,
-        project: flext_infra.p.Infra.RopeProject,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        project: p.Infra.RopeProject,
         path: Path,
         sources: Mapping[Path, str],
         editable: frozenset[Path],
-    ) -> flext_infra.p.Infra.ClassMoveRequest | None:
+    ) -> p.Infra.ClassMoveRequest | None:
         """Elect the shared helper declaration one file moves under.
 
         Returns:
@@ -131,7 +129,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             project.get_resource(item.relative_to(root).as_posix())
             for item in sorted(editable)
         )
-        module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, project.get_file(path.relative_to(root).as_posix())
         )
         fixture = cls._fixture_move(project, path, module, sources)
@@ -144,16 +142,14 @@ class FlextInfraUtilitiesSemanticTestHelpers(
     @classmethod
     def _shared_declaration_move(
         cls,
-        project: flext_infra.p.Infra.RopeProject,
+        project: p.Infra.RopeProject,
         path: Path,
         sources: Mapping[Path, str],
-        resources: Sequence[flext_infra.p.Infra.RopeResource],
+        resources: Sequence[p.Infra.RopeResource],
         owner_context: tuple[
-            flext_infra.p.Infra.RopeWorkspaceDsl,
-            Mapping[Path, str],
-            flext_infra.p.Infra.RopePyModule,
+            p.Infra.RopeWorkspaceDsl, Mapping[Path, str], p.Infra.RopePyModule
         ],
-    ) -> flext_infra.p.Infra.ClassMoveRequest | None:
+    ) -> p.Infra.ClassMoveRequest | None:
         """Elect one shared class or function declaration for the utilities move.
 
         Returns:
@@ -174,16 +170,14 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             behavior = any(member.get_kind() == "Function" for member in members)
             if any(
                 member.pyobject.get_name().startswith(
-                    flext_infra.c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX
+                    c.Infra.NAMESPACE_PYTEST_MODULE_PREFIX
                 )
                 for member in members
                 if member.get_kind() == "Function"
             ):
                 continue
             offset = (
-                (
-                    _rope.FlextInfraUtilitiesRopeCorePyModule
-                ).find_identifier_offset_in_lines
+                FlextInfraUtilitiesRopeCorePyModule.find_identifier_offset_in_lines
             )(
                 sources[path].splitlines(keepends=True),
                 line=declaration.get_start(),
@@ -192,9 +186,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             if offset is None:
                 msg = f"shared helper declaration has no identifier: {path}:{name}"
                 raise ValueError(msg)
-            references = (
-                _rope.FlextInfraUtilitiesRopeRuntimeModules
-            ).runtime_find_occurrences(
+            references = FlextInfraUtilitiesRopeRuntimeModules.runtime_find_occurrences(
                 project,
                 project.get_resource(
                     path.relative_to(Path(project.root.real_path)).as_posix()
@@ -218,15 +210,13 @@ class FlextInfraUtilitiesSemanticTestHelpers(
     def _destination_class_move(
         cls,
         owner_context: tuple[
-            flext_infra.p.Infra.RopeWorkspaceDsl,
-            Mapping[Path, str],
-            flext_infra.p.Infra.RopePyModule,
+            p.Infra.RopeWorkspaceDsl, Mapping[Path, str], p.Infra.RopePyModule
         ],
-        project: flext_infra.p.Infra.RopeProject,
+        project: p.Infra.RopeProject,
         path: Path,
-        declaration: flext_infra.p.Infra.RopeScope,
+        declaration: p.Infra.RopeScope,
         letter: str,
-    ) -> flext_infra.p.Infra.ClassMoveRequest:
+    ) -> p.Infra.ClassMoveRequest:
         """Bind one shared declaration's move into the tests utilities owner.
 
         Returns:
@@ -242,7 +232,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         resource = project.get_resource(path.relative_to(root).as_posix())
         target = cls._test_utilities_owner(workspace, path, sources, letter=letter)
         target_resource = project.get_resource(target.relative_to(root).as_posix())
-        target_module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        target_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, target_resource
         )
         if name in target_module.get_attributes() and not (
@@ -252,7 +242,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         ):
             msg = f"shared helper destination already binds {name}: {target}"
             raise ValueError(msg)
-        return flext_infra.m.Infra.ClassMoveRequest(
+        return m.Infra.ClassMoveRequest(
             rope_project=project,
             source_file=path,
             target_file=target,
@@ -264,11 +254,11 @@ class FlextInfraUtilitiesSemanticTestHelpers(
     @classmethod
     def _fixture_move(
         cls,
-        project: flext_infra.p.Infra.RopeProject,
+        project: p.Infra.RopeProject,
         path: Path,
-        module: flext_infra.p.Infra.RopePyModule,
+        module: p.Infra.RopePyModule,
         sources: Mapping[Path, str],
-    ) -> flext_infra.p.Infra.ClassMoveRequest | None:
+    ) -> p.Infra.ClassMoveRequest | None:
         """Elect pytest fixture declarations by native decorator binding identity.
 
         Returns:
@@ -278,7 +268,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             ValueError: If a fixture decorator has no declaration owner.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         declarations = tuple(module.get_scope().get_scopes())
         functions = tuple(
             scope for scope in declarations if scope.get_kind() == "Function"
@@ -330,13 +320,13 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             target_resource = project.get_resource(
                 target.relative_to(Path(project.root.real_path)).as_posix()
             )
-            destination = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            destination = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project, target_resource
             )
             if name in destination.get_attributes():
                 msg = f"fixture destination already binds {name}: {target}"
                 raise ValueError(msg)
-            return flext_infra.m.Infra.ClassMoveRequest(
+            return m.Infra.ClassMoveRequest(
                 rope_project=project,
                 source_file=path,
                 target_file=target,
@@ -348,8 +338,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
 
     @classmethod
     def _helper_callable_scopes(
-        cls, scope: flext_infra.p.Infra.RopeScope
-    ) -> tuple[flext_infra.p.Infra.RopeScope, ...]:
+        cls, scope: p.Infra.RopeScope
+    ) -> tuple[p.Infra.RopeScope, ...]:
         """Traverse source-owned scopes without exposing syntax nodes.
 
         Returns:
@@ -364,10 +354,10 @@ class FlextInfraUtilitiesSemanticTestHelpers(
 
     @staticmethod
     def _destination_imports_moving_declaration(
-        project: flext_infra.p.Infra.RopeProject,
-        source: flext_infra.p.Infra.RopeResource,
+        project: p.Infra.RopeProject,
+        source: p.Infra.RopeResource,
         name: str,
-        bound: flext_infra.p.Infra.RopePyName,
+        bound: p.Infra.RopePyName,
     ) -> bool:
         """Return whether this binding imports the declaration being moved.
 
@@ -376,12 +366,12 @@ class FlextInfraUtilitiesSemanticTestHelpers(
 
         """
         if (
-            not isinstance(bound, flext_infra.p.Infra.RopeImportedName)
+            not isinstance(bound, p.Infra.RopeImportedName)
             or bound.imported_name != name
         ):
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
-        expected = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        expected = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, source
         ).get_attribute(name)
         return runtime.same_name(expected, bound) and (
@@ -391,7 +381,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
 
     @staticmethod
     def _test_utilities_owner(
-        workspace: flext_infra.p.Infra.RopeWorkspaceDsl,
+        workspace: p.Infra.RopeWorkspaceDsl,
         path: Path,
         sources: Mapping[Path, str],
         *,
@@ -411,7 +401,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             candidate
             for candidate, source in sources.items()
             if candidate.parent in path.parents
-            and not source.startswith(flext_infra.c.Infra.AUTOGEN_MARKER)
+            and not source.startswith(c.Infra.AUTOGEN_MARKER)
             and (policy := workspace.convention(candidate).module_policy).expected_alias
             == letter
             and policy.project_prefix == prefix

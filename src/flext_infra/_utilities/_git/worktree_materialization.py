@@ -6,21 +6,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from stat import S_IMODE
 from typing import TYPE_CHECKING
 
 from flext_cli import u
+from git import GitCommandError
 
-import flext_infra
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeStatus
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p
-
+from flext_infra import c, p, r
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitWorktreeIO,
+    FlextInfraUtilitiesGitWorktreeStatus,
+)
 
 if TYPE_CHECKING:
     from git import Repo
@@ -45,12 +43,12 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
         """
         ensure_parent = u.Cli.ensure_dir(worktree_root.parent)
         if ensure_parent.failure:
-            return flext_infra.r[str].from_failure(ensure_parent)
+            return r[str].from_failure(ensure_parent)
         if worktree_root.exists():
             try:
                 worktree_root.rmdir()
             except OSError as exc:
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     f"worktree target is not empty: {exc}",
                     exception=exc,
                 )
@@ -64,7 +62,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
         try:
             repo = cls._repo(source_root)
             repo.git.execute([
-                flext_infra.c.Infra.GIT,
+                c.Infra.GIT,
                 "-c",
                 "core.hooksPath=/dev/null",
                 "worktree",
@@ -73,12 +71,10 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 str(worktree_root),
                 head_result.value,
             ])
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return flext_infra.r[str].fail(str(exc), exception=exc)
+        except GitCommandError as exc:
+            return r[str].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return flext_infra.r[str].fail(
-                f"failed to add detached worktree: {exc}", exception=exc
-            )
+            return r[str].fail(f"failed to add detached worktree: {exc}", exception=exc)
         return head_result
 
     @staticmethod
@@ -106,25 +102,25 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
         """
         source_path = source_root / relative_path
         if source_path.is_dir() and not source_path.is_symlink():
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"nested repository requires separate capture: {relative_path}",
             )
         destination_path = worktree_root / relative_path
         ensure_parent = u.Cli.ensure_dir(destination_path.parent)
         if ensure_parent.failure:
-            return flext_infra.r[bool].from_failure(ensure_parent)
+            return r[bool].from_failure(ensure_parent)
         if source_path.is_symlink():
             try:
                 destination_path.symlink_to(source_path.readlink())
             except OSError as exc:
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     f"failed to copy symlink {relative_path}: {exc}",
                 )
-            return flext_infra.r[bool].ok(value=True)
+            return r[bool].ok(value=True)
         copy_result = u.Cli.files_copy(source_path, destination_path)
         if copy_result.failure:
-            return flext_infra.r[bool].from_failure(copy_result)
-        return flext_infra.r[bool].ok(value=True)
+            return r[bool].from_failure(copy_result)
+        return r[bool].ok(value=True)
 
     @classmethod
     def _git_copy_untracked(
@@ -142,12 +138,10 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
         try:
             repo = cls._repo(source_root)
             untracked = repo.git.ls_files("--others", "--exclude-standard", "-z")
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        except GitCommandError as exc:
+            return r[bool].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return flext_infra.r[bool].fail(
-                f"failed to list untracked files: {exc}", exception=exc
-            )
+            return r[bool].fail(f"failed to list untracked files: {exc}", exception=exc)
         for raw_path in untracked.split("\0"):
             if not raw_path:
                 continue
@@ -161,7 +155,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
             )
             if copied.failure:
                 return copied
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def git_copy_worktree_state(
@@ -184,9 +178,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
 
         """
         if any(path.is_absolute() or ".." in path.parts for path in excluded):
-            return flext_infra.r[bool].fail(
-                "worktree exclusions must be repository-relative"
-            )
+            return r[bool].fail("worktree exclusions must be repository-relative")
         pathspecs = tuple(
             f":(top,literal,exclude){path.as_posix()}" for path in excluded
         )
@@ -197,12 +189,10 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 excluded,
                 pathspecs,
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        except GitCommandError as exc:
+            return r[bool].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return flext_infra.r[bool].fail(
-                f"failed to copy worktree state: {exc}", exception=exc
-            )
+            return r[bool].fail(f"failed to copy worktree state: {exc}", exception=exc)
 
     @classmethod
     def _verified_worktree_pair(
@@ -225,12 +215,12 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
             worktree_root,
         )
         if conflict is not None:
-            return flext_infra.r[bool].fail(conflict)
+            return r[bool].fail(conflict)
         if worktree_repo.git.status("--porcelain=v1", "--untracked-files=all"):
-            return flext_infra.r[bool].fail("destination worktree must be clean")
+            return r[bool].fail("destination worktree must be clean")
         if repo.git.ls_files("--unmerged", "-z"):
-            return flext_infra.r[bool].fail("source index has unresolved merge entries")
-        return flext_infra.r[bool].ok(value=True)
+            return r[bool].fail("source index has unresolved merge entries")
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _worktree_pair_conflict(
@@ -280,12 +270,12 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 "--no-ext-diff",
                 "--no-textconv",
                 "--no-renames",
-                flext_infra.c.Infra.GIT_HEAD,
+                c.Infra.GIT_HEAD,
                 "--",
                 ".",
                 *pathspecs,
                 strip_newline_in_stdout=False,
-            ).encode(flext_infra.c.DEFAULT_ENCODING, errors="surrogateescape")
+            ).encode(c.DEFAULT_ENCODING, errors="surrogateescape")
             for layer in ((), ("--cached",))
         )
         deleted = frozenset(
@@ -295,7 +285,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                     "--name-only",
                     "--diff-filter=D",
                     "-z",
-                    flext_infra.c.Infra.GIT_HEAD,
+                    c.Infra.GIT_HEAD,
                     "--",
                     ".",
                     *pathspecs,
@@ -347,22 +337,18 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 continue
             source_path = source_root / relative
             if source_path.is_dir() and not source_path.is_symlink():
-                return flext_infra.r[bool].fail(
+                return r[bool].fail(
                     f"nested repository requires separate capture: {relative}",
                 )
             destination = worktree_root / relative
             if (
                 destination.exists() or destination.is_symlink()
             ) and relative not in deleted:
-                return flext_infra.r[bool].fail(
-                    f"untracked destination already exists: {relative}"
-                )
+                return r[bool].fail(f"untracked destination already exists: {relative}")
             unsafe = cls._unsafe_untracked_parent(worktree_root, relative, deleted)
             if unsafe is not None:
-                return flext_infra.r[bool].fail(
-                    f"unsafe untracked destination parent: {unsafe}"
-                )
-        return flext_infra.r[bool].ok(value=True)
+                return r[bool].fail(f"unsafe untracked destination parent: {unsafe}")
+        return r[bool].ok(value=True)
 
     @classmethod
     def _apply_layer_patches(
@@ -375,9 +361,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
             for patch_bytes, layer in zip(patches, ((), ("--cached",)), strict=True):
                 if not patch_bytes:
                     continue
-                with (_git.FlextInfraUtilitiesGitWorktreeIO).git_stdin(
-                    patch_bytes
-                ) as istream:
+                with FlextInfraUtilitiesGitWorktreeIO.git_stdin(patch_bytes) as istream:
                     worktree_repo.git.apply(
                         *layer,
                         *(("--check",) if check else ()),

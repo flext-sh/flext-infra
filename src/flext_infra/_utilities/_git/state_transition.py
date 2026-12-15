@@ -7,20 +7,16 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import p
+from flext_infra import c, config, m, p
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateFiles,
     FlextInfraUtilitiesGitStateTrees,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
-    from pathlib import Path
 
 
 class FlextInfraUtilitiesGitStateTransition(
@@ -36,7 +32,7 @@ class FlextInfraUtilitiesGitStateTransition(
     ) -> p.Infra.GitWorktreeFileState:
         permissions = (
             0
-            if entry.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT
+            if entry.mode == c.Infra.GIT_GITLINK_MODE_TEXT
             else 0o777
             if entry.mode == "120000"
             else int(entry.mode, 8) & 0o777
@@ -47,7 +43,7 @@ class FlextInfraUtilitiesGitStateTransition(
             and entry.mode in {"100644", "100755"}
         ):
             permissions = original.permissions & ~0o111 | (int(entry.mode, 8) & 0o111)
-        return flext_infra.m.Infra.GitWorktreeFileState(
+        return m.Infra.GitWorktreeFileState(
             path=entry.path,
             mode=entry.mode,
             permissions=permissions,
@@ -115,9 +111,7 @@ class FlextInfraUtilitiesGitStateTransition(
                     root,
                     entry.oid,
                 )
-                os.fsdecode(payload).encode(
-                    flext_infra.c.DEFAULT_ENCODING, errors="strict"
-                )
+                os.fsdecode(payload).encode(c.DEFAULT_ENCODING, errors="strict")
 
     @classmethod
     def _state_realized_current(
@@ -172,10 +166,7 @@ class FlextInfraUtilitiesGitStateTransition(
                 if owned working file changed.
 
         """
-        if (
-            current is not None
-            and current.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT
-        ):
+        if current is not None and current.mode == c.Infra.GIT_GITLINK_MODE_TEXT:
             required = previous if cleanup else original
             if current != required:
                 msg = f"nested worktree requires independent reconciliation: {path}"
@@ -250,9 +241,7 @@ class FlextInfraUtilitiesGitStateTransition(
         cleanup: bool,
     ) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
         actual = cls._state_snapshot(
-            flext_infra.m.Infra.GitWorktreeStateRequest(
-                repo_root=root, paths=snapshot.paths
-            ),
+            m.Infra.GitWorktreeStateRequest(repo_root=root, paths=snapshot.paths),
         )
         expected_head = cls.state_expected_head(snapshot, root)
         if actual.common_dir != snapshot.common_dir or actual.head != expected_head:
@@ -300,7 +289,7 @@ class FlextInfraUtilitiesGitStateTransition(
                 allowed = cls._state_allowed_files(expected.get(path), base.get(path))
                 cls._state_effect_file(root, path, None, allowed)
         for path, entry in sorted(desired.items(), key=lambda pair: len(pair[0].parts)):
-            if entry.mode == flext_infra.c.Infra.GIT_GITLINK_MODE_TEXT:
+            if entry.mode == c.Infra.GIT_GITLINK_MODE_TEXT:
                 continue
             destination = root / path
             allowed = cls._state_allowed_files(expected.get(path), base.get(path))
@@ -309,7 +298,7 @@ class FlextInfraUtilitiesGitStateTransition(
             plan = u.Cli.atomic_plan_directory_chain(destination.parent).unwrap()
             u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
+                permission_mode=config.Infra.codegen.modes.directory_generated,
             ).unwrap()
             cls._state_effect_file(root, path, entry, allowed)
         # An index change made by another writer remains visible before the

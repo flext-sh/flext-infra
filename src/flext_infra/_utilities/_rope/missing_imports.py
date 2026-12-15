@@ -17,7 +17,10 @@ from rope.base.resources import File
 from rope.contrib.autoimport import AutoImport
 
 from flext_infra import m, p, r, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeImports,
+)
 
 
 class FlextInfraUtilitiesRopeMissingImports:
@@ -44,7 +47,7 @@ class FlextInfraUtilitiesRopeMissingImports:
         """
         payload = FlextInfraUtilitiesRopeMissingImports._findings(repository_root)
         repaired: list[dict[str, str]] = []
-        with _rope.FlextInfraUtilitiesRopeCore.open_project(repository_root) as project:
+        with FlextInfraUtilitiesRopeCore.open_project(repository_root) as project:
             autoimport = AutoImport(project)
             FlextInfraUtilitiesRopeMissingImports._prime(project, autoimport)
             for raw in payload:
@@ -171,7 +174,7 @@ class FlextInfraUtilitiesRopeMissingImports:
         )
         if module is None:
             return None
-        updated = _rope.FlextInfraUtilitiesRopeImports.add_import(
+        updated = FlextInfraUtilitiesRopeImports.add_import(
             project, resource, module, [name], apply=apply
         )
         return (

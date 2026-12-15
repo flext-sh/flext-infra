@@ -6,18 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p
+from flext_infra import c, p, r
+from flext_infra._utilities import FlextInfraUtilitiesGit
 
 
 class FlextInfraUtilitiesDocsScopePaths:
@@ -88,7 +83,7 @@ class FlextInfraUtilitiesDocsScopePaths:
                 extra_roots,
             )
         except (OSError, TypeError, ValueError) as exc:
-            return flext_infra.r[tuple[Path, ...]].fail(
+            return r[tuple[Path, ...]].fail(
                 f"docs workspace discovery failed: {exc}",
                 exception=exc,
             )
@@ -124,25 +119,25 @@ class FlextInfraUtilitiesDocsScopePaths:
         """
         root = FlextInfraUtilitiesDocsScopePaths.absolute_lexical(repository_root)
         if not FlextInfraUtilitiesDocsScopePaths.physical_directory_exists(root):
-            return flext_infra.r[tuple[Path, ...]].fail(
+            return r[tuple[Path, ...]].fail(
                 f"docs repository root is missing: {root}",
             )
         declared = FlextInfraUtilitiesDocsScopePaths._attested_declared_submodule_paths(
             root,
         )
         if declared.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(declared)
+            return r[tuple[Path, ...]].from_failure(declared)
         candidates_result = FlextInfraUtilitiesDocsScopePaths._declared_root_candidates(
             root,
             declared.value,
         )
         if candidates_result.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(candidates_result)
+            return r[tuple[Path, ...]].from_failure(candidates_result)
         candidates = list(candidates_result.value)
         for candidate in extra_roots:
             lexical = FlextInfraUtilitiesDocsScopePaths.absolute_lexical(candidate)
             if not lexical.is_relative_to(root):
-                return flext_infra.r[tuple[Path, ...]].fail(
+                return r[tuple[Path, ...]].fail(
                     f"docs source root escapes repository {root}: {lexical}",
                 )
             candidates.append(lexical)
@@ -153,7 +148,7 @@ class FlextInfraUtilitiesDocsScopePaths:
                 candidate,
             )
         ]
-        return flext_infra.r[tuple[Path, ...]].ok(tuple(roots))
+        return r[tuple[Path, ...]].ok(tuple(roots))
 
     @staticmethod
     def _attested_declared_submodule_paths(
@@ -169,29 +164,27 @@ class FlextInfraUtilitiesDocsScopePaths:
             The resulting ``p.Result[tuple[Path, ...]]``.
 
         """
-        manifest_path = root / flext_infra.c.Infra.GITMODULES
+        manifest_path = root / c.Infra.GITMODULES
         manifest_before = u.Cli.atomic_read_binary_file_state(
             manifest_path,
             required=False,
         )
         if manifest_before.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(manifest_before)
-        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(root)
+            return r[tuple[Path, ...]].from_failure(manifest_before)
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(root)
         if declared.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(declared)
+            return r[tuple[Path, ...]].from_failure(declared)
         manifest_after = u.Cli.atomic_read_binary_file_state(
             manifest_path,
             required=False,
         )
         if manifest_after.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(manifest_after)
+            return r[tuple[Path, ...]].from_failure(manifest_after)
         if manifest_after.value != manifest_before.value:
-            return flext_infra.r[tuple[Path, ...]].fail(
+            return r[tuple[Path, ...]].fail(
                 f"docs repository topology changed during discovery: {manifest_path}",
             )
-        return flext_infra.r[tuple[Path, ...]].ok(
-            tuple(item.path for item in declared.value)
-        )
+        return r[tuple[Path, ...]].ok(tuple(item.path for item in declared.value))
 
     @staticmethod
     def _declared_root_candidates(
@@ -208,11 +201,11 @@ class FlextInfraUtilitiesDocsScopePaths:
         for declared_path in declared_paths:
             selector = declared_path
             if selector.is_absolute() or ".." in selector.parts:
-                return flext_infra.r[tuple[Path, ...]].fail(
+                return r[tuple[Path, ...]].fail(
                     f"invalid docs composed project path: {selector}",
                 )
             candidates.append(root / selector)
-        return flext_infra.r[tuple[Path, ...]].ok(tuple(candidates))
+        return r[tuple[Path, ...]].ok(tuple(candidates))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesDocsScopePaths"]

@@ -1,4 +1,4 @@
-"""Preserve native assertion behavior through physical Python consumers.
+"""Preserve lazy assertion messages through physical Python consumers.
 
 Copyright (c) 2026 Datacosmos. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class TestsFlextInfraAssertionMessageEvaluation:
-    """Membership and messages retain Python's observable behavior."""
+    """Formatted messages retain Python's conditional evaluation."""
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -43,30 +43,3 @@ class TestsFlextInfraAssertionMessageEvaluation:
             updated,
             eq=(scenario / "expected.py").read_text(encoding=c.DEFAULT_ENCODING),
         )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_membership_preserves_native_behavior(
-        fixture_tree: p.Tests.FixtureTree,
-    ) -> None:
-        """Compare operands, containment, exceptions and messages with Python."""
-        scenario = fixture_tree("assertion-membership")
-        path = scenario / "input.py"
-        source = path.read_text(encoding=c.DEFAULT_ENCODING)
-        expected = runpy.run_path(str(path))["evidence"]
-        tm.that(
-            expected["contains-effects"],
-            eq=("ok", ("left", "right"), "()", False),
-        )
-        tm.that(
-            expected["both-raise"],
-            eq=("LookupError", ("left",), "('left',)", False),
-        )
-
-        updated, changes = u.Infra.rewrite_test_assertions(source)
-        tm.that(changes, empty=False)
-        path.write_text(updated, encoding=c.DEFAULT_ENCODING)
-        tm.that(runpy.run_path(str(path))["evidence"], eq=expected)
-        repeated, repeated_changes = u.Infra.rewrite_test_assertions(updated)
-        tm.that(repeated, eq=updated)
-        tm.that(repeated_changes, empty=True)

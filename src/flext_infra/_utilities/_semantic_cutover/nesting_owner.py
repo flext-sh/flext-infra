@@ -9,27 +9,26 @@ from __future__ import annotations
 import ast
 import os
 import typing
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
 from flext_cli import u
+from rope.base.fscommands import file_data_to_unicode
 
-import flext_infra
-from flext_infra import _utilities, p
-from flext_infra._utilities import _rope, _semantic_cutover
+from flext_infra import FlextInfraTestRunner, c, e, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeTypes,
-    _analysis,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from typing import ClassVar
-
-    from flext_infra import t
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisExports,
+)
+from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesDeclarationPayload,
+)
 
 
 class FlextInfraUtilitiesSemanticCutoverNestingOwner:
@@ -114,7 +113,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             parameters = frozenset(
                 parameter.name
                 for parameter in node.type_params
-                if isinstance(parameter, flext_infra.c.Infra.AST_TYPE_PARAM_TYPES)
+                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
             )
             if not parameters.intersection(occupied):
                 continue
@@ -132,11 +131,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
                 resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                     module.get_resource(), module.get_name()
                 )
-                raise flext_infra.e.ValidationError(
+                raise e.ValidationError(
                     msg,
-                    context={
-                        flext_infra.c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path
-                    },
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
                 )
             isolated[node.name.id] = namespace
         if not isolated:
@@ -157,7 +154,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             collection pattern tuples.
 
         """
-        runner = flext_infra.FlextInfraTestRunner.nodes
+        runner = FlextInfraTestRunner.nodes
         manager = runner.PytestPluginManager()
         for plugin in ("main", "helpconfig", "python"):
             manager.import_plugin(plugin)
@@ -255,7 +252,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             raise TypeError(msg)
         for node in ast.walk(ast.parse(provider.source_code)):
             if (
-                isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
+                isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES)
                 and node.lineno == line
                 and isinstance(node.value, ast.Constant)
                 and isinstance(node.value.value, bool)
@@ -321,7 +318,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         class_patterns, function_patterns = patterns
         require_collection, composition = collection
-        elected = flext_infra.r[str]
+        elected = r[str]
         prefix = convention.module_policy.project_prefix
         prefix = prefix if prefix.startswith("Tests") else f"Tests{prefix}"
         if composition:
@@ -340,7 +337,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             for name, node in classes.items()
             if cls._pytest_name_matches(name, class_patterns)
             and any(
-                isinstance(member, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+                isinstance(member, c.Infra.AST_FUNCTION_TYPES)
                 and cls._pytest_name_matches(member.name, function_patterns)
                 for member in node.body
             )
@@ -388,7 +385,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         *,
         require_collection: bool,
     ) -> p.Result[str]:
-        elected = flext_infra.r[str]
+        elected = r[str]
         owner = (
             prefix if prefix.startswith("Tests") else f"Tests{prefix}"
         ) + u.derive_class_stem(stem)
@@ -460,27 +457,27 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             a constants, typings or models module.
 
         """
-        namespace = _utilities.FlextInfraUtilitiesCodegenNamespace
+        namespace = FlextInfraUtilitiesCodegenNamespace
         family = namespace.facade_family_of_file(
             file_path.name
         ) or namespace.facade_family_of_directory(file_path.parent.name)
         if family is None:
             return frozenset()
         relocated: set[str] = set()
-        if family != namespace.facade_family_of_file(flext_infra.c.Infra.TYPINGS_PY):
+        if family != namespace.facade_family_of_file(c.Infra.TYPINGS_PY):
             relocated.update(
                 name
                 for node in tree.body
                 if (name := cls._typing_binding_name(node)) is not None
             )
         if family not in {
-            namespace.facade_family_of_file(flext_infra.c.Infra.UTILITIES_PY),
-            namespace.facade_family_of_file(flext_infra.c.Infra.PROTOCOLS_PY),
+            namespace.facade_family_of_file(c.Infra.UTILITIES_PY),
+            namespace.facade_family_of_file(c.Infra.PROTOCOLS_PY),
         }:
             relocated.update(
                 node.name
                 for node in tree.body
-                if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+                if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
             )
         return frozenset(relocated)
 
@@ -575,7 +572,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         names: list[str] = []
         for node in tree.body:
-            if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 names.append(node.name)
             elif isinstance(node, ast.TypeAlias):
                 names.append(node.name.id)
@@ -604,7 +601,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             if (
                 isinstance(target, ast.Name)
                 and target.id == "__all__"
-                and isinstance(value, flext_infra.c.Infra.AST_SEQUENCE_DISPLAY_TYPES)
+                and isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES)
             ):
                 return frozenset(
                     item.value
@@ -622,16 +619,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
 
         """
         roots: list[ast.AST] = []
-        if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES):
+        if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
             roots.extend(node.decorator_list)
             roots.extend(node.args.defaults)
             roots.extend(
                 default for default in node.args.kw_defaults if default is not None
             )
-        elif (
-            isinstance(node, flext_infra.c.Infra.AST_ASSIGNMENT_TYPES)
-            and node.value is not None
-        ):
+        elif isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES) and node.value is not None:
             roots.append(node.value)
         return frozenset(
             name.id
@@ -668,13 +662,13 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             The movable members, or a failure naming the module and member.
 
         """
-        checked = flext_infra.r[tuple[str, ...]]
+        checked = r[tuple[str, ...]]
         selected = frozenset(members)
         nodes_by_member: MutableMapping[str, ast.stmt] = {}
         for node in tree.body:
             name = (
                 node.name
-                if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+                if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
                 else cls._loose_value_name(node, strict=strict)
             )
             if name is not None and name in selected:
@@ -683,7 +677,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         for node in tree.body:
             name = (
                 node.name
-                if isinstance(node, flext_infra.c.Infra.AST_FUNCTION_TYPES)
+                if isinstance(node, c.Infra.AST_FUNCTION_TYPES)
                 else cls._loose_value_name(node, strict=strict)
             )
             if name is None or name not in selected or name in bound:
@@ -784,9 +778,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             return None
         node = classes[0]
         if node.name not in (
-            (
-                _analysis.FlextInfraUtilitiesRopeAnalysisExports
-            ).public_export_names_source(module)
+            FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(module)
         ):
             return None
         owner = module.get_attribute(node.name).get_object()
@@ -859,7 +851,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             for member in node.body
         ):
             return ()
-        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
+        payloads = FlextInfraUtilitiesDeclarationPayload
         bases = tuple(payloads.direct_bases(owner))
         if len(bases) != 1:
             return ()
@@ -867,7 +859,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         if bases != (preset,):
             return ()
         model = payloads.identity_name(
-            project, flext_infra.c.Infra.PYDANTIC_MODEL_IDENTITY
+            project, c.Infra.PYDANTIC_MODEL_IDENTITY
         ).get_object()
         return (
             tuple(child.name for child in children)
@@ -899,10 +891,10 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         """
         if (
             len(classes) != 1
-            or (
-                _utilities.FlextInfraUtilitiesCodegenNamespace
-            ).facade_family_of_directory(file_path.parent.name)
-            != flext_infra.c.Infra.FacadeFamily.M
+            or FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+                file_path.parent.name
+            )
+            != c.Infra.FacadeFamily.M
         ):
             return {}
         name = next(iter(classes))
@@ -922,23 +914,22 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             module.pycore.project is not project
             or module.get_resource() != resource
             or module.source_code
-            != _rope.FlextInfraRopeNativeProject.file_data_to_unicode(
-                project.source_text(file_path)
-            )[0]
+            != file_data_to_unicode(project.source_text(file_path))[0]
         ):
             message = (
                 "singleton model module differs from the native source view: "
                 f"{file_path}"
             )
             raise ValueError(message)
-        if name not in (
-            _analysis.FlextInfraUtilitiesRopeAnalysisExports
-        ).public_export_names_source(module):
+        if (
+            name
+            not in FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
+                module
+            )
+        ):
             return {}
-        payloads = _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
-        model = payloads.identity_name(
-            project, flext_infra.c.Infra.PYDANTIC_MODEL_IDENTITY
-        )
+        payloads = FlextInfraUtilitiesDeclarationPayload
+        model = payloads.identity_name(project, c.Infra.PYDANTIC_MODEL_IDENTITY)
         owner = module.get_attribute(name).get_object()
         if cls._model_namespace_payloads(project, owner):
             message = (
@@ -968,9 +959,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
             The owner class name, or a failure when the derivation is ambiguous.
 
         """
-        derived = flext_infra.r[str]
+        derived = r[str]
         policy = convention.module_policy
-        namespace = _utilities.FlextInfraUtilitiesCodegenNamespace
+        namespace = FlextInfraUtilitiesCodegenNamespace
         families = namespace.facade_families()
         directory_family = namespace.facade_family_of_directory(file_path.parent.name)
         file_family = namespace.facade_family_of_file(file_path.name)
@@ -1033,7 +1024,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         classes: Mapping[str, ast.ClassDef],
         exports: frozenset[str],
     ) -> p.Result[str]:
-        derived = flext_infra.r[str]
+        derived = r[str]
         policy = convention.module_policy
         owner = policy.expected_family
         if owner is not None and owner in classes:

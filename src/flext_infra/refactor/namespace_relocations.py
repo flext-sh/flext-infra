@@ -15,7 +15,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.check import FlextInfraWorkspaceChecker
-from flext_infra.transformers import _semantic
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
 
 class FlextInfraNamespaceRelocationCascade:
@@ -172,16 +172,14 @@ class FlextInfraNamespaceRelocationCascade:
             )
 
         return (
-            (_semantic.FlextInfraTransformersSemanticPublication)
-            .publish_semantic_artifact_plans(
+            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
                 plans,
                 repository_root=project_root,
                 options=m.Infra.SemanticPublicationOptions(
                     projection_roots=(project_root,),
                     validator=verify if gates is not None else None,
                 ),
-            )
-            .map(bool)
+            ).map(bool)
         )
 
     def plan(

@@ -23,7 +23,7 @@ from flext_infra.protocols_bootstrap import (
 )
 
 if TYPE_CHECKING:
-    from flext_infra._utilities import FlextInfraUtilitiesModelsProtocol
+    from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
 
 
 class FlextInfraUtilitiesModelsProtocolBootstrapPackage:

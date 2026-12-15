@@ -14,25 +14,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import atexit
+import cProfile
 import os
 import runpy
 import sys
 import traceback
+from collections.abc import Callable
 from importlib.machinery import PathFinder
 from importlib.util import find_spec, module_from_spec, spec_from_file_location
 from operator import not_
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-    from types import ModuleType
-    from typing import ClassVar
-
-
-if TYPE_CHECKING:
-    import cProfile
+from types import ModuleType
+from typing import ClassVar
 
 
 class FlextInfraPytestProfileChild:

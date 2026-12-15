@@ -7,17 +7,15 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra._utilities import _git
+from git import GitCommandError
+
+from flext_infra import m, p, r
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStatePublication,
     FlextInfraUtilitiesGitStateTransition,
+    FlextInfraUtilitiesGitWorktreeRemoval,
 )
-
-if TYPE_CHECKING:
-    from flext_infra import p
 
 
 class FlextInfraUtilitiesGitStateCapture(
@@ -45,7 +43,7 @@ class FlextInfraUtilitiesGitStateCapture(
             )
             cls._state_materialize(snapshot, destination_root, baseline, cleanup=False)
             actual = cls._state_snapshot(
-                flext_infra.m.Infra.GitWorktreeStateRequest(
+                m.Infra.GitWorktreeStateRequest(
                     repo_root=destination_root,
                     paths=snapshot.paths,
                 ),
@@ -71,13 +69,9 @@ class FlextInfraUtilitiesGitStateCapture(
         """
         try:
             cls._state_apply(checkpoint, destination_root)
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return flext_infra.r[bool].fail(str(exc), exception=exc)
-        return flext_infra.r[bool].ok(value=True)
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[bool].fail(str(exc), exception=exc)
+        return r[bool].ok(value=True)
 
     @classmethod
     def _state_cleanup(
@@ -104,7 +98,7 @@ class FlextInfraUtilitiesGitStateCapture(
                 cleanup=True,
             )
             if retirement is not None:
-                removal = _git.FlextInfraUtilitiesGitWorktreeRemoval
+                removal = FlextInfraUtilitiesGitWorktreeRemoval
                 preflight = removal.git_preflight_worktree_removal(
                     retirement.source_root,
                     snapshot.repo_root,
@@ -113,16 +107,16 @@ class FlextInfraUtilitiesGitStateCapture(
                     allow_dirty_root=snapshot.paths,
                 )
                 if preflight.failure:
-                    return flext_infra.r[bool].from_failure(preflight)
+                    return r[bool].from_failure(preflight)
             cls._state_materialize(snapshot, snapshot.repo_root, baseline, cleanup=True)
             observed = cls._state_snapshot(
-                flext_infra.m.Infra.GitWorktreeStateRequest(
+                m.Infra.GitWorktreeStateRequest(
                     repo_root=snapshot.repo_root,
                     paths=snapshot.paths,
                 ),
             )
             files = tuple(
-                flext_infra.m.Infra.GitWorktreeIndexEntry(
+                m.Infra.GitWorktreeIndexEntry(
                     path=file.path,
                     mode=file.mode,
                     oid=file.oid,
@@ -132,7 +126,7 @@ class FlextInfraUtilitiesGitStateCapture(
             if observed.index_entries != baseline or files != baseline:
                 msg = "source cleanup did not restore the captured HEAD scope"
                 raise ValueError(msg)
-        return flext_infra.r[bool].ok(value=True)
+        return r[bool].ok(value=True)
 
     @classmethod
     def git_cleanup_worktree_state(
@@ -158,12 +152,8 @@ class FlextInfraUtilitiesGitStateCapture(
             return cls._state_cleanup(
                 checkpoint, destination_root, saved_commit, publication, retirement
             )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return flext_infra.r[bool].fail(str(exc), exception=exc)
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[bool].fail(str(exc), exception=exc)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitStateCapture"]

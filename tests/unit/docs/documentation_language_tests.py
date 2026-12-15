@@ -9,10 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 import flext_infra
-from flext_infra import _typings
 from tests import c, m, p, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -135,12 +132,14 @@ class TestsFlextInfraDocumentationLanguage:
             tm.that(rendered, has="  language: pt-BR\n")
             tm.that(rendered, has="name: Alternar para o modo escuro")
             tm.that(rendered, has="name: Alternar para o modo claro")
-            parsed = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
+            parsed = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(
                 tm.ok(u.Cli.yaml_roundtrip_load_map_text(rendered))
             )
             theme = parsed["theme"]
             if not isinstance(theme, dict):
-                pytest.fail("the rendered theme must be a mapping")
+                flext_infra.FlextInfraTestRunner.nodes.fail(
+                    "the rendered theme must be a mapping"
+                )
             tm.that(theme["language"], eq="pt-BR")
         tm.that(english, lacks="  language:")
         tm.that(english, has="name: Switch to dark mode")

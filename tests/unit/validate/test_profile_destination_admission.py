@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
     from tests import p
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraProfileDestinationAdmission:
     """Admit CLI profile paths before replacing or publishing capture files."""

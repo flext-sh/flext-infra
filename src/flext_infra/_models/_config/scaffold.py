@@ -10,7 +10,7 @@ from typing import Annotated
 
 from flext_cli import m
 
-from flext_infra import _typings, c, t
+from flext_infra import c, t
 from flext_infra._models._config import FlextInfraModelsConfigContract
 
 
@@ -22,7 +22,7 @@ class FlextInfraModelsConfigScaffold:
 
         backend: Annotated[t.NonEmptyStr, m.Field(description="PEP 517 backend")]
         requirements: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Build-system requirements"),
         ]
 
@@ -51,15 +51,15 @@ class FlextInfraModelsConfigScaffold:
 
         readme: Annotated[t.NonEmptyStr, m.Field(description="PEP 621 readme path")]
         supported_licenses: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Licenses with complete templates"),
         ]
         classifiers: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Default PyPI classifiers"),
         ]
         keywords: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Default project keywords"),
         ] = ()
         copyright_year: Annotated[
@@ -74,20 +74,20 @@ class FlextInfraModelsConfigScaffold:
             ),
         ]
         dev: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Canonical development and validation requirements",
             ),
         ]
         retired_dev: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description="Development distributions retired from managed groups"
             ),
         ] = ()
         required_flext_dev: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -96,9 +96,11 @@ class FlextInfraModelsConfigScaffold:
             ),
         ]
         config_bases: Annotated[
-            tuple[
-                FlextInfraModelsConfigScaffold.ScaffoldConfigBaseSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigScaffold.ScaffoldConfigBaseSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1,
@@ -121,9 +123,7 @@ class FlextInfraModelsConfigScaffold:
 
             """
             for requirement in requirements:
-                _typings.FlextInfraTypesAdapters.REQUIREMENT.validate_python(
-                    requirement
-                )
+                t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python(requirement)
             return requirements
 
     class ScaffoldPingExampleSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -156,11 +156,11 @@ class FlextInfraModelsConfigScaffold:
 
         name: Annotated[t.NonEmptyStr, m.Field(description="Section heading")]
         patterns: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Ignored path patterns"),
         ]
         profiles: Annotated[
-            tuple[c.Infra.MakeProfile, ...],
+            t.DocumentInput[tuple[t.DocumentInput[c.Infra.MakeProfile], ...]],
             m.Field(
                 description=(
                     "Make profiles this section applies to; empty means every "
@@ -213,18 +213,16 @@ class FlextInfraModelsConfigScaffold:
 
             """
             for requirement in requirements:
-                _typings.FlextInfraTypesAdapters.REQUIREMENT.validate_python(
-                    requirement
-                )
+                t.Infra.REQUIREMENT_NAME_ADAPTER.validate_python(requirement)
             return requirements
 
     class ScaffoldSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Complete typed policy consumed only by new-project templates."""
 
-        source_stems: tuple[t.NonEmptyStr, ...] = m.Field(
+        source_stems: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
             description="Required component stems in every production facade family"
         )
-        auxiliary_stems: tuple[t.NonEmptyStr, ...] = m.Field(
+        auxiliary_stems: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
             description="Required component stems in every auxiliary facade family"
         )
 
@@ -241,9 +239,11 @@ class FlextInfraModelsConfigScaffold:
             m.Field(description="Functional scaffold example"),
         ]
         gitignore_sections: Annotated[
-            tuple[
-                (FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigScaffold.ScaffoldGitignoreSectionSpec),
+                    ...,
+                ]
             ],
             m.Field(min_length=1, description="Generated Git ignore sections"),
         ]

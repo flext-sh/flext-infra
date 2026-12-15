@@ -8,21 +8,17 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from copy import deepcopy
 from functools import lru_cache, partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
-import flext_infra
-from flext_infra import _typings, c, p, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling, _project
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, MutableSequence, Sequence
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
+from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
 
 class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeTooling):
@@ -40,9 +36,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
 
         """
         return entry.bootstrap_distribution is None or any(
-            _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
-                repository.distribution
-            )
+            t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(repository.distribution)
             == entry.bootstrap_distribution
             for repository in (workspace.repository, *workspace.subprojects)
         )
@@ -64,7 +58,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             The effective codegen declaration and exact consulted file snapshots.
 
         """
-        result_type = flext_infra.r[p.Infra.CodegenInputs]
+        result_type = r[p.Infra.CodegenInputs]
         document = cls.load_config_document_inputs(
             repository_root,
             filename=c.Infra.CODEGEN_CONFIG_FILENAME,
@@ -73,7 +67,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        loaded = flext_infra.r[
+        loaded = r[
             tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]
         ].create_from_callable(
             partial(
@@ -86,7 +80,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         spec, kind = loaded.value
-        ceiling = flext_infra.config.Infra.execution_budget.max_parallel
+        ceiling = config.Infra.execution_budget.max_parallel
         admission = spec.make.admission
         workers = {
             "max_processes": admission.max_processes,
@@ -102,7 +96,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                     f"max_parallel {ceiling}"
                 )
         return result_type.ok(
-            flext_infra.m.Infra.CodegenInputs.model_validate({
+            m.Infra.CodegenInputs.model_validate({
                 "spec": (spec),
                 "kind": (kind),
                 "sources": (document.value.sources),
@@ -124,8 +118,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             repository_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
         )
         if document.failure:
-            return flext_infra.r[p.Infra.CodegenConfigSpec].from_failure(document)
-        return flext_infra.r[p.Infra.CodegenConfigSpec].create_from_callable(
+            return r[p.Infra.CodegenConfigSpec].from_failure(document)
+        return r[p.Infra.CodegenConfigSpec].create_from_callable(
             partial(
                 cls._validated_codegen_policy, document.value.values, repository_root
             )
@@ -159,9 +153,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         project = project_root.resolve()
         # Containment must not parse the obsolete policy a migration replaces.
-        kind = (
-            _project.FlextInfraUtilitiesProjectDiscoveryShape
-        ).detected_project_kind(project)
+        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(project)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
             msg = f"third-party fork is never a FLEXT write target: {project}"
             raise ValueError(msg)
@@ -199,7 +191,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             The project-specific document and unchanged source snapshots.
 
         """
-        result_type = flext_infra.r[p.Infra.ToolingInputs]
+        result_type = r[p.Infra.ToolingInputs]
         document = cls.load_config_document_inputs(
             repository_root,
             filename="tooling.yaml",
@@ -208,20 +200,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        section = u.validate_value(
-            flext_infra.m.Infra.ToolConfigDocument,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "tooling")),
-        )
-        if section.failure:
-            return result_type.from_failure(section)
-        admitted_paths = cls.native_tool_search_path_admission(
-            section.value, repository_root
-        )
+        raw = u.Cli.json_walk_path(document.value.values, ("Infra", "tooling"))
+        try:
+            section = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(raw),
+                m.Infra.ToolConfigDocument,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        admitted_paths = cls.native_tool_search_path_admission(section, repository_root)
         if admitted_paths.failure:
             return result_type.from_failure(admitted_paths)
         return result_type.ok(
-            flext_infra.m.Infra.ToolingInputs(
-                document=section.value,
+            m.Infra.ToolingInputs(
+                document=section,
                 sources=document.value.sources,
             ),
         )
@@ -260,7 +252,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             Strict repository policy with current consulted source snapshots.
 
         """
-        result_type = flext_infra.r[p.Infra.RepositoryDeclarationInputs]
+        result_type = r[p.Infra.RepositoryDeclarationInputs]
         document = cls.load_config_document_inputs(
             repository_root,
             filename=c.Infra.CODEGEN_CONFIG_FILENAME,
@@ -269,27 +261,31 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if document.failure:
             return result_type.from_failure(document)
         codegen = u.Cli.json_walk_path(document.value.values, ("Infra", "codegen"))
-        section = flext_infra.r[t.JsonMapping].create_from_callable(
+        section = r[t.JsonMapping].create_from_callable(
             partial(u.json_mapping_adapter().validate_python, codegen),
         )
         if section.failure:
             return result_type.from_failure(section)
         repository = section.value.get("repository", {})
-        detected = flext_infra.r[c.Infra.ProjectKind].create_from_callable(
+        detected = r[c.Infra.ProjectKind].create_from_callable(
             partial(
-                _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
+                FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
                 repository_root,
                 source_project=source_project,
             )
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        loaded = u.validate_value(flext_infra.m.Infra.RepositoryDeltaSpec, repository)
-        if loaded.failure:
-            return result_type.from_failure(loaded)
+        try:
+            loaded = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(repository),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
         return result_type.ok(
-            flext_infra.m.Infra.RepositoryDeclarationInputs(
-                spec=loaded.value,
+            m.Infra.RepositoryDeclarationInputs(
+                spec=loaded,
                 kind=detected.value,
                 sources=document.value.sources,
             ),
@@ -310,7 +306,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             The typed document and ordered snapshots, with no ambient source lookup.
 
         """
-        result_type = flext_infra.r[p.Infra.ConfigDocumentInputs]
+        result_type = r[p.Infra.ConfigDocumentInputs]
         captured = cls._captured_config_layers(
             repository_root,
             filename=filename,
@@ -320,7 +316,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if captured.failure:
             return result_type.from_failure(captured)
         selected, snapshots = captured.value
-        loaded = flext_infra.r[t.JsonMapping].create_from_callable(
+        loaded = r[t.JsonMapping].create_from_callable(
             partial(
                 cls._repository_config_document,
                 selected,
@@ -332,7 +328,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         return result_type.ok(
-            flext_infra.m.Infra.ConfigDocumentInputs(
+            m.Infra.ConfigDocumentInputs(
                 values=loaded.value,
                 sources=snapshots,
             ),
@@ -352,23 +348,21 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             The elected layer paths and their exact captured states.
 
         """
-        result_type = flext_infra.r[
-            tuple[tuple[Path, ...], tuple[p.Cli.AtomicFileState, ...]]
-        ]
+        result_type = r[tuple[tuple[Path, ...], tuple[p.Cli.AtomicFileState, ...]]]
         elected = (
-            flext_infra.r[tuple[Path, ...]].create_from_callable(
+            r[tuple[Path, ...]].create_from_callable(
                 partial(
-                    flext_infra.FlextInfraConfig.config_sources_for_repository,
+                    FlextInfraConfig.config_sources_for_repository,
                     repository_root,
                     filename=filename,
                 ),
             )
             if source_project is None
-            else flext_infra.r[tuple[Path, ...]].ok(())
+            else r[tuple[Path, ...]].ok(())
         )
         if elected.failure:
             return result_type.from_failure(elected)
-        layers = flext_infra.FlextInfraConfig.config_layer_paths_for_repository(
+        layers = FlextInfraConfig.config_layer_paths_for_repository(
             repository_root,
             filename=filename,
         )
@@ -412,18 +406,25 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             filename=c.Infra.INFRA_CONFIG_FILENAME,
         )
         if document.failure:
-            return flext_infra.r[p.Infra.RefactorCsvCampaignsSpec].from_failure(
-                document
-            )
+            return r[p.Infra.RefactorCsvCampaignsSpec].from_failure(document)
         if catalogue_inputs is not None:
             catalogue_inputs.extend(document.value.sources)
-        return u.validate_value(
-            flext_infra.m.Infra.RefactorCsvCampaignsSpec,
-            u.Cli.json_walk_path(
-                document.value.values,
-                ("Infra", "refactor_csv_campaigns"),
-            ),
-        )
+        try:
+            campaigns = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(
+                    u.Cli.json_walk_path(
+                        document.value.values,
+                        ("Infra", "refactor_csv_campaigns"),
+                    ),
+                ),
+                m.Infra.RefactorCsvCampaignsSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RefactorCsvCampaignsSpec].fail_op(
+                f"validate refactor campaigns for {repository_root}",
+                exc,
+            )
+        return r[p.Infra.RefactorCsvCampaignsSpec].ok(campaigns)
 
     @classmethod
     def project_codegen_inputs(
@@ -440,8 +441,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             A validated preview retaining the original input identities.
 
         """
-        result_type = flext_infra.r[p.Infra.CodegenInputs]
-        layers = flext_infra.FlextInfraConfig.config_layer_paths_for_repository(
+        result_type = r[p.Infra.CodegenInputs]
+        layers = FlextInfraConfig.config_layer_paths_for_repository(
             repository_root,
             filename=c.Infra.CODEGEN_CONFIG_FILENAME,
         )
@@ -463,7 +464,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 "projected codegen declaration is outside elected layers"
             )
             return result_type.fail(str(error), exception=error)
-        loaded = flext_infra.r[
+        loaded = r[
             tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind]
         ].create_from_callable(
             lambda: cls._repository_codegen_spec(
@@ -478,7 +479,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             validated: tuple[p.Infra.CodegenConfigSpec, c.Infra.ProjectKind],
         ) -> p.Infra.CodegenInputs:
             spec, kind = validated
-            return flext_infra.m.Infra.CodegenInputs.model_validate({
+            return m.Infra.CodegenInputs.model_validate({
                 "spec": (spec),
                 "kind": (kind),
                 "sources": (captured.sources),
@@ -494,7 +495,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             A mapping, including the source's defined empty-document representation.
 
         """
-        return flext_infra.r[t.JsonMapping].create_from_callable(
+        return r[t.JsonMapping].create_from_callable(
             partial(
                 FlextInfraUtilitiesProjectManagedArtifacts._parse_codegen_config_document,
                 content,
@@ -564,7 +565,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         spec = FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
             document, repository_root
         )
-        kind = _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
+        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
             repository_root,
             source_project=source_project,
         )
@@ -586,8 +587,11 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         codegen = u.Cli.json_walk_path(document, ("Infra", "codegen"))
         try:
-            return flext_infra.m.Infra.CodegenConfigSpec.model_validate(codegen)
-        except flext_infra.m.ValidationError as error:
+            return u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen),
+                m.Infra.CodegenConfigSpec,
+            )
+        except m.ValidationError as error:
             # Config-authoring failures surface as the service contract's own
             # error type, never as a raw third-party validation exception.
             message = f"{repository_root}: {error}"
@@ -686,7 +690,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 quadruple.
 
         """
-        quad = flext_infra.r[
+        quad = r[
             tuple[
                 Path,
                 tuple[int, ...],
@@ -733,9 +737,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         stable_paths = cls._config_yaml_paths(config_dir, identity_value)
         if stable_paths.failure:
-            return flext_infra.r[tuple[int, ...]].from_failure(stable_paths)
+            return r[tuple[int, ...]].from_failure(stable_paths)
         if stable_paths.value != paths_value:
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 f"{c.Infra.CONFIG_SNAPSHOT_TOPOLOGY_RACE_MARKER}: {config_dir}",
             )
         stable_project = cls._required_directory_identity(
@@ -743,9 +747,9 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             purpose="project root",
         )
         if stable_project.failure:
-            return flext_infra.r[tuple[int, ...]].from_failure(stable_project)
+            return r[tuple[int, ...]].from_failure(stable_project)
         if stable_project.value != project_identity_value:
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 f"{c.Infra.CONFIG_SNAPSHOT_ROOT_RACE_MARKER}: {project_dir}",
             )
         return stable_project
@@ -770,9 +774,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         for path in paths_value:
             source = u.Cli.atomic_read_binary_file_state(path, required=True)
             if source.failure:
-                return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].from_failure(
-                    source
-                )
+                return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(source)
             sources.append(source.value)
         stable_project = cls._stable_snapshot_identity(
             project_dir,
@@ -782,10 +784,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             project_identity_value,
         )
         if stable_project.failure:
-            return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].from_failure(
+            return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(
                 stable_project,
             )
-        return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(sources))
+        return r[tuple[p.Cli.AtomicFileState, ...]].ok(tuple(sources))
 
     @staticmethod
     def direct_config_source(project_dir: Path, path: Path) -> bool:
@@ -812,13 +814,13 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
 
         """
         if not project_dir.exists() and not project_dir.is_symlink():
-            return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].ok(())
+            return r[tuple[p.Cli.AtomicFileState, ...]].ok(())
         roots = cls._validated_config_roots(project_dir)
         if roots.failure:
-            return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].from_failure(roots)
+            return r[tuple[p.Cli.AtomicFileState, ...]].from_failure(roots)
         config_dir, project_identity, identity, paths = roots.value
         if not identity:
-            return flext_infra.r[tuple[p.Cli.AtomicFileState, ...]].ok(())
+            return r[tuple[p.Cli.AtomicFileState, ...]].ok(())
         return cls._snapshot_sources(
             project_dir,
             config_dir,
@@ -837,14 +839,14 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         try:
             state = path.lstat()
         except OSError as exc:
-            return flext_infra.r[tuple[int, ...]].fail_op(f"inspect {purpose}", exc)
+            return r[tuple[int, ...]].fail_op(f"inspect {purpose}", exc)
         attributes = getattr(state, "st_file_attributes", 0)
         reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
         if not stat.S_ISDIR(state.st_mode) or attributes & reparse:
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 f"{purpose} is not a physical directory: {path}",
             )
-        return flext_infra.r[tuple[int, ...]].ok(cls._directory_state_key(state))
+        return r[tuple[int, ...]].ok(cls._directory_state_key(state))
 
     @classmethod
     def _config_directory_identity(
@@ -854,19 +856,19 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         try:
             state = config_dir.lstat()
         except FileNotFoundError:
-            return flext_infra.r[tuple[int, ...]].ok(())
+            return r[tuple[int, ...]].ok(())
         except OSError as exc:
-            return flext_infra.r[tuple[int, ...]].fail_op(
+            return r[tuple[int, ...]].fail_op(
                 "inspect project config directory",
                 exc,
             )
         attributes = getattr(state, "st_file_attributes", 0)
         reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
         if not stat.S_ISDIR(state.st_mode) or attributes & reparse:
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 f"project config path is not a physical directory: {config_dir}",
             )
-        return flext_infra.r[tuple[int, ...]].ok(cls._directory_state_key(state))
+        return r[tuple[int, ...]].ok(cls._directory_state_key(state))
 
     @staticmethod
     def empty_snapshot() -> p.Infra.ProjectManagedArtifactsSnapshot:
@@ -876,12 +878,12 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             The explicit managed-artifact state for a future scaffold.
 
         """
-        return flext_infra.m.Infra.ProjectManagedArtifactsSnapshot(
+        return m.Infra.ProjectManagedArtifactsSnapshot(
             sources=(),
-            resolution=flext_infra.m.Infra.ProjectManagedArtifactsResolution(
-                artifacts=flext_infra.m.Infra.ProjectManagedArtifactsConfig(
-                    Mise=flext_infra.m.Infra.ProjectMiseConfig(tools={}),
-                    Gitignore=flext_infra.m.Infra.ProjectGitignoreConfig(patterns=()),
+            resolution=m.Infra.ProjectManagedArtifactsResolution(
+                artifacts=m.Infra.ProjectManagedArtifactsConfig(
+                    Mise=m.Infra.ProjectMiseConfig(tools={}),
+                    Gitignore=m.Infra.ProjectGitignoreConfig(patterns=()),
                 ),
                 mise_tool_sources={},
             ),
@@ -902,18 +904,18 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 ),
             )
         except OSError as exc:
-            return flext_infra.r[tuple[Path, ...]].fail_op(
+            return r[tuple[Path, ...]].fail_op(
                 "enumerate project config sources",
                 exc,
             )
         current = cls._config_directory_identity(config_dir)
         if current.failure:
-            return flext_infra.r[tuple[Path, ...]].from_failure(current)
+            return r[tuple[Path, ...]].from_failure(current)
         if current.value != expected_identity:
-            return flext_infra.r[tuple[Path, ...]].fail(
+            return r[tuple[Path, ...]].fail(
                 f"project config directory changed during snapshot: {config_dir}",
             )
-        return flext_infra.r[tuple[Path, ...]].ok(paths)
+        return r[tuple[Path, ...]].ok(paths)
 
     @staticmethod
     def _directory_state_key(state: os.stat_result) -> tuple[int, ...]:
@@ -941,10 +943,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         snapshot = cls.snapshot_project_managed_artifacts(project_dir)
         if snapshot.failure:
-            return flext_infra.r[
-                p.Infra.ProjectManagedArtifactsResolution
-            ].from_failure(snapshot)
-        return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
+        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
             snapshot.value.resolution,
         )
 
@@ -961,18 +961,16 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         source_snapshot = cls.snapshot_config_sources(project_dir)
         if source_snapshot.failure:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(
+            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(
                 source_snapshot,
             )
         resolution = cls.load_project_managed_artifacts_from_snapshot(
             source_snapshot.value,
         )
         if resolution.failure:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(
-                resolution
-            )
-        return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            flext_infra.m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
+        return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
                 "sources": source_snapshot.value,
                 "resolution": resolution.value,
             }),
@@ -1001,10 +999,8 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             read_committed_directory=read_committed_directory,
         )
         if snapshot.failure:
-            return flext_infra.r[
-                p.Infra.ProjectManagedArtifactsResolution
-            ].from_failure(snapshot)
-        return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(snapshot)
+        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
             snapshot.value.resolution,
         )
 
@@ -1030,7 +1026,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             c.CONFIG_DIR_NAME,
         )
         if blobs.failure:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].fail(
+            return r[p.Infra.ProjectManagedArtifactsSnapshot].fail(
                 f"cannot open committed project config catalog at {resolved}: "
                 f"{blobs.error}",
             )
@@ -1040,16 +1036,12 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             if name.endswith(".yaml")
         }
         if not payloads:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-                cls.empty_snapshot()
-            )
+            return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(cls.empty_snapshot())
         resolution = cls._load_project_managed_artifacts_from_payloads(payloads)
         if resolution.failure:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(
-                resolution
-            )
-        return flext_infra.r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
-            flext_infra.m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
+            return r[p.Infra.ProjectManagedArtifactsSnapshot].from_failure(resolution)
+        return r[p.Infra.ProjectManagedArtifactsSnapshot].ok(
+            m.Infra.ProjectManagedArtifactsSnapshot.model_validate({
                 "sources": (),
                 "resolution": resolution.value,
             }),
@@ -1069,7 +1061,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         payloads: MutableMapping[Path, bytes] = {}
         for source_state in source_snapshot:
             if source_state.content is None:
-                return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].fail(
+                return r[p.Infra.ProjectManagedArtifactsResolution].fail(
                     f"project config snapshot is absent: {source_state.path}",
                 )
             payloads[source_state.path] = source_state.content
@@ -1087,16 +1079,14 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
 
         """
         if not payloads:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            return r[p.Infra.ProjectManagedArtifactsResolution].ok(
                 cls.empty_snapshot().resolution,
             )
         fragments: list[tuple[Path, p.Infra.ProjectManagedArtifactsFragment]] = []
         for source, content in sorted(payloads.items()):
             parsed = cls._parse_project_fragment(source, content)
             if parsed.failure:
-                return flext_infra.r[
-                    p.Infra.ProjectManagedArtifactsResolution
-                ].from_failure(parsed)
+                return r[p.Infra.ProjectManagedArtifactsResolution].from_failure(parsed)
             fragments.append((source, parsed.value))
         return cls._compose_project_fragments(fragments)
 
@@ -1114,24 +1104,30 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         try:
             source_text = content.decode(c.DEFAULT_ENCODING)
         except UnicodeDecodeError as exc:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
+            return r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
                 f"decode project config source {source}",
                 exc,
             )
         loaded = u.Cli.yaml_parse(source_text)
         if loaded.failure:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsFragment].from_failure(
-                loaded
-            )
+            return r[p.Infra.ProjectManagedArtifactsFragment].from_failure(loaded)
         managed = loaded.value.get("ManagedArtifacts")
         if not managed:
-            return flext_infra.r[p.Infra.ProjectManagedArtifactsFragment].ok(
-                flext_infra.m.Infra.ProjectManagedArtifactsFragment(),
+            return r[p.Infra.ProjectManagedArtifactsFragment].ok(
+                m.Infra.ProjectManagedArtifactsFragment(),
             )
-        return u.validate_value(
-            flext_infra.m.Infra.ProjectConfigDocument,
-            {"ManagedArtifacts": managed},
-        ).map(lambda document: document.ManagedArtifacts)
+        try:
+            document = u.Cli.config_decode(
+                {"ManagedArtifacts": managed},
+                m.Infra.ProjectConfigDocument,
+                source_path=source,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
+                f"validate project config source {source}",
+                exc,
+            )
+        return r[p.Infra.ProjectManagedArtifactsFragment].ok(document.ManagedArtifacts)
 
     @staticmethod
     def _merge_unique_keys[V](
@@ -1220,20 +1216,18 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 mise_sources,
             )
             if failure is not None:
-                return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].fail(
-                    failure
-                )
-        artifacts = flext_infra.m.Infra.ProjectManagedArtifactsConfig(
-            Mise=flext_infra.m.Infra.ProjectMiseConfig.model_validate({
+                return r[p.Infra.ProjectManagedArtifactsResolution].fail(failure)
+        artifacts = m.Infra.ProjectManagedArtifactsConfig(
+            Mise=m.Infra.ProjectMiseConfig.model_validate({
                 "tools": dict(sorted(mise_tools.items()))
             }),
-            Gitignore=flext_infra.m.Infra.ProjectGitignoreConfig.model_validate({
+            Gitignore=m.Infra.ProjectGitignoreConfig.model_validate({
                 "patterns": tuple(gitignore_patterns),
                 "preserved_blocks": tuple(gitignore_blocks),
             }),
         )
-        return flext_infra.r[p.Infra.ProjectManagedArtifactsResolution].ok(
-            flext_infra.m.Infra.ProjectManagedArtifactsResolution(
+        return r[p.Infra.ProjectManagedArtifactsResolution].ok(
+            m.Infra.ProjectManagedArtifactsResolution(
                 artifacts=artifacts,
                 mise_tool_sources=dict(sorted(mise_sources.items())),
             ),
@@ -1253,7 +1247,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         resolved = cls.load_project_managed_artifacts_from_snapshot(source_snapshot)
         if resolved.failure:
-            return flext_infra.r[str].from_failure(resolved)
+            return r[str].from_failure(resolved)
         return cls.compose_mise_toml_from_resolution(resolved.value, rendered)
 
     @classmethod
@@ -1270,20 +1264,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         local_tools = resolution.artifacts.Mise.tools
         if not local_tools:
-            return flext_infra.r[str].ok(rendered)
+            return r[str].ok(rendered)
         doc = u.Cli.toml_parse_text(rendered)
         if doc is None:
-            return flext_infra.r[str].fail("canonical .mise.toml template is invalid")
+            return r[str].fail("canonical .mise.toml template is invalid")
         tools = u.Cli.toml_ensure_table(doc, "tools")
         for selector, tool in local_tools.items():
             if selector in tools:
                 source = resolution.mise_tool_sources[selector]
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     f"project Mise selector {selector!r} ({source}) "
                     "duplicates its packaged owner",
                 )
             tools[selector] = tool.version
-        return flext_infra.r[str].ok(u.Cli.toml_dumps(doc))
+        return r[str].ok(u.Cli.toml_dumps(doc))
 
 
 __all__: tuple[str, ...] = ("FlextInfraUtilitiesProjectManagedArtifacts",)

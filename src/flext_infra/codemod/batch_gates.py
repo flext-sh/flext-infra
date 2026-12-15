@@ -1,4 +1,4 @@
-"""Gate measurement and path validation for the mod safety circuit.
+"""Gate measurement and ast-grep batch execution for the mod safety circuit.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -17,13 +17,15 @@ from flext_infra.codemod._gates import FlextInfraModGateScanner
 
 
 class FlextInfraModGateEngine(FlextInfraModGateScanner):
-    """Validate project-owned path rules and authenticated callback findings."""
+    """Execute ast-grep rewrites and measure the catalog findings they leave."""
 
     @classmethod
     def apply_report(
         cls,
         root: Path,
         report: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
+        *,
+        exact_replacements: bool = False,
     ) -> p.Result[bool]:
         """Publish the admitted native report only under its original input CAS.
 
@@ -48,7 +50,9 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         )
         if verified.failure:
             return r[bool].from_failure(verified)
-        return FlextInfraModReplacements.publish(root, cls.authored(report))
+        return FlextInfraModReplacements.publish(
+            root, cls.authored(report), exact_replacements=exact_replacements
+        )
 
     @classmethod
     def _native_scan_report(
@@ -60,27 +64,93 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         *,
         artifact_root: Path | None = None,
     ) -> p.Result[p.Infra.ModScanReport]:
-        """Keep owned-path validation independent of syntax transformations."""
-        del targets
-        unsupported = u.Infra.unmigrated_syntax_rules(plan)
-        if unsupported:
-            return r[p.Infra.ModScanReport].fail(
-                f"{len(unsupported)} syntax rules require Rope owners: "
-                + ", ".join(unsupported)
-            )
+        """Combine every elected provider's complete ordered native occurrences.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.ModScanReport]``.
+
+        Raises:
+            AttributeError: If the utilities facade lacks the scan ruleset
+                owner; the message names the resolved facade and its MRO.
+
+        """
+        rules_by_id = {rule.id: rule for rule in plan.rules}
         root = root.resolve()
         artifact_root = root if artifact_root is None else artifact_root.resolve()
+        native_targets = tuple(
+            target for target in targets if Path(target).suffix != ".pyi"
+        )
         with tempfile.TemporaryDirectory(
-            prefix="mod-owned-path-",
+            prefix="mod-native-catalog-",
             dir=u.Cli.ensure_dir(
                 artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
             ).unwrap(),
         ) as directory:
+            reports: list[p.Infra.ModScanReport] = []
+            for project, project_targets in u.Infra.project_targets(
+                plan, native_targets
+            ):
+                resolved_project = (
+                    project
+                    if context.project_source_roots is None
+                    else context.project_source_roots[project]
+                ).resolve()
+                if not resolved_project.is_relative_to(root):
+                    return r[p.Infra.ModScanReport].fail(
+                        f"native scan project escapes workspace root: "
+                        f"{resolved_project}"
+                    )
+                stage = Path(directory) / str(len(reports))
+                try:
+                    ruleset = u.Infra.codemod_stage_scan_ruleset(
+                        u.Infra.project_plan(plan, project), stage
+                    )
+                except AttributeError as exc:
+                    exc.add_note(
+                        f"utilities={u!r}; "
+                        f"mro={[base.__name__ for base in u.__mro__[:5]]}"
+                    )
+                    raise
+                except ValueError as exc:
+                    reports.append(
+                        cls.recounted(()).model_copy(
+                            update={"native_failures": (str(exc),)}
+                        )
+                    )
+                    break
+                sys.stderr.write(
+                    f"mod: ast-grep project={project.name} "
+                    f"provider={ruleset.provider} rules={len(ruleset.rule_ids)}\n",
+                )
+                sys.stderr.flush()
+                projected = cls._ruleset_report(
+                    root,
+                    ruleset,
+                    rules_by_id,
+                    (project_targets, context),
+                    artifact_root=artifact_root / resolved_project.relative_to(root),
+                )
+                if projected.failure:
+                    return r[p.Infra.ModScanReport].from_failure(projected)
+                reports.append(projected.value)
+            failures = tuple(
+                failure for report in reports for failure in report.native_failures
+            )
+            scanned = r[p.Infra.ModScanReport].ok(
+                cls.recounted(
+                    tuple(entry for report in reports for entry in report.entries),
+                    native_artifacts=tuple(
+                        artifact
+                        for report in reports
+                        for artifact in report.native_artifacts
+                    ),
+                ).model_copy(update={"native_failures": failures})
+            )
             path_findings = u.Infra.codemod_path_findings(
                 root, tuple(context.inventory), plan.rules
             )
             if not path_findings:
-                return r[p.Infra.ModScanReport].ok(cls.recounted(()))
+                return scanned
             path_report = Path(directory) / "owned-path.jsonl"
             u.Cli.atomic_write_text_file(
                 path_report,
@@ -98,9 +168,9 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                 return admitted_paths
             return r[p.Infra.ModScanReport].ok(
                 cls.recounted(
-                    admitted_paths.value.entries,
-                    native_artifacts=(artifact,),
-                )
+                    (*scanned.value.entries, *admitted_paths.value.entries),
+                    native_artifacts=(*scanned.value.native_artifacts, artifact),
+                ).model_copy(update={"native_failures": failures})
             )
 
     @classmethod
@@ -109,6 +179,8 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         root: Path,
         report: p.Infra.ModScanReport,
         publication: p.Infra.ModScanPublication,
+        *,
+        exact_replacements: bool,
     ) -> p.Result[p.Infra.ModScanReport]:
         """Publish full evidence before any authorized source replacement.
 
@@ -125,7 +197,11 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
             return r[p.Infra.ModScanReport].from_failure(receipt)
         cls._report_evidence(receipt.value)
         if publication.command == c.Infra.ModScanCommand.APPLY and report.actionable:
-            published = cls.apply_report(root, report)
+            published = cls.apply_report(
+                root,
+                report,
+                exact_replacements=exact_replacements,
+            )
             if published.failure:
                 return r[p.Infra.ModScanReport].from_failure(published)
         return r[p.Infra.ModScanReport].ok(report)
@@ -230,6 +306,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
                 repositories=tuple(project.name for project in plan.project_rule_ids),
                 rule_ids=tuple(rules_by_id),
             ),
+            exact_replacements=False,
         )
 
     @classmethod

@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import ast
 import sys
+import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 
-from flext_infra import _utilities, c, p, r
-from flext_infra._utilities import _rope
+from flext_infra import c, p, r
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -34,6 +36,63 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
+
+    # -- import guards ---------------------------------------------------------------
+
+    @classmethod
+    def _import_law_guard_edits(
+        cls,
+        tree: ast.Module,
+        lines: Sequence[str],
+    ) -> Sequence[tuple[int, int, Sequence[str]]]:
+        """Replace every module-level import guard with its plain imports.
+
+        Returns:
+            The resulting ``Sequence[tuple[int, int, Sequence[str]]]``.
+
+        """
+        return tuple(
+            (
+                node.lineno,
+                cls._import_law_end_line(node),
+                tuple(
+                    textwrap.dedent(
+                        "\n".join(
+                            lines[
+                                statement.lineno - 1 : cls._import_law_end_line(
+                                    statement
+                                )
+                            ],
+                        ),
+                    )
+                    for statement in node.body
+                ),
+            )
+            for node in tree.body
+            if isinstance(node, ast.Try) and cls._import_law_is_import_guard(node)
+        )
+
+    @staticmethod
+    def _import_law_is_import_guard(node: ast.Try) -> bool:
+        """Return whether one ``try`` only imports and only catches import errors.
+
+        Returns:
+            Whether the statement is an import guard.
+
+        """
+        return (
+            bool(node.handlers)
+            and all(
+                isinstance(handler.type, ast.Name)
+                and handler.type.id in c.Infra.IMPORT_LAW_GUARD_ERRORS
+                for handler in node.handlers
+            )
+            and bool(node.body)
+            and all(
+                isinstance(statement, c.Infra.AST_IMPORT_TYPES)
+                for statement in node.body
+            )
+        )
 
     # -- layer ordering ---------------------------------------------------------------
 
@@ -79,7 +138,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             return ()
         first_party = frozenset({
             state.scope.namespace.partition(".")[0],
-            *_rope.FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
+            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
                 state.scope.project_root, source_project=state.source_project
             ),
         })
@@ -200,8 +259,22 @@ class FlextInfraUtilitiesImportLawPlacement(
                         continue
                     bound = alias.asname or alias.name.partition(".")[0]
                     existing = pending.setdefault(bound, node)
-                    if existing is not node and not state.index.compatible_import(
-                        node, alias, existing
+                    # Dotted imports load distinct modules but bind one root
+                    # package without an alias. Keep every module import.
+                    shared_package = (
+                        isinstance(existing, ast.Import)
+                        and isinstance(node, ast.Import)
+                        and alias.asname is None
+                        and any(
+                            other.asname is None
+                            and other.name.partition(".")[0] == bound
+                            for other in existing.names
+                        )
+                    )
+                    if (
+                        existing is not node
+                        and not shared_package
+                        and not cls._import_law_binds_same(existing, node, alias)
                     ):
                         return r[tuple[tuple[int, int, Sequence[str]], ...]].fail(
                             f"{state.scope.file_path}: conflicting inline import "
@@ -400,11 +473,11 @@ class FlextInfraUtilitiesImportLawPlacement(
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
             return c.Infra.ImportPlacement.STAY
-        matches = state.index.competing_import_matches(node, alias)
-        if matches is not None:
+        existing = state.bindings.get(bound)
+        if existing is not None and existing is not node:
             return (
                 c.Infra.ImportPlacement.BOUND
-                if matches
+                if cls._import_law_binds_same(existing, node, alias)
                 else c.Infra.ImportPlacement.STAY
             )
         return (
@@ -434,8 +507,7 @@ class FlextInfraUtilitiesImportLawPlacement(
                 return True
             target = (
                 f"{scope.namespace}.{alias.name}"
-                if alias.name
-                in (_utilities.FlextInfraUtilitiesCodegenNamespace).facade_families()
+                if alias.name in FlextInfraUtilitiesCodegenNamespace.facade_families()
                 else state.root_exports.get(alias.name, scope.namespace)
             )
         else:
@@ -451,6 +523,36 @@ class FlextInfraUtilitiesImportLawPlacement(
         if target != scope.namespace and not target.startswith(f"{scope.namespace}."):
             return False
         return cls.module_import_layer(target, namespace=scope.namespace) > scope.layer
+
+    @staticmethod
+    def _import_law_binds_same(
+        existing: ast.stmt,
+        node: ast.Import | ast.ImportFrom,
+        alias: ast.alias,
+    ) -> bool:
+        """Return whether a module-level import already binds the same object.
+
+        Returns:
+            Whether ``existing`` imports the same name from the same module.
+
+        """
+        match existing, node:
+            case ast.Import(names=names), ast.Import():
+                pass
+            case ast.ImportFrom(
+                names=names,
+                module=module,
+                level=level,
+            ), ast.ImportFrom(
+                module=node_module,
+                level=node_level,
+            ) if (module, level) == (node_module, node_level):
+                pass
+            case _:
+                return False
+        return any(
+            (other.name, other.asname) == (alias.name, alias.asname) for other in names
+        )
 
     @staticmethod
     def _import_law_sole_body_statement(
@@ -543,7 +645,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             )
         elif typing_lines:
             block = inserts.setdefault(anchor, [])
-            if "TYPE_CHECKING" not in state.index.direct_binding_names():
+            if "TYPE_CHECKING" not in state.bindings:
                 block.insert(0, "from typing import TYPE_CHECKING")
             block.extend(("", "if TYPE_CHECKING:"))
             block.extend(f"    {line}" for line in typing_lines)

@@ -14,7 +14,7 @@ from warnings import warn
 
 from flext_cli import m
 
-from flext_infra import _typings, c, p, t
+from flext_infra import c, p, t
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigBeads,
@@ -70,11 +70,11 @@ class FlextInfraModelsConfigWorkspace:
         """Refactor file-selection configuration."""
 
         project_scan_dirs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Relative directories scanned for candidate files"),
         ]
         file_extensions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Allowed file extensions (empty = all by pattern)"),
         ] = m.Field(default_factory=tuple)
 
@@ -115,9 +115,11 @@ class FlextInfraModelsConfigWorkspace:
         """Share candidate-source validation without changing declaration shape."""
 
         candidate_dependencies: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.DependencyCommitSourceSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Candidate-only exact dependency Git sources"),
         ] = ()
@@ -138,9 +140,7 @@ class FlextInfraModelsConfigWorkspace:
 
             """
             distributions = tuple(
-                _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
-                    item.distribution
-                )
+                t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(item.distribution)
                 for item in values
             )
             if len(set(distributions)) != len(distributions):
@@ -170,22 +170,20 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Explicit repository integration contract"),
         ] = None
         namespace_scan_dirs: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(description="Own namespace analysis roots"),
         ] = ()
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees and recovery surfaces"),
         ] = ()
-        usage_inventory_command: Annotated[
-            Sequence[str],
-            m.Field(description="Read-only host inventory for production usage analysis"),
-        ] = ()
         workspace_inventory_command: Annotated[
-            Sequence[str],
+            t.DocumentInput[tuple[str, ...]],
             m.Field(
                 description=(
                     "Own public host inventory argv; empty leaves host discovery "
@@ -212,7 +210,7 @@ class FlextInfraModelsConfigWorkspace:
         )
 
         deferred_instances: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 deprecated=True,
                 description=(
@@ -284,7 +282,7 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own uv installation link-mode declaration"),
         ] = None
         duplication_trees: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Own additional duplication-analysis trees"),
         ] = ()
         examples_module: Annotated[
@@ -295,14 +293,16 @@ class FlextInfraModelsConfigWorkspace:
             ),
         ] = None
         extra_verbs: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own additional public Make commands"),
         ] = ()
         domain_capabilities: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Technology names this repository's domain owns as capabilities, "
@@ -315,9 +315,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Own script command routing contract"),
         ] = None
         verb_groups: Annotated[
-            tuple[
-                FlextInfraModelsConfigMake.MakeVerbGroupSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigMake.MakeVerbGroupSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Own ordered `make help` sections"),
         ] = ()
@@ -372,9 +374,12 @@ class FlextInfraModelsConfigWorkspace:
         # contract base's value coercion is switched off here.
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(use_enum_values=False)
 
-        path: Annotated[Path, m.Field(description="Relative candidate worktree path")]
+        path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Relative candidate worktree path"),
+        ]
         what: Annotated[
-            FlextInfraConstantsConfig.CodegenConformSurface,
+            t.DocumentInput[FlextInfraConstantsConfig.CodegenConformSurface],
             m.Field(description="Canonical generator surface for this target"),
         ]
 
@@ -473,7 +478,7 @@ class FlextInfraModelsConfigWorkspace:
                     if the local group inclusions form a cycle.
 
             """
-            canonical = _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python
+            canonical = t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python
             names = {canonical(name): name for name in groups}
             if len(names) != len(groups):
                 msg = "dependency group names have colliding normalized identities"
@@ -679,24 +684,28 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional project creation metadata"),
         ] = None
         members: Annotated[
-            tuple[
-                FlextInfraModelsConfigContexts.RepositoryRef,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigContexts.RepositoryRef,
+                    ...,
+                ]
             ],
             m.Field(description="Declared member repository contracts"),
         ] = ()
         external_dependency_paths: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Declared external dependency paths"),
         ] = ()
         content_only: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[Path, ...]],
             m.Field(description="Content-only Gitlink paths"),
         ] = ()
         exclusions: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.WorkspaceExclusionSpec,
+                    ...,
+                ]
             ],
             m.Field(description="Explicit workspace exclusions"),
         ] = ()
@@ -705,23 +714,29 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Optional integration provider overlay"),
         ] = None
         candidate_bootstrap_targets: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.CandidateBootstrapTargetSpec),
+                    ...,
+                ]
             ],
             m.Field(description="Declared candidate worktrees conformed by Infra"),
         ] = ()
         repository_policy_overlays: Annotated[
-            tuple[
-                (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigWorkspace.RepositoryPolicyOverlaySpec),
+                    ...,
+                ]
             ],
             m.Field(description="Repository-local policy overlays"),
         ] = ()
         external_consumers: Annotated[
-            tuple[
-                FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsConfigWorkspace.ExternalConsumerSpec,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(

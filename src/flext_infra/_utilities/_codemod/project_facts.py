@@ -20,27 +20,35 @@ from __future__ import annotations
 import ast
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
-import flext_infra
-from flext_infra import _utilities, p, t
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, config, m, p, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesFacadeMembers,
-    _codemod,
-    _pyproject,
-    _rope,
-    _semantic_cutover,
+    FlextInfraUtilitiesImportLaw,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import (
+    FlextInfraUtilitiesCodemodNative,
     FlextInfraUtilitiesCodemodNativePackage,
     FlextInfraUtilitiesCodemodProject,
+    FlextInfraUtilitiesCodemodRules,
     FlextInfraUtilitiesCodemodScopes,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
+)
+from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesDeclarationPayload,
+)
 
 
 class FlextInfraUtilitiesCodemodProjectFacts:
@@ -57,8 +65,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         return {
-            flext_infra.c.Infra.CODEMOD_FACADE_PACKAGE_UTILITY: (
-                _codemod.FlextInfraUtilitiesCodemodNative.codemod_module_names_rule(
+            c.Infra.CODEMOD_FACADE_PACKAGE_UTILITY: (
+                FlextInfraUtilitiesCodemodNative.codemod_module_names_rule(
                     FlextInfraUtilitiesCodemodNativePackage.codemod_facade_packages(
                         snapshot, project
                     )
@@ -82,16 +90,14 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         aliases = cls._reached_facade_aliases(snapshot, project)
-        own = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(
+        own = FlextInfraUtilitiesPyprojectConform.project_package_name(
             project.absolute()
         )
         return {
-            flext_infra.c.Infra.CODEMOD_LOCAL_ALIAS_UTILITY: cls._fact_exact_names(
+            c.Infra.CODEMOD_LOCAL_ALIAS_UTILITY: cls._fact_exact_names(
                 tuple(aliases[own]) if own else ()
             ),
-            flext_infra.c.Infra.CODEMOD_RUNTIME_ALIAS_UTILITY: cls._fact_imported_from(
-                aliases
-            ),
+            c.Infra.CODEMOD_RUNTIME_ALIAS_UTILITY: cls._fact_imported_from(aliases),
         }
 
     @classmethod
@@ -122,10 +128,10 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             snapshot, project
         )
         return {
-            flext_infra.c.Infra.CODEMOD_PACKAGE_PUBLISHED_IMPORT_UTILITY: (
+            c.Infra.CODEMOD_PACKAGE_PUBLISHED_IMPORT_UTILITY: (
                 cls._fact_package_published_import(facts)
             ),
-            flext_infra.c.Infra.CODEMOD_OWNING_PACKAGE_EXPORT_UTILITY: cls._fact_imported_from(
+            c.Infra.CODEMOD_OWNING_PACKAGE_EXPORT_UTILITY: cls._fact_imported_from(
                 {package: frozenset(names) for package, names in facts.exports.items()},
                 exact=True,
             ),
@@ -226,7 +232,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 },
             })
         if not branches:
-            return {"regex": flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX}
+            return {"regex": c.Infra.CODEMOD_NEVER_MATCH_REGEX}
         return {"kind": "dotted_name", "any": branches}
 
     @classmethod
@@ -245,23 +251,21 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         """
         del snapshot
         root = project.absolute()
-        own = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(root)
-        layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
-        leaves = flext_infra.c.Infra.FAMILY_COMPOSE_MODULES
-        runtime = _codemod.FlextInfraUtilitiesCodemodNative.codemod_runtime_modules
+        own = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
+        leaves = c.Infra.FAMILY_COMPOSE_MODULES
+        runtime = FlextInfraUtilitiesCodemodNative.codemod_runtime_modules
         modules = {
             *(
                 f"{own}.{leaf}"
                 for leaf in leaves
                 if layout is not None
-                and (
-                    layout.package_dir / f"{leaf}{flext_infra.c.Infra.EXT_PYTHON}"
-                ).is_file()
+                and (layout.package_dir / f"{leaf}{c.Infra.EXT_PYTHON}").is_file()
             ),
             *(f"{package}.{leaf}" for package in runtime(root) for leaf in leaves),
         }
         return {
-            flext_infra.c.Infra.CODEMOD_COMPOSE_MODULE_UTILITY: cls._fact_exact_names(
+            c.Infra.CODEMOD_COMPOSE_MODULE_UTILITY: cls._fact_exact_names(
                 tuple(modules)
             )
         }
@@ -287,11 +291,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         root = project.resolve()
-        letters = frozenset(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
+        letters = frozenset(config.Infra.tooling.lazy_init.import_layer_order)
         files = frozenset(
-            (_utilities.FlextInfraUtilitiesWorkspaceSnapshot).workspace_python_files(
-                snapshot, root
-            )
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(snapshot, root)
         )
 
         def declared(module: Path) -> frozenset[str]:
@@ -307,23 +309,23 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             family_facades = (
                 root
                 / package.parent
-                / f"{package.name.removeprefix('_')}{flext_infra.c.Infra.EXT_PYTHON}"
+                / f"{package.name.removeprefix('_')}{c.Infra.EXT_PYTHON}"
                 for package in relative.parents
                 if package.name.startswith("_") and not package.name.startswith("__")
             )
             for letter in own.union(*map(declared, family_facades)):
                 families.setdefault(letter, []).append(relative.as_posix())
         return {
-            flext_infra.c.Infra.CODEMOD_LAYER_ZERO_SCOPE: (
+            c.Infra.CODEMOD_LAYER_ZERO_SCOPE: (
                 FlextInfraUtilitiesCodemodNativePackage.codemod_layer_zero_files(
                     snapshot, root
                 )
             ),
-            flext_infra.c.Infra.CODEMOD_FACADE_MODULE_SCOPE: tuple(sorted(facades)),
+            c.Infra.CODEMOD_FACADE_MODULE_SCOPE: tuple(sorted(facades)),
             # Every letter's family is published, empty or not, so a rule may
             # name any of them.
             **{
-                f"{flext_infra.c.Infra.CODEMOD_FAMILY_SCOPE_PREFIX}{letter}": tuple(
+                f"{c.Infra.CODEMOD_FAMILY_SCOPE_PREFIX}{letter}": tuple(
                     sorted(families.get(letter, ()))
                 )
                 for letter in sorted(letters)
@@ -346,7 +348,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         if module not in files:
             return frozenset()
         return frozenset(
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_public_exports(
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_public_exports(
                 snapshot, module
             )
         )
@@ -364,10 +366,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             Whether any Python module lives under ``src``.
 
         """
-        source = root / flext_infra.c.Infra.DEFAULT_SRC_DIR
-        return source.is_dir() and any(
-            source.rglob(flext_infra.c.Infra.EXT_PYTHON_GLOB)
-        )
+        source = root / c.Infra.DEFAULT_SRC_DIR
+        return source.is_dir() and any(source.rglob(c.Infra.EXT_PYTHON_GLOB))
 
     @classmethod
     def codemod_layout_scopes(
@@ -395,29 +395,27 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             ValueError: If the project layout is unresolved.
 
         """
-        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
+        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
         # Fixed selectors exist even when the project supplies no package layout.
         scopes: dict[str, list[str]] = {
-            flext_infra.c.Infra.CODEMOD_FAMILY_WITHOUT_BASE_SCOPE: [],
-            flext_infra.c.Infra.CODEMOD_FAMILY_BASE_SCOPE: [],
-            flext_infra.c.Infra.CODEMOD_COMPOSITION_ROOT_SCOPE: [],
-            flext_infra.c.Infra.CODEMOD_FAMILY_ROLE_SCOPE: [],
+            c.Infra.CODEMOD_FAMILY_WITHOUT_BASE_SCOPE: [],
+            c.Infra.CODEMOD_FAMILY_BASE_SCOPE: [],
+            c.Infra.CODEMOD_COMPOSITION_ROOT_SCOPE: [],
+            c.Infra.CODEMOD_FAMILY_ROLE_SCOPE: [],
             **{
-                f"{flext_infra.c.Infra.CODEMOD_LACKS_LAYER_SCOPE_PREFIX}{layer}": []
+                f"{c.Infra.CODEMOD_LACKS_LAYER_SCOPE_PREFIX}{layer}": []
                 for layer in order
             },
         }
         root = project.resolve()
-        layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
+        layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
         if layout is None:
             if not cls._has_authored_sources(root):
                 return dict.fromkeys(scopes, ())
             msg = f"project layout is unresolved: {root}"
             raise ValueError(msg)
         files = frozenset(
-            (_utilities.FlextInfraUtilitiesWorkspaceSnapshot).workspace_python_files(
-                snapshot, root
-            )
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(snapshot, root)
         )
 
         def exported(module: Path) -> frozenset[str]:
@@ -426,7 +424,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         def family_package(directory: Path) -> bool:
             facade = (
                 directory.parent
-                / f"{directory.name.removeprefix('_')}{flext_infra.c.Infra.EXT_PYTHON}"
+                / f"{directory.name.removeprefix('_')}{c.Infra.EXT_PYTHON}"
             )
             return (
                 directory.name.startswith("_")
@@ -434,9 +432,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 and bool(frozenset(order) & exported(facade))
             )
 
-        namespaces = (
-            _utilities.FlextInfraUtilitiesCodegenNamespace
-        ).repository_namespace_packages(root)
+        namespaces = FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
+            root
+        )
         for path in files:
             relative = path.relative_to(root)
             for selector in (
@@ -445,22 +443,18 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                     order,
                     frozenset(
                         alias
-                        for module in path.parent.glob(
-                            f"*{flext_infra.c.Infra.EXT_PYTHON}"
-                        )
-                        if module.name != flext_infra.c.Infra.INIT_PY
+                        for module in path.parent.glob(f"*{c.Infra.EXT_PYTHON}")
+                        if module.name != c.Infra.INIT_PY
                         for alias in exported(module)
                     )
-                    if path.name == flext_infra.c.Infra.INIT_PY
+                    if path.name == c.Infra.INIT_PY
                     else frozenset(),
                 ),
                 *(
-                    (flext_infra.c.Infra.CODEMOD_FAMILY_WITHOUT_BASE_SCOPE,)
+                    (c.Infra.CODEMOD_FAMILY_WITHOUT_BASE_SCOPE,)
                     if any(
                         not (
-                            root
-                            / directory
-                            / flext_infra.c.Infra.IMPORT_LAW_FAMILY_BASE_FILE
+                            root / directory / c.Infra.IMPORT_LAW_FAMILY_BASE_FILE
                         ).is_file()
                         for directory in next(
                             (
@@ -474,31 +468,30 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                     else ()
                 ),
                 *(
-                    (flext_infra.c.Infra.CODEMOD_FAMILY_BASE_SCOPE,)
-                    if path.name == flext_infra.c.Infra.IMPORT_LAW_FAMILY_BASE_FILE
+                    (c.Infra.CODEMOD_FAMILY_BASE_SCOPE,)
+                    if path.name == c.Infra.IMPORT_LAW_FAMILY_BASE_FILE
                     and path.parent.parent == layout.package_dir
                     and family_package(path.parent)
                     else ()
                 ),
                 *(
-                    (flext_infra.c.Infra.CODEMOD_COMPOSITION_ROOT_SCOPE,)
-                    if path.name == flext_infra.c.Infra.API_PY
-                    and path.parent == layout.package_dir
+                    (c.Infra.CODEMOD_COMPOSITION_ROOT_SCOPE,)
+                    if path.name == c.Infra.API_PY and path.parent == layout.package_dir
                     else ()
                 ),
                 cls._class_stem_scope(path, root, layout, namespaces),
                 *cls._family_peer_scope(snapshot, files, path, order),
                 *(
-                    f"{flext_infra.c.Infra.CODEMOD_INCOMPLETE_COMPOSITION_SCOPE_PREFIX}{name}"
+                    f"{c.Infra.CODEMOD_INCOMPLETE_COMPOSITION_SCOPE_PREFIX}{name}"
                     for name in cls._incomplete_namespaces(
                         snapshot, path, facade=bool(frozenset(order) & exported(path))
                     )
                 ),
             ):
                 scopes.setdefault(selector, []).append(relative.as_posix())
-        scopes[flext_infra.c.Infra.CODEMOD_FAMILY_ROLE_SCOPE] = list(
+        scopes[c.Infra.CODEMOD_FAMILY_ROLE_SCOPE] = list(
             FlextInfraUtilitiesCodemodNativePackage.codemod_role_files(
-                snapshot, root, (flext_infra.c.Infra.IMPORT_LAW_FAMILY_ROLE,)
+                snapshot, root, (c.Infra.IMPORT_LAW_FAMILY_ROLE,)
             )
         )
         return {
@@ -518,16 +511,16 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             any other module.
 
         """
-        if path.name != flext_infra.c.Infra.INIT_PY:
+        if path.name != c.Infra.INIT_PY:
             return ()
         package = path.parent
         return tuple(
-            f"{flext_infra.c.Infra.CODEMOD_LACKS_LAYER_SCOPE_PREFIX}{layer}"
+            f"{c.Infra.CODEMOD_LACKS_LAYER_SCOPE_PREFIX}{layer}"
             for layer in order
             if layer not in aliases
-            and not (package / f"{layer}{flext_infra.c.Infra.EXT_PYTHON}").is_file()
-            and not (package / f"_{layer}{flext_infra.c.Infra.EXT_PYTHON}").is_file()
-            and not (package / layer / flext_infra.c.Infra.INIT_PY).is_file()
+            and not (package / f"{layer}{c.Infra.EXT_PYTHON}").is_file()
+            and not (package / f"_{layer}{c.Infra.EXT_PYTHON}").is_file()
+            and not (package / layer / c.Infra.INIT_PY).is_file()
         )
 
     @staticmethod
@@ -547,14 +540,14 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The ``class-stem-<stems>`` selector, stems comma-separated.
 
         """
-        prefix = _utilities.FlextInfraUtilitiesCodegenNamespace.project_prefix(
+        prefix = FlextInfraUtilitiesCodegenNamespace.project_prefix(
             path, project_layout=layout
         )
         strict = path.relative_to(root).parts[0] in namespaces or path.is_relative_to(
-            root / flext_infra.c.Infra.DIR_TESTS
+            root / c.Infra.DIR_TESTS
         )
         stems = {prefix} if strict else {prefix, layout.class_stem}
-        return f"{flext_infra.c.Infra.CODEMOD_CLASS_STEM_SCOPE_PREFIX}{','.join(sorted(stems))}"
+        return f"{c.Infra.CODEMOD_CLASS_STEM_SCOPE_PREFIX}{','.join(sorted(stems))}"
 
     @classmethod
     def _family_peer_scope(
@@ -584,9 +577,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             if name[:1].isupper()
         })
         inits = (
-            path.parent / f"_{path.stem}" / flext_infra.c.Infra.INIT_PY,
+            path.parent / f"_{path.stem}" / c.Infra.INIT_PY,
             *(
-                directory / flext_infra.c.Infra.INIT_PY
+                directory / c.Infra.INIT_PY
                 for directory in path.parents
                 if directory.name.startswith("_")
                 and not directory.name.startswith("__")
@@ -601,12 +594,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             *((f"(?:{'|'.join(map(re.escape, words))})$",) if words else ()),
             *((f"^(?:{'|'.join(map(re.escape, names))})$",) if names else ()),
         )
-        peer = (
-            "|".join(branches)
-            if branches
-            else flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX
-        )
-        return (f"{flext_infra.c.Infra.CODEMOD_FAMILY_PEER_SCOPE_PREFIX}{peer}",)
+        peer = "|".join(branches) if branches else c.Infra.CODEMOD_NEVER_MATCH_REGEX
+        return (f"{c.Infra.CODEMOD_FAMILY_PEER_SCOPE_PREFIX}{peer}",)
 
     @staticmethod
     def _incomplete_namespaces(
@@ -622,11 +611,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         """
         if not facade:
             return ()
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             snapshot.engine,
-            (_rope.FlextInfraUtilitiesRopeRuntime).file_resource_at(
-                snapshot.engine, path
-            ),
+            FlextInfraUtilitiesRopeRuntime.file_resource_at(snapshot.engine, path),
         )
         return tuple(
             nested.pyobject.get_name()
@@ -661,15 +648,15 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         root = project.resolve()
-        law = _utilities.FlextInfraUtilitiesImportLaw
-        snapshots = _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        models_layer = tuple(
-            flext_infra.config.Infra.tooling.lazy_init.import_layer_order
-        ).index(flext_infra.c.Infra.FacadeFamily.M)
+        law = FlextInfraUtilitiesImportLaw
+        snapshots = FlextInfraUtilitiesWorkspaceSnapshot
+        models_layer = tuple(config.Infra.tooling.lazy_init.import_layer_order).index(
+            c.Infra.FacadeFamily.M
+        )
         sources = {
             located[1]: (path, snapshots.workspace_source(snapshot, path).text)
             for path in snapshots.workspace_python_files(snapshot, root)
-            if path.suffix == flext_infra.c.Infra.EXT_PYTHON
+            if path.suffix == c.Infra.EXT_PYTHON
             and (located := law.snapshot_import_namespace(snapshot, root, path))
             is not None
         }
@@ -688,14 +675,14 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                     questions.append((
                         relative,
                         top.name,
-                        f"{flext_infra.c.Infra.CODEMOD_MODEL_CLASS_SCOPE_PREFIX}{top.name}",
+                        f"{c.Infra.CODEMOD_MODEL_CLASS_SCOPE_PREFIX}{top.name}",
                     ))
                 if not in_models:
                     questions.extend(
                         (
                             relative,
                             qualified,
-                            f"{flext_infra.c.Infra.CODEMOD_PAYLOAD_CLASS_SCOPE_PREFIX}{name}",
+                            f"{c.Infra.CODEMOD_PAYLOAD_CLASS_SCOPE_PREFIX}{name}",
                         )
                         for qualified, name in cls._nested_classes(top, top.name)
                     )
@@ -705,11 +692,11 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         }
         scopes: dict[str, set[str]] = {}
         rope = snapshot.engine
-        reached = _rope.FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
+        reached = FlextInfraUtilitiesRopeSourceBasesRuntime.source_class_reaches(
             rope,
             sources,
             tuple(
-                flext_infra.m.Infra.SourceClassReference(
+                m.Infra.SourceClassReference(
                     target=modules[relative],
                     attributes=tuple(qualified.split(".")),
                     qualified_base=f"{modules[relative]}.{qualified}",
@@ -717,27 +704,25 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 for relative, qualified, _selector in questions
             ),
             tuple(
-                flext_infra.m.Infra.SourceClassReference(
+                m.Infra.SourceClassReference(
                     target=identity.rpartition(".")[0],
                     attributes=(identity.rpartition(".")[2],),
                     qualified_base=identity,
                 )
                 for identity in (
-                    flext_infra.c.Infra.PYDANTIC_MODEL_IDENTITY,
-                    flext_infra.c.Infra.PYDANTIC_SETTINGS_IDENTITY,
+                    c.Infra.PYDANTIC_MODEL_IDENTITY,
+                    c.Infra.PYDANTIC_SETTINGS_IDENTITY,
                 )
             ),
         )
         for (relative, qualified, selector), anchors in zip(
             questions, reached, strict=True
         ):
-            if flext_infra.c.Infra.PYDANTIC_MODEL_IDENTITY not in anchors:
+            if c.Infra.PYDANTIC_MODEL_IDENTITY not in anchors:
                 continue
-            if selector.startswith(
-                flext_infra.c.Infra.CODEMOD_PAYLOAD_CLASS_SCOPE_PREFIX
-            ) and (
-                flext_infra.c.Infra.PYDANTIC_SETTINGS_IDENTITY in anchors
-                or _semantic_cutover.FlextInfraUtilitiesDeclarationPayload.payload_body(
+            if selector.startswith(c.Infra.CODEMOD_PAYLOAD_CLASS_SCOPE_PREFIX) and (
+                c.Infra.PYDANTIC_SETTINGS_IDENTITY in anchors
+                or FlextInfraUtilitiesDeclarationPayload.payload_body(
                     rope, root / relative, qualified
                 )
                 is None
@@ -760,7 +745,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         """
         return frozenset(
             FlextInfraUtilitiesCodemodNativePackage.codemod_role_files(
-                snapshot, root, (flext_infra.c.Infra.IMPORT_LAW_FAMILY_ROLE,)
+                snapshot, root, (c.Infra.IMPORT_LAW_FAMILY_ROLE,)
             )
         )
 
@@ -804,10 +789,10 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         utilities: dict[str, t.JsonMapping] = {}
-        prefix = flext_infra.c.Infra.CODEMOD_LIBRARY_MEMBER_OWNER_UTILITY_PREFIX
-        specialization = flext_infra.c.Infra.CODEMOD_GENERIC_SPECIALIZATION_UTILITY
-        model_path = flext_infra.c.Infra.CODEMOD_PROTOCOL_MODEL_PATH_UTILITY
-        sdk_type = flext_infra.c.Infra.CODEMOD_MODEL_SDK_TYPE_UTILITY
+        prefix = c.Infra.CODEMOD_LIBRARY_MEMBER_OWNER_UTILITY_PREFIX
+        specialization = c.Infra.CODEMOD_GENERIC_SPECIALIZATION_UTILITY
+        model_path = c.Infra.CODEMOD_PROTOCOL_MODEL_PATH_UTILITY
+        sdk_type = c.Infra.CODEMOD_MODEL_SDK_TYPE_UTILITY
         # Every request family shares one catalog read.
         references = cls._catalog_references(
             snapshot,
@@ -826,9 +811,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             library, _separator, letter = identity.removeprefix(prefix).rpartition("-")
             requested.setdefault(library, []).append(letter)
             selectors.append((identity, library, letter))
-        sources = (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_python_files(snapshot, project.resolve())
+        sources = FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, project.resolve()
+        )
         members = {
             library: FlextInfraUtilitiesFacadeMembers.library_members_owned_by(
                 library, letters, source_project=snapshot.engine
@@ -849,7 +834,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             utilities[model_path] = cls._fact_protocol_model_paths(snapshot, project)
         if sdk_type in references:
             utilities[sdk_type] = cls._fact_model_sdk_type_names(snapshot, project)
-        artifact_roots = flext_infra.config.Infra.codegen.exclusions.scenario_data_roots
+        artifact_roots = config.Infra.codegen.exclusions.scenario_data_roots
         alternatives = "|".join(
             r"[/\\.]".join(re.escape(part) for part in Path(root).parts)
             for root in artifact_roots
@@ -858,7 +843,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             "regex": (
                 rf"""(?:^|["'/\\])(?:{alternatives})(?:[/\\.]|["'])"""
                 if alternatives
-                else flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX
+                else c.Infra.CODEMOD_NEVER_MATCH_REGEX
             )
         }
         return utilities
@@ -869,22 +854,24 @@ class FlextInfraUtilitiesCodemodProjectFacts:
     ) -> t.StrTuple:
         """Keep the classified members that the library's published surface carries.
 
-        Restrict runner functions to the runner's declared exports.
-        Other libraries and letters retain their native classification.
+        The kind classification says which letter would own a member; the
+        letter only publishes what its owner declares. For the function
+        letter, flext-infra's ``u.Infra.<Library>`` surface is that owner, so
+        a function the owner leaves unpublished (its name belongs to another
+        member of the facade) is never a rewrite target. A library or letter
+        without such an owner publishes by classification alone.
 
         Returns:
             The classified names the owner publishes, or all when none owns.
 
         """
-        function_letter = flext_infra.config.Infra.tooling.facade_members.owners[
-            flext_infra.c.Infra.FacadeMemberKind.FUNCTION
+        owner = FlextInfraTestRunner.nodes
+        function_letter = config.Infra.tooling.facade_members.owners[
+            c.Infra.FacadeMemberKind.FUNCTION
         ]
-        if letter != function_letter:
+        if letter != function_letter or library != owner.__name__.lower():
             return classified
-        owner = flext_infra.FlextInfraTestRunner.nodes
-        if library != owner.__name__:
-            return classified
-        published = frozenset(owner.__all__)
+        published = frozenset(name for name in dir(owner) if not name.startswith("_"))
         return tuple(name for name in classified if name in published)
 
     @classmethod
@@ -902,8 +889,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         root = project.absolute()
-        own = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(root)
-        prefix = flext_infra.c.Infra.CODEMOD_IMPLEMENTATION_OWNER_SCOPE_PREFIX
+        own = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        prefix = c.Infra.CODEMOD_IMPLEMENTATION_OWNER_SCOPE_PREFIX
         requested = cls._catalog_references(snapshot, prefix)
         scopes: dict[str, t.StrTuple] = {}
         owned = [
@@ -919,7 +906,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             module, _separator, primitive = selector.removeprefix(prefix).partition(" ")
             closure = FlextInfraUtilitiesCodemodProject.implementation_owner_modules(
                 snapshot.engine,
-                flext_infra.m.Infra.CodemodPrimitiveOwner(arg=(module, primitive)),
+                m.Infra.CodemodPrimitiveOwner(arg=(module, primitive)),
             )
             scopes[selector] = tuple(
                 sorted(
@@ -950,10 +937,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             dotted path.
 
         """
-        letters = (
-            flext_infra.c.Infra.FacadeFamily.P,
-            flext_infra.c.Infra.FacadeFamily.M,
-        )
+        letters = (c.Infra.FacadeFamily.P, c.Infra.FacadeFamily.M)
         project_source = snapshot.engine
         referenced_pairs, _paths = FlextInfraUtilitiesFacadeMembers.facade_references(
             snapshot, project
@@ -962,12 +946,12 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             name for letter, name in referenced_pairs if letter in letters
         )
         resolver_factory = (
-            _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
-        ).source_member_resolver_factory(
-            project_source,
-            sources=(
-                _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-            ).project_captured_sources(project_source),
+            FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
+                project_source,
+                sources=FlextInfraUtilitiesWorkspaceSnapshot.project_captured_sources(
+                    project_source
+                ),
+            )
         )
         modeled: set[str] = set()
         unmodeled: set[str] = set()
@@ -991,7 +975,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                             resolver_factory=resolver_factory,
                             source_project=project_source,
                         )
-                        is flext_infra.c.Infra.FacadeMemberKind.MODEL
+                        is c.Infra.FacadeMemberKind.MODEL
                     )
                 ):
                     modeled.add(path)
@@ -999,7 +983,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                     unmodeled.add(path)
         listed = sorted(modeled - unmodeled)
         if not listed:
-            return {"regex": flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX}
+            return {"regex": c.Infra.CODEMOD_NEVER_MATCH_REGEX}
         alternatives = "|".join(re.escape(path) for path in listed)
         roots = "|".join(re.escape(letter) for letter in letters)
         return {"regex": rf"^(?:{roots})\.(?:{alternatives})$"}
@@ -1026,18 +1010,15 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             library type name.
 
         """
-        owner = flext_infra.c.Infra.FacadeFamily.T
-        spellings = (
-            flext_infra.c.Infra.FacadeFamily.P,
-            flext_infra.c.Infra.FacadeFamily.M,
-        )
+        owner = c.Infra.FacadeFamily.T
+        spellings = (c.Infra.FacadeFamily.P, c.Infra.FacadeFamily.M)
         project_source = snapshot.engine
         packages = FlextInfraUtilitiesCodemodNativePackage.codemod_facade_packages(
             snapshot, project
         )
         first_party = frozenset((
             *sys.stdlib_module_names,
-            *flext_infra.config.Infra.tooling.lazy_init.stdlib_backports,
+            *config.Infra.tooling.lazy_init.stdlib_backports,
             *packages,
         ))
         names: set[str] = set()
@@ -1068,7 +1049,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 )
             )
         if not names:
-            return {"regex": flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX}
+            return {"regex": c.Infra.CODEMOD_NEVER_MATCH_REGEX}
         alternatives = "|".join(re.escape(name) for name in sorted(names))
         roots = "|".join(re.escape(letter) for letter in spellings)
         return {"regex": rf"^(?:{roots})\.(?:{alternatives})$"}
@@ -1088,7 +1069,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             is not a library alias.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         alias = runtime.annotation_alias_definition(binding)
         if alias is None:
             return False
@@ -1125,7 +1106,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             whether only ``m`` publishes it.
 
         """
-        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        types = FlextInfraUtilitiesRopeRuntimeTypes
         pairs: list[tuple[str, p.Infra.RopeClassObject | None, bool]] = []
         pending: list[
             tuple[
@@ -1248,11 +1229,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             The catalog rules and every catalog file's documents.
 
         """
-        return (
-            (_codemod.FlextInfraUtilitiesCodemodRules)
-            .codemod_infra_catalog(snapshot)
-            .unwrap()
-        )
+        return FlextInfraUtilitiesCodemodRules.codemod_infra_catalog(snapshot).unwrap()
 
     @classmethod
     def codemod_partitioned_rules(
@@ -1276,14 +1253,9 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         root = project.absolute()
         rules, documents = cls._infra_catalog(snapshot)
         scopes = facts.scopes
-        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
-            root
-        )
-        utilities = (
-            _codemod.FlextInfraUtilitiesCodemodRules
-        ).codemod_provider_utility_rules(
-            flext_infra.FlextInfraConfig.ssot_config_dir().parent
-            / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH,
+        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        utilities = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rules(
+            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
             snapshot=snapshot,
         )
         rendered: dict[str, t.JsonMapping] = {}
@@ -1323,10 +1295,10 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         modules: dict[str, str] = {}
-        for path in (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_python_files(snapshot, root):
-            located = _utilities.FlextInfraUtilitiesImportLaw.snapshot_import_namespace(
+        for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, root
+        ):
+            located = FlextInfraUtilitiesImportLaw.snapshot_import_namespace(
                 snapshot, root, path
             )
             if located is not None:
@@ -1350,7 +1322,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             if facade is not None:
                 members[family].add(facade)
         return {
-            f"{flext_infra.c.Infra.CODEMOD_PRIVATE_FAMILY_SCOPE_PREFIX}{family}": tuple(
+            f"{c.Infra.CODEMOD_PRIVATE_FAMILY_SCOPE_PREFIX}{family}": tuple(
                 sorted(found)
             )
             for family, found in sorted(members.items())
@@ -1373,8 +1345,8 @@ class FlextInfraUtilitiesCodemodProjectFacts:
 
         """
         root = project.absolute()
-        own = _pyproject.FlextInfraUtilitiesPyprojectConform.project_package_name(root)
-        layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
+        own = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
+        layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
         if layout is None:
             if not FlextInfraUtilitiesCodemodProjectFacts._has_authored_sources(root):
                 return {}
@@ -1402,7 +1374,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
         """
         listed = sorted(set(names))
         if not listed:
-            return {"regex": flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX}
+            return {"regex": c.Infra.CODEMOD_NEVER_MATCH_REGEX}
         alternatives = "|".join(re.escape(name) for name in listed)
         return {"regex": f"^(?:{alternatives})$"}
 
@@ -1436,7 +1408,7 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             if found
         ]
         if not branches:
-            return {"regex": flext_infra.c.Infra.CODEMOD_NEVER_MATCH_REGEX}
+            return {"regex": c.Infra.CODEMOD_NEVER_MATCH_REGEX}
         return {"any": branches}
 
 

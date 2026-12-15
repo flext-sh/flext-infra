@@ -314,13 +314,6 @@ class FlextInfraProtocolsCensus:
             """Script references supporting this candidate."""
             ...
 
-        @property
-        def test_reference_sites(
-            self,
-        ) -> tuple[FlextInfraProtocolsCensus.ReferenceSite, ...]:
-            """Test consumers retired with the declaration."""
-            ...
-
     @runtime_checkable
     class Violation(
         FlextInfraProtocolsMixins.ProjectNameMixin,
@@ -539,6 +532,16 @@ class FlextInfraProtocolsCensus:
         @property
         def users(self) -> tuple[FlextInfraProtocolsCensus.ReferenceSite, ...]:
             """Reference sites using form."""
+            ...
+
+        @property
+        def file_path(self) -> Path | None:
+            """Declaring source file, when the row names one."""
+            ...
+
+        @property
+        def line(self) -> t.NonNegativeInt:
+            """Declaration line, zero when unknown."""
             ...
 
         @property

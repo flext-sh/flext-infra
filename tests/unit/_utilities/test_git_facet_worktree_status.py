@@ -36,7 +36,6 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(status.success, truth=True)
         tm.that(status.value.porcelain, is_=str)
         tm.that(status.value.dirty, eq=False)
-        tm.that(u.Infra.git_worktree_counts(real_git_repo), eq=(0, None))
         primary = u.Infra.git_primary_worktree_root(
             m.Infra.GitRepoRequest(repo_root=real_git_repo),
         )

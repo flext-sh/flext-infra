@@ -7,16 +7,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from flext_cli import FlextCliConfig
+from flext_cli import FlextCliConfig, m, t, u
 
 from flext_infra._models._config import FlextInfraModelsConfig
-
-if TYPE_CHECKING:
-    from importlib.resources.abc import Traversable
 
 
 class FlextInfraConfig(FlextCliConfig):
@@ -25,6 +23,21 @@ class FlextInfraConfig(FlextCliConfig):
     # Direct config.Infra is the only codegen information surface; no accessor
     # method.
     Infra: FlextInfraModelsConfig.Infra
+
+    @m.field_validator("Infra", mode="before")
+    @classmethod
+    def _read_infra(
+        cls, value: t.JsonDict | FlextInfraModelsConfig.Infra
+    ) -> FlextInfraModelsConfig.Infra:
+        """Decode the merged settings document once at the namespace boundary.
+
+        Returns:
+            The validated namespace, preserving already typed input.
+
+        """
+        if isinstance(value, FlextInfraModelsConfig.Infra):
+            return value
+        return u.Cli.config_decode(value, FlextInfraModelsConfig.Infra)
 
     @classmethod
     def ssot_config_dir(cls) -> Path:

@@ -7,14 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from enum import IntEnum, StrEnum, unique
 from types import MappingProxyType
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from typing import ClassVar
-
+from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from flext_infra import t
@@ -49,20 +45,13 @@ class FlextInfraConstantsCodegenLazy:
     LAZY_BOOTSTRAP_HELPERS: ClassVar[tuple[str, ...]] = ("install_lazy_exports",)
     "The one SDK helper bound and published by the bootstrap root."
     LAZY_REMOVED_NAMES: ClassVar[frozenset[str]] = frozenset({
-        "FlextLazyForward",
         "FlextLazyInstance",
         "FlextLazyMember",
-        "FlextLazyNamespaceMeta",
-        "_LAZY_BASES",
-        "_LAZY_CLASS_LINEARIZATION",
-        "_LAZY_INSTANCES",
-        "_LAZY_MEMBERS",
         "build_lazy_import_map",
         "defer_lazy_bases",
         "defer_lazy_instances",
         "deferred_instances",
         "deferred_members",
-        "eager_dunders",
         "merge_lazy_imports",
         "public_exports",
         "resolve_lazy_members",

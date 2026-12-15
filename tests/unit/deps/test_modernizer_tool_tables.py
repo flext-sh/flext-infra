@@ -12,7 +12,7 @@ from pathlib import Path
 from typing_extensions import TypeForm
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import (
     FlextInfraEnsureRuffConfigPhase,
@@ -47,7 +47,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         # A live package: the first-party owner derives importable packages.
         (package_dir / c.Infra.INIT_PY).write_text('"""Package."""\n', encoding="utf-8")
         u.Tests.initialize_git_repo(project_dir)
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "flext-sample"\n'
                 f'version = "{config.Infra.initial_project_version}"\n{source}',
@@ -128,9 +128,7 @@ class TestsFlextInfraDepsModernizerToolTables:
                     *u.Tests.strings(expected["addopts"]),
                     *(
                         f"--ignore={root}"
-                        for root in (
-                            config.Infra.codegen.exclusions.scenario_data_roots
-                        )
+                        for root in config.Infra.codegen.exclusions.scenario_data_roots
                     ),
                 )),
             ),
@@ -470,7 +468,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         scripts/ retired, dead-code scope kept scanning it — bead flext-x44z3).
         """
         project_dir = self._workspace_with_exclusion(tmp_path, "scripts")
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload('[project]\nname = "flext-sample"\n'),
         )
         FlextInfraToolTablesPhase(
@@ -493,7 +491,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         """
         project_dir = self._workspace_with_exclusion(tmp_path, "scripts")
         stale_pattern = "stale-pattern.py"
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "flext-sample"\n'
                 f'[tool.ruff.lint.per-file-ignores]\n"{stale_pattern}" = ["E402"]\n',

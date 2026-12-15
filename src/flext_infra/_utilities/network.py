@@ -6,17 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
-from typing import TYPE_CHECKING
 from urllib.parse import urlencode, urlsplit
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from flext_infra import p, t
+from flext_infra import p, r, t
 
 
 class FlextInfraUtilitiesNetwork:
@@ -62,12 +57,12 @@ class FlextInfraUtilitiesNetwork:
             connection.request("HEAD", urlsplit(url).path or "/")
             connection.getresponse()
         except (HTTPException, OSError) as exc:
-            return flext_infra.r[bool].fail(
+            return r[bool].fail(
                 f"endpoint {url!r} did not respond: {exc}",
                 exception=exc,
             )
         else:
-            return flext_infra.r[bool].ok(value=True)
+            return r[bool].ok(value=True)
         finally:
             connection.close()
 
@@ -110,16 +105,14 @@ class FlextInfraUtilitiesNetwork:
             response = connection.getresponse()
             text = response.read().decode("utf-8")
         except (HTTPException, OSError) as exc:
-            return flext_infra.r[str].fail(
-                f"{method} {url} did not complete: {exc}", exception=exc
-            )
+            return r[str].fail(f"{method} {url} did not complete: {exc}", exception=exc)
         finally:
             connection.close()
         if not HTTPStatus.OK <= response.status < HTTPStatus.MULTIPLE_CHOICES:
-            return flext_infra.r[str].fail(
+            return r[str].fail(
                 f"{method} {url} answered HTTP {response.status}: {text.strip()}",
             )
-        return flext_infra.r[str].ok(text)
+        return r[str].ok(text)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesNetwork"]

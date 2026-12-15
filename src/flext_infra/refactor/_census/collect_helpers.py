@@ -11,8 +11,7 @@ from typing import ClassVar
 
 from flext_cli import cli
 
-import flext_infra
-from flext_infra import c, m, p, t, u
+from flext_infra import c, config, m, p, t, u
 from flext_infra.refactor._census import FlextInfraRefactorCensusCollect
 
 
@@ -58,7 +57,7 @@ class FlextInfraRefactorCensusCollectHelpers(FlextInfraRefactorCensusCollect):
         if not resolved_file.is_relative_to(resolved_root):
             return False
         parts = resolved_file.relative_to(resolved_root).parts
-        return bool(parts) and (parts[0] in flext_infra.config.Infra.source_scan.roots)
+        return bool(parts) and (parts[0] in config.Infra.source_scan.roots)
 
     def _collect_report(
         self,

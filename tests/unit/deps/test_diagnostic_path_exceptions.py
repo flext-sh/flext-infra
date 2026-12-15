@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 from tests import c, m, p, t, tm, u
 
@@ -63,16 +63,23 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         tools = u.Tests.toml_mapping(payload["tools"])
         pyrefly = u.Tests.toml_mapping(tools[c.Infra.PYREFLY])
         rules = u.Tests.toml_mapping(pyrefly["path-rules"])
-        return m.Infra.ToolConfigDocument.model_validate({
-            **payload,
-            "tools": {
-                **tools,
-                c.Infra.PYREFLY: {
-                    **pyrefly,
-                    "path-rules": {**rules, "diagnostic-path-exceptions": [entry]},
-                },
-            },
-        })
+        return m.Infra.ToolConfigDocument.model_validate_json(
+            tm.ok(
+                u.Cli.json_dumps({
+                    **payload,
+                    "tools": {
+                        **tools,
+                        c.Infra.PYREFLY: {
+                            **pyrefly,
+                            "path-rules": {
+                                **rules,
+                                "diagnostic-path-exceptions": [entry],
+                            },
+                        },
+                    },
+                })
+            )
+        )
 
     @staticmethod
     def _project(tmp_path: Path, root: str) -> Path:
@@ -156,7 +163,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         project = self._project(tmp_path, "src/flext_sample/models.py")
         document = self._document(tool_config_document, self._entry("**/__init__.py"))
         context = m.Infra.PyprojectAnalyzerContext(is_root=False, project_dir=project)
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python({})
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
         FlextInfraEnsurePyreflyConfigPhase(
             document, codegen=config.Infra.codegen
         ).apply_payload(payload, context=context)
@@ -185,11 +192,61 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         phase = FlextInfraEnsurePyreflyConfigPhase(
             document, codegen=config.Infra.codegen
         )
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python({})
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             FileNotFoundError, match="absent.py"
         ):
             phase.apply_payload(payload, context=context)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "published", (False, True), ids=("planned-addition", "planned-removal")
+    )
+    def test_candidate_exception_root_uses_planned_presence(
+        self,
+        tmp_path: Path,
+        tool_config_document: p.Infra.ToolConfigDocument,
+        *,
+        published: bool,
+    ) -> None:
+        """The candidate admits a new exception target and refuses its removal."""
+        project = self._project(tmp_path, "src/flext_sample/__init__.py")
+        target = project / "src/flext_sample/models.py"
+        if published:
+            target.write_text("VALUE = 1\n", encoding="utf-8")
+        phase = FlextInfraEnsurePyreflyConfigPhase(
+            self._document(
+                tool_config_document, self._entry("src/flext_sample/models.py")
+            ),
+            codegen=config.Infra.codegen,
+        )
+        context = m.Infra.PyprojectAnalyzerContext(is_root=False, project_dir=project)
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
+        with u.Infra.workspace_candidate_project(
+            project,
+            declared_files=u.Infra.workspace_declared_sources(
+                project, (), {target: None if published else "VALUE = 1\n"}
+            ),
+        ) as candidate:
+            if published:
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    FileNotFoundError, match="models.py"
+                ):
+                    phase.apply_payload(
+                        payload, context=context, source_project=candidate
+                    )
+            else:
+                phase.apply_payload(payload, context=context, source_project=candidate)
+                tm.that(
+                    self._tool_table(payload, c.Infra.PYREFLY)[c.Infra.SUB_CONFIG],
+                    eq=[
+                        {
+                            c.Infra.SUB_CONFIG_MATCHES: "src/flext_sample/models.py",
+                            c.Infra.SUB_CONFIG_ERRORS: {"bad-override": "ignore"},
+                        }
+                    ],
+                )
+        tm.that(target.exists(), eq=published)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_one_entry_renders_the_pyrefly_sub_config(
@@ -203,9 +260,7 @@ class TestsFlextInfraDepsDiagnosticPathExceptions:
         document = self._document(tool_config_document, self._entry(root))
         context = m.Infra.PyprojectAnalyzerContext(is_root=False, project_dir=project)
 
-        pyrefly_payload = (
-            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python({})
-        )
+        pyrefly_payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python({})
         FlextInfraEnsurePyreflyConfigPhase(
             document, codegen=config.Infra.codegen
         ).apply_payload(pyrefly_payload, context=context)

@@ -1,4 +1,4 @@
-"""Publish verified replacements against authenticated source bytes.
+"""Transport ast-grep JSON replacements to the existing guarded publisher.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -6,12 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import sys
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, t, u
-from flext_infra.transformers import _semantic
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
 
 class FlextInfraModReplacements:
@@ -62,12 +63,16 @@ class FlextInfraModReplacements:
         cls,
         root: Path,
         report: p.Infra.ModOccurrenceReport[FindingT],
+        *,
+        exact_replacements: bool = False,
     ) -> p.Result[bool]:
         """Validate byte coordinates and publish complete file plans.
 
         Args:
             root: Repository root the finding paths are relative to.
             report: The scanned findings whose actionable fixes publish.
+            exact_replacements: Publish exact byte-span replacements instead
+                of recomposed CST output.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -88,6 +93,7 @@ class FlextInfraModReplacements:
                 root,
                 path,
                 findings,
+                exact_replacements=exact_replacements,
             )
             if plan.failure:
                 if plan.error_code == c.Infra.MOD_SCAN_SOURCE_DRIFT_ERROR_CODE:
@@ -97,8 +103,10 @@ class FlextInfraModReplacements:
                 return r[bool].from_failure(plan)
             plans.append(plan.value)
         published = (
-            _semantic.FlextInfraTransformersSemanticPublication
-        ).publish_semantic_file_plans(plans, repository_root=root)
+            FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
+                plans, repository_root=root
+            )
+        )
         if published.failure:
             return r[bool].from_failure(published)
         return r[bool].ok(value=True)
@@ -110,6 +118,7 @@ class FlextInfraModReplacements:
         path: Path,
         findings: Sequence[p.Infra.ModOccurrence],
         *,
+        exact_replacements: bool = False,
         compose_only: bool = False,
     ) -> p.Result[p.Infra.SemanticFilePlan]:
         """Validate one path's actionable findings into one publication plan.
@@ -159,6 +168,7 @@ class FlextInfraModReplacements:
                 path,
                 before.content,
                 updated.value,
+                exact_replacements=exact_replacements,
             )
         )
 
@@ -255,20 +265,20 @@ class FlextInfraModReplacements:
         raw_match = finding.range.get("byteOffset")
         if offsets is None or not isinstance(raw_match, Mapping):
             return r[tuple[int, int, bytes]].fail(
-                f"finding lacks byte coordinates: {path}:{finding.rule_id}",
+                f"ast-grep finding lacks byte coordinates: {path}:{finding.rule_id}",
             )
         matched = m.Infra.ModReplacementOffsets.model_validate(raw_match)
         if not (0 <= offsets.start <= offsets.end <= len(content)) or not (
             0 <= matched.start <= matched.end <= len(content)
         ):
             return r[tuple[int, int, bytes]].fail(
-                f"byte coordinates escape source: {path}",
+                f"ast-grep byte coordinates escape source: {path}",
             )
         if content[matched.start : matched.end] != finding.text.encode(
             c.DEFAULT_ENCODING,
         ):
             return r[tuple[int, int, bytes]].fail(
-                f"match differs from authenticated source: {path}",
+                f"ast-grep match differs from authenticated source: {path}",
             )
         return r[tuple[int, int, bytes]].ok((
             offsets.start,
@@ -294,12 +304,24 @@ class FlextInfraModReplacements:
         """
         elected: list[tuple[int, int, bytes]] = []
         for start, end, replacement in sorted(
-            set(replacements), key=lambda item: (item[0], -item[1])
+            set(replacements), key=lambda item: (item[0], -item[1], item[2])
         ):
-            if all(
-                end <= kept_start or start >= kept_end
-                for kept_start, kept_end, _ in elected
-            ):
+            for kept_start, kept_end, kept_replacement in elected:
+                if (start, end) == (kept_start, kept_end):
+                    if replacement != kept_replacement:
+                        return r[bytes].fail(
+                            f"native replacements disagree at bytes {start}:{end}"
+                        )
+                    break
+                if end <= kept_start or start >= kept_end:
+                    continue
+                if kept_start <= start and end <= kept_end:
+                    break
+                return r[bytes].fail(
+                    "native replacement ranges cross: "
+                    f"{kept_start}:{kept_end} and {start}:{end}"
+                )
+            else:
                 elected.append((start, end, replacement))
         updated = content
         for start, end, replacement in sorted(elected, reverse=True):
@@ -313,6 +335,8 @@ class FlextInfraModReplacements:
         path: Path,
         before: bytes,
         candidate: bytes,
+        *,
+        exact_replacements: bool = False,
     ) -> p.Result[bytes]:
         """Judge final normalized bytes before the atomic publisher has effects.
 
@@ -326,38 +350,55 @@ class FlextInfraModReplacements:
             gates=(c.Infra.LINT,),
             source=before.decode(c.DEFAULT_ENCODING),
         )
+        # A rewrite that introduces a family letter binds it from the provider
+        # of the module's other letters before normalization judges it.
         relative = path.relative_to(root).parts
-        package = (
+        root_package = (
             relative[1] if relative[0] == c.Infra.DEFAULT_SRC_DIR else relative[0]
         )
-        try:
-            source = u.Infra.bind_sibling_letters(
-                candidate.decode(c.DEFAULT_ENCODING), package=package
-            )
-            source = u.Infra.bind_module_members(
-                source, checkout_root=root, root_package=package
-            )
-            normalized = u.Infra.normalize_source(
-                root, path, source, before_source=before.decode(c.DEFAULT_ENCODING)
-            )
-        except SyntaxError as exc:
-            return r[bytes].fail(
-                f"normalized candidate is not Python: {path}: {exc}",
-                error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
-            )
-        if normalized.failure:
-            return r[bytes].fail(
-                normalized.error or "normalization failed",
-                error_code=normalized.error_code,
-                error_data={
-                    **(dict(normalized.error_data or {})),
-                    c.Infra.MOD_FAILURE_MODULE_KEY: str(path),
-                },
-            )
+        candidate = u.Infra.bind_sibling_letters(
+            candidate.decode(c.DEFAULT_ENCODING),
+            package=root_package,
+        ).encode(c.DEFAULT_ENCODING)
+        # An unqualified facade member is read from the subpackage that
+        # publishes it, resolved inside this checkout only.
+        candidate = u.Infra.bind_module_members(
+            candidate.decode(c.DEFAULT_ENCODING),
+            checkout_root=root,
+            root_package=root_package,
+        ).encode(c.DEFAULT_ENCODING)
+        if exact_replacements:
+            final: p.Result[str] = r[str].ok(candidate.decode(c.DEFAULT_ENCODING))
+            ast.parse(final.value, filename=str(path))
+        else:
+            try:
+                normalized = u.Infra.normalize_source(
+                    root,
+                    path,
+                    candidate.decode(c.DEFAULT_ENCODING),
+                    before_source=before.decode(c.DEFAULT_ENCODING),
+                )
+            except SyntaxError as exc:
+                return r[bytes].fail(
+                    f"normalized candidate is not Python: {path}: {exc}",
+                    error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
+                )
+            if normalized.failure:
+                return r[bytes].fail(
+                    normalized.error or "normalization failed",
+                    error_code=normalized.error_code,
+                    error_data={
+                        **(dict(normalized.error_data or {})),
+                        c.Infra.MOD_FAILURE_MODULE_KEY: str(path),
+                    },
+                )
+            final = normalized
+        if final.failure:
+            return r[bytes].from_failure(final)
         introduced = u.Infra.lint_new_errors(
             baseline,
             u.Infra.lint_snapshot(
-                path, root, gates=(c.Infra.LINT,), source=normalized.value
+                path, root, gates=(c.Infra.LINT,), source=final.value
             ),
         )
         if introduced:
@@ -366,7 +407,7 @@ class FlextInfraModReplacements:
                 + "\n".join(line for lines in introduced.values() for line in lines),
                 error_data={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)},
             )
-        return r[bytes].ok(normalized.value.encode(c.DEFAULT_ENCODING))
+        return r[bytes].ok(final.value.encode(c.DEFAULT_ENCODING))
 
 
 __all__: list[str] = ["FlextInfraModReplacements"]

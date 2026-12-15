@@ -15,7 +15,7 @@ from pathlib import Path
 from typing_extensions import TypeForm
 
 import flext_infra
-from flext_infra import FlextInfraConfig, _typings, config
+from flext_infra import FlextInfraConfig, config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
@@ -526,7 +526,7 @@ class TestsFlextInfraDepsModernizerTooling:
             The resulting ``tuple[t.MutableJsonMapping, t.JsonMapping]``.
 
         """
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(f'[project]\nname = "{project_dir.name}"\n{source}'),
         )
         phase = FlextInfraEnsureRuffConfigPhase(

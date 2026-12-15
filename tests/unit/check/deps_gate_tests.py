@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 from flext_infra.workspace import FlextInfraRuntimeDependencyCollector
@@ -787,7 +787,7 @@ class TestsFlextInfraDepsGate:
             )
         u.Tests.initialize_git_repo(root)
         pyproject = root / c.PYPROJECT_FILENAME
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Cli.toml_read_json(pyproject).unwrap(),
         )
         FlextInfraToolTablesPhase(

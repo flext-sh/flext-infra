@@ -6,15 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Self
 
 from flext_infra import c, u
 from flext_infra._promoted import FlextInfraPromotedRegistry
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from typing import Self
-
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -81,7 +77,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
             # directory; a present but invalid header stays a defect.
             headers = u.Infra.promoted_command_headers(verb_dir)
             if all(
-                isinstance(header, u.Infra.PromotedMissingHeaderError)
+                isinstance(header, c.Infra.PromotedMissingHeaderError)
                 for header in headers.values()
             ):
                 continue
@@ -98,7 +94,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
         message: type[c.Infra.PromotedMessage],
         path: Path,
         verb_dir: Path,
-        headers: Mapping[Path, t.JsonMapping | u.Infra.PromotedRegistryError],
+        headers: Mapping[Path, t.JsonMapping | c.Infra.PromotedRegistryError],
     ) -> p.Infra.PromotedCommand | None:
         """Validate one command file and load its promoted command.
 
@@ -114,7 +110,7 @@ class FlextInfraPromotedDiscovery(FlextInfraPromotedRegistry):
         if path.suffix not in c.Infra.PROMOTED_COMMAND_SUFFIXES:
             u.Infra.promoted_fail(message.INVALID_SUFFIX, path=path)
         header = headers[path]
-        if isinstance(header, u.Infra.PromotedRegistryError):
+        if isinstance(header, c.Infra.PromotedRegistryError):
             raise header
         return u.Infra.promoted_load_command(path, verb_dir.name, header)
 

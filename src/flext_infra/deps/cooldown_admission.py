@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import c, m, p, r, s, u
+from flext_infra import c, config, m, p, r, s, u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
@@ -179,19 +178,19 @@ class FlextInfraCooldownAdmission(s[bool]):
         if not targets:
             return result.ok({})
         lock_path = project_root / c.Infra.UV_LOCK_FILENAME
-        lock = u.Cli.toml_read_json(lock_path).flat_map(
-            lambda payload: u.validate_value(
-                m.Infra.LockedEnvironment, payload, strict=False
-            ),
-        )
-        if lock.failure:
-            return result.from_failure(lock)
+        document = u.Cli.toml_read_json(lock_path)
+        if document.failure:
+            return result.from_failure(document)
+        try:
+            lock = u.Cli.config_decode(
+                document.value, m.Infra.LockedEnvironment, source_path=lock_path
+            )
+        except m.ValidationError as exc:
+            return result.fail(str(exc))
         planned: dict[str, str] = {}
         for line, name, operator in targets:
             versions = sorted({
-                package.version
-                for package in lock.value.package
-                if package.name == name
+                package.version for package in lock.package if package.name == name
             })
             if len(versions) != 1:
                 return result.fail(
@@ -336,7 +335,7 @@ class FlextInfraCooldownAdmission(s[bool]):
                 str(uv),
                 *c.Infra.UV_COOLDOWN_COMPILE_ARGUMENTS,
                 "--python-version",
-                flext_infra.config.Infra.codegen.toolchain.python_version,
+                config.Infra.codegen.toolchain.python_version,
                 "-",
             ),
             m.Cli.RunRequest(
@@ -362,7 +361,7 @@ class FlextInfraCooldownAdmission(s[bool]):
             One violation per pinned managed tool.
 
         """
-        managed = tuple(flext_infra.config.Infra.codegen.scaffold.project.dev)
+        managed = tuple(config.Infra.codegen.scaffold.project.dev)
         names = {u.Infra.dep_name(line): line for line in managed}
         dev = f"{c.Infra.DEPENDENCY_GROUPS}.{c.Infra.DEV}"
         return tuple(
@@ -384,7 +383,7 @@ class FlextInfraCooldownAdmission(s[bool]):
             The FLEXT SSOT key that projects the line, or its authored location.
 
         """
-        codegen = flext_infra.config.Infra.codegen
+        codegen = config.Infra.codegen
         if line in codegen.scaffold.project.dev:
             return "flext-infra config Infra.codegen.scaffold.project.dev"
         if line in codegen.toolchain.uv_constraint_dependencies:

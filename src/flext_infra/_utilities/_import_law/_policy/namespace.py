@@ -6,20 +6,90 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import ast
+from collections.abc import Mapping, MutableMapping
 from functools import cache
 from importlib.metadata import entry_points
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal
 
-import flext_infra
-from flext_infra import _utilities, c, p
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
+from flext_infra import c, config, p
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesProjectDiscovery,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeSourceBasesAliases,
+)
 
 
 class FlextInfraUtilitiesImportLawPolicyNamespace:
     """Declare the namespace facts of the composed import policy."""
+
+    @staticmethod
+    def _module_bindings(tree: ast.Module) -> Mapping[str, ast.stmt]:
+        """Return the module-level statement binding each top-level name.
+
+        Returns:
+            The last declaring statement for each module-level name.
+
+        """
+        bindings: MutableMapping[str, ast.stmt] = {}
+        for statement in tree.body:
+            names: list[str] = []
+            match statement:
+                case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
+                    names = [
+                        alias.asname or alias.name.partition(".")[0]
+                        for alias in aliases
+                    ]
+                case (
+                    ast.FunctionDef(name=name)
+                    | ast.AsyncFunctionDef(name=name)
+                    | ast.ClassDef(name=name)
+                ):
+                    names = [name]
+                case ast.Assign(targets=targets):
+                    names = [
+                        target.id for target in targets if isinstance(target, ast.Name)
+                    ]
+                case ast.AnnAssign(target=ast.Name(id=name)):
+                    names = [name]
+                case _:
+                    pass
+            for bound in names:
+                bindings[bound] = statement
+        return bindings
+
+    @classmethod
+    def _declared_binding(
+        cls, tree: ast.Module, name: str
+    ) -> tuple[str, ast.stmt | None]:
+        """Follow module-level name aliases without executing the provider.
+
+        Returns:
+            The original bound name and its declaring statement.
+
+        Raises:
+            ValueError: When aliases form a cycle.
+
+        """
+        bindings = cls._module_bindings(tree)
+        seen: set[str] = set()
+        while name not in seen:
+            seen.add(name)
+            binding = bindings.get(name)
+            if not isinstance(binding, c.Infra.AST_ASSIGNMENT_TYPES) or not isinstance(
+                binding.value, ast.Name
+            ):
+                return name, binding
+            name = binding.value.id
+        msg = f"Cyclic declared binding: {name}"
+        raise ValueError(msg)
 
     @classmethod
     def snapshot_import_namespace(
@@ -87,7 +157,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             else init.is_file()
         ):
             if base != root or namespace_name not in (
-                FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     root, source_project=source_project
                 )
             ):
@@ -106,9 +176,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             else:
                 # Namespace admission does not fabricate a publishing package.
                 namespace_dir = base / namespace_name
-        return namespace_dir, (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).module_name_for_file(
+        return namespace_dir, FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
             resolved, project_root=root, source_project=source_project
         )
 
@@ -132,7 +200,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             FlextInfraUtilitiesCodegenNamespace.core_package_exports()
         )
         modules: dict[str, str] = {}
-        for alias, layer in flext_infra.config.Infra.tooling.lazy_init.layer_aliases.items():
+        for alias, layer in config.Infra.tooling.lazy_init.layer_aliases.items():
             target = published.get(alias)
             if target is None or not target.startswith("."):
                 msg = f"core package binds no module to layer alias: {alias}"
@@ -155,7 +223,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             The index of the module's layer in the declared order.
 
         """
-        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
+        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
         families = {
             **cls._layer_alias_modules(),
             **{
@@ -243,7 +311,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 for role in c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
             ):
                 return "layer0"
-            if stem in flext_infra.config.Infra.tooling.lazy_init.import_layer_order:
+            if stem in config.Infra.tooling.lazy_init.import_layer_order:
                 return "consumer"
         return "consumer"
 
@@ -306,7 +374,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             return None
         init = directory / c.Infra.INIT_PY
         targets, references = (
-            _rope.FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
+            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
                 source_project.source_text(init)
                 if source_project is not None
                 else sources[init]
@@ -351,9 +419,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ):
                 return (
                     candidate
-                    if (
-                        _utilities.FlextInfraUtilitiesProjectDiscovery
-                    ).package_name_for_dir(
+                    if FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
                         candidate,
                         project_root=project_root,
                         source_project=source_project,
@@ -446,21 +512,19 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             resource = resource.get_child(c.Infra.INIT_PY)
         path = Path(resource.real_path).resolve()
         module_name = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+            FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                 path, project_root=root, source_project=project
             )
             if path.is_relative_to(root)
             else (
-                (
-                    _utilities.FlextInfraUtilitiesProjectDiscovery
-                ).installed_module_name_for_file(path)
+                FlextInfraUtilitiesProjectDiscovery.installed_module_name_for_file(path)
                 or provider.get_name()
             )
         )
         source = (
             sources[path]
             if path.is_relative_to(root) and path in sources
-            else _rope.FlextInfraUtilitiesRopeRuntime.require_file_resource(
+            else FlextInfraUtilitiesRopeRuntime.require_file_resource(
                 resource, path
             ).read()
         )
@@ -490,7 +554,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
         """
         module_name, alias_name = binding_identity
-        provider = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+        provider = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
             project.get_module(module_name)
         )
         visited: set[tuple[str, str]] = set()
@@ -503,37 +567,45 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 msg = f"cyclic lazy export {identity}"
                 raise ValueError(msg)
             visited.add(identity)
-            if public_only and not module_name:
-                return None
-            native = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(
-                provider.get_module()
+            if not module_name:
+                if public_only:
+                    return None
+                # Installed provider Rope cannot name (empty dotted name):
+                # identity tracking is impossible, so resolve the alias
+                # natively at this boundary instead of following further.
+                alias_name, _boundary_declaration = cls._declared_binding(
+                    ast.parse(source), alias_name
+                )
+                return provider.get_attributes().get(alias_name)
+            routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
+                module_name, path, source, project=project, pymodule=provider
             )
             if public_only and path.name == c.Infra.INIT_PY:
+                initializer = FlextInfraUtilitiesRopeRuntime.require_source_module(
+                    provider.get_module()
+                )
                 if alias_name not in (
-                    _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                        native
+                    FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                        initializer
                     )
                 ):
                     return None
-            route = None
-            if module_name:
-                route = (
-                    _rope.FlextInfraUtilitiesRopeSourceBasesAliases
-                ).lazy_export_bindings(
-                    module_name, path, source, project=project, pymodule=provider
-                ).get(alias_name)
+            route = routes.get(alias_name)
             if route is None:
-                alias_name = native.get_source_binding_index().direct_alias_name(
-                    alias_name
+                alias_name, _declaration = cls._declared_binding(
+                    FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                        project.get_module(module_name)
+                    ).get_ast(),
+                    alias_name,
                 )
                 binding = provider.get_attributes().get(alias_name)
-                if not module_name or not isinstance(binding, p.Infra.RopeImportedName):
+                if not isinstance(binding, p.Infra.RopeImportedName):
                     return binding
                 alias_name = binding.imported_name
-                provider = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
-                    _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                provider = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+                    FlextInfraUtilitiesRopeCore.resolve_pymodule(
                         project,
-                        _rope.FlextInfraUtilitiesRopeRuntime.imported_module_resource(
+                        FlextInfraUtilitiesRopeRuntime.imported_module_resource(
                             project, binding
                         ),
                     )
@@ -543,7 +615,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 msg = f"declaration export is not a named binding: {identity}"
                 raise ValueError(msg)
             alias_name = route.attributes[0]
-            provider = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+            provider = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
                 project.get_module(route.target)
             )
         return provider.get_attributes().get(alias_name)

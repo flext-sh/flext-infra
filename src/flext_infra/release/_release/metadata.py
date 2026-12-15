@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
 
-from flext_infra import _typings, c, m, p, r, t, u
+from flext_infra import c, m, p, r, t, u
 from flext_infra.release._release import FlextInfraReleaseReleaseSource
 
 
@@ -90,7 +90,7 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
                 return result_type.from_failure(parsed_group)
             return result_type.ok(parsed_group.value.root)
         return u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             u.Cli.toml_unwrap_item(raw),
             strict=True,
         )
@@ -296,7 +296,7 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
 
         """
         wheel_includes: p.Result[Sequence[str]] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             u.Cli.json_as_sequence(u.Cli.toml_value(wheel, "only-include")),
             strict=True,
         )
@@ -306,7 +306,7 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
                 wheel_includes.error,
             )
         sdist_includes: p.Result[Sequence[str]] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             u.Cli.json_as_sequence(u.Cli.toml_value(sdist, "only-include")),
             strict=True,
         )
@@ -347,7 +347,7 @@ class FlextInfraReleaseReleaseMetadata(FlextInfraReleaseReleaseSource):
         retained: Mapping[str, str] = {}
         if sdist_forced is not None:
             parsed: p.Result[Mapping[str, str]] = u.validate_value(
-                _typings.FlextInfraTypesAdapters.STR_MAPPING,
+                t.Infra.STR_MAPPING_ADAPTER,
                 u.Cli.toml_value(sdist, "force-include"),
                 strict=True,
             )

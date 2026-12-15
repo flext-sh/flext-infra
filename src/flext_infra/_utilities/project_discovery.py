@@ -7,21 +7,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator, Sequence
 from operator import attrgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities
+from flext_infra import c, config, m
 from flext_infra._utilities import (
+    FlextInfraUtilitiesGit,
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProject,
+    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesRuntimeOwner,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
-
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -42,7 +40,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         declared = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_policy(
                 repository_root,
             )
@@ -52,8 +50,8 @@ class FlextInfraUtilitiesProjectDiscovery(
         return (
             declared
             if declared is not None
-            else flext_infra.m.Infra.RefactorConfigSpec(
-                project_scan_dirs=flext_infra.config.Infra.source_scan.roots
+            else m.Infra.RefactorConfigSpec(
+                project_scan_dirs=config.Infra.source_scan.roots
             )
         )
 
@@ -85,7 +83,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             ValueError: If ``declared.failure``.
 
         """
-        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
             repository_root,
             source_project=source_project,
         )
@@ -114,6 +112,25 @@ class FlextInfraUtilitiesProjectDiscovery(
             (c for c in candidates if c != resolved_repository_root),
             key=configured_key,
         )
+
+    @staticmethod
+    def repository_namespace_packages(
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Read independent repository packages from their typed declaration.
+
+        Returns:
+            Explicit namespace packages, never directories inferred from layout.
+
+        """
+        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        declaration = artifacts.load_repository_declaration_inputs(
+            project_root, source_project=source_project
+        ).unwrap()
+        project = declaration.spec.project
+        return () if project is None else project.repository_namespace_packages
 
     @classmethod
     def discover_rope_project_roots(
@@ -145,7 +162,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         resolved_root = repository_root.resolve()
-        declarations = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declarations = FlextInfraUtilitiesGit.git_submodule_declarations(
             resolved_root,
             source_project=source_project,
         )
@@ -174,11 +191,9 @@ class FlextInfraUtilitiesProjectDiscovery(
                 else source_project.source_query(child, "isdir")
             )
             and (
-                (child / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                (child / c.PYPROJECT_FILENAME).is_file()
                 if source_project is None
-                else source_project.source_query(
-                    child / flext_infra.c.PYPROJECT_FILENAME, "isfile"
-                )
+                else source_project.source_query(child / c.PYPROJECT_FILENAME, "isfile")
             )
             and not cls._is_nonparticipant(child, resolved_root, nonparticipants)
             and not cls._is_linked_worktree(child)
@@ -202,7 +217,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             True when the path is inside a directory below a scenario data root.
 
         """
-        roots = flext_infra.config.Infra.codegen.exclusions.scenario_data_roots
+        roots = config.Infra.codegen.exclusions.scenario_data_roots
         return any(
             relative.is_relative_to(root) and len(relative.relative_to(root).parts) > 1
             for root in map(Path, roots)
@@ -302,10 +317,10 @@ class FlextInfraUtilitiesProjectDiscovery(
         ):
             return []
         effective_skip = (
-            frozenset(flext_infra.config.Infra.codegen.analysis_excluded_dirs)
+            frozenset(config.Infra.codegen.analysis_excluded_dirs)
             if skip_dirs is None
             else skip_dirs
-        ) | frozenset(flext_infra.config.Infra.codegen.source_scan_ignored)
+        ) | frozenset(config.Infra.codegen.source_scan_ignored)
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
@@ -328,7 +343,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         source_containers = frozenset(
             project_dir / path.relative_to(project_dir).parts[0]
             for path in source_paths
-            if path.suffix in flext_infra.c.Infra.PYTHON_SOURCE_SUFFIXES
+            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
             and len(path.relative_to(project_dir).parts) > 1
             and not any(
                 part.startswith(".") or part in effective_skip
@@ -357,18 +372,16 @@ class FlextInfraUtilitiesProjectDiscovery(
             )
             and (not subdir.is_symlink() if source_project is None else True)
             and not (
-                (subdir / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                (subdir / c.PYPROJECT_FILENAME).is_file()
                 if source_project is None
                 else source_project.source_query(
-                    subdir / flext_infra.c.PYPROJECT_FILENAME, "isfile"
+                    subdir / c.PYPROJECT_FILENAME, "isfile"
                 )
             )
             and not (
-                (subdir / flext_infra.c.Infra.GIT_DIR).exists()
+                (subdir / c.Infra.GIT_DIR).exists()
                 if source_project is None
-                else source_project.source_query(
-                    subdir / flext_infra.c.Infra.GIT_DIR, "exists"
-                )
+                else source_project.source_query(subdir / c.Infra.GIT_DIR, "exists")
             )
             and subdir in source_containers
         ]
@@ -410,7 +423,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                     else source_project.source_children(project_dir)
                 )
                 if not path.name.startswith(".")
-                and path.suffix in flext_infra.c.Infra.PYTHON_SOURCE_SUFFIXES
+                and path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
                 and (
                     path.is_file()
                     if source_project is None
@@ -434,8 +447,8 @@ class FlextInfraUtilitiesProjectDiscovery(
             The analysis-excluded and source-scan-ignored directory names.
 
         """
-        return frozenset(flext_infra.config.Infra.codegen.analysis_excluded_dirs) | frozenset(
-            flext_infra.config.Infra.codegen.source_scan_ignored
+        return frozenset(config.Infra.codegen.analysis_excluded_dirs) | frozenset(
+            config.Infra.codegen.source_scan_ignored
         )
 
     @classmethod
@@ -459,7 +472,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         folder = project_root / name
-        return name == flext_infra.c.Infra.DEFAULT_SRC_DIR or (
+        return name == c.Infra.DEFAULT_SRC_DIR or (
             name.isidentifier()
             and name not in cls.excluded_parts()
             and (
@@ -468,10 +481,10 @@ class FlextInfraUtilitiesProjectDiscovery(
                 else source_project.source_query(folder, "isdir")
             )
             and not (
-                (folder / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                (folder / c.PYPROJECT_FILENAME).is_file()
                 if source_project is None
                 else source_project.source_query(
-                    folder / flext_infra.c.PYPROJECT_FILENAME, "isfile"
+                    folder / c.PYPROJECT_FILENAME, "isfile"
                 )
             )
         )
@@ -497,7 +510,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             return module.get_name()
         path = Path(resource.real_path)
         if resource.is_folder():
-            path /= flext_infra.c.Infra.INIT_PY
+            path /= c.Infra.INIT_PY
         name = cls.module_name_for_file(
             path,
             project_root=Path(source_project.root.real_path),
@@ -527,10 +540,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             project_root=project_root,
             source_project=source_project,
         )
-        if file_path.name in {
-            flext_infra.c.Infra.INIT_PY,
-            flext_infra.c.Infra.INIT_PYI,
-        }:
+        if file_path.name in {c.Infra.INIT_PY, c.Infra.INIT_PYI}:
             return package_name
         if package_name:
             return f"{package_name}.{file_path.stem}"
@@ -540,7 +550,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         return (
             file_path.stem
             if owner is not None
-            and file_path.parent in {owner, owner / flext_infra.c.Infra.DEFAULT_SRC_DIR}
+            and file_path.parent in {owner, owner / c.Infra.DEFAULT_SRC_DIR}
             else ""
         )
 
@@ -560,14 +570,11 @@ class FlextInfraUtilitiesProjectDiscovery(
         """
         parts: list[str] = []
         current = file_path
-        if current.name not in {
-            flext_infra.c.Infra.INIT_PY,
-            flext_infra.c.Infra.INIT_PYI,
-        }:
+        if current.name not in {c.Infra.INIT_PY, c.Infra.INIT_PYI}:
             parts.append(current.stem)
             current = current.parent
-        while (current / flext_infra.c.Infra.INIT_PY).is_file() or (
-            current / flext_infra.c.Infra.INIT_PYI
+        while (current / c.Infra.INIT_PY).is_file() or (
+            current / c.Infra.INIT_PYI
         ).is_file():
             parts.append(current.name)
             current = current.parent
@@ -597,8 +604,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             return ""
         parts = package_dir.relative_to(project_root).parts
         if not parts or (
-            parts[0] != flext_infra.c.Infra.DEFAULT_SRC_DIR
-            and parts[0] in cls.excluded_parts()
+            parts[0] != c.Infra.DEFAULT_SRC_DIR and parts[0] in cls.excluded_parts()
         ):
             return ""
         if not cls.root_namespace(
@@ -614,9 +620,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             project_root, parts[0], source_project=source_project
         ):
             return ""
-        return ".".join(
-            parts[1:] if parts[0] == flext_infra.c.Infra.DEFAULT_SRC_DIR else parts
-        )
+        return ".".join(parts[1:] if parts[0] == c.Infra.DEFAULT_SRC_DIR else parts)
 
     @classmethod
     def discover_python_files(
@@ -653,7 +657,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         owned_artifacts = (
             frozenset[str](
                 artifact.name
-                for artifact in flext_infra.config.Infra.codegen.artifacts
+                for artifact in config.Infra.codegen.artifacts
                 if artifact.retired_typing_root
             )
             if owned_path_admission
@@ -724,23 +728,23 @@ class FlextInfraUtilitiesProjectDiscovery(
         retired_roots = (
             frozenset[Path](
                 directory / artifact.name
-                for artifact in flext_infra.config.Infra.codegen.artifacts
+                for artifact in config.Infra.codegen.artifacts
                 if artifact.retired_typing_root
             )
             if owned_path_admission
             else frozenset[Path]()
         )
         owned_roots = (
-            frozenset[Path](directory / root for root in flext_infra.config.Infra.source_scan.roots)
+            frozenset[Path](directory / root for root in config.Infra.source_scan.roots)
             | retired_roots
             if owned_path_admission
             else frozenset[Path]()
         )
         artifact_boundaries = frozenset(
             artifact.name
-            for artifact in flext_infra.config.Infra.codegen.artifacts
+            for artifact in config.Infra.codegen.artifacts
             if artifact.source_scan_ignore and not artifact.retired_typing_root
-        ) | {flext_infra.c.Infra.GIT_DIR}
+        ) | {c.Infra.GIT_DIR}
         source_paths = (
             cls._source_scope_paths(directory)
             if source_project is None
@@ -751,7 +755,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         source_containers = frozenset(
             parent
             for path in source_paths
-            if path.suffix in flext_infra.c.Infra.PYTHON_SOURCE_SUFFIXES
+            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
             for parent in path.parents
             if parent.is_relative_to(directory)
         )
@@ -779,7 +783,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                     or any((parent / name).is_relative_to(root) for root in owned_roots)
                     or any(
                         (parent / name).is_relative_to(directory / root)
-                        for root in flext_infra.config.Infra.source_scan.roots
+                        for root in config.Infra.source_scan.roots
                     )
                 )
                 and (
@@ -788,18 +792,18 @@ class FlextInfraUtilitiesProjectDiscovery(
                 and (
                     any((parent / name).is_relative_to(root) for root in retired_roots)
                     or not (
-                        (parent / name / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                        (parent / name / c.PYPROJECT_FILENAME).is_file()
                         if source_project is None
                         else source_project.source_query(
-                            parent / name / flext_infra.c.PYPROJECT_FILENAME, "isfile"
+                            parent / name / c.PYPROJECT_FILENAME, "isfile"
                         )
                     )
                 )
                 and not (
-                    (parent / name / flext_infra.c.Infra.GIT_DIR).exists()
+                    (parent / name / c.Infra.GIT_DIR).exists()
                     if source_project is None
                     else source_project.source_query(
-                        parent / name / flext_infra.c.Infra.GIT_DIR, "exists"
+                        parent / name / c.Infra.GIT_DIR, "exists"
                     )
                 )
             ]
@@ -811,8 +815,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                     continue
                 if (
                     parent / file_name not in excluded_paths
-                    and Path(file_name).suffix
-                    in flext_infra.c.Infra.PYTHON_SOURCE_SUFFIXES
+                    and Path(file_name).suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
                     and FlextInfraUtilitiesProjectDiscovery._source_file_admitted(
                         parent / file_name,
                         source_project,
@@ -843,9 +846,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         try:
-            source_paths = (_utilities.FlextInfraUtilitiesGit).git_source_scope_paths(
-                directory
-            )
+            source_paths = FlextInfraUtilitiesGit.git_source_scope_paths(directory)
         except OSError as error:
             error.add_note(f"Python source discovery scope: {directory}")
             raise
@@ -853,7 +854,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             return source_paths
         # A member is scoped by the staged preview that contains it.
         if not any(
-            scope.name.startswith(flext_infra.c.Infra.SOURCE_PREVIEW_PREFIX)
+            scope.name.startswith(c.Infra.SOURCE_PREVIEW_PREFIX)
             for scope in (directory, *directory.parents)
         ):
             msg = f"Python source discovery requires a Git checkout: {directory}"
@@ -900,17 +901,15 @@ class FlextInfraUtilitiesProjectDiscovery(
             if parent == project_dir:
                 return True
             if (
-                (parent / flext_infra.c.PYPROJECT_FILENAME).is_file()
+                (parent / c.PYPROJECT_FILENAME).is_file()
                 if source_project is None
                 else source_project.source_query(
-                    parent / flext_infra.c.PYPROJECT_FILENAME, "isfile"
+                    parent / c.PYPROJECT_FILENAME, "isfile"
                 )
             ) or (
-                (parent / flext_infra.c.Infra.GIT_DIR).exists()
+                (parent / c.Infra.GIT_DIR).exists()
                 if source_project is None
-                else source_project.source_query(
-                    parent / flext_infra.c.Infra.GIT_DIR, "exists"
-                )
+                else source_project.source_query(parent / c.Infra.GIT_DIR, "exists")
             ):
                 return False
         return False
@@ -978,8 +977,8 @@ class FlextInfraUtilitiesProjectDiscovery(
         return tuple(
             member
             for member in workspace.subprojects
-            if member.kind is flext_infra.c.Infra.ProjectKind.INTERNAL_FLEXT
-            and member.codegen is not flext_infra.c.Infra.CodegenKind.NONE
+            if member.kind is c.Infra.ProjectKind.INTERNAL_FLEXT
+            and member.codegen is not c.Infra.CodegenKind.NONE
             and not member.read_only
         )
 
@@ -1005,7 +1004,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         """
         if runtime_root is None:
             runtime_root = cls.runtime_owner_root(project_root).unwrap()
-        return runtime_root.resolve() / flext_infra.c.Infra.ENVIRONMENT_DIRECTORY
+        return runtime_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
 
     @classmethod
     def runtime_python(
@@ -1038,7 +1037,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         return (
             environment
             / ("Scripts" if sys.platform == "win32" else "bin")
-            / ("python.exe" if sys.platform == "win32" else flext_infra.c.Infra.PYTHON)
+            / ("python.exe" if sys.platform == "win32" else c.Infra.PYTHON)
         )
 
 

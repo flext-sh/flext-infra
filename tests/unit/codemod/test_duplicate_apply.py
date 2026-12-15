@@ -357,6 +357,57 @@ class TestsFlextInfraCodemodDuplicateApply:
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "public_name", ("SHARED_LIMIT", "PUBLIC_LIMIT"), ids=("direct", "alias")
+    )
+    def test_published_identical_definition_is_planned_without_writes(
+        self,
+        duplicate_project: Path,
+        public_name: str,
+    ) -> None:
+        """An identical definition reexported by a package requires a manual plan."""
+        root, package = self._workspace(duplicate_project)
+        published = package / "published"
+        published.mkdir()
+        first, second = published / "first.py", published / "second.py"
+        for path in (first, second):
+            path.write_text(
+                self._module("Published duplicate") + _CORE_CONSTANT,
+                encoding=c.DEFAULT_ENCODING,
+            )
+        initializer = published / c.Infra.INIT_PY
+        alias = "" if public_name == "SHARED_LIMIT" else f" as {public_name}"
+        initializer.write_text(
+            self._module("Published package")
+            + f"from .first import SHARED_LIMIT{alias}\n"
+            + f"__all__ = [{public_name!r}]\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        before = {path: path.read_bytes() for path in (first, second, initializer)}
+        probe = (
+            f"from flext_demo.published import {public_name}\nprint({public_name})\n"
+        )
+        tm.that(u.Tests.run_lazy_init_probe(probe, runtime_root=root), eq=["42"])
+        with infra.rope_workspace(root) as workspace:
+            group = self._group(
+                self._objects(workspace, (first, second), "SHARED_LIMIT"),
+                value_identical=True,
+            )
+            outcome = tm.ok(
+                FlextInfraCodemodDuplicateApply.census_duplicates(
+                    root, workspace, (group,), apply=True
+                )
+            )
+        tm.that(outcome.edits, empty=True)
+        tm.that(outcome.copies_removed, eq=0)
+        tm.that(outcome.bindings_rewired, eq=0)
+        tm.that(outcome.files_changed, eq=0)
+        tm.that(outcome.plans, length=1)
+        tm.that(outcome.plans[0].reason, has="published package export")
+        tm.that({path: path.read_bytes() for path in before}, eq=before)
+        tm.that(u.Tests.run_lazy_init_probe(probe, runtime_root=root), eq=["42"])
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             flext_infra.FlextInfraTestRunner.nodes.param(

@@ -376,7 +376,8 @@ class TestsFlextInfraCodegenBeadsProjection:
         tmp_path: Path,
     ) -> None:
         """A disabled city never moves runtime ownership into generated config."""
-        plan = self._standalone_governed_plan(tmp_path / "project")
+        root = tmp_path / "project"
+        plan = self._standalone_governed_plan(root)
         rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
@@ -395,10 +396,17 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(rendered_config, lacks="Gas City contract")
         if rendered_mise is None:
             pytest.fail("standalone identity must produce the managed Mise manifest")
-        # bd and gc are host binaries owned by the global mise config; a
-        # project manifest never declares either distribution.
-        tm.that(rendered_mise, lacks="beads")
-        tm.that(rendered_mise, lacks="gascity")
+        # City participation changes routing, not the declared native tools.
+        toolchain = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain
+        declared_tools = {
+            "python",
+            toolchain.mise_selector,
+            *(entry.selector or entry.name for entry in toolchain.tools),
+        }
+        tm.that(
+            set(u.Tests.toml_table_at(rendered_mise, "tools")),
+            eq=declared_tools,
+        )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mise_manifest_leaves_make_system_owned(self, tmp_path: Path) -> None:

@@ -56,7 +56,7 @@ class TestsFlextInfraPromotedCommandHeader:
         for path in cls._commands(fixture_tree, tmp_path):
             tm.instance(
                 u.Infra.promoted_command_headers(path.parent)[path],
-                u.Infra.PromotedMissingHeaderError,
+                c.Infra.PromotedMissingHeaderError,
             )
 
     @classmethod
@@ -80,7 +80,7 @@ class TestsFlextInfraPromotedCommandHeader:
             )
             parsed = u.Infra.promoted_command_headers(path.parent)[path]
             tm.that(parsed, eq=command)
-            if isinstance(parsed, u.Infra.PromotedRegistryError):
+            if isinstance(parsed, c.Infra.PromotedRegistryError):
                 raise parsed
             loaded = u.Infra.promoted_load_command(path, path.parent.name, parsed)
             tm.that(loaded.what, eq=path.stem)
@@ -154,10 +154,10 @@ class TestsFlextInfraPromotedCommandHeader:
         tm.ok(u.Cli.atomic_write_text_file(path, f"#!/usr/bin/env bash\n{header}"))
         error = tm.instance(
             u.Infra.promoted_command_headers(path.parent)[path],
-            u.Infra.PromotedRegistryError,
+            c.Infra.PromotedRegistryError,
         )
         tm.that(
-            isinstance(error, u.Infra.PromotedMissingHeaderError),
+            isinstance(error, c.Infra.PromotedMissingHeaderError),
             eq=missing,
         )
 

@@ -1015,11 +1015,11 @@ class FlextInfraModelsRefactor(
         )
 
     class ModCommand(FlextInfraModelsMixins.ScopeMixin, m.ContractModel):
-        """CLI request for the shared codemod pipeline.
+        """CLI request for the shared AST, semantic, and text codemod cascade.
 
         ``refactor mod`` performs the transformation directly. ``--rule``
         selects one concrete owner route, ``--rule-ids`` selects exact
-        catalog identities and ``--laws`` selects every
+        ast-grep catalog identities and ``--laws`` selects one theme: every
         planned rule whose ``enforce`` claims a selected law. At most one
         selector is accepted; an unselected run executes the declared catalog
         (ADR-028 Decision 18 item 2). Selection resolution happens before any
@@ -1047,7 +1047,7 @@ class FlextInfraModelsRefactor(
         rule_ids: tuple[t.NonEmptyStr, ...] | None = m.Field(
             default=None,
             alias="rule-ids",
-            description="Exact codemod rule IDs. Repeat for each selection.",
+            description="Exact ast-grep catalog rule IDs; repeat for each selection",
         )
         laws: tuple[t.Infra.EnforcementId, ...] | None = m.Field(
             default=None,
@@ -1296,14 +1296,14 @@ class FlextInfraModelsRefactor(
             FlextInfraModelsRefactor.ImportLawScope,
             m.Field(description="Module facts of the pass"),
         ]
-        index: Annotated[
-            t.Port[t.Infra.RopeBindingIndex],
-            m.Field(description="Native lexical bindings of this source revision"),
-        ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
         parents: Annotated[
             Mapping[int, t.Port[ast.AST]],
             m.Field(description="Child node id to parent node map"),
+        ]
+        bindings: Annotated[
+            Mapping[str, t.Port[ast.stmt]],
+            m.Field(description="Module-level statement binding each top name"),
         ]
         root_exports: Annotated[
             Mapping[str, str],

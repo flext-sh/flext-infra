@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, MutableSet, Sequence
 from typing import Annotated, Literal
 
-from flext_cli import m
-from flext_core import u
+from flext_cli import m, u
 from typing_extensions import TypeForm
 
 from flext_infra import t

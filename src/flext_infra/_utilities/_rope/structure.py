@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesRopeStructure:
@@ -28,14 +28,14 @@ class FlextInfraUtilitiesRopeStructure:
         """
         if not source:
             return ()
-        lines = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        lines = FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.base.codeanalyze",
             "SourceLinesAdapter",
         )(source)
         if not isinstance(lines, p.Infra.RopeSourceLines):
             msg = "Rope source lines do not satisfy their source contract"
             raise TypeError(msg)
-        finder = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        finder = FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.base.codeanalyze",
             "LogicalLineFinder",
         )(lines)
@@ -190,7 +190,7 @@ class FlextInfraUtilitiesRopeStructure:
             # string-literal expressions, never executable calls.
             return c.Infra.StatementCategory.OTHER
         if ":" in stripped:
-            words = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+            words = FlextInfraUtilitiesRopeRuntime.runtime_callable(
                 "rope.base.worder", "Worder"
             )(stripped, handle_ignores=True)
             if not isinstance(words, p.Infra.RopeWorder):

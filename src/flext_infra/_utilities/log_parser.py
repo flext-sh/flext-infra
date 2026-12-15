@@ -6,15 +6,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from defusedxml import ElementTree as DefusedET
 from flext_cli import u
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from flext_infra import c, m, p, r
 
 
 class FlextInfraUtilitiesLogParser:
@@ -25,7 +22,7 @@ class FlextInfraUtilitiesLogParser:
         repository_root: Path,
         *,
         reports_dir: Path,
-    ) -> flext_infra.p.Result[tuple[flext_infra.p.Infra.SarifResult, ...]]:
+    ) -> p.Result[tuple[p.Infra.SarifResult, ...]]:
         """Read the SARIF report ``check run`` wrote into typed findings.
 
         ``reports_dir`` is the exact invocation directory printed by ``check run``,
@@ -39,19 +36,19 @@ class FlextInfraUtilitiesLogParser:
         report_dir = (
             reports_dir if reports_dir.is_absolute() else repository_root / reports_dir
         )
-        sarif_path = report_dir / flext_infra.c.Infra.CHECK_REPORT_SARIF_FILENAME
+        sarif_path = report_dir / c.Infra.CHECK_REPORT_SARIF_FILENAME
         if not sarif_path.is_file():
-            return flext_infra.r[tuple[flext_infra.p.Infra.SarifResult, ...]].fail(
+            return r[tuple[p.Infra.SarifResult, ...]].fail(
                 f"check report not found: {sarif_path}",
             )
         return u.validate_value(
-            flext_infra.m.Infra.SarifReport,
-            sarif_path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING),
+            m.Infra.SarifReport,
+            sarif_path.read_text(encoding=c.DEFAULT_ENCODING),
             from_json=True,
         ).map(lambda report: tuple(res for run in report.runs for res in run.results))
 
     @staticmethod
-    def junit_report_root(junit: Path) -> flext_infra.p.Infra.XmlElementLike | None:
+    def junit_report_root(junit: Path) -> p.Infra.XmlElementLike | None:
         """Parse one report with the safe XML parser without validating its schema.
 
         JUnit and coverage consumers interpret the same public XML root contract.

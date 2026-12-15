@@ -6,12 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from flext_cli import t
 
-if TYPE_CHECKING:
-    from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra._protocols import FlextInfraProtocolsBase
 
 
 class FlextInfraBasePayload:
