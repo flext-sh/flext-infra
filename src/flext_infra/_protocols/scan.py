@@ -217,7 +217,7 @@ class FlextInfraProtocolsScan:
         def origin(
             self,
         ) -> Literal[
-            c.Infra.ModFindingOrigin.AST_GREP, c.Infra.ModFindingOrigin.OWNED_PATH
+            c.Infra.ModFindingOrigin.NATIVE, c.Infra.ModFindingOrigin.OWNED_PATH
         ]:
             """Syntax scan or owned inventory admission."""
             ...

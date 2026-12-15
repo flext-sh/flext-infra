@@ -20,6 +20,19 @@ from flext_infra.codemod._gates import (
     FlextInfraModGateFixtures,
 )
 
+type _ScanTarget = tuple[
+    Path,
+    p.Infra.CodemodRuleset,
+    p.Infra.ModScanSourceContext,
+    Path,
+]
+type _BatchState = tuple[
+    Sequence[tuple[int, frozenset[Path]]],
+    Path,
+    Mapping[Path, str],
+    MutableMapping[Path, Path | str | None],
+]
+
 
 class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindings):
     """Run per-source cached ast-grep batch scans across governed targets."""
@@ -170,18 +183,8 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
     @classmethod
     def _execute_batches_sequential(
         cls,
-        scan_target: tuple[
-            Path,
-            p.Infra.CodemodRuleset,
-            p.Infra.ModScanSourceContext,
-            Path,
-        ],
-        batch_state: tuple[
-            Sequence[tuple[int, frozenset[Path]]],
-            Path,
-            Mapping[Path, str],
-            MutableMapping[Path, Path | str | None],
-        ],
+        scan_target: _ScanTarget,
+        batch_state: _BatchState,
     ) -> p.Result[
         tuple[
             tuple[
@@ -244,18 +247,8 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
     @classmethod
     def _execute_batches_parallel(
         cls,
-        scan_target: tuple[
-            Path,
-            p.Infra.CodemodRuleset,
-            p.Infra.ModScanSourceContext,
-            Path,
-        ],
-        batch_state: tuple[
-            Sequence[tuple[int, frozenset[Path]]],
-            Path,
-            Mapping[Path, str],
-            MutableMapping[Path, Path | str | None],
-        ],
+        scan_target: _ScanTarget,
+        batch_state: _BatchState,
     ) -> p.Result[
         tuple[
             tuple[
@@ -385,7 +378,7 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             path for path, fragment in fragments.items() if fragment is None
         )
         u.Infra.derivation_cache_report(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+            c.Infra.DerivationCache.NATIVE_SCAN,
             hits=len(keys) - len(missing),
             misses=len(missing),
         )
