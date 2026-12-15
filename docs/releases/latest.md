@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- perf(infra): resolve the run service only when its group dispatches (flext-sfy14)
+  (#3281)
 - fix(upg): prepare the runtime CLI before cooldown admission (#3278)
 - chore(wip): flext-ze14p work-in-progress save (#3276)
 - chore(release): v0.12.8 (#3275)
