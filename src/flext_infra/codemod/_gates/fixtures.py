@@ -187,7 +187,10 @@ class FlextInfraModGateFixtures(FlextInfraModGateRunner):
         )
         rules_by_owner: MutableMapping[Path, list[Path]] = {}
         for rule in rules:
-            owner = FlextInfraCodemodSnapshotReconciler.config_root(rule)
+            owner = FlextInfraCodemodSnapshotReconciler.config_root_opt(rule)
+            if owner is None:
+                # Owned by another engine (a Rope contract): no ast-grep fixtures.
+                continue
             rules_by_owner.setdefault(owner, []).append(rule)
         scratch = root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
         owners: list[tuple[Path, Sequence[Path], bool]] = []

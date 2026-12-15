@@ -16,6 +16,7 @@ from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCompatibilityAliasValidation,
     FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
@@ -27,7 +28,6 @@ from flext_infra._utilities._rope import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
-    FlextInfraUtilitiesSemanticCutoverAliasCst,
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
 
@@ -63,10 +63,380 @@ class _PlannedAliasSource(NamedTuple):
 
 
 class FlextInfraUtilitiesSemanticCutoverAliases(
-    FlextInfraUtilitiesSemanticCutoverAliasCst,
     FlextInfraUtilitiesSemanticCutoverEdits,
 ):
     """Plan atomic removal of API and locally owned service aliases."""
+
+    class _AliasEdit(NamedTuple):
+        """One source replacement elected by the alias cutover."""
+
+        start: int
+        end: int
+        text: str
+
+    class _AliasSourceEditor:
+        """Rewrite compatibility-alias bindings on the native scope owner."""
+
+        def __init__(
+            self,
+            source: str,
+            plan: p.Infra.CompatibilityAliasRewritePlan,
+        ) -> None:
+            self.source = source
+            self.plan = plan
+            self.resolver = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames(
+                ast.parse(source)
+            )
+            self.line_starts = [0]
+            for line in source.splitlines(keepends=True):
+                self.line_starts.append(self.line_starts[-1] + len(line))
+            self.edits: list[FlextInfraUtilitiesSemanticCutoverAliases._AliasEdit] = []
+
+        def rewrite(self) -> str:
+            """Collect every elected edit and apply them to the source.
+
+            Returns:
+                The rewritten source.
+
+            """
+            for node in ast.walk(self.resolver.tree):
+                if isinstance(node, ast.ImportFrom):
+                    self._rewrite_import(node)
+                elif isinstance(node, ast.Assign):
+                    self._rewrite_assign(node)
+                elif isinstance(node, ast.AnnAssign):
+                    self._filter_exports(node)
+                elif isinstance(node, ast.Name):
+                    self._rewrite_name(node)
+                elif isinstance(node, ast.Attribute):
+                    self._rewrite_attribute(node)
+            return self._apply()
+
+        def _apply(self) -> str:
+            kept: list[FlextInfraUtilitiesSemanticCutoverAliases._AliasEdit] = []
+            for edit in sorted(self.edits, key=lambda item: (item.start, -item.end)):
+                if any(
+                    other.start <= edit.start and edit.end <= other.end
+                    for other in kept
+                ):
+                    continue
+                kept.append(edit)
+            out = self.source
+            for edit in sorted(kept, key=lambda item: item.start, reverse=True):
+                out = out[: edit.start] + edit.text + out[edit.end :]
+            return out
+
+        def _offset(self, lineno: int, column: int) -> int:
+            return self.line_starts[lineno - 1] + column
+
+        def _span(self, node: ast.expr | ast.stmt) -> tuple[int, int]:
+            end_lineno = node.end_lineno or node.lineno
+            end_column = node.end_col_offset or 0
+            return (
+                self._offset(node.lineno, node.col_offset),
+                self._offset(end_lineno, end_column),
+            )
+
+        def _text_of(self, node: ast.expr | ast.stmt) -> str:
+            start, end = self._span(node)
+            return self.source[start:end]
+
+        def _record(self, start: int, end: int, text: str) -> None:
+            self.edits.append(
+                FlextInfraUtilitiesSemanticCutoverAliases._AliasEdit(
+                    start,
+                    end,
+                    text,
+                )
+            )
+
+        @staticmethod
+        def _alias_text(name: str, asname: str | None) -> str:
+            return f"{name} as {asname}" if asname else name
+
+        def _rewrite_import(self, node: ast.ImportFrom) -> None:
+            plan = self.plan
+            if node.level or node.module is None:
+                return
+            rewrites = plan.import_aliases.get(node.module)
+            if not rewrites or any(imported.name == "*" for imported in node.names):
+                return
+            retained: list[str] = []
+            for imported in node.names:
+                target = rewrites.get(imported.name)
+                if target is None:
+                    retained.append(self._alias_text(imported.name, imported.asname))
+                elif imported.asname is None and target in plan.target_bindings:
+                    continue
+                else:
+                    retained.append(self._alias_text(target, imported.asname))
+            start, end = self._span(node)
+            if not retained:
+                self._record(start, end, "")
+                return
+            self._record(
+                start,
+                end,
+                f"from {node.module} import {', '.join(retained)}",
+            )
+
+        def _rewrite_assign(self, node: ast.Assign) -> None:
+            plan = self.plan
+            if (
+                len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Name)
+                and plan.local_aliases.get(node.targets[0].id) == node.value.id
+            ):
+                start, end = self._span(node)
+                self._record(start, end, "")
+                return
+            self._filter_exports(node)
+
+        def _filter_exports(self, node: ast.Assign | ast.AnnAssign) -> None:
+            targets = node.targets if isinstance(node, ast.Assign) else (node.target,)
+            if (
+                len(targets) != 1
+                or not isinstance(targets[0], ast.Name)
+                or targets[0].id != "__all__"
+                or node.value is None
+                or not isinstance(node.value, ast.List | ast.Tuple)
+            ):
+                return
+            names = self.plan.local_aliases
+            for element in node.value.elts:
+                if not (
+                    isinstance(element, ast.Constant)
+                    and isinstance(element.value, str)
+                    and element.value in names
+                ):
+                    continue
+                start, end = self._span(element)
+                if end < len(self.source) and self.source[end] == ",":
+                    end += 1
+                elif start > 0 and self.source[start - 1] == ",":
+                    start -= 1
+                self._record(start, end, "")
+
+        def _rewrite_name(self, node: ast.Name) -> None:
+            self._require_module_access(node)
+            matched = self._alias_target(node)
+            if matched is None:
+                return
+            start, end = self._span(node)
+            self._record(start, end, matched[0])
+
+        def _rewrite_attribute(self, node: ast.Attribute) -> None:
+            self._require_module_access(node)
+            matched = self._alias_target(node)
+            if matched is None:
+                return
+            target = matched[0]
+            start, end = self._span(node)
+            attr_start = end - len(node.attr)
+            lexical = self._dotted(node)
+            plan = self.plan
+            if lexical is not None and "." in lexical:
+                module, _, alias = lexical.rpartition(".")
+                root = module.partition(".")[0]
+                if (
+                    module != root
+                    and module in plan.root_published_modules
+                    and plan.qualified_aliases.get(f"{root}.{alias}") == target
+                ):
+                    receiver = self.resolver.root(node)
+                    if isinstance(receiver, ast.Name | ast.Attribute):
+                        self._record(
+                            start,
+                            end,
+                            f"{self._text_of(receiver)}.{target}",
+                        )
+                        return
+            self._record(attr_start, end, target)
+
+        @staticmethod
+        def _dotted(node: ast.AST) -> str | None:
+            parts: list[str] = []
+            current: ast.AST = node
+            while isinstance(current, ast.Attribute):
+                parts.append(current.attr)
+                current = current.value
+            if not isinstance(current, ast.Name):
+                return None
+            parts.append(current.id)
+            return ".".join(reversed(parts))
+
+        def _require_module_access(self, node: ast.Name | ast.Attribute) -> None:
+            plan = self.plan
+            retired = {
+                alias.rpartition(".")[2]
+                for name, origin in self._qualified_names(node)
+                if origin == self.resolver.IMPORT
+                for alias in plan.qualified_aliases
+                if alias.rpartition(".")[0] == name
+            }
+            if not retired:
+                return
+            parent = self.resolver.parent_of(node)
+            if isinstance(parent, ast.ImportFrom | ast.alias):
+                return
+            if isinstance(parent, ast.Attribute) and parent.value is node:
+                return
+            message = "retiring module escape blocks alias cutover"
+            call = (
+                parent
+                if isinstance(parent, ast.Call)
+                else self.resolver.parent_of(parent)
+                if isinstance(parent, ast.keyword)
+                else None
+            )
+            argument = parent.value if isinstance(parent, ast.keyword) else node
+            if isinstance(call, ast.Call) and call.args and call.args[0] is argument:
+                reflectors = self.resolver.names(call.func)
+                if reflectors and all(
+                    origin in {"BUILTIN", "IMPORT"}
+                    and name
+                    in {
+                        "builtins.getattr",
+                        "builtins.hasattr",
+                        "builtins.setattr",
+                        "builtins.delattr",
+                    }
+                    for name, origin in reflectors
+                ):
+                    attribute = call.args[1] if len(call.args) > 1 else None
+                    attribute_name = (
+                        attribute.value
+                        if isinstance(attribute, ast.Constant)
+                        and isinstance(attribute.value, str)
+                        else None
+                    )
+                    if attribute_name is None:
+                        message = (
+                            "unresolved reflective attribute on retiring alias module"
+                        )
+                        raise ValueError(message)
+                    if attribute_name in retired:
+                        message = (
+                            f"reflective alias access blocks cutover: {attribute_name}"
+                        )
+                        raise ValueError(message)
+                    return
+            raise ValueError(message)
+
+        def _alias_target(
+            self, node: ast.Name | ast.Attribute
+        ) -> tuple[str, str] | None:
+            plan = self.plan
+            names = self._qualified_names(node)
+            if isinstance(node, ast.Name) and node.id in plan.upstream_aliases:
+                if (node.lineno, node.col_offset) in plan.preserved_reads:
+                    return None
+                upstream = plan.upstream_aliases[node.id]
+                upstream_read = any(
+                    origin == self.resolver.IMPORT and name == upstream
+                    for name, origin in names
+                )
+                names = frozenset(
+                    (name, origin)
+                    for name, origin in names
+                    if not (origin == self.resolver.IMPORT and name == upstream)
+                )
+                if not names and upstream_read:
+                    return (
+                        self._checked_target(node, plan.local_aliases[node.id]),
+                        node.id,
+                    )
+            matched = [
+                (name, origin)
+                for name, origin in names
+                if name in plan.qualified_aliases
+                and (
+                    origin == self.resolver.IMPORT
+                    or (
+                        isinstance(node, ast.Name)
+                        and origin == self.resolver.LOCAL
+                        and name in plan.local_aliases
+                    )
+                )
+            ]
+            if not matched:
+                return None
+            targets = {plan.qualified_aliases[name] for name, _origin in matched}
+            if len(matched) != len(names) or len(targets) != 1:
+                message = (
+                    "ambiguous qualified alias bindings: "
+                    f"{sorted(name for name, _origin in names)}"
+                )
+                raise ValueError(message)
+            return self._checked_target(node, targets.pop()), matched[0][0]
+
+        def _qualified_names(
+            self, node: ast.Name | ast.Attribute
+        ) -> frozenset[tuple[str, str]]:
+            names = self.resolver.names(node)
+            plan = self.plan
+            if isinstance(node, ast.Attribute) and any(
+                name in plan.qualified_aliases
+                or any(
+                    name == alias.rpartition(".")[0] for alias in plan.qualified_aliases
+                )
+                or name
+                in {
+                    "builtins.getattr",
+                    "builtins.hasattr",
+                    "builtins.setattr",
+                    "builtins.delattr",
+                }
+                for name, _origin in names
+            ):
+                return frozenset(
+                    FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames.prove_import_root(
+                        names,
+                        self.resolver.names(self.resolver.root(node)),
+                    )
+                )
+            return frozenset(names)
+
+        def _checked_target(self, node: ast.Name | ast.Attribute, target: str) -> str:
+            plan = self.plan
+            if isinstance(node, ast.Attribute):
+                receiver = self.resolver.root(node)
+                head = target.partition(".")[0]
+                for _qualified, origin in self.resolver.scope_bindings(receiver, head):
+                    if origin != self.resolver.IMPORT:
+                        message = f"alias destination is shadowed: {head}"
+                        raise ValueError(message)
+                return target
+            expected = {
+                f"{alias.rpartition('.')[0]}.{target}"
+                for alias, destination in plan.qualified_aliases.items()
+                if destination == target and "." in alias
+            }
+            for qualified, origin in self.resolver.scope_bindings(node, target):
+                if (origin == self.resolver.IMPORT and qualified in expected) or (
+                    origin == self.resolver.LOCAL
+                    and qualified == target
+                    and target in plan.local_aliases.values()
+                ):
+                    continue
+                message = f"alias destination is shadowed: {target}"
+                raise ValueError(message)
+            return target
+
+    @classmethod
+    def _rewrite_compatibility_alias_source(
+        cls,
+        source: str,
+        plan: p.Infra.CompatibilityAliasRewritePlan,
+    ) -> str:
+        """Rewrite compatibility aliases on the native scope owner.
+
+        Returns:
+            The rewritten source.
+
+        """
+        return cls._AliasSourceEditor(source, plan).rewrite()
 
     @classmethod
     def _service_aliases(
