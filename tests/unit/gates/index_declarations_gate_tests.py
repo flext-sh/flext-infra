@@ -16,6 +16,8 @@ import flext_infra
 from flext_infra.gates import FlextInfraGatesIndexDeclarations
 from tests import c, m, p, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path

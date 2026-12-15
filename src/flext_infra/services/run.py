@@ -51,3 +51,6 @@ class FlextInfraRunService:
         if code:
             u.fatal(f"Command exited with status {code}")
         return code if code >= 0 else c.Infra.PROCESS_SIGNAL_EXIT_OFFSET - code
+
+
+__all__: list[str] = ["FlextInfraRunService"]
