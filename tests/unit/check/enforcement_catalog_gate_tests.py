@@ -104,7 +104,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         claimed = {
             (claim.id, claim.owner, claim.active)
             for claim in catalog.claims
-            if claim.engine == c.Infra.EnforcementEngine.AST_GREP
+            if claim.engine == c.Infra.EnforcementEngine.NATIVE
         }
         tm.that(("ENFORCE-900", "fixture-active", True) in claimed, eq=True)
 

@@ -379,7 +379,7 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
                     if finding.get("origin") == c.Infra.ModFindingOrigin.ROPE
                     else c.Infra.ModFindingOrigin.OWNED_PATH
                     if finding.get("origin") == "owned-path"
-                    else c.Infra.ModFindingOrigin.AST_GREP
+                    else c.Infra.ModFindingOrigin.NATIVE
                 ),
                 "replacement_offsets": (
                     m.Infra.ModReplacementOffsets.model_validate(

@@ -420,7 +420,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     class EnforcementEngine(StrEnum):
         """Owner engine whose declaration claims an enforcement law id."""
 
-        AST_GREP = "ast-grep"
+        NATIVE = "native"
         ROPE = "rope"
         RUFF = "ruff"
         GATE = "gate"

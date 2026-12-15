@@ -181,7 +181,7 @@ class FlextInfraConstantsRefactor:
     class ModFindingOrigin(StrEnum):
         """Native producer provenance retained by scan findings."""
 
-        AST_GREP = "ast-grep"
+        NATIVE = "native"
         ROPE = "rope"
         OWNED_PATH = "owned-path"
 
