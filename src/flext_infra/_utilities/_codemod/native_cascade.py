@@ -78,7 +78,10 @@ class FlextInfraUtilitiesCodemodNativeCascade:
 
         """
         return (
-            rule.fixable and rule.owned_path_suffix is None and rule.relocation is None
+            rule.fixable
+            and rule.native_contract is None
+            and rule.owned_path_suffix is None
+            and rule.relocation is None
         )
 
     @staticmethod
