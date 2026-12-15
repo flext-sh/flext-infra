@@ -258,7 +258,10 @@ typed owners, not raw tools, private-module execution or a second dispatcher.
 The only UV lock writer is generated `make upg`, which runs native `uv lock
 --upgrade` at the dependency composition root. Its FLEXT Python steps run from
 the runtime environment `<RUNTIME_ROOT>/.venv` that setup provisioned; a missing
-environment fails the verb. Before resolution, `flext-infra deps
+environment fails the verb. Before resolution, the FLEXT framework
+distributions the lock carries are re-resolved to their declared tips and the
+runtime is installed from that resolution, so that environment runs the CLI the
+Makefile was generated from. Then `flext-infra deps
 cooldown-admission --repository-root <root>` asks native `uv pip compile`, under
 each project's own `[tool.uv] exclude-newer` cooldown (ADR-030 release
 eligibility), which registry requirement lines it refuses. A refused floor or
@@ -267,7 +270,7 @@ lock --upgrade` chooses the newest release the cooldown admits. Every other
 refused line (authored, or projected by a named SSOT key) and every dev-group
 pin of a FLEXT-managed tool of `Infra.codegen.scaffold.project.dev` is reported
 at once, with its owner and uv's own explanation (cutoff and newest admitted
-release), before any lock is written. After resolution, `flext-infra deps
+release), before the upgrading resolution. After resolution, `flext-infra deps
 upg-bounds --repository-root <root>` writes each upg-owned floor (`floors =
 [...]`) or pin (`pins = [...]`) from the project's own `uv.lock`, so an owned
 bound is always inside the window, and the locks record it without upgrading.
@@ -523,10 +526,12 @@ toolchain nor a corrupt lock stops it:
    the UV stage uses.
 
 5. `_upg_lifecycle`: a project without a committed lock forms it first through
-   native `uv lock`; the runtime environment `<RUNTIME_ROOT>/.venv` then runs
-   `deps cooldown-admission`; then native `uv lock --upgrade` with that Python,
-   `deps upg-bounds` and a native `uv lock` that records the written bounds,
-   then the setup installation of exactly that lock.
+   native `uv lock`; the FLEXT framework distributions the lock carries are then
+   re-resolved to their declared tips and installed, so the runtime environment
+   `<RUNTIME_ROOT>/.venv` runs the CLI this Makefile was generated from; it then
+   runs `deps cooldown-admission`; then native `uv lock --upgrade` with that
+   Python, `deps upg-bounds` and a native `uv lock` that records the written
+   bounds, then the setup installation of exactly that lock.
 
 6. Mise convergence completes in `_upg_toolchain` before Python; no generated
    recipe invokes `deps repair-mise-platforms`.
