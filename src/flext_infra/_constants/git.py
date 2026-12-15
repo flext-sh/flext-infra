@@ -11,14 +11,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from enum import StrEnum, unique
 from types import MappingProxyType
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import ClassVar
-
+from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from flext_infra import t
@@ -84,13 +80,6 @@ class FlextInfraConstantsGit:
     "Public candidate and original native execution facts."
     GATE_CAPTURE_RESULT_FILENAME: ClassVar[str] = "capture-result.json"
     "Local original capture outcome, including causal issue details."
-    GIT_CONFIG_SIGNING_KEY: ClassVar[str] = "user.signingkey"
-    GIT_CONFIG_USER_EMAIL: ClassVar[str] = "user.email"
-    SSH_INLINE_KEY_PREFIXES: ClassVar[tuple[str, ...]] = ("key::", "ssh-")
-    GIT_OBJECT_SHA_PATTERN: ClassVar[str] = r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
-    GATE_NAME_PATTERN: ClassVar[str] = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
-    RECEIPT_DIGEST_PATTERN: ClassVar[str] = r"^[0-9a-f]{64}$"
-
     GIT_SIGNING_CONFIGURATION_KEYS: ClassVar[t.StrTuple] = (
         "gpg.format",
         "user.signingkey",

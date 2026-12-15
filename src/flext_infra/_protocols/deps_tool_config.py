@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
@@ -82,27 +81,27 @@ class FlextInfraProtocolsDepsToolConfig:
         """Structural data contract projected from the owning model."""
 
         @property
-        def checkout_root(self) -> Path:
+        def checkout_root(self) -> t.Infra.DocumentPath:
             """Physical private checkout owning the native Testmon state."""
             ...
 
         @property
-        def setup_root(self) -> Path:
+        def setup_root(self) -> t.Infra.DocumentPath:
             """Repository that issued the current native tool setup receipt."""
             ...
 
         @property
-        def git_inputs(self) -> tuple[Path, ...]:
+        def git_inputs(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Approved repository-relative Git metadata for native discovery."""
             ...
 
         @property
-        def runtime_trees(self) -> tuple[Path, ...]:
+        def runtime_trees(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Disjoint physical executable runtime roots."""
             ...
 
         @property
-        def runtime_files(self) -> tuple[Path, ...]:
+        def runtime_files(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Individual qualified executable and loader inputs."""
             ...
 

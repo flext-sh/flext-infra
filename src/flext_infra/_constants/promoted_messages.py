@@ -12,12 +12,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
 from flext_core import c
-
-if TYPE_CHECKING:
-    from typing import ClassVar
 
 
 class FlextInfraConstantsPromotedMessages:

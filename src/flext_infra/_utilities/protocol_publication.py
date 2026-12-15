@@ -11,23 +11,19 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _git
+from flext_infra import m, p
+from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
 from flext_infra.protocols_bootstrap import (
     declared_protocol_package,
     normalize_protocol_source,
     plan_protocol_facades,
     plan_protocol_family_inits,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
 
 
 class FlextInfraUtilitiesProtocolPublication:
@@ -132,7 +128,7 @@ class FlextInfraUtilitiesProtocolPublication:
 
         """
         root = root.resolve(strict=True)
-        lock_path = _git.FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
+        lock_path = FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
         with u.Cli.file_changes_lock(lock_path):
             manifest = root / "pyproject.toml"
             states: dict[Path, p.Cli.AtomicFileState] = {
@@ -176,7 +172,7 @@ class FlextInfraUtilitiesProtocolPublication:
                     )
                     raise ValueError(message)
             changes = tuple(
-                flext_infra.m.Cli.FileChange(
+                m.Cli.FileChange(
                     path=path,
                     before=state,
                     desired_content=planned[path].encode("utf-8")

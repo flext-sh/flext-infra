@@ -10,15 +10,19 @@ import ast
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 
-from flext_infra import _models, c, m, p, r
-from flext_infra._utilities import (
-    FlextInfraUtilitiesCodegenNamespace,
-    _rope,
-    _semantic_cutover,
+from flext_infra import c, m, p, r
+from flext_infra._models import FlextInfraModelsTransformers
+from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
 )
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesTypesSemanticNesting,
 )
 
 
@@ -111,9 +115,9 @@ class FlextInfraUtilitiesSemanticModelAliases:
         working: MutableMapping[Path, str],
     ) -> None:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         resource = FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         node = next(
             item
             for item in ast.parse(working[path]).body
@@ -162,7 +166,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         assignments: tuple[ast.Assign, ...],
     ) -> tuple[dict[str, p.Infra.RopePyName], dict[str, tuple[str, str]]] | None:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        namespace = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
+        namespace = FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
             wrapper.get_object(), str(path)
         )
         scope = namespace.get_scope()
@@ -180,13 +184,13 @@ class FlextInfraUtilitiesSemanticModelAliases:
             value = target.get_object()
             if (
                 value
-                == _rope.FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
+                == FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
                     "rope.base.pyobjects", "get_unknown"
                 )()
             ):
                 msg = f"unresolved model alias target identity: {path}:{alias}"
                 raise ValueError(msg)
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
                 return None
             provider = value.get_module()
             provider_resource = provider.get_resource()
@@ -237,7 +241,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         working: MutableMapping[Path, str],
     ) -> None:
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         # Keep declarations during SDK planning: a last assignment without a
         # docstring must never leave an unparsable empty class in the overlay.
         for alias in aliases:
@@ -370,9 +374,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         begin = sum(map(len, lines[: owner.lineno - 1]))
         end = sum(map(len, lines[: owner.end_lineno]))
         edits = [
-            (_models.FlextInfraModelsTransformers).SourceRewrite(
-                start=begin, end=end, text=""
-            )
+            FlextInfraModelsTransformers.SourceRewrite(start=begin, end=end, text="")
         ]
         for item in tree.body:
             if isinstance(item, c.Infra.AST_ASSIGNMENT_TYPES):
@@ -395,13 +397,13 @@ class FlextInfraUtilitiesSemanticModelAliases:
                         )
                         raise ValueError(msg)
                     edits.append(
-                        _models.FlextInfraModelsTransformers.SourceRewrite(
+                        FlextInfraModelsTransformers.SourceRewrite(
                             start=sum(map(len, lines[: item.lineno - 1])),
                             end=sum(map(len, lines[: item.end_lineno])),
                             text="",
                         )
                     )
-        working[path] = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        working[path] = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource, source, edits
         ).new_contents
 
@@ -414,7 +416,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         targets: Mapping[str, tuple[str, str]],
         sources: MutableMapping[Path, str],
     ) -> frozenset[Path]:
-        name = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
+        name = FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
             wrapper.get_object(), "model alias namespace"
         ).get_name()
         observed = dict(sources)
@@ -435,9 +437,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 project, path
             )
             tree = ast.parse(source)
-            module = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
-                project, resource
-            )
+            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             imports, spellings = cls._alias_import_spellings(
                 project, resource, module, (source, tree), (name, wrapper, path)
             )
@@ -477,7 +477,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 imported.name == name for imported in item.names
             ):
                 continue
-            provider = _rope.FlextInfraUtilitiesRopeRuntime.require_semantic_module(
+            provider = FlextInfraUtilitiesRopeRuntime.require_semantic_module(
                 project.get_relative_module(
                     item.module or "", resource.parent, item.level
                 )
@@ -520,7 +520,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
         path, source = entry
         wrapper, aliases, spellings, imports = context
         consumer = False
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         for spelling in spellings:
             occurrences = (
                 occurrence
@@ -569,7 +569,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
             )
             raise ValueError(msg)
         # The next member token is obtained from Rope's native lexer.
-        words = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
+        words = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
             "rope.base.worder",
             "Worder",
         )(source)
@@ -587,7 +587,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
             )
             raise ValueError(msg)
         scope = runtime.scope_at(
-            _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
+            FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource),
             occurrence.offset,
         )
         primary = occurrence.get_primary_range()[0]
@@ -598,9 +598,7 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 f"unproven model alias occurrence: {path}:{occurrence.lineno}:{member}"
             )
             raise ValueError(msg)
-        members = (
-            _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-        ).create_occurrence_finder(
+        members = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project,
             member,
             aliases[member],
@@ -641,9 +639,9 @@ class FlextInfraUtilitiesSemanticModelAliases:
                 project, scope, expression, (path, required), context
             )
 
-        rewritten = (
-            _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
-        ).rewrite_quoted_types((project, resource), source, quoted)
+        rewritten = FlextInfraUtilitiesTypesSemanticNesting.rewrite_quoted_types(
+            (project, resource), source, quoted
+        )
         if rewritten == source:
             return False
         if path not in sources or source.startswith(c.Infra.AUTOGEN_MARKER):

@@ -13,9 +13,16 @@ from pathlib import Path
 from textwrap import indent
 
 from flext_infra import c, m, p
-from flext_infra._utilities import _rope, _semantic_cutover
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
 from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesSemanticDeclarationRelocation,
     FlextInfraUtilitiesSemanticDeclarationRetirement,
+    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -38,21 +45,21 @@ class FlextInfraUtilitiesSemanticDelegations(
             Checked native content changes, without publishing any source.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         changes: list[p.Infra.RopeChangeContents] = []
         for path in editable:
             resource = project.get_resource(
                 path.relative_to(Path(project.root.real_path)).as_posix()
             )
-            module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project,
-                _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                     resource, path
                 ),
             )
             rewrites, required = cls._module_rewrites(project, module, rule_id, sources)
             if rewrites:
-                change = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                change = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                     resource, sources[path], rewrites
                 )
                 if required:
@@ -64,9 +71,7 @@ class FlextInfraUtilitiesSemanticDelegations(
                     )
                     for information in required:
                         organized.add_import(information)
-                    change = (
-                        _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-                    ).content_change(
+                    change = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                         resource,
                         sources[path],
                         (
@@ -118,7 +123,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         sources: Mapping[Path, str],
         context: tuple[ast.ClassDef, list[p.Infra.SourceRewrite]],
     ) -> list[p.Infra.SourceRewrite]:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         selected: list[p.Infra.SourceRewrite] = []
         for statement in context[0].body:
             if not isinstance(statement, ast.Assign) or not isinstance(
@@ -159,12 +164,12 @@ class FlextInfraUtilitiesSemanticDelegations(
         ],
     ) -> p.Infra.SourceRewrite | None:
         wrapper, rewrites, sources, owner = context
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         resource = module.get_resource()
         if resource is None:
             msg = "wrapper retirement has no native resource"
             raise ValueError(msg)
-        finder = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project, wrapper.name, binding, imports=False, in_hierarchy=False
         )
         if any(
@@ -180,9 +185,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         if owner_binding is None:
             msg = "wrapper retirement lost its native declaring owner"
             raise ValueError(msg)
-        owner_finder = (
-            _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-        ).create_occurrence_finder(
+        owner_finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
             project, owner.name, owner_binding, imports=False, in_hierarchy=False
         )
         # A carrier outside the class can dynamically select this still-shipped
@@ -229,7 +232,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         owner: ast.ClassDef,
         rewrites: list[p.Infra.SourceRewrite],
     ) -> list[p.Infra.SourceRewrite]:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         descriptors: list[p.Infra.RopePyName] = []
         for statement in owner.body:
             if not isinstance(statement, ast.Assign) or not isinstance(
@@ -256,7 +259,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         owner: ast.ClassDef,
         descriptors: list[p.Infra.RopePyName],
     ) -> list[p.Infra.SourceRewrite]:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         scope = runtime.scope_at(
             module, runtime.source_offset(module.source_code, owner)
         )
@@ -315,7 +318,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         owner, statement = declaration
         if not isinstance(statement.value, ast.Call):
             return None
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         start = runtime.source_offset(module.source_code, statement)
         scope = runtime.scope_at(module, start)
         try:
@@ -363,11 +366,9 @@ class FlextInfraUtilitiesSemanticDelegations(
         if not isinstance(value, p.Infra.RopeSourceDefinition):
             return None
         node = value.get_ast()
-        location = (_rope.FlextInfraUtilitiesRopeRuntimeModules).definition_location(
-            binding
-        )
+        location = FlextInfraUtilitiesRopeRuntimeModules.definition_location(binding)
         module = location[0]
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(
             module
         ) or not isinstance(node, c.Infra.AST_DEFINITION_TYPES):
             return None
@@ -391,7 +392,7 @@ class FlextInfraUtilitiesSemanticDelegations(
             ValueError: If an elected wrapper lacks its native scope.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         binding = runtime.resolve_symbol(scope, call.func)
         definition = cls._definition(binding)
         if (
@@ -426,7 +427,7 @@ class FlextInfraUtilitiesSemanticDelegations(
             )
         ):
             return None, ()
-        target_scope = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
+        target_scope = FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
             binding.get_object(), "delegation wrapper"
         ).get_scope()
         descriptor, selected = cls._factory(
@@ -446,7 +447,7 @@ class FlextInfraUtilitiesSemanticDelegations(
             part.name for part in node.body if isinstance(part, ast.FunctionDef)
         }):
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         calls = [
             expression
             for part in node.body
@@ -523,7 +524,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         ):
             msg = "delegation wrapper has an ambiguous argument contract"
             raise ValueError(msg)
-        supplied = dict(zip((item.arg for item in parameters), call.args, strict=False))
+        supplied = {parameters[i].arg: arg for i, arg in enumerate(call.args)}
         for keyword in call.keywords:
             if (
                 keyword.arg is None
@@ -674,9 +675,9 @@ class FlextInfraUtilitiesSemanticDelegations(
         binding: p.Infra.RopePyName,
         expressions: tuple[ast.Call, ast.Call],
     ) -> None:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = binding.get_object().get_module()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
             msg = "descriptor has no native lexical scope"
             raise ValueError(msg)
         for expression, identity in zip(
@@ -704,7 +705,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         getters: list[ast.FunctionDef],
         fields: tuple[str, str],
     ) -> None:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         implementations: list[ast.FunctionDef] = []
         for getter in getters:
             if getter.decorator_list:
@@ -798,7 +799,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         owner: ast.ClassDef,
         operands: tuple[ast.expr, tuple[str, str, str]],
     ) -> tuple[p.Infra.RopePyName, ast.FunctionDef]:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         binding = runtime.resolve_symbol(scope, operands[0])
         definition = cls._definition(binding)
         if definition is None or binding is None:
@@ -958,7 +959,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         scope: p.Infra.RopeScope,
         rendered: ast.FunctionDef,
     ) -> tuple[p.Infra.RopeImportInfo, ...]:
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         definition = cls._definition(binding)
         if definition is None:
             msg = "prototype lost its authenticated native source"
@@ -971,11 +972,11 @@ class FlextInfraUtilitiesSemanticDelegations(
             for parameter in signature.type_params
             if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
         }
-        native_scope = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
+        native_scope = FlextInfraUtilitiesRopeRuntimeTypes.require_source_object(
             binding.get_object(), "prototype annotation scope"
         ).get_scope()
         required: list[p.Infra.RopeImportInfo] = []
-        relocation = _semantic_cutover.FlextInfraUtilitiesSemanticDeclarationRelocation
+        relocation = FlextInfraUtilitiesSemanticDeclarationRelocation
         imported = {
             alias or name.split(".")[0]: information
             for information in relocation.native_import_infos(project, origin)
@@ -1082,9 +1083,9 @@ class FlextInfraUtilitiesSemanticDelegations(
                         for part in ast.walk(quoted)
                         if isinstance(part, ast.Name)
                     )
-            (
-                _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-            ).rewrite_type_source(ast.unparse(expression), project, scope, collect)
+            FlextInfraUtilitiesSemanticFamilyTypeReferences.rewrite_type_source(
+                ast.unparse(expression), project, scope, collect
+            )
         return names
 
 

@@ -71,7 +71,7 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
         ).model_copy(
             update={
                 "private_dependency_auth": auth,
-                "infra_maintenance": template == "infra-maintenance.yml.j2",
+                "infra_maintenance": template == "ci.yml.j2" and not attached,
                 "superproject": cls._SUPERPROJECT if attached else None,
             },
         )
@@ -299,17 +299,10 @@ class TestsFlextInfraCodegenPrivateDependencyAuth:
             )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("template", "attached"),
-        [
-            ("ci.yml.j2", False),
-            ("ci.yml.j2", True),
-            ("release-plan.yml.j2", False),
-            ("release-plan.yml.j2", True),
-            ("docs.yml.j2", False),
-            ("docs.yml.j2", True),
-            ("infra-maintenance.yml.j2", False),
-        ],
+        "template",
+        ["ci.yml.j2", "release-plan.yml.j2", "docs.yml.j2"],
     )
     def test_setup_jobs_scope_the_minted_token_to_declared_repositories(
         self,

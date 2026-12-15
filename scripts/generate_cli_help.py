@@ -23,7 +23,7 @@ def main() -> None:
         RuntimeError: If the native dispatcher rejects a declared command.
 
     """
-    paths = [()]
+    paths: list[tuple[str, ...]] = [()]
     for group in flext_infra.c.Infra.CLI_GROUP_DESCRIPTIONS:
         paths.append((group,))
         if group != flext_infra.c.Infra.CLI_GROUP_RUN:

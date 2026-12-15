@@ -16,9 +16,8 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import c, p
-from flext_infra._utilities import _pyproject
+from flext_infra import c, m, p, r
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,22 +41,18 @@ class FlextInfraUtilitiesWorkspaceManifest:
             The validated declaration belonging to the document's own repository.
 
         """
-        flext_infra.r[p.Infra.RepositoryDeltaSpec]
-        fields = set(flext_infra.m.Infra.RepositoryDeltaSpec.model_fields)
+        r[p.Infra.RepositoryDeltaSpec]
+        fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
-            mode="json",
-            include=fields.intersection(
-                flext_infra.m.Infra.WorkspaceManifestSpec.model_fields
-            ),
+            mode="python",
+            include=fields.intersection(m.Infra.WorkspaceManifestSpec.model_fields),
             exclude_none=True,
             exclude_computed_fields=True,
         )
         values.update(
             legacy.repository.model_dump(
-                mode="json",
-                include=fields.intersection(
-                    flext_infra.m.Infra.RepositoryRef.model_fields
-                ),
+                mode="python",
+                include=fields.intersection(m.Infra.RepositoryRef.model_fields),
                 exclude_none=True,
                 exclude_computed_fields=True,
             ),
@@ -66,9 +61,9 @@ class FlextInfraUtilitiesWorkspaceManifest:
             if policy.project == legacy.repository.distribution:
                 values.update(
                     policy.model_dump(
-                        mode="json",
+                        mode="python",
                         include=fields.intersection(
-                            flext_infra.m.Infra.RepositoryPolicyOverlaySpec.model_fields,
+                            m.Infra.RepositoryPolicyOverlaySpec.model_fields,
                         ),
                         # Why: the overlay's ``project`` is the selector that
                         # matched this policy (the distribution name string);
@@ -78,7 +73,16 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        return u.validate_value(flext_infra.m.Infra.RepositoryDeltaSpec, values)
+        try:
+            declaration = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(values),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RepositoryDeltaSpec].fail_op(
+                "validate workspace repository declaration", exc
+            )
+        return r[p.Infra.RepositoryDeltaSpec].ok(declaration)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:
@@ -105,10 +109,10 @@ class FlextInfraUtilitiesWorkspaceManifest:
         """
         manifest_path = cls.workspace_manifest_path(repository_root)
         if not manifest_path.is_file():
-            return flext_infra.r[Sequence[p.Infra.WorkspaceManifestSpec]].ok(())
+            return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok(())
         text = u.Cli.files_read_text(manifest_path)
         if text.failure:
-            return flext_infra.r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
+            return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {text.error}",
             )
         return cls._parsed_workspace_manifest(text.value, str(manifest_path))
@@ -130,21 +134,20 @@ class FlextInfraUtilitiesWorkspaceManifest:
         """
         loaded = u.Cli.yaml_parse(text)
         if loaded.failure:
-            return flext_infra.r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
+            return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            flext_infra.m.Infra.WorkspaceManifestSpec,
-            loaded.value,
-        )
-        if validated.failure:
-            return flext_infra.r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
-                f"workspace manifest model validation ({manifest_path})",
-                validated.error,
+        try:
+            validated = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(loaded.value),
+                m.Infra.WorkspaceManifestSpec,
             )
-        return flext_infra.r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((
-            validated.value,
-        ))
+        except m.ValidationError as exc:
+            return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
+                f"workspace manifest model validation ({manifest_path})",
+                str(exc),
+            )
+        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated,))
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:
@@ -155,7 +158,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
 
         """
         return bool(
-            _pyproject.FlextInfraUtilitiesPyprojectConform.workspace_project_paths(
+            FlextInfraUtilitiesPyprojectConform.workspace_project_paths(
                 repository_root
             ),
         )

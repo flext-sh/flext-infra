@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, c, m, p, r
+from flext_infra import c, m, p, r
+from flext_infra._utilities import FlextInfraUtilitiesGit
 from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
 
@@ -36,9 +37,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         target = m.Infra.WorkspaceOperationTarget(root=resolved)
         if scope == c.Infra.CodegenConformScope.SELF:
             return result_type.ok((target,))
-        declared = (_utilities.FlextInfraUtilitiesGit).git_submodule_declarations(
-            resolved
-        )
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(resolved)
         if declared.failure:
             return result_type.from_failure(declared)
         members = tuple(
@@ -80,7 +79,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
                 return r[tuple[Path, ...]].fail(
                     f"governed checkout is not initialized: {target.root}"
                 )
-            identity = _utilities.FlextInfraUtilitiesGit.git_show_toplevel(
+            identity = FlextInfraUtilitiesGit.git_show_toplevel(
                 m.Infra.GitRepoRequest(repo_root=root)
             )
             if identity.failure:
@@ -113,7 +112,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
         roots: MutableSequence[Path] = []
         effective_scan_dirs = scan_dirs or frozenset()
         if declarations is None:
-            declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+            declared = FlextInfraUtilitiesGit.git_submodule_declarations(
                 repository_root,
                 source_project=source_project,
             )
@@ -201,7 +200,7 @@ class FlextInfraUtilitiesProjectDiscoveryCandidates(
 
         """
         if declarations is None:
-            declarations = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+            declarations = FlextInfraUtilitiesGit.git_submodule_declarations(
                 repository_root,
                 source_project=source_project,
             ).unwrap()

@@ -298,7 +298,7 @@ scoped_env_file = Path(type(settings).model_config["env_file"]).name
 (runtime_root / scoped_env_file).write_text(
     f"{environment_key}={str(enabled).lower()}\\n", encoding="utf-8",
 )
-selected_env_file = Path.cwd() / ".env.selected"
+selected_env_file = Path.cwd() / f"{c.ENV_FILE_DEFAULT}.selected"
 selected_env_file.write_text(
     f"{environment_key}={str(settings.Demo.enabled).lower()}\\n", encoding="utf-8",
 )

@@ -7,10 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from enum import StrEnum, unique
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from flext_core import c
 
@@ -19,11 +20,6 @@ from flext_infra._constants import (
     FlextInfraConstantsCensus,
     FlextInfraConstantsSourceCode,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from typing import ClassVar, Literal
-
 
 if TYPE_CHECKING:
     from flext_infra import t
@@ -144,10 +140,10 @@ class FlextInfraConstantsRefactor:
     they import pytest/hypothesis directly (ADR-028 Decision 10 ruling). The
     module set is read from the installed distributions, never listed.
     """
-    IMPORT_LAW_GUARD_ERRORS: ClassVar[tuple[type[ImportError], ...]] = (
-        ImportError,
-        ModuleNotFoundError,
-    )
+    IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
+        "ImportError",
+        "ModuleNotFoundError",
+    })
     "Exceptions whose handlers make a ``try`` around imports an import guard."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."
@@ -186,6 +182,7 @@ class FlextInfraConstantsRefactor:
         """Native producer provenance retained by scan findings."""
 
         AST_GREP = "ast-grep"
+        ROPE = "rope"
         OWNED_PATH = "owned-path"
 
     @unique
@@ -708,11 +705,8 @@ class FlextInfraConstantsRefactor:
     CODEMOD_RULE_TEST_ID_KEY: ClassVar[str] = "id"
     CODEMOD_RULE_TEST_INVALID_KEY: ClassVar[str] = "invalid"
     CODEMOD_SNAPSHOTS_KEY: ClassVar[str] = "snapshots"
-    # `make mod` only verifies committed snapshots; the regeneration is its own
-    # verb so every snapshot change lands as a reviewed commit.
     CODEMOD_SNAPSHOT_REFRESH_HINT: ClassVar[str] = (
-        "ast-grep snapshots are projections of the rule tests: run "
-        "`make mod-snapshots`, review the snapshot diff and commit it"
+        "Review the rule fixture against its declared transformation before publishing"
     )
     CODEMOD_EPHEMERAL_DIRNAME: ClassVar[str] = "__pycache__"
     TYPING_DEFINITION_FILES: ClassVar[frozenset[str]] = frozenset({

@@ -12,12 +12,16 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import ClassVar
 
+from rope.base import exceptions
+
 from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
-    _analysis,
+)
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisAstHelpers,
+    FlextInfraUtilitiesRopeAnalysisExports,
 )
 
 
@@ -118,9 +122,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             Local classes plus declared and semantic imports in one pass.
 
         """
-        cache_key = (
-            _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
-        ).resource_cache_key(
+        cache_key = FlextInfraUtilitiesRopeAnalysisAstHelpers.resource_cache_key(
             rope_project,
             resource,
         )
@@ -213,7 +215,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         class_infos: MutableSequence[p.Infra.ClassInfo] = []
         tree = pymodule.get_ast()
         for name, pyname in pymodule.get_attributes().items():
-            if not _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.local_name(
+            if not FlextInfraUtilitiesRopeAnalysisAstHelpers.local_name(
                 pyname,
                 resource,
             ):
@@ -623,7 +625,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         """
         try:
             return cls._facade_owner(rope_project, resource, infer_missing=False)
-        except _rope.FlextInfraRopeNativeProject.errors.ModuleSyntaxError:
+        except exceptions.ModuleSyntaxError:
             # Conteúdo candidate inválido no overlay (staging do
             # quoted-move troca conteúdos no mesmo path): sem publicação
             # provável por este arquivo neste ponto fixo — o rerun
@@ -653,9 +655,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
 
         """
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
-        exports = (
-            _analysis.FlextInfraUtilitiesRopeAnalysisExports
-        ).public_export_names_source(
+        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
             module,
         )
         attributes = module.get_attributes()
@@ -676,7 +676,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
             binding = attributes.get(name)
             if name not in exports or binding is None:
                 continue
-            if not _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.local_name(
+            if not FlextInfraUtilitiesRopeAnalysisAstHelpers.local_name(
                 binding,
                 resource,
             ):
@@ -721,9 +721,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
         if not FlextInfraUtilitiesRopeRuntime.source_module(module):
             message = "Facade alias exports require their native source module"
             raise TypeError(message)
-        exports = (
-            _analysis.FlextInfraUtilitiesRopeAnalysisExports
-        ).public_export_names_source(
+        exports = FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
             module,
         )
         attributes = module.get_attributes()
@@ -733,9 +731,7 @@ class FlextInfraUtilitiesRopeAnalysisImportState:
                 statement.value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES
             ):
                 continue
-            names = (
-                _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers
-            ).statement_target_names(
+            names = FlextInfraUtilitiesRopeAnalysisAstHelpers.statement_target_names(
                 statement,
             )
             value = statement.value

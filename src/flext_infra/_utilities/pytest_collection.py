@@ -13,27 +13,20 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
+from collections.abc import Generator, MutableMapping, Sequence
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 from sys import modules, monitoring
 from traceback import format_exception
-from types import ModuleType, SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from types import CodeType, ModuleType, SimpleNamespace
+from typing import ClassVar, TypeIs, cast
 from warnings import WarningMessage
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import FlextInfraTestRunner, _utilities, m
-
-if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
-    from types import CodeType
-    from typing import ClassVar, TypeIs
-
-    from flext_infra import p, t
+from flext_infra import FlextInfraTestRunner, c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPytestSuiteStop
 
 
 class FlextInfraUtilitiesPytestCollection:
@@ -286,23 +279,23 @@ class FlextInfraUtilitiesPytestCollection:
     def collection_add_options(parser: t.Infra.TestRunner.Parser) -> None:
         """Require explicit activation by the canonical runner."""
         parser.addoption(
-            flext_infra.c.Infra.PYTEST_SELECTED_COLLECTION_OPTION,
+            c.Infra.PYTEST_SELECTED_COLLECTION_OPTION,
             default=None,
             help="Manifest whose ordered node-ID selection every worker enforces.",
         )
         parser.addoption(
-            flext_infra.c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
+            c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
             default=None,
             help="Path where the session publishes its observed final items.",
         )
         parser.addoption(
-            flext_infra.c.Infra.PYTEST_SUITE_STOP_OPTION,
+            c.Infra.PYTEST_SUITE_STOP_OPTION,
             type=float,
             default=None,
             help="Monotonic instant after which the session stops gracefully.",
         )
         parser.addoption(
-            flext_infra.c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION,
+            c.Infra.PYTEST_CONFIG_RECEIPTS_OPTION,
             default=None,
             help="Receipts directory of the per-test Testmon config dependencies.",
         )
@@ -318,10 +311,10 @@ class FlextInfraUtilitiesPytestCollection:
         report_log = config.getoption("report_log", default=None)
         if report_log and not hasattr(config, "workerinput"):
             config.pluginmanager.register(cls.WarningAccounting(Path(report_log)))
-        stop_at = config.getoption(flext_infra.c.Infra.PYTEST_SUITE_STOP_OPTION)
+        stop_at = config.getoption(c.Infra.PYTEST_SUITE_STOP_OPTION)
         if stop_at is not None and not hasattr(config, "workerinput"):
             config.pluginmanager.register(
-                _utilities.FlextInfraUtilitiesPytestSuiteStop.SuiteStop(
+                FlextInfraUtilitiesPytestSuiteStop.SuiteStop(
                     stop_at_monotonic=stop_at,
                 ),
             )
@@ -336,8 +329,7 @@ class FlextInfraUtilitiesPytestCollection:
         """
         return (
             config.pluginmanager.get_plugin(cls.testmon_select_plugin) is not None
-            and config.getoption(flext_infra.c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION)
-            is not None
+            and config.getoption(c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION) is not None
         )
 
     @classmethod
@@ -397,7 +389,7 @@ class FlextInfraUtilitiesPytestCollection:
 
         """
         target: str | None = config.getoption(
-            flext_infra.c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
+            c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
         )
         if target is None or config.getoption("collectonly"):
             return None
@@ -491,7 +483,7 @@ class FlextInfraUtilitiesPytestCollection:
             # still delivering workeroutput. That payload cannot prove its own
             # missing collection authority; every worker remains required.
             return
-        key = flext_infra.c.Infra.PYTEST_WORKER_COLLECTION_KEY
+        key = c.Infra.PYTEST_WORKER_COLLECTION_KEY
         if key not in node.workeroutput:
             # A worker that never completed collection provides no inventory.
             # Its native failure cannot authorize another worker's subset.
@@ -532,7 +524,7 @@ class FlextInfraUtilitiesPytestCollection:
 
         """
         selected: str | None = session.config.getoption(
-            flext_infra.c.Infra.PYTEST_SELECTED_COLLECTION_OPTION,
+            c.Infra.PYTEST_SELECTED_COLLECTION_OPTION,
         )
         if selected is not None:
             manifest = m.Infra.PytestCollectionManifest.model_validate_json(
@@ -556,7 +548,7 @@ class FlextInfraUtilitiesPytestCollection:
             session.items.sort(key=lambda item: order[item.nodeid])
         yield
         target: str | None = session.config.getoption(
-            flext_infra.c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
+            c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION,
         )
         if target is None:
             return
@@ -576,7 +568,7 @@ class FlextInfraUtilitiesPytestCollection:
             if not isinstance(worker_output, MutableMapping):
                 msg = "native pytest worker has no output channel"
                 raise TypeError(msg)
-            worker_output[flext_infra.c.Infra.PYTEST_WORKER_COLLECTION_KEY] = (
+            worker_output[c.Infra.PYTEST_WORKER_COLLECTION_KEY] = (
                 manifest.model_dump_json()
             )
             return
@@ -632,7 +624,7 @@ class FlextInfraUtilitiesPytestCollection:
 
         def __init__(self, report_log: Path) -> None:
             self.report = report_log.with_suffix(
-                flext_infra.c.Infra.PYTEST_WARNING_EVENTS_SUFFIX,
+                c.Infra.PYTEST_WARNING_EVENTS_SUFFIX,
             )
             self.report.parent.mkdir(parents=True, exist_ok=True)
             self.report.write_text("", encoding="utf-8")

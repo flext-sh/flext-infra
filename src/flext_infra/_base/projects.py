@@ -6,16 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-    from flext_infra import p
+from flext_infra import c, p, u
 
 
 class FlextInfraBaseProjects:
@@ -32,12 +27,12 @@ class FlextInfraBaseProjects:
     @property
     def project_names(self) -> Sequence[str] | None:
         """Normalized selected project names."""
-        return flext_infra.u.Infra.normalize_sequence_values(self.selected_projects)
+        return u.Infra.normalize_sequence_values(self.selected_projects)
 
     @property
     def project_dirs(self) -> Sequence[Path] | None:
         """Resolve selected project directories relative to the repository root."""
-        names = flext_infra.u.Infra.normalize_sequence_values(self.selected_projects)
+        names = u.Infra.normalize_sequence_values(self.selected_projects)
         if names is None:
             return None
         return [self.root / name for name in names]
@@ -56,12 +51,12 @@ class FlextInfraBaseProjects:
             The resulting ``p.Result[Sequence[p.Infra.DocsPhaseReport]]``.
 
         """
-        return flext_infra.u.Infra.run_scoped(
+        return u.Infra.run_scoped(
             repository_root,
             projects=self.selected_projects if projects is None else projects,
-            output_dir=flext_infra.u.Cli.resolve_optional_path(
+            output_dir=u.Cli.resolve_optional_path(
                 output_dir,
-                default=Path(flext_infra.c.Infra.DEFAULT_DOCS_OUTPUT_DIR),
+                default=Path(c.Infra.DEFAULT_DOCS_OUTPUT_DIR),
             ),
             handler=handler,
         )

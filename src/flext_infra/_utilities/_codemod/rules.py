@@ -7,22 +7,21 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+import tempfile
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from contextlib import closing
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 from packaging.utils import canonicalize_name
 
 import flext_infra
-from flext_infra import p, t
-from flext_infra._utilities import _codemod
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRulesDistributions
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+from flext_infra._utilities._codemod import (
+    FlextInfraUtilitiesCodemodRulesDistributions,
+    FlextInfraUtilitiesCodemodScopes,
+)
 
 
 class FlextInfraUtilitiesCodemodRules(
@@ -51,25 +50,23 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         files: list[t.JsonValue] = [
-            flext_infra.c.Infra.CODEMOD_CONFTEST_GLOB,
+            c.Infra.CODEMOD_CONFTEST_GLOB,
             *(
-                f"**/{PurePosixPath(root).as_posix()}/*{flext_infra.c.Infra.EXT_PYTHON}"
-                for root in flext_infra.config.Infra.codegen.exclusions.scenario_data_roots
+                f"**/{PurePosixPath(root).as_posix()}/*{c.Infra.EXT_PYTHON}"
+                for root in config.Infra.codegen.exclusions.scenario_data_roots
             ),
         ]
         rule_id = str(document["id"])
         delta_id = (
-            f"{rule_id}{flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
-            f"{flext_infra.c.Infra.CODEMOD_TESTS_TIER_DELTA_SUFFIX}"
+            f"{rule_id}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
+            f"{c.Infra.CODEMOD_TESTS_TIER_DELTA_SUFFIX}"
         )
         constraints = document.get("constraints")
         if not isinstance(constraints, Mapping) or "MODULE" not in constraints:
             msg = f"{rule_id}: a library-boundary document constrains MODULE"
             raise TypeError(msg)
         module = constraints["MODULE"]
-        pytest_module: t.JsonDict = {
-            "regex": rf"^{re.escape(flext_infra.c.Infra.PYTEST)}(?:\.|$)"
-        }
+        pytest_module: t.JsonDict = {"regex": rf"^{re.escape(c.Infra.PYTEST)}(?:\.|$)"}
         ignores = document.get("ignores")
         delta: t.JsonDict = {
             **document,
@@ -105,7 +102,7 @@ class FlextInfraUtilitiesCodemodRules(
             msg = f"codemod provider config is absent: {config_path}"
             raise ValueError(msg)
         return FlextInfraUtilitiesCodemodRules._provider_document(
-            state.content.decode(flext_infra.c.DEFAULT_ENCODING)
+            state.content.decode(c.DEFAULT_ENCODING)
         ).unwrap()
 
     @staticmethod
@@ -132,10 +129,10 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         projected_inputs = {
-            flext_infra.c.Infra.CODEMOD_RULE_DIRS_KEY,
-            flext_infra.c.Infra.CODEMOD_UTIL_DIRS_KEY,
-            flext_infra.c.Infra.CODEMOD_TEST_CONFIGS_KEY,
-            flext_infra.c.Infra.CODEMOD_SCOPE_KEY,
+            c.Infra.CODEMOD_RULE_DIRS_KEY,
+            c.Infra.CODEMOD_UTIL_DIRS_KEY,
+            c.Infra.CODEMOD_TEST_CONFIGS_KEY,
+            c.Infra.CODEMOD_SCOPE_KEY,
         }
         for key, value in declaration.items():
             if key in projected_inputs:
@@ -214,7 +211,7 @@ class FlextInfraUtilitiesCodemodRules(
             msg = f"codemod utility input is absent: {path}"
             raise ValueError(msg)
         for document in FlextInfraUtilitiesCodemodRules._utility_documents(
-            observed.content.decode(flext_infra.c.DEFAULT_ENCODING)
+            observed.content.decode(c.DEFAULT_ENCODING)
         ):
             identity = document.get("id")
             language = document.get("language")
@@ -242,15 +239,13 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         global_documents: MutableMapping[tuple[str, str], t.JsonMapping] = {}
-        raw_directories = declaration.get(flext_infra.c.Infra.CODEMOD_UTIL_DIRS_KEY)
+        raw_directories = declaration.get(c.Infra.CODEMOD_UTIL_DIRS_KEY)
         if raw_directories is None:
             return global_documents
         for directory in cls._validated_utility_directories(
             raw_directories, config_path
         ):
-            for path in sorted(
-                directory.rglob(f"*{flext_infra.c.Infra.CODEMOD_RULE_SUFFIX}")
-            ):
+            for path in sorted(directory.rglob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
                 cls._admit_utility_documents(path, global_documents)
         return global_documents
 
@@ -399,7 +394,7 @@ class FlextInfraUtilitiesCodemodRules(
                 msg = f"codemod rule input is absent: {path}"
                 raise ValueError(msg)
             documents[path] = u.Cli.yaml_parse_documents(
-                observed.content.decode(flext_infra.c.DEFAULT_ENCODING)
+                observed.content.decode(c.DEFAULT_ENCODING)
             ).unwrap()
         elected = [
             document for document in documents[path] if document.get("id") == rule.id
@@ -421,12 +416,12 @@ class FlextInfraUtilitiesCodemodRules(
             msg = f"projected codemod rule is not a mapping: {path}:{rule.id}"
             raise TypeError(msg)
         scopes, (bodies, sensitive) = context
-        projected = _codemod.FlextInfraUtilitiesCodemodScopes.codemod_bound_document(
+        projected = FlextInfraUtilitiesCodemodScopes.codemod_bound_document(
             projected, bodies, sensitive
         )
         return {
-            flext_infra.c.Infra.CODEMOD_RULE_LABELS_KEY: {},
-            **_codemod.FlextInfraUtilitiesCodemodScopes.codemod_scoped_document(
+            c.Infra.CODEMOD_RULE_LABELS_KEY: {},
+            **FlextInfraUtilitiesCodemodScopes.codemod_scoped_document(
                 projected, scopes, rule.id
             ),
         }
@@ -448,7 +443,7 @@ class FlextInfraUtilitiesCodemodRules(
             msg = "native rule document stream must not be empty"
             raise ValueError(msg)
         return (
-            flext_infra.c.Infra.CODEMOD_NATIVE_DOCUMENT_SEPARATOR.join(
+            c.Infra.CODEMOD_NATIVE_DOCUMENT_SEPARATOR.join(
                 u.Cli.json_dumps(dict(document)).unwrap() for document in documents
             )
             + "\n"
@@ -466,7 +461,7 @@ class FlextInfraUtilitiesCodemodRules(
         text = owner.codemod_native_documents_text(documents)
         if not atomic:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding=flext_infra.c.DEFAULT_ENCODING)
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
             return
         u.Cli.atomic_write_text_file(path, text).unwrap()
 
@@ -482,13 +477,150 @@ class FlextInfraUtilitiesCodemodRules(
         """
         scopes: dict[str, list[str]] = {}
         for ruleset in generated:
-            for key, values in (
-                (_codemod.FlextInfraUtilitiesCodemodScopes)
-                .codemod_stage_scopes(ruleset.config)
-                .items()
-            ):
+            for key, values in FlextInfraUtilitiesCodemodScopes.codemod_stage_scopes(
+                ruleset.config
+            ).items():
                 scopes.setdefault(key, []).extend(values)
         return scopes
+
+    @classmethod
+    def codemod_stage_scan_ruleset(
+        cls, plan: p.Infra.CodemodRulePlan, destination: Path
+    ) -> p.Infra.CodemodRuleset:
+        """Project elected documents and scoped utilities into one native scan.
+
+        Absent inputs, conflicting native configuration, ambiguous utility
+        identities, and rule drift fail through the validation helpers with
+        ``ValueError``.
+
+        ``destination`` is the caller's private staging directory: every
+        caller creates it fresh and either reads it back in place or exposes
+        it through one directory rename, the atomic commit point. Its
+        documents are therefore written plainly, never one atomic replace
+        (and fsync) per document.
+
+        Returns:
+            The staged native scan ruleset and its projected configuration.
+
+        Raises:
+            ValueError: If native rule IDs collide across the elected providers.
+
+        """
+        if len({rule.id for rule in plan.rules}) != len(plan.rules):
+            msg = "native codemod rule IDs must be unique across providers"
+            raise ValueError(msg)
+        rule_directory = destination / c.Infra.CODEMOD_RULE_DIRS_KEY
+        utility_directory = destination / c.Infra.CODEMOD_UTIL_DIRS_KEY
+        u.Cli.ensure_dir(rule_directory).unwrap()
+        u.Cli.ensure_dir(utility_directory).unwrap()
+        native_config: t.JsonDict = {}
+        aliases: MutableMapping[Path, t.MutableStrMapping] = {}
+        documents: MutableMapping[Path, Sequence[t.JsonMapping]] = {}
+        utilities: MutableMapping[str, t.JsonMapping] = {}
+        generated = [
+            ruleset
+            for ruleset in plan.rulesets
+            if ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER
+        ]
+        scopes = cls._merge_generated_scopes(generated)
+        for ruleset in plan.rulesets:
+            cls._project_provider_utilities(
+                ruleset.config.resolve(),
+                native_config,
+                aliases,
+                utilities,
+                stable=ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER,
+            )
+        for digest, document in utilities.items():
+            cls.codemod_write_native_documents(
+                utility_directory / f"{digest}{c.Infra.CODEMOD_RULE_SUFFIX}",
+                (document,),
+                atomic=False,
+            )
+        for ruleset in plan.rulesets:
+            cls.codemod_catalog_rules(
+                ruleset.provider, ruleset.config, documents=documents
+            ).unwrap()
+        bodies: Mapping[str, t.JsonMapping] = {
+            str(document["id"]): rule_body
+            for document in utilities.values()
+            if not document.get("arguments")
+            if isinstance(rule_body := document.get("rule"), Mapping)
+        }
+        sensitive = FlextInfraUtilitiesCodemodScopes.codemod_binding_sensitive(bodies)
+        if plan.rules:
+            cls.codemod_write_native_documents(
+                rule_directory / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME,
+                tuple(
+                    cls._project_rule_document(
+                        rule, documents, aliases, (scopes, (bodies, sensitive))
+                    )
+                    for rule in plan.rules
+                ),
+                atomic=False,
+            )
+        native_config[c.Infra.CODEMOD_RULE_DIRS_KEY] = [rule_directory.name]
+        native_config[c.Infra.CODEMOD_UTIL_DIRS_KEY] = [utility_directory.name]
+        config_path = destination / c.Infra.CODEMOD_CONFIG_FILENAME
+        cls.codemod_write_native_documents(config_path, (native_config,), atomic=False)
+        cls.codemod_validate_native_ruleset(
+            destination, rule_ids=tuple(rule.id for rule in plan.rules)
+        )
+        return m.Infra.CodemodRuleset(
+            provider=",".join(plan.provider_order),
+            config=config_path,
+            rule_ids=tuple(rule.id for rule in plan.rules),
+            fixable_rule_ids=tuple(rule.id for rule in plan.rules if rule.fixable),
+        )
+
+    @classmethod
+    def codemod_validate_native_ruleset(
+        cls, destination: Path, *, rule_ids: Sequence[str] = ()
+    ) -> None:
+        """Fail at staging when ast-grep cannot parse the projected ruleset.
+
+        The projection shapes catalog documents into native rules; a shape
+        ast-grep refuses must fail here, naming the staged ruleset, instead of
+        failing a consumer's scan with no rule attribution. The staged ids are
+        passed through so the validation never re-parses the bundle it wrote.
+
+        Raises:
+            ValueError: If ast-grep refuses to parse the projected ruleset.
+
+        """
+        bundle = (
+            destination
+            / c.Infra.CODEMOD_RULE_DIRS_KEY
+            / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME
+        )
+        if not bundle.is_file():
+            return
+        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
+        command = flext_infra.u.Infra.ast_grep_scan_command(
+            bundle, rule_ids=rule_ids, targets=(".",)
+        )
+        config_path = bundle.parent.parent
+        prefix = "projected codemod ruleset cannot be parsed by ast-grep"
+        # The parse probe is scratch, not a derivation: it lives only for
+        # this validation and never under the Infra work directory.
+        try:
+            with tempfile.TemporaryDirectory() as scratch:
+                probe = Path(scratch) / f"probe{c.Infra.EXT_PYTHON}"
+                u.Cli.atomic_write_text_file(probe, "").unwrap()
+                executed = u.Cli.run(
+                    (str(binary), *command[1:-1], str(probe)),
+                    m.Cli.RunRequest(check=False, cwd=probe.parent),
+                )
+        except ValueError as exc:
+            msg = f"{prefix}: {config_path}: {exc}"
+            raise ValueError(msg) from exc
+        if executed.failure:
+            msg = f"{prefix}: {config_path}: {(executed.error or '').strip()}"
+            raise ValueError(msg)
+        output = (executed.value.stderr or executed.value.stdout).strip()
+        if any(marker in output for marker in c.Infra.CODEMOD_RULESET_PARSE_ERRORS):
+            msg = f"{prefix}: {config_path}: {output}"
+            raise ValueError(msg)
 
     @staticmethod
     def project_targets(
@@ -556,18 +688,20 @@ class FlextInfraUtilitiesCodemodRules(
             if (
                 ruleset.config.resolve().is_relative_to(
                     root
-                    / flext_infra.c.Infra.MOD_NATIVE_STAGE_RELATIVE_PATH
-                    / flext_infra.c.Infra.CODEMOD_GENERATED_PROVIDER
+                    / c.Infra.MOD_NATIVE_STAGE_RELATIVE_PATH
+                    / c.Infra.CODEMOD_GENERATED_PROVIDER
                 )
-                if ruleset.provider == flext_infra.c.Infra.CODEMOD_GENERATED_PROVIDER
+                if ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER
                 else bool(elected.intersection(ruleset.rule_ids))
             )
         )
-        return flext_infra.m.Infra.CodemodRulePlan.model_validate({
+        return m.Infra.CodemodRulePlan.model_validate({
             "provider_order": (tuple(ruleset.provider for ruleset in rulesets)),
             "rules": (rules),
             "rulesets": (rulesets),
             "project_rule_ids": ({root: tuple(rule.id for rule in rules)}),
+            "selected_rule_ids": plan.selected_rule_ids,
+            "catalogue_inputs": plan.catalogue_inputs,
         })
 
     @classmethod
@@ -634,7 +768,7 @@ class FlextInfraUtilitiesCodemodRules(
             return {
                 key: (
                     item
-                    if key == flext_infra.c.Infra.CODEMOD_RULE_METADATA_KEY
+                    if key == c.Infra.CODEMOD_RULE_METADATA_KEY
                     else cls._qualified_utility_call(item, aliases, shadows)
                     if key == "matches"
                     else cls._qualified_global_matches(item, aliases, shadows)
@@ -655,19 +789,19 @@ class FlextInfraUtilitiesCodemodRules(
         rule_ids: Sequence[str],
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         if not rule_ids or any(not rule_id.strip() for rule_id in rule_ids):
-            return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+            return r[p.Infra.CodemodRulePlan].fail(
                 "codemod rule selection requires non-empty exact rule IDs",
             )
         selected = frozenset(rule_ids)
         if len(selected) != len(rule_ids):
-            return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+            return r[p.Infra.CodemodRulePlan].fail(
                 "duplicate codemod rule IDs in selection",
             )
         unknown = selected.difference(rule.id for rule in plan.rules)
         if unknown:
-            return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+            return r[p.Infra.CodemodRulePlan].fail(
                 "unknown codemod rule IDs: " + ", ".join(sorted(unknown)),
-                error_code=flext_infra.c.ErrorCode.NOT_FOUND,
+                error_code=c.ErrorCode.NOT_FOUND,
             )
         # Import-header is the mechanical binding stage of every selected fix,
         # not an independently elected law: a focused run whose fix emits a
@@ -675,13 +809,13 @@ class FlextInfraUtilitiesCodemodRules(
         # publishes code Ruff rejects with F821. The scan binds it only on the
         # files the selection matches (``selected_rule_ids``).
         header_prefix = (
-            f"{flext_infra.c.Infra.CODEMOD_IMPORT_HEADER_SHAPE}"
-            f"{flext_infra.c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
+            f"{c.Infra.CODEMOD_IMPORT_HEADER_SHAPE}"
+            f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
         )
         kept = selected.union(
             rule.id for rule in plan.rules if rule.id.startswith(header_prefix)
         )
-        return flext_infra.r[p.Infra.CodemodRulePlan].ok(
+        return r[p.Infra.CodemodRulePlan].ok(
             cls.codemod_plan_restricted(plan, kept).model_copy(
                 update={"selected_rule_ids": tuple(rule_ids)}
             ),
@@ -717,7 +851,7 @@ class FlextInfraUtilitiesCodemodRules(
                 }
             )
             for ruleset in plan.rulesets
-            if ruleset.provider == flext_infra.c.Infra.CODEMOD_GENERATED_PROVIDER
+            if ruleset.provider == c.Infra.CODEMOD_GENERATED_PROVIDER
             or any(rule_id in rule_ids for rule_id in ruleset.rule_ids)
         )
         return plan.model_copy(
@@ -760,7 +894,7 @@ class FlextInfraUtilitiesCodemodRules(
         """
         resolved_root = root.resolve()
         if set(generated) != {resolved_root}:
-            return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+            return r[p.Infra.CodemodRulePlan].fail(
                 "rule plan requires exactly the selected repository root"
             )
         composed = cls._project_rule_plan(
@@ -789,11 +923,11 @@ class FlextInfraUtilitiesCodemodRules(
         """
         project = cls.project_requirements(root)
         if project.failure:
-            return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(project)
+            return r[p.Infra.CodemodRulePlan].from_failure(project)
         root_name, direct_runtime = project.value
         target_paths = cls.codemod_target_import_paths(root)
         if target_paths.failure:
-            return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(target_paths)
+            return r[p.Infra.CodemodRulePlan].from_failure(target_paths)
         paths = target_paths.value
         indexed = cls._indexed_distributions(paths)
         discovered = cls._indexed_provider_configs(paths)
@@ -804,18 +938,18 @@ class FlextInfraUtilitiesCodemodRules(
         # distribution never elects itself through its consumers' graph.
         universal_result = cls._providers(
             discovered,
-            scope=flext_infra.c.Infra.CODEMOD_SCOPE_UNIVERSAL,
+            scope=c.Infra.CODEMOD_SCOPE_UNIVERSAL,
             selected=frozenset(indexed),
         )
         if universal_result.failure:
-            return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(universal_result)
+            return r[p.Infra.CodemodRulePlan].from_failure(universal_result)
         runtime_result = cls._providers(
             discovered,
-            scope=flext_infra.c.Infra.CODEMOD_SCOPE_RUNTIME,
+            scope=c.Infra.CODEMOD_SCOPE_RUNTIME,
             selected=runtime_closure.difference({root_name}),
         )
         if runtime_result.failure:
-            return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(runtime_result)
+            return r[p.Infra.CodemodRulePlan].from_failure(runtime_result)
         universal, runtime = universal_result.value, runtime_result.value
         providers: list[tuple[str, Path]] = []
         for name in (
@@ -824,11 +958,11 @@ class FlextInfraUtilitiesCodemodRules(
         ):
             provider_config = universal.get(name) or runtime.get(name)
             if provider_config is None:
-                return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+                return r[p.Infra.CodemodRulePlan].fail(
                     f"codemod provider disappeared from resolved graph: {name}",
                 )
             providers.append((name, provider_config))
-        local_config = root / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH
+        local_config = root / c.Infra.CODEMOD_CONFIG_RELPATH
         if local_config.is_file():
             providers = [
                 (name, local_config if name == root_name else provider_config)
@@ -924,10 +1058,10 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         return (
-            canonicalize_name(flext_infra.c.Infra.PKG_INFRA_UNDERSCORE),
+            canonicalize_name(c.Infra.PKG_INFRA_UNDERSCORE),
             (
-                flext_infra.FlextInfraConfig.ssot_config_dir().parent
-                / flext_infra.c.Infra.CODEMOD_CONFIG_RELPATH
+                FlextInfraConfig.ssot_config_dir().parent
+                / c.Infra.CODEMOD_CONFIG_RELPATH
             ).resolve(),
         )
 
@@ -968,9 +1102,9 @@ class FlextInfraUtilitiesCodemodRules(
                 provider, provider_config, documents=documents
             )
             if parsed.failure:
-                return flext_infra.r[t.Infra.CodemodCatalogRead].from_failure(parsed)
+                return r[t.Infra.CodemodCatalogRead].from_failure(parsed)
             observed = reads[key] = (parsed.value, documents)
-        return flext_infra.r[t.Infra.CodemodCatalogRead].ok(observed)
+        return r[t.Infra.CodemodCatalogRead].ok(observed)
 
     @classmethod
     def _provider_catalog(
@@ -996,10 +1130,10 @@ class FlextInfraUtilitiesCodemodRules(
             else cls._read_catalog(catalogs, provider, provider_config)
         )
         if read.failure:
-            return flext_infra.r[Sequence[p.Infra.CodemodRule]].from_failure(read)
+            return r[Sequence[p.Infra.CodemodRule]].from_failure(read)
         if from_snapshot:
             catalogs[key] = read.value
-        return flext_infra.r[Sequence[p.Infra.CodemodRule]].ok(read.value[0])
+        return r[Sequence[p.Infra.CodemodRule]].ok(read.value[0])
 
     @classmethod
     def _provider_ruleset(
@@ -1018,7 +1152,7 @@ class FlextInfraUtilitiesCodemodRules(
         """
         provider, provider_config = source
         if parsed.failure:
-            return flext_infra.r[Sequence[p.Infra.CodemodRuleset]].from_failure(parsed)
+            return r[Sequence[p.Infra.CodemodRuleset]].from_failure(parsed)
         elected: list[str] = []
         fixable: list[str] = []
         for rule in parsed.value:
@@ -1028,19 +1162,17 @@ class FlextInfraUtilitiesCodemodRules(
             if previous is not None:
                 conflict = cls._existing_rule_conflict(previous, rule, provider)
                 if conflict is not None:
-                    return flext_infra.r[Sequence[p.Infra.CodemodRuleset]].fail(
-                        conflict
-                    )
+                    return r[Sequence[p.Infra.CodemodRuleset]].fail(conflict)
                 continue
             selected[rule.id] = rule
             elected.append(rule.id)
             if rule.fixable:
                 fixable.append(rule.id)
-        if not elected and provider != flext_infra.c.Infra.CODEMOD_GENERATED_PROVIDER:
-            return flext_infra.r[Sequence[p.Infra.CodemodRuleset]].ok(())
-        return flext_infra.r[Sequence[p.Infra.CodemodRuleset]].ok(
+        if not elected and provider != c.Infra.CODEMOD_GENERATED_PROVIDER:
+            return r[Sequence[p.Infra.CodemodRuleset]].ok(())
+        return r[Sequence[p.Infra.CodemodRuleset]].ok(
             (
-                flext_infra.m.Infra.CodemodRuleset(
+                m.Infra.CodemodRuleset(
                     provider=provider,
                     config=provider_config,
                     rule_ids=tuple(elected),
@@ -1069,7 +1201,7 @@ class FlextInfraUtilitiesCodemodRules(
         provider_order: list[str] = []
         for provider, provider_config in providers:
             if provider in provider_order:
-                return flext_infra.r[p.Infra.CodemodRulePlan].fail(
+                return r[p.Infra.CodemodRulePlan].fail(
                     f"codemod provider declared more than once: {provider}",
                 )
             provider_order.append(provider)
@@ -1081,15 +1213,12 @@ class FlextInfraUtilitiesCodemodRules(
                 runtime_closure,
             )
             if ruleset.failure:
-                return flext_infra.r[p.Infra.CodemodRulePlan].from_failure(ruleset)
+                return r[p.Infra.CodemodRulePlan].from_failure(ruleset)
             rulesets.extend(ruleset.value)
         if not selected:
-            return flext_infra.r[p.Infra.CodemodRulePlan].fail(
-                "no catalog rules in scope",
-                error_code=flext_infra.c.ErrorCode.NOT_FOUND,
-            )
-        return flext_infra.r[p.Infra.CodemodRulePlan].ok(
-            flext_infra.m.Infra.CodemodRulePlan.model_validate({
+            return r[p.Infra.CodemodRulePlan].fail("no ast-grep rules discovered")
+        return r[p.Infra.CodemodRulePlan].ok(
+            m.Infra.CodemodRulePlan.model_validate({
                 "provider_order": (tuple(provider_order)),
                 "rules": (tuple(selected.values())),
                 "rulesets": (tuple(rulesets)),
@@ -1112,31 +1241,29 @@ class FlextInfraUtilitiesCodemodRules(
 
         """
         parsed_config = FlextInfraUtilitiesCodemodRules._provider_document(
-            config.read_text(encoding=flext_infra.c.DEFAULT_ENCODING),
+            config.read_text(encoding=c.DEFAULT_ENCODING),
         )
         if parsed_config.failure:
-            return flext_infra.r[Sequence[p.Infra.CodemodRule]].from_failure(
-                parsed_config
-            )
-        raw_dirs = parsed_config.value.get(flext_infra.c.Infra.CODEMOD_RULE_DIRS_KEY)
+            return r[Sequence[p.Infra.CodemodRule]].from_failure(parsed_config)
+        raw_dirs = parsed_config.value.get(c.Infra.CODEMOD_RULE_DIRS_KEY)
         if not isinstance(raw_dirs, Sequence) or isinstance(raw_dirs, str):
-            return flext_infra.r[Sequence[p.Infra.CodemodRule]].fail(
+            return r[Sequence[p.Infra.CodemodRule]].fail(
                 f"codemod config ruleDirs must be a sequence: {config}",
             )
         sources: list[tuple[Path, str]] = []
         config_root = config.parent.resolve()
         for raw_dir in raw_dirs:
             if not isinstance(raw_dir, str) or not raw_dir.strip():
-                return flext_infra.r[Sequence[p.Infra.CodemodRule]].fail(
+                return r[Sequence[p.Infra.CodemodRule]].fail(
                     f"codemod config has invalid ruleDirs entry: {config}",
                 )
             rule_dir = (config_root / raw_dir).resolve()
             if not rule_dir.is_relative_to(config_root):
-                return flext_infra.r[Sequence[p.Infra.CodemodRule]].fail(
+                return r[Sequence[p.Infra.CodemodRule]].fail(
                     f"codemod ruleDirs escapes provider root: {rule_dir}",
                 )
             if not rule_dir.is_dir():
-                return flext_infra.r[Sequence[p.Infra.CodemodRule]].fail(
+                return r[Sequence[p.Infra.CodemodRule]].fail(
                     f"codemod ruleDirs entry is missing: {rule_dir}",
                 )
             sources.extend(cls._catalog_file_sources(rule_dir))
@@ -1145,9 +1272,9 @@ class FlextInfraUtilitiesCodemodRules(
         if documents is not None and cached.success:
             documents.update(cached.value[1])
         return (
-            flext_infra.r[Sequence[p.Infra.CodemodRule]].from_failure(cached)
+            r[Sequence[p.Infra.CodemodRule]].from_failure(cached)
             if cached.failure
-            else flext_infra.r[Sequence[p.Infra.CodemodRule]].ok(cached.value[0])
+            else r[Sequence[p.Infra.CodemodRule]].ok(cached.value[0])
         )
 
     @staticmethod
@@ -1169,7 +1296,7 @@ class FlextInfraUtilitiesCodemodRules(
                 continue
             with closing(u.Cli.atomic_iter_binary_file(resource)) as chunks:
                 content = b"".join(chunks)
-            sources.append((resource, content.decode(flext_infra.c.DEFAULT_ENCODING)))
+            sources.append((resource, content.decode(c.DEFAULT_ENCODING)))
         return sources
 
     @classmethod
@@ -1194,7 +1321,7 @@ class FlextInfraUtilitiesCodemodRules(
             Validated rules and their original parsed document inventory.
 
         """
-        result = flext_infra.r[
+        result = r[
             tuple[
                 Sequence[p.Infra.CodemodRule],
                 Mapping[Path, Sequence[t.JsonMapping]],
@@ -1226,7 +1353,7 @@ class FlextInfraUtilitiesCodemodRules(
         """
         rule_id = parsed_rule.get("id")
         if not isinstance(rule_id, str) or not rule_id.strip():
-            return flext_infra.r[tuple[str, str, tuple[int, ...]]].fail(
+            return r[tuple[str, str, tuple[int, ...]]].fail(
                 f"ast-grep rule document missing id: {resource}",
             )
         canonical = u.Cli.json_dumps(
@@ -1234,15 +1361,13 @@ class FlextInfraUtilitiesCodemodRules(
             sort_keys=True,
         )
         if canonical.failure:
-            return flext_infra.r[tuple[str, str, tuple[int, ...]]].from_failure(
-                canonical
-            )
+            return r[tuple[str, str, tuple[int, ...]]].from_failure(canonical)
         declared = cls._declared_expected(parsed_rule)
         if declared.failure:
-            return flext_infra.r[tuple[str, str, tuple[int, ...]]].fail(
+            return r[tuple[str, str, tuple[int, ...]]].fail(
                 f"{declared.error}: {resource}",
             )
-        return flext_infra.r[tuple[str, str, tuple[int, ...]]].ok(
+        return r[tuple[str, str, tuple[int, ...]]].ok(
             (rule_id, canonical.value, declared.value),
         )
 
@@ -1261,9 +1386,9 @@ class FlextInfraUtilitiesCodemodRules(
         """
         identity = cls._validated_rule_identity(parsed_rule, resource)
         if identity.failure:
-            return flext_infra.r[p.Infra.CodemodRule].from_failure(identity)
+            return r[p.Infra.CodemodRule].from_failure(identity)
         rule_id, canonical_json, declared_receipt = identity.value
-        metadata = parsed_rule.get(flext_infra.c.Infra.CODEMOD_RULE_METADATA_KEY)
+        metadata = parsed_rule.get(c.Infra.CODEMOD_RULE_METADATA_KEY)
         declared_metadata: t.JsonMapping = (
             metadata if isinstance(metadata, Mapping) else {}
         )
@@ -1302,31 +1427,25 @@ class FlextInfraUtilitiesCodemodRules(
             "module_absence": module_absence,
             "expected": declared_receipt[0] if declared_receipt else None,
             "owner": declared_metadata.get(
-                flext_infra.c.Infra.CODEMOD_RULE_OWNER_KEY,
+                c.Infra.CODEMOD_RULE_OWNER_KEY,
             ),
             "consumers_of": declared_metadata.get(
-                flext_infra.c.Infra.CODEMOD_RULE_CONSUMERS_OF_KEY,
+                c.Infra.CODEMOD_RULE_CONSUMERS_OF_KEY,
             ),
-            "enforce": declared_metadata.get(
-                flext_infra.c.Infra.CODEMOD_RULE_ENFORCE_KEY, []
-            ),
-            "disabled": parsed_rule.get(flext_infra.c.Infra.CODEMOD_RULE_SEVERITY_KEY)
-            == flext_infra.c.Infra.CODEMOD_RULE_SEVERITY_OFF,
+            "enforce": declared_metadata.get(c.Infra.CODEMOD_RULE_ENFORCE_KEY, []),
+            "disabled": parsed_rule.get(c.Infra.CODEMOD_RULE_SEVERITY_KEY)
+            == c.Infra.CODEMOD_RULE_SEVERITY_OFF,
             "partitioned": isinstance(
-                scope := declared_metadata.get(
-                    flext_infra.c.Infra.CODEMOD_SCOPE_METADATA_KEY
-                ),
+                scope := declared_metadata.get(c.Infra.CODEMOD_SCOPE_METADATA_KEY),
                 Mapping,
             )
-            and flext_infra.c.Infra.CODEMOD_SCOPE_PARTITION_KEY in scope,
-            "partition_of": declared_metadata.get(
-                flext_infra.c.Infra.CODEMOD_PARTITION_OF_KEY
-            ),
+            and c.Infra.CODEMOD_SCOPE_PARTITION_KEY in scope,
+            "partition_of": declared_metadata.get(c.Infra.CODEMOD_PARTITION_OF_KEY),
             "relocation": declared_metadata.get(
-                flext_infra.c.Infra.CODEMOD_RULE_RELOCATION_KEY,
+                c.Infra.CODEMOD_RULE_RELOCATION_KEY,
             ),
         })
-        return payload.map(flext_infra.m.Infra.CodemodRule.model_validate_json)
+        return payload.map(m.Infra.CodemodRule.model_validate_json)
 
     @classmethod
     def _parse_rules(
@@ -1345,22 +1464,18 @@ class FlextInfraUtilitiesCodemodRules(
         rules: list[p.Infra.CodemodRule] = []
         for resource, text in sources:
             parsed_documents = (
-                flext_infra.r[Sequence[t.JsonMapping]].ok(documents[resource])
+                r[Sequence[t.JsonMapping]].ok(documents[resource])
                 if documents is not None
                 else u.Cli.yaml_parse_documents(text)
             )
             if parsed_documents.failure:
-                return flext_infra.r[Sequence[p.Infra.CodemodRule]].from_failure(
-                    parsed_documents
-                )
+                return r[Sequence[p.Infra.CodemodRule]].from_failure(parsed_documents)
             for payload in parsed_documents.value:
                 validated = cls._validated_document_rule(provider, resource, payload)
                 if validated.failure:
-                    return flext_infra.r[Sequence[p.Infra.CodemodRule]].from_failure(
-                        validated
-                    )
+                    return r[Sequence[p.Infra.CodemodRule]].from_failure(validated)
                 rules.append(validated.value)
-        return flext_infra.r[Sequence[p.Infra.CodemodRule]].ok(tuple(rules))
+        return r[Sequence[p.Infra.CodemodRule]].ok(tuple(rules))
 
     @staticmethod
     def _declared_expected(
@@ -1381,21 +1496,21 @@ class FlextInfraUtilitiesCodemodRules(
             The resulting ``p.Result[tuple[int, ...]]``.
 
         """
-        metadata = document.get(flext_infra.c.Infra.CODEMOD_RULE_METADATA_KEY)
+        metadata = document.get(c.Infra.CODEMOD_RULE_METADATA_KEY)
         if metadata is None:
-            return flext_infra.r[tuple[int, ...]].ok(())
+            return r[tuple[int, ...]].ok(())
         if not isinstance(metadata, Mapping):
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 "ast-grep rule metadata must be a mapping",
             )
-        expected = metadata.get(flext_infra.c.Infra.CODEMOD_TEXT_KEY_EXPECTED)
+        expected = metadata.get(c.Infra.CODEMOD_TEXT_KEY_EXPECTED)
         if expected is None:
-            return flext_infra.r[tuple[int, ...]].ok(())
+            return r[tuple[int, ...]].ok(())
         if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
-            return flext_infra.r[tuple[int, ...]].fail(
+            return r[tuple[int, ...]].fail(
                 "ast-grep rule expected receipt must be a non-negative integer",
             )
-        return flext_infra.r[tuple[int, ...]].ok((expected,))
+        return r[tuple[int, ...]].ok((expected,))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesCodemodRules"]

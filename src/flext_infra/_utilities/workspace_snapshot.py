@@ -18,22 +18,22 @@ from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import ClassVar
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, c, e, p
+from flext_infra import c, config, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProjectDiscovery,
-    _rope,
+    FlextInfraUtilitiesPythonModel,
 )
-
-if TYPE_CHECKING:
-    from typing import ClassVar
-
-    from flext_infra import t
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
+)
 
 
 class FlextInfraUtilitiesWorkspaceSnapshot:
@@ -184,7 +184,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     for path in discover(
                         scope,
                         workspace_excluded_top_dirs=frozenset(
-                            flext_infra.config.Infra.codegen.source_scan_ignored
+                            config.Infra.codegen.source_scan_ignored
                         ),
                         source_project=project,
                     )
@@ -278,7 +278,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 root, project_roots, declared_files, original_root=original_root
             )
             project_context = (
-                _rope.FlextInfraUtilitiesRopeCore.workspace_overlay_project(
+                FlextInfraUtilitiesRopeCore.workspace_overlay_project(
                     root,
                     project_roots,
                     declared_files=declared_files,
@@ -320,7 +320,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     *(
                         project / name
                         for project in (root, *project_roots)
-                        for name in flext_infra.config.Infra.source_scan.roots
+                        for name in config.Infra.source_scan.roots
                     ),
                 )
                 if folder.is_dir()
@@ -420,8 +420,8 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 else before.mode
             )
             if mode is None:
-                mode = flext_infra.config.Infra.codegen.modes.file_default
-            declarations[path] = flext_infra.m.Infra.CodegenFilePlan(
+                mode = config.Infra.codegen.modes.file_default
+            declarations[path] = m.Infra.CodegenFilePlan(
                 project=owner,
                 path=path,
                 before=before,
@@ -453,14 +453,14 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         root = root.resolve()
         member_roots = tuple(dict.fromkeys(member.resolve() for member in members))
         project_context = (
-            _rope.FlextInfraUtilitiesRopeCore.workspace_overlay_project(root, (root,))
+            FlextInfraUtilitiesRopeCore.workspace_overlay_project(root, (root,))
             if source_project is None
             else source_project.source_view(
                 declared_files=None, additional_source_folders=None
             )
         )
         with project_context as project:
-            yield flext_infra.m.Infra.WorkspaceSnapshot(
+            yield m.Infra.WorkspaceSnapshot(
                 workspace_root=root,
                 members=member_roots,
                 engine=project,
@@ -524,7 +524,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 for path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
                     member,
                     workspace_excluded_top_dirs=frozenset(
-                        flext_infra.config.Infra.codegen.source_scan_ignored
+                        config.Infra.codegen.source_scan_ignored
                     ),
                     source_project=view,
                 )
@@ -595,7 +595,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             )
             ordered = (
                 identity,
-                *_rope.FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
+                *FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
                     (
                         *(cls._linearized(snapshot, parent) for parent in parents),
                         tuple(cls._object_identity(parent) for parent in parents),
@@ -647,7 +647,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         resource = None if module is None else module.get_resource()
         if resource is None:
             return f"builtins.{value.get_name()}"
-        name = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+        name = FlextInfraUtilitiesRopeRuntime.runtime_callable(
             "rope.base.libutils", "modname"
         )(resource)
         if not isinstance(name, str):
@@ -670,6 +670,9 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             ValueError: If the file lies outside every member.
 
         """
+        source = snapshot.sources.get(path)
+        if source is not None:
+            return source
         member = next(
             (root for root in (path, *path.parents) if root in snapshot.members),
             None,
@@ -679,21 +682,16 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             raise ValueError(msg)
         # Publication retains physical absence for planned additions; the
         # candidate byte read below still requires a source in the active view.
-        raw = snapshot.engine.source_bytes(path)
-        digest = hashlib.sha256(raw).hexdigest()
-        source = snapshot.sources.get(path)
-        if source is not None and source.digest == digest:
-            return source
         state = snapshot.engine.source_state(path, required=False)
-        source = flext_infra.m.Infra.WorkspaceSnapshotSource.model_validate({
+        raw = snapshot.engine.source_bytes(path)
+        source = m.Infra.WorkspaceSnapshotSource.model_validate({
             "path": (path),
             "state": (state),
-            "digest": digest,
+            "digest": (hashlib.sha256(raw).hexdigest()),
             "module": (cls._module_name(snapshot, path, member)),
             "member": (member),
             "text": (raw.decode(c.DEFAULT_ENCODING)),
         })
-        snapshot.import_edges.pop(path, None)
         snapshot.sources[path] = source
         return source
 
@@ -731,7 +729,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         owner = FlextInfraUtilitiesWorkspaceSnapshot
         if path not in snapshot.exports:
             owner.workspace_source(snapshot, path)
-            model = _utilities.FlextInfraUtilitiesPythonModel
+            model = FlextInfraUtilitiesPythonModel
             snapshot.exports[path] = (
                 model.python_model_exports(
                     model.python_model_module_at(
@@ -775,24 +773,28 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
     ) -> tuple[frozenset[str], frozenset[str]]:
         """Return the modules one source imports at runtime and only for typing.
 
-        Rope resolves aliases and distinguishes the typing branch from
-        runtime imports, including imports local to functions.
+        An import under ``if TYPE_CHECKING:`` is a typing edge; every other
+        import, function-local ones included, is a runtime edge. ``from X
+        import Y`` imports ``X`` and ``X.Y``; relative imports resolve against
+        the importing package. Only statement nodes can hold an import.
 
         Returns:
-            The runtime and exclusively static dependencies.
+            The runtime and the typing-only imported module names.
 
         """
-        module = cls.workspace_source(snapshot, path).module
         edges = snapshot.import_edges.get(path)
         if edges is not None:
             return edges
-        package = module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
+        module = cls.workspace_source(snapshot, path).module
+        base = module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
         engine = snapshot.engine
         resource = engine.get_resource(
             path.relative_to(Path(engine.root.real_path)).as_posix()
         )
-        index = engine.get_pymodule(resource).get_source_binding_index()
-        edges = index.import_dependencies(package)
+        source = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            engine.get_pymodule(resource)
+        )
+        edges = source.get_source_binding_index().import_dependencies(base)
         snapshot.import_edges[path] = edges
         return edges
 

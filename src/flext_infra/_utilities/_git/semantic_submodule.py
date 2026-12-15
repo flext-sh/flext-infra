@@ -12,21 +12,20 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import MutableMapping
-from typing import TYPE_CHECKING
+from collections.abc import Mapping, MutableMapping, Sequence
+from pathlib import Path
 
 from flext_cli import u
+from git import GitCommandError
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import p
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from pathlib import Path
+from flext_infra import c, m, p, r
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitRepo,
+    FlextInfraUtilitiesGitSemanticRefs,
+    FlextInfraUtilitiesGitWorktreeRoots,
+)
 
 
 class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
@@ -46,20 +45,14 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             repo.git.submodule(
-                flext_infra.c.MergeStrategy.UPDATE, "--init", "--", request.reference
+                c.MergeStrategy.UPDATE, "--init", "--", request.reference
             )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return flext_infra.r[p.Infra.GitBoolReport].fail(
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[p.Infra.GitBoolReport].fail(
                 f"could not initialize the governed gitlink {request.reference}: {exc}",
                 exception=exc,
             )
-        return flext_infra.r[p.Infra.GitBoolReport].ok(
-            flext_infra.m.Infra.GitBoolReport(value=True)
-        )
+        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
     def recorded_member_sources(
@@ -76,22 +69,22 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             One commit source per governed Python member.
 
         """
-        result = flext_infra.r[tuple[p.Infra.DependencyCommitSourceSpec, ...]]
+        result = r[tuple[p.Infra.DependencyCommitSourceSpec, ...]]
         members = cls._member_manifests(superproject_root)
         if members.failure:
             return result.from_failure(members)
         sources: list[p.Infra.DependencyCommitSourceSpec] = []
         for declaration, manifest in members.value:
-            recorded = _git.FlextInfraUtilitiesGitSemanticRefs.git_rev_parse(
-                flext_infra.m.Infra.GitCommitishRequest(
+            recorded = FlextInfraUtilitiesGitSemanticRefs.git_rev_parse(
+                m.Infra.GitCommitishRequest(
                     repo_root=superproject_root,
-                    commitish=f"{flext_infra.c.Infra.GIT_HEAD}:{declaration.path.as_posix()}",
+                    commitish=f"{c.Infra.GIT_HEAD}:{declaration.path.as_posix()}",
                 ),
             )
             if recorded.failure:
                 return result.from_failure(recorded)
             try:
-                source = flext_infra.m.Infra.DependencyCommitSourceSpec(
+                source = m.Infra.DependencyCommitSourceSpec(
                     distribution=manifest.name,
                     url=declaration.url,
                     commit=recorded.value.oid,
@@ -120,7 +113,7 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             Every back edge, sorted by dependent then dependency.
 
         """
-        result = flext_infra.r[tuple[p.Infra.DependencyEdgeSpec, ...]]
+        result = r[tuple[p.Infra.DependencyEdgeSpec, ...]]
         members = cls._member_manifests(superproject_root)
         if members.failure:
             return result.from_failure(members)
@@ -173,9 +166,7 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             )
         return result.ok(
             tuple(
-                flext_infra.m.Infra.DependencyEdgeSpec(
-                    dependent=dependent, dependency=dependency
-                )
+                m.Infra.DependencyEdgeSpec(dependent=dependent, dependency=dependency)
                 for dependent, dependency in back
             ),
         )
@@ -199,16 +190,13 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             Each governed Python member with its declared dependency facts.
 
         """
-        result = flext_infra.r[
+        result = r[
             tuple[
-                tuple[
-                    p.Infra.GitSubmoduleDeclaration,
-                    flext_infra.m.Infra.DependencyManifestSpec,
-                ],
+                tuple[p.Infra.GitSubmoduleDeclaration, m.Infra.DependencyManifestSpec],
                 ...,
             ]
         ]
-        declared = _git.FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
+        declared = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
             superproject_root
         )
         if declared.failure:
@@ -220,23 +208,21 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             if declaration.managed is False:
                 continue
             member_root = superproject_root / declaration.path
-            if not (member_root / flext_infra.c.Infra.GIT_DIR).exists():
+            if not (member_root / c.Infra.GIT_DIR).exists():
                 return result.fail(
                     "workspace member checkout is not materialized: "
                     f"{declaration.path.as_posix()}",
                 )
-            pyproject = member_root / flext_infra.c.PYPROJECT_FILENAME
+            pyproject = member_root / c.PYPROJECT_FILENAME
             if not pyproject.is_file():
                 continue
             payload = u.Cli.toml_mapping_from_text(
-                pyproject.read_text(encoding=flext_infra.c.DEFAULT_ENCODING),
+                pyproject.read_text(encoding=c.DEFAULT_ENCODING),
             )
             if payload is None:
                 return result.fail(f"{pyproject} is not valid TOML")
             try:
-                manifest = flext_infra.m.Infra.DependencyManifestSpec.model_validate(
-                    payload
-                )
+                manifest = m.Infra.DependencyManifestSpec.model_validate(payload)
             except ValueError as exc:
                 return result.fail(f"{pyproject}: {exc}", exception=exc)
             members.append((declaration, manifest))
@@ -257,11 +243,11 @@ class FlextInfraUtilitiesGitSemanticSubmodule(FlextInfraUtilitiesGitRepo):
             try:
                 names.add(canonicalize_name(Requirement(raw).name))
             except InvalidRequirement as exc:
-                return flext_infra.r[frozenset[str]].fail(
+                return r[frozenset[str]].fail(
                     f"invalid requirement {raw!r}: {exc}",
                     exception=exc,
                 )
-        return flext_infra.r[frozenset[str]].ok(frozenset(names))
+        return r[frozenset[str]].ok(frozenset(names))
 
     @staticmethod
     def _runtime_closure(

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import inspect
-from collections import Counter
 from collections.abc import (
     Callable,
     Iterator,
@@ -24,17 +23,27 @@ from typing import NamedTuple
 from flext_cli import cli, u
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import _pyproject, _rope
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesDependencyRequirements,
+    FlextInfraUtilitiesImportLaw,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectDocument
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
     FlextInfraUtilitiesRopeStructure,
-    _analysis,
+)
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisExports,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
@@ -196,17 +205,13 @@ class FlextInfraUtilitiesSemanticContracts(
         Returns:
             Authenticated rules from the packaged and elected project catalogues.
 
-        Raises:
-            ValueError: If a catalogue disappears, IDs collide, or ownership or
-                family declarations are invalid.
-
         """
         packaged = (
-            flext_infra.config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
+            config.ssot_config_dir().parent / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH
         )
         roots = dict.fromkeys((
             repository_root.resolve(),
-            *_utilities.FlextInfraUtilitiesProjectDiscovery.discover_rope_project_roots(
+            *FlextInfraUtilitiesProjectDiscovery.discover_rope_project_roots(
                 repository_root
             ),
         ))
@@ -223,12 +228,11 @@ class FlextInfraUtilitiesSemanticContracts(
         origins: MutableMapping[str, MutableSequence[Path]] = {}
         for catalogue, owner_root in catalogues:
             declared, state = (
-                FlextInfraUtilitiesSemanticContracts._extend_declared_contract_rules(
-                    catalogue,
-                    owner_root,
-                    rules,
+                FlextInfraUtilitiesSemanticContracts.declared_contract_catalog(
+                    catalogue, owner_root
                 )
             )
+            rules.extend(declared.rules)
             if catalogue_inputs is not None:
                 catalogue_inputs.append(state)
             if signature_additions is not None:
@@ -239,18 +243,29 @@ class FlextInfraUtilitiesSemanticContracts(
                 method_transfers.extend(declared.method_transfers)
             for identity in (
                 *(rule.id for rule in declared.rules),
+                *(rule.id for rule in declared.owned_paths),
                 *(item.id for item in declared.signature_additions),
                 *(item.id for item in declared.signature_removals),
                 *(item.id for item in declared.method_transfers),
             ):
                 origins.setdefault(identity, []).append(catalogue)
-        counts = Counter((
-            *(rule.id for rule in rules),
-            *(addition.id for addition in signature_additions or ()),
-            *(removal.id for removal in signature_removals or ()),
-            *(transfer.id for transfer in method_transfers or ()),
-        ))
-        duplicates = sorted(identity for identity, count in counts.items() if count > 1)
+        FlextInfraUtilitiesSemanticContracts._reject_duplicate_identities(origins)
+        FlextInfraUtilitiesSemanticContracts._reject_unknown_families(rules)
+        return tuple(rules)
+
+    @staticmethod
+    def _reject_duplicate_identities(
+        origins: Mapping[str, Sequence[Path]],
+    ) -> None:
+        """Fail on one identity declared by more than one catalogue.
+
+        Raises:
+            ValueError: Two catalogues declare the same identity.
+
+        """
+        duplicates = sorted(
+            identity for identity, resources in origins.items() if len(resources) > 1
+        )
         if duplicates:
             message = "duplicate Rope contract rule identities: " + "; ".join(
                 f"{identity} declared by "
@@ -258,19 +273,26 @@ class FlextInfraUtilitiesSemanticContracts(
                 for identity in duplicates
             )
             raise ValueError(message)
-        families = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()
+
+    @staticmethod
+    def _reject_unknown_families(rules: Sequence[p.Infra.RopeContractRule]) -> None:
+        """Fail when a rule names a facade family the package does not declare.
+
+        Raises:
+            ValueError: The rule declares an unknown family.
+
+        """
+        families = FlextInfraUtilitiesCodegenNamespace.facade_families()
         for rule in rules:
             unknown = set(rule.families).difference(families)
             if unknown:
                 message = f"{rule.id}: undeclared Rope contract families: {unknown}"
                 raise ValueError(message)
-        return tuple(rules)
 
     @staticmethod
-    def _extend_declared_contract_rules(
+    def declared_contract_catalog(
         catalogue: Path,
         owner_root: Path | None,
-        rules: MutableSequence[p.Infra.RopeContractRule],
     ) -> tuple[p.Infra.RopeContractRules, p.Cli.AtomicFileState]:
         """Decode one catalogue and admit only rules owned by its project.
 
@@ -299,7 +321,6 @@ class FlextInfraUtilitiesSemanticContracts(
                     f"{rule.id}: ownership transfer requires its project catalogue"
                 )
                 raise ValueError(message)
-            rules.append(rule)
         return declared, state
 
     @staticmethod
@@ -344,9 +365,9 @@ class FlextInfraUtilitiesSemanticContracts(
             Edits for the selected native contract rules.
 
         """
-        with (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_planned_source_view(workspace.rope_project, sources):
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_planned_source_view(
+            workspace.rope_project, sources
+        ):
             return cls._plan_contract_rules_in_view(
                 workspace, sources, rules, options=options
             )
@@ -455,7 +476,7 @@ class FlextInfraUtilitiesSemanticContracts(
             owner = FlextInfraUtilitiesSemanticDeclarationRelocation.contract_rule_root(
                 workspace.repository_root, rule, source_project=source_project
             )
-            layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(
+            layout = FlextInfraUtilitiesCodegenNamespace.layout(
                 owner, rope_project=source_project
             )
             if layout is None:
@@ -606,9 +627,9 @@ class FlextInfraUtilitiesSemanticContracts(
                     project,
                     transfer,
                     tuple(working),
-                    (
-                        _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
-                    ).source_member_resolver(project, sources={}),
+                    FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver(
+                        project, sources={}
+                    ),
                 )
                 if changes is not None:
                     cls._apply_contract_members(
@@ -635,14 +656,12 @@ class FlextInfraUtilitiesSemanticContracts(
             Native pattern and replacement pairs, without retaining the view.
 
         """
-        if not rule.defaulted_field or rule.annotation_member_source is not None:
-            if rule.variants:
-                _rope.FlextInfraRopeRestructure.validate_variants(rule)
-            return ((rule.pattern, rule.goal), *rule.variants.items())
         with project.source_view(
             declared_files=cls._contract_source_plans(project, sources, applied),
             additional_source_folders=None,
         ):
+            if rule.annotation_member_source is not None:
+                return ((rule.pattern, rule.goal),)
             return cls._field_contract_templates(
                 project,
                 rule,
@@ -744,9 +763,7 @@ class FlextInfraUtilitiesSemanticContracts(
         """
         if not applied:
             return project.source_plans
-        return (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_declared_sources(
+        return FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
             Path(project.root.real_path),
             (),
             {path: sources[path] for path in applied},
@@ -857,7 +874,7 @@ class FlextInfraUtilitiesSemanticContracts(
         for (
             selected_rule,
             selected_resources,
-        ) in _utilities.FlextInfraUtilitiesImportLaw.import_contract_routes(
+        ) in FlextInfraUtilitiesImportLaw.import_contract_routes(
             project, rule, resources, sources
         ):
 
@@ -994,9 +1011,7 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(message)
         root = Path(project.root.real_path).resolve()
         import_module = next(iter(import_modules))
-        plans = (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_declared_sources(
+        plans = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
             root,
             (),
             {Path(resource.real_path).resolve(): proposed},
@@ -1011,7 +1026,7 @@ class FlextInfraUtilitiesSemanticContracts(
             candidate_file = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 candidate_resource, Path(resource.real_path).resolve()
             )
-            imported = _rope.FlextInfraUtilitiesRopeImports.add_import(
+            imported = FlextInfraUtilitiesRopeImports.add_import(
                 candidate,
                 candidate_file,
                 import_module,
@@ -1308,22 +1323,22 @@ class FlextInfraUtilitiesSemanticContracts(
                 continue
             if any(relative.full_match(pattern) for pattern in rule.scope.ignores):
                 continue
-            owner = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+            owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 root, path, source_project=project
             )
             if owner is None:
                 continue
             distribution = distributions.get(owner)
             if distribution is None:
-                payload = (
-                    _pyproject.FlextInfraUtilitiesPyprojectDocument
-                ).pyproject_payload(owner / c.PYPROJECT_FILENAME)
+                payload = FlextInfraUtilitiesPyprojectDocument.pyproject_payload(
+                    owner / c.PYPROJECT_FILENAME
+                )
                 distribution = (
-                    _utilities.FlextInfraUtilitiesDependencyRequirements
-                ).distribution_identity(
-                    (
-                        _pyproject.FlextInfraUtilitiesPyprojectDocument
-                    ).project_name_from_payload(owner / c.PYPROJECT_FILENAME, payload)
+                    FlextInfraUtilitiesDependencyRequirements.distribution_identity(
+                        FlextInfraUtilitiesPyprojectDocument.project_name_from_payload(
+                            owner / c.PYPROJECT_FILENAME, payload
+                        )
+                    )
                 )
                 distributions[owner] = distribution
             module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -1877,7 +1892,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 if terminal is None:
                     message = f"{self.rule.id}: enum member has no native terminal"
                     raise ValueError(message)
-                if not FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+                if not FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                     (self.project, module, scope), text, first, self.sources
                 ):
                     message = f"{self.rule.id}: enum annotation binding is ambiguous"
@@ -2323,9 +2338,7 @@ class FlextInfraUtilitiesSemanticContracts(
             ).new_contents
             for package, name in sorted(planned[1]):
                 with self.project.source_view(
-                    declared_files=(
-                        _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-                    ).workspace_declared_sources(
+                    declared_files=FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
                         Path(self.project.root.real_path),
                         (),
                         {path: updated},
@@ -2333,7 +2346,7 @@ class FlextInfraUtilitiesSemanticContracts(
                     ),
                     additional_source_folders=None,
                 ):
-                    imported = _rope.FlextInfraUtilitiesRopeImports.add_import(
+                    imported = FlextInfraUtilitiesRopeImports.add_import(
                         self.project, resource, package, (name,), apply=False
                     )
                     if imported is not None:
@@ -2533,7 +2546,7 @@ class FlextInfraUtilitiesSemanticContracts(
                 )
                 raise ValueError(message)
             return False
-        return _utilities.FlextInfraUtilitiesImportLaw.import_contract_bindings(
+        return FlextInfraUtilitiesImportLaw.import_contract_bindings(
             project, rule, module, scope, match.get_region()[0]
         )
 
@@ -2566,7 +2579,7 @@ class FlextInfraUtilitiesSemanticContracts(
             identity = rule.implementation_owner
             if identity not in implementation_owners:
                 implementation_owners[identity] = (
-                    FlextInfraUtilitiesCodemodProject.implementation_owner_modules(
+                    FlextInfraUtilitiesRopeStructure.implementation_owner_modules(
                         project,
                         m.Infra.CodemodPrimitiveOwner(arg=identity),
                     )
@@ -3194,13 +3207,13 @@ class FlextInfraUtilitiesSemanticContracts(
             runtime.same_name(expected, actual) for expected in intrinsics[1]
         ):
             stable = all(
-                FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+                FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                     holder, closure, candidate, len(holder.source_code)
                 )
                 for candidate in dict.fromkeys((primary.partition(".")[0], primary))
             )
         else:
-            stable = FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+            stable = FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                 (project, holder, closure), primary, len(holder.source_code), sources
             )
         if not stable:
@@ -3403,7 +3416,7 @@ class FlextInfraUtilitiesSemanticContracts(
         holder = lexical.pyobject.get_module()
         callee = ast.unparse(node.func)
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(holder) or not all(
-            FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+            FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                 holder, lexical, candidate, len(holder.source_code)
             )
             for candidate in dict.fromkeys((callee.partition(".")[0], callee))
@@ -3427,7 +3440,7 @@ class FlextInfraUtilitiesSemanticContracts(
             raise ValueError(failure)
         module = lexical.pyobject.get_module()
         if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module) or not (
-            FlextInfraUtilitiesCodemodProject.stable_binding_chain(
+            FlextInfraUtilitiesRopeStructure.stable_binding_chain(
                 (project, module, lexical),
                 ast.unparse(node),
                 len(module.source_code),
@@ -3547,13 +3560,11 @@ class FlextInfraUtilitiesSemanticContracts(
         if not parts:
             return False
         family = (
-            _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+            FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
                 f"{parts[0]}.py",
             )
             if len(parts) == 1
-            else (
-                _utilities.FlextInfraUtilitiesCodegenNamespace
-            ).facade_family_of_directory(
+            else FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
                 parts[0],
             )
         )
@@ -3594,7 +3605,7 @@ class FlextInfraUtilitiesSemanticContracts(
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         tree = module.get_ast()
-        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         nodes: MutableMapping[tuple[type[ast.AST], int], ast.AST] = {
             (type(node), runtime.source_offset(module.source_code, node)): node
             for node in ast.walk(tree)
@@ -3861,9 +3872,10 @@ class FlextInfraUtilitiesSemanticContracts(
             target = assignment.target
         if not isinstance(target, ast.Name):
             return None
-        if target.id in (
-            _analysis.FlextInfraUtilitiesRopeAnalysisExports
-        ).public_export_names_source(module):
+        if (
+            target.id
+            in FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(module)
+        ):
             return None
         return target
 

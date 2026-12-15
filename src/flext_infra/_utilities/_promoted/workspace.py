@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
-from flext_cli import e
-
-import flext_infra
-from flext_infra import _utilities, c, m
+from flext_infra import c, m, settings
+from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,29 +22,15 @@ if TYPE_CHECKING:
 class FlextInfraUtilitiesPromotedWorkspace:
     """Resolve the owner workspace; every repository fact arrives as a spec."""
 
-    class PromotedRegistryError(e.ValidationError):
-        """Raised when promoted command metadata or invocation is invalid."""
-
-        _default_error_code: ClassVar[str] = "PROMOTED_REGISTRY_ERROR"
-
-    class PromotedMissingHeaderError(PromotedRegistryError):
-        """Raised when a file carries no ``[tool.flext.command]`` header at all.
-
-        A file without a header is not a promoted command; a present but invalid
-        header is a defect, so the two never share an exception type.
-        """
-
-        _default_error_code: ClassVar[str] = "PROMOTED_MISSING_HEADER"
-
-    @classmethod
-    def promoted_fail(cls, template: str, **fields: t.Scalar | Path) -> NoReturn:
+    @staticmethod
+    def promoted_fail(template: str, **fields: t.Scalar | Path) -> NoReturn:
         """Raise the promoted registry error rendered from one message template.
 
         Raises:
             PromotedRegistryError: Always.
 
         """
-        raise cls.PromotedRegistryError(template.format(**fields))
+        raise c.Infra.PromotedRegistryError(template.format(**fields))
 
     @staticmethod
     def promoted_find_owner_root(start: Path) -> Path | None:
@@ -78,9 +62,7 @@ class FlextInfraUtilitiesPromotedWorkspace:
         return m.Infra.PromotedWorkspaceSpec(
             root=root,
             scripts=root / c.Infra.DIR_SCRIPTS,
-            local_python=(
-                _utilities.FlextInfraUtilitiesProjectDiscovery
-            ).runtime_python(root),
+            local_python=FlextInfraUtilitiesProjectDiscovery.runtime_python(root),
         )
 
     @classmethod
@@ -104,7 +86,7 @@ class FlextInfraUtilitiesPromotedWorkspace:
         active = Path(sys.executable)
         expected = active
         if (
-            not (flext_infra.settings.Infra.virtual_env and active.exists())
+            not (settings.Infra.virtual_env and active.exists())
             and spec.local_python.exists()
         ):
             expected = spec.local_python
@@ -133,10 +115,9 @@ class FlextInfraUtilitiesPromotedWorkspace:
 
         """
         if (
-            flext_infra.settings.Infra.flext_command_dispatched
+            settings.Infra.flext_command_dispatched
             != c.Infra.PromotedSelector.DISPATCHED
-            or flext_infra.settings.Infra.flext_command_path
-            != str(Path(script_file).resolve())
+            or settings.Infra.flext_command_path != str(Path(script_file).resolve())
         ):
             sys.stderr.write(c.Infra.PromotedMessage.NOT_DISPATCHED)
             raise SystemExit(c.Infra.ScriptExitCode.USAGE)

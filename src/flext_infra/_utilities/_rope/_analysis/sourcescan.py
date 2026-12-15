@@ -11,13 +11,14 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
-import ast
 from collections.abc import MutableMapping, Sequence
 from functools import cache
 from typing import ClassVar
 
-from flext_infra import _utilities, c, p, t
-from flext_infra._utilities import _rope
+from rope.base import ast
+
+from flext_infra import c, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
@@ -102,7 +103,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 TypeError: If rope's untyped parser returns no expression tree.
 
             """
-            tree = _rope.FlextInfraRopeNativeProject.parse_source(source, mode="eval")
+            tree = ast.parse(source, mode="eval")
             if not isinstance(tree, ast.Expression):  # untyped rope boundary
                 msg = "rope parser returned no expression tree"
                 raise TypeError(msg)
@@ -195,7 +196,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 The parsed module.
 
             """
-            return _rope.FlextInfraRopeNativeProject.parse_source(source, filename=filename)
+            return ast.parse(source, filename=filename)
 
     @staticmethod
     def module_class_base_names(
@@ -351,9 +352,9 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
             name, class_metadata=name == c.Infra.DUNDER_ALL
         )
         if not values and name == c.Infra.DUNDER_ALL:
-            return (
-                _utilities.FlextInfraUtilitiesPythonModel
-            ).python_model_exports_source(source_module.source_code)
+            return FlextInfraUtilitiesPythonModel.python_model_exports_source(
+                source_module.source_code
+            )
         return () if values is None else values
 
     @staticmethod
@@ -638,7 +639,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
         values = getattr(node, "values", ()) or ()
         entries: list[tuple[str, Sequence[str]]] = []
         refs: list[str] = []
-        for key_node, value_node in zip(keys, values, strict=False):
+        for key_node, value_node in zip(keys, values, strict=True):
             if key_node is None:
                 if FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_node(value_node):
                     ref_name = FlextInfraUtilitiesRopeAnalysisAstHelpers.name_of(

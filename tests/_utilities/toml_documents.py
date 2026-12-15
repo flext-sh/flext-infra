@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra import _typings, config, u
+from flext_infra import config, u
 from tests import c, p, r, t, tm
 
 
@@ -94,9 +94,7 @@ class TestsFlextInfraUtilitiesToml:
             The resulting ``t.JsonMapping``.
 
         """
-        result: t.JsonMapping = (
-            _typings.FlextInfraTypesAdapters.MAPPING.validate_python(value)
-        )
+        result: t.JsonMapping = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(value)
         return result
 
     @staticmethod
@@ -276,9 +274,7 @@ class TestsFlextInfraUtilitiesToml:
             The resulting ``Sequence[str]``.
 
         """
-        result: Sequence[str] = (
-            _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(value)
-        )
+        result: Sequence[str] = t.Infra.STR_SEQ_ADAPTER.validate_python(value)
         return result
 
     @staticmethod

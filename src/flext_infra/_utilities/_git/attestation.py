@@ -13,19 +13,23 @@ import shutil
 import sys
 import tempfile
 from base64 import b64decode
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 from flext_cli import u
+from git import GitError
 
-import flext_infra
-from flext_infra import _utilities, c, p
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitAttestationEvidence
-
-if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+from flext_infra import c, m, p, r, settings
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesRuntimeOwner,
+)
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitAttestationEvidence,
+    FlextInfraUtilitiesGitSemanticIdentity,
+)
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
@@ -34,104 +38,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     _SIGNING_FORMAT_OPTION: ClassVar[str] = (
         f"{c.Infra.GIT_CONFIG_SIGNING_FORMAT}={c.Infra.GATE_ATTESTATION_SIGNING_FORMAT}"
     )
-
-    @classmethod
-    def git_gate_signing_identity(
-        cls,
-        repo_root: Path,
-    ) -> p.Result[p.Infra.GateSigningIdentity]:
-        """Read gpg.format, user.signingkey, the allowed signers and user.email.
-
-        Only native ``git config`` reads run; no key or signing program is
-        invoked. Gate attestation accepts SSH signing only.
-
-        Returns:
-            The validated identity, or a failure naming the missing or invalid
-            native Git setting.
-
-        """
-        root = repo_root.expanduser().resolve()
-        required = (
-            c.Infra.GIT_CONFIG_SIGNING_KEY,
-            c.Infra.GIT_CONFIG_ALLOWED_SIGNERS,
-            c.Infra.GIT_CONFIG_USER_EMAIL,
-        )
-        read = _git.FlextInfraUtilitiesGitSemanticPaths.git_config_values(
-            root, (c.Infra.GIT_CONFIG_SIGNING_FORMAT, *required)
-        )
-        if read.failure:
-            return flext_infra.r[p.Infra.GateSigningIdentity].from_failure(read)
-        values = read.value
-        signing_format = values.get(c.Infra.GIT_CONFIG_SIGNING_FORMAT)
-        if signing_format != c.Infra.GATE_ATTESTATION_SIGNING_FORMAT:
-            return flext_infra.r[p.Infra.GateSigningIdentity].fail(
-                "gate attestation requires native Git setting "
-                f"{c.Infra.GIT_CONFIG_SIGNING_FORMAT}="
-                f"{c.Infra.GATE_ATTESTATION_SIGNING_FORMAT}; "
-                f"found {signing_format or 'unset'}",
-            )
-        for key in required:
-            if not values.get(key):
-                return flext_infra.r[p.Infra.GateSigningIdentity].fail(
-                    f"gate attestation requires native Git setting {key}; it is unset",
-                )
-        signing_key, allowed, email = (values[key] for key in required)
-        inline = cls._signing_key_inline(root, signing_key)
-        if inline.failure:
-            return flext_infra.r[p.Infra.GateSigningIdentity].from_failure(inline)
-        allowed_path = cls._config_path(root, allowed)
-        if not allowed_path.is_file():
-            return flext_infra.r[p.Infra.GateSigningIdentity].fail(
-                f"native Git setting {c.Infra.GIT_CONFIG_ALLOWED_SIGNERS} names a "
-                f"missing file: {allowed_path}",
-            )
-        return flext_infra.r[p.Infra.GateSigningIdentity].ok(
-            flext_infra.m.Infra.GateSigningIdentity(
-                repo_root=root,
-                signing_key=signing_key,
-                inline_public_key=inline.value,
-                allowed_signers_path=allowed_path,
-                email=email,
-            ),
-        )
-
-    @classmethod
-    def _signing_key_inline(cls, root: Path, signing_key: str) -> p.Result[bool]:
-        """Validate the user.signingkey reference: inline key or key file.
-
-        Returns:
-            Whether the reference is an inline public key, or a failure naming
-            the malformed key or missing key file.
-
-        """
-        if not signing_key.startswith(c.Infra.SSH_INLINE_KEY_PREFIXES):
-            path = cls._config_path(root, signing_key)
-            if path.is_file():
-                return flext_infra.r[bool].ok(value=False)
-            return flext_infra.r[bool].fail(
-                f"native Git setting {c.Infra.GIT_CONFIG_SIGNING_KEY} names a "
-                f"missing key file: {path}",
-            )
-        try:
-            cls._validate_inline_ssh_key(signing_key)
-        except ValueError as error:
-            return flext_infra.r[bool].fail(
-                f"native Git setting {c.Infra.GIT_CONFIG_SIGNING_KEY} "
-                "declares a malformed SSH public key",
-                exception=error,
-            )
-        return flext_infra.r[bool].ok(value=True)
-
-    @staticmethod
-    def _config_path(root: Path, value: str) -> Path:
-        """Resolve one native path setting against the repository root.
-
-        Returns:
-            The absolute path the setting names.
-
-        """
-        path = Path(value).expanduser()
-        return path if path.is_absolute() else root / path
 
     @classmethod
     def git_signing_identity(
@@ -151,17 +57,15 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         for key in c.Infra.GIT_SIGNING_CONFIGURATION_KEYS:
             observed = cls._signing_config_observation(root, key)
             if observed.failure:
-                return flext_infra.r[p.Infra.GitSigningIdentityReport].from_failure(
-                    observed
-                )
+                return r[p.Infra.GitSigningIdentityReport].from_failure(observed)
             observations.append(observed.value)
         signing_format, signing_key, allowed_signers = observations
         if any(item.value is not None and not item.value for item in observations):
-            return flext_infra.r[p.Infra.GitSigningIdentityReport].fail(
+            return r[p.Infra.GitSigningIdentityReport].fail(
                 "native Git signing configuration declares an empty reference",
             )
         if signing_format.value not in {None, "openpgp", "x509", "ssh"}:
-            return flext_infra.r[p.Infra.GitSigningIdentityReport].fail(
+            return r[p.Infra.GitSigningIdentityReport].fail(
                 "native Git signing configuration declares an unsupported format",
             )
         key = signing_key.value
@@ -172,12 +76,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             try:
                 cls._validate_inline_ssh_key(key)
             except ValueError as error:
-                return flext_infra.r[p.Infra.GitSigningIdentityReport].fail(
+                return r[p.Infra.GitSigningIdentityReport].fail(
                     "native Git signing configuration declares a malformed public key",
                     exception=error,
                 )
-        return flext_infra.r[p.Infra.GitSigningIdentityReport].ok(
-            flext_infra.m.Infra.GitSigningIdentityReport.model_validate({
+        return r[p.Infra.GitSigningIdentityReport].ok(
+            m.Infra.GitSigningIdentityReport.model_validate({
                 "repo_root": (root),
                 "signing_format": (signing_format.value),
                 "key_path": (
@@ -220,14 +124,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         """
         query = u.Cli.run(
             ("git", "config", "get", "--null", "--show-origin", "--show-scope", key),
-            flext_infra.m.Cli.RunRequest(check=False, cwd=root),
+            m.Cli.RunRequest(check=False, cwd=root),
         )
         if query.failure:
-            return flext_infra.r[p.Infra.GitSigningConfigObservation].from_failure(
-                query
-            )
+            return r[p.Infra.GitSigningConfigObservation].from_failure(query)
         output = query.value
-        process = flext_infra.m.Cli.ProcessOutcome.model_validate(
+        process = m.Cli.ProcessOutcome.model_validate(
             output.outcome,
             from_attributes=True,
         )
@@ -244,13 +146,13 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             scope = origin = value = None
         elif not u.Cli.process_succeeded(process):
             if not output.stderr:
-                return flext_infra.r[p.Infra.GitSigningConfigObservation].fail(
+                return r[p.Infra.GitSigningConfigObservation].fail(
                     f"native Git signing query failed: {key}; "
                     f"raw_return_code={process.raw_return_code}; "
                     f"timed_out={process.timed_out}; "
                     f"forwarded_signal={process.forwarded_signal}",
                 )
-            return flext_infra.r[p.Infra.GitSigningConfigObservation].fail(
+            return r[p.Infra.GitSigningConfigObservation].fail(
                 output.stderr,
             )
         else:
@@ -258,12 +160,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 case [scope, origin, value, ""] if scope and origin:
                     pass
                 case _:
-                    return flext_infra.r[p.Infra.GitSigningConfigObservation].fail(
+                    return r[p.Infra.GitSigningConfigObservation].fail(
                         "native Git signing configuration returned "
                         "malformed origin data",
                     )
-        return flext_infra.r[p.Infra.GitSigningConfigObservation].ok(
-            flext_infra.m.Infra.GitSigningConfigObservation(
+        return r[p.Infra.GitSigningConfigObservation].ok(
+            m.Infra.GitSigningConfigObservation(
                 key=key,
                 scope=scope,
                 origin=origin,
@@ -293,17 +195,17 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         root = request.repository_root.resolve()
         phase = request.phase
         gates = request.gates or ",".join(
-            _utilities.FlextInfraUtilitiesBase.selected_check_gates(
+            FlextInfraUtilitiesBase.selected_check_gates(
                 inputs.spec.make, c.Infra.CheckGateSet.CHECK, phase=phase
             )
         )
         if not gates:
-            return flext_infra.r[p.Infra.GateCaptureReport].fail(
+            return r[p.Infra.GateCaptureReport].fail(
                 "no active check gates remain in the selected context",
             )
         directory = inputs.spec.make.gate_receipts_directory
         if directory.is_absolute() or ".." in directory.parts:
-            return flext_infra.r[p.Infra.GateCaptureReport].fail(
+            return r[p.Infra.GateCaptureReport].fail(
                 "gate receipts directory must remain repository-relative",
             )
         started = datetime.now(tz=UTC)
@@ -332,7 +234,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 else ()
             ),
         )
-        native_request = flext_infra.m.Infra.RunCommand.model_validate(
+        native_request = m.Infra.RunCommand.model_validate(
             {
                 "repository_root": root,
                 "gates": gates,
@@ -341,11 +243,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             },
         )
         begun = cls.git_begin_gate_capture(
-            flext_infra.m.Infra.GateCaptureBeginRequest(
+            m.Infra.GateCaptureBeginRequest(
                 repository_root=root,
                 gate=c.Infra.VERB_CHECK,
                 command=command,
-                intent=flext_infra.m.Infra.GateExecutionIntent(
+                intent=m.Infra.GateExecutionIntent(
                     phase=phase,
                     requested_gates=tuple(native_request.gates),
                 ),
@@ -354,7 +256,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             inputs=inputs,
         )
         if begun.failure:
-            return flext_infra.r[p.Infra.GateCaptureReport].from_failure(begun)
+            return r[p.Infra.GateCaptureReport].from_failure(begun)
         started_capture = begun.value
         u.Cli.atomic_write_text_file(
             report_root / c.Infra.GATE_CAPTURE_START_FILENAME,
@@ -362,7 +264,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         ).unwrap()
         native = u.Cli.run(
             command,
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 check=False,
                 output=c.Cli.ProcessOutputMode.FILE,
                 output_file=report_root / "execution.log",
@@ -375,14 +277,14 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                             report_root / c.Infra.CHECK_PROFILE_FILENAME
                         )
                     }
-                    if flext_infra.settings.Infra.profile
+                    if settings.Infra.profile
                     else None
                 ),
             ),
         ).map(lambda output: output.outcome)
         if native.failure:
-            return flext_infra.r[p.Infra.GateCaptureReport].from_failure(native)
-        process = flext_infra.m.Cli.ProcessOutcome.model_validate(
+            return r[p.Infra.GateCaptureReport].from_failure(native)
+        process = m.Cli.ProcessOutcome.model_validate(
             native.value, from_attributes=True
         )
         report_paths = tuple(
@@ -400,7 +302,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             ),
         ).unwrap()
         return cls.git_finish_gate_capture(
-            flext_infra.m.Infra.GateCaptureFinishRequest.model_validate({
+            m.Infra.GateCaptureFinishRequest.model_validate({
                 "started": (started_capture),
                 "process": (process),
                 "reports": (reports),
@@ -427,7 +329,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         repo = cls._repo(root)
-        deadline = flext_infra.settings.Infra.git_command_timeout_seconds
+        deadline = settings.Infra.git_command_timeout_seconds
         source = Path(str(repo.working_tree_dir)) / str(
             repo.git.rev_parse(
                 c.Infra.GIT_PATH_OPTION,
@@ -472,7 +374,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                     c.Infra.GIT_STATUS_IGNORE_SUBMODULES_NONE,
                     c.Infra.GIT_STATUS_UNTRACKED_ALL,
                     c.Infra.GIT_STATUS_NUL_OPTION,
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ),
             )
         base = Path(str(repo.working_tree_dir))
@@ -501,12 +403,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         try:
-            return flext_infra.r[tuple[str, bool]].ok((
+            return r[tuple[str, bool]].ok((
                 cls._candidate_tree(root),
                 cls._submodules_dirty(root),
             ))
-        except (_git.FlextInfraGitNative.git.GitError, OSError, ValueError) as exc:
-            return flext_infra.r[tuple[str, bool]].fail(
+        except (GitError, OSError, ValueError) as exc:
+            return r[tuple[str, bool]].fail(
                 f"worktree observation failed: {exc}", exception=exc
             )
 
@@ -546,26 +448,26 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         root = request.repository_root
-        identity = _git.FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=root),
+        identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+            m.Infra.GitRepoRequest(repo_root=root),
             include_status=False,
         )
         # A path with no ``.git`` entry up its tree is not a repository: the capture
         # needs no Git identity there and records the issue. Any other identity
         # failure (corrupt gitfile, git missing, registry disagreement) fails it.
         if identity.failure and cls._has_git_entry(root):
-            return flext_infra.r[p.Infra.GateCaptureStart].from_failure(identity)
+            return r[p.Infra.GateCaptureStart].from_failure(identity)
         policy = c.Infra.GateAcceptancePolicy(inputs.spec.make.gate_acceptance_policy)
         born = identity.success and identity.value.head_oid is not None
         observed = (
             cls._worktree_observation(root)
             if born
-            else flext_infra.r[tuple[str, bool]].ok(("", False))
+            else r[tuple[str, bool]].ok(("", False))
         )
         if observed.failure:
-            return flext_infra.r[p.Infra.GateCaptureStart].from_failure(observed)
+            return r[p.Infra.GateCaptureStart].from_failure(observed)
         tree, dirty = observed.value
-        capture = flext_infra.m.Infra.GateCaptureStart.model_validate({
+        capture = m.Infra.GateCaptureStart.model_validate({
             "repository_root": (root),
             "gate": (request.gate),
             "command": (request.command),
@@ -589,7 +491,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             "policy_digest": (f"sha256:{u.Cli.sha256_content(policy)}"),
             "started_at": (datetime.now(tz=UTC).isoformat()),
         })
-        return flext_infra.r[p.Infra.GateCaptureStart].ok(capture)
+        return r[p.Infra.GateCaptureStart].ok(capture)
 
     @staticmethod
     def _gate_capture_context_digest(
@@ -614,15 +516,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             )
             for source in inputs.sources
         )
-        inside_git = (
-            (_git.FlextInfraUtilitiesGitSemanticIdentity)
-            .git_is_inside_work_tree(
-                flext_infra.m.Infra.GitRepoRequest(repo_root=repository_root),
-            )
-            .unwrap()
-        )
+        inside_git = FlextInfraUtilitiesGitSemanticIdentity.git_is_inside_work_tree(
+            m.Infra.GitRepoRequest(repo_root=repository_root),
+        ).unwrap()
         runtime_root = (
-            _utilities.FlextInfraUtilitiesRuntimeOwner.runtime_owner_root(
+            FlextInfraUtilitiesRuntimeOwner.runtime_owner_root(
                 repository_root,
             ).unwrap()
             if inside_git.value
@@ -667,8 +565,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         """
         started = request.started
         root = started.repository_root
-        after = _git.FlextInfraUtilitiesGitSemanticIdentity.git_identity(
-            flext_infra.m.Infra.GitRepoRequest(repo_root=root),
+        after = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+            m.Infra.GitRepoRequest(repo_root=root),
             include_status=False,
         )
         issue: str | None = None
@@ -704,12 +602,12 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                     receipt,
                     captured.value.model_dump_json(round_trip=True) + "\n",
                 ).unwrap()
-        result = flext_infra.m.Infra.GateCaptureReport.model_validate({
+        result = m.Infra.GateCaptureReport.model_validate({
             "process": (request.process),
             "receipt": (receipt),
             "issues": (
                 (
-                    flext_infra.m.Infra.Issue(
+                    m.Infra.Issue(
                         file=str(root),
                         line=0,
                         column=0,
@@ -728,7 +626,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             request.report_root / c.Infra.GATE_CAPTURE_RESULT_FILENAME,
             result.model_dump_json(round_trip=True) + "\n",
         ).unwrap()
-        return flext_infra.r[p.Infra.GateCaptureReport].ok(result)
+        return r[p.Infra.GateCaptureReport].ok(result)
 
     @staticmethod
     def git_capture_report_bindings(
@@ -750,17 +648,17 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 .content
             )
             if content is None:
-                return flext_infra.r[tuple[p.Infra.GateReportEvidence, ...]].fail(
+                return r[tuple[p.Infra.GateReportEvidence, ...]].fail(
                     f"required original checker report has no captured bytes: {path}",
                 )
             reports.append(
-                flext_infra.m.Infra.GateReportEvidence(
+                m.Infra.GateReportEvidence(
                     path=path.relative_to(root),
                     digest=f"sha256:{u.Cli.sha256_bytes(content)}",
                     kind=kind,
                 )
             )
-        return flext_infra.r[tuple[p.Infra.GateReportEvidence, ...]].ok(tuple(reports))
+        return r[tuple[p.Infra.GateReportEvidence, ...]].ok(tuple(reports))
 
     @classmethod
     def _captured_gate_evidence(
@@ -777,19 +675,19 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         if not reports:
-            return flext_infra.r[p.Infra.GateCommandEvidence].fail(
+            return r[p.Infra.GateCommandEvidence].fail(
                 "original producer has no complete report inventory",
             )
         born = after is not None and after.head_oid is not None
         observed = (
             cls._worktree_observation(started.repository_root)
             if born
-            else flext_infra.r[tuple[str, bool]].ok(("", False))
+            else r[tuple[str, bool]].ok(("", False))
         )
         if observed.failure:
-            return flext_infra.r[p.Infra.GateCommandEvidence].from_failure(observed)
+            return r[p.Infra.GateCommandEvidence].from_failure(observed)
         after_tree, after_dirty = observed.value
-        evidence = flext_infra.m.Infra.GateCommandEvidence.model_validate({
+        evidence = m.Infra.GateCommandEvidence.model_validate({
             "scope": ("workspace"),
             "runtime_identity": (started.runtime_identity),
             "gate": (started.gate),
@@ -821,8 +719,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         })
         classified = cls._original_report_outcome(started.repository_root, evidence)
         if classified.failure:
-            return flext_infra.r[p.Infra.GateCommandEvidence].from_failure(classified)
-        return flext_infra.r[p.Infra.GateCommandEvidence].ok(
+            return r[p.Infra.GateCommandEvidence].from_failure(classified)
+        return r[p.Infra.GateCommandEvidence].ok(
             evidence.model_copy(update={"native_outcome": classified.value}),
         )
 
@@ -864,7 +762,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         lane: Path,
         receipt: Path,
         remote: str,
-        tree: str | None = None,
+        tree: str,
     ) -> p.Result[str]:
         """Store a clean receipt as a blob, sign a tag on it and push only that tag.
 
@@ -877,41 +775,22 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             failure that refused the receipt, the signature or the push.
 
         """
-        signed = cls.git_create_gate_attestation(lane, receipt, tree)
-        if signed.failure:
-            return signed
-        ref = f"refs/tags/{signed.value}"
-        pushed = cls._git_output(
-            lane.expanduser().resolve(), "push", "--quiet", remote, f"{ref}:{ref}"
-        )
-        return pushed.map(lambda _: signed.value)
-
-    @classmethod
-    def git_create_gate_attestation(
-        cls, lane: Path, receipt: Path, tree: str | None = None
-    ) -> p.Result[str]:
-        """Sign an accepted receipt locally, optionally pinning the expected tree.
-
-        Returns:
-            The trusted local tag, or the reason the receipt was refused.
-
-        """
         root = lane.expanduser().resolve()
         try:
             content = receipt.read_bytes()
         except OSError as exc:
-            return flext_infra.r[str].fail(
-                f"gate receipt unreadable: {receipt}", exception=exc
-            )
+            return r[str].fail(f"gate receipt unreadable: {receipt}", exception=exc)
         accepted = cls._tree_receipt(content, tree)
         if accepted.failure:
-            return flext_infra.r[str].from_failure(accepted)
-        actual = accepted.value.tree_sha
-        if not actual:
-            return flext_infra.r[str].fail("gate receipt has no tree")
+            return r[str].from_failure(accepted)
         digest = u.Cli.sha256_bytes(content)
-        tag = cls.gate_attestation_tag(actual, accepted.value.gate, digest)
-        return cls._signed_receipt_tag(root, receipt, actual, tag, digest)
+        tag = cls.gate_attestation_tag(tree, accepted.value.gate, digest)
+        ref = f"refs/tags/{tag}"
+        signed = cls._signed_receipt_tag(root, receipt, tree, tag, digest)
+        if signed.failure:
+            return signed
+        pushed = cls._git_output(root, "push", "--quiet", remote, f"{ref}:{ref}")
+        return pushed.map(lambda _: tag)
 
     @classmethod
     def _receipt_blob(
@@ -937,10 +816,8 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         if kept.failure:
             return kept
         if u.Cli.sha256_bytes(kept.value.encode()) != digest:
-            return flext_infra.r[str].fail(
-                f"stored receipt blob differs from its digest: {tag}"
-            )
-        return flext_infra.r[str].ok(blob)
+            return r[str].fail(f"stored receipt blob differs from its digest: {tag}")
+        return r[str].ok(blob)
 
     @classmethod
     def _signed_receipt_tag(
@@ -968,21 +845,18 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         )
         if existing.success:
             if existing.value.strip() != blob:
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     f"existing gate attestation tag holds another object: {tag}"
                 )
             reusable = cls._verified_tag_receipt(root, tree, tag)
             if reusable.failure:
-                return flext_infra.r[str].fail(
+                return r[str].fail(
                     "existing gate attestation tag is not a trusted signed "
                     f"attestation: {tag}: {reusable.error}"
                 )
-            return flext_infra.r[str].ok(tag)
-        identity = cls.git_gate_signing_identity(root)
-        if identity.failure:
-            return flext_infra.r[str].from_failure(identity)
+            return r[str].ok(tag)
         return cls._git_output(
-            identity.value.repo_root,
+            root,
             "-c",
             cls._SIGNING_FORMAT_OPTION,
             "tag",
@@ -999,8 +873,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         tree: str,
         lane: Path | None = None,
         gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
-        *,
-        allowed_signers: Path | None = None,
     ) -> p.Result[tuple[str, ...]]:
         """Prove one tree from the signed local ``attest/gates/v4/<tree>/`` tags.
 
@@ -1014,15 +886,14 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         root = (lane or Path.cwd()).expanduser().resolve()
-        if allowed_signers is None:
-            configured = cls._git_output(
-                root, "config", "--get", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS
+        configured = cls._git_output(
+            root, "config", "--get", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS
+        )
+        if configured.failure or not configured.value.strip():
+            return r[tuple[str, ...]].fail(
+                "gate attestation verification requires native Git setting "
+                f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
             )
-            if configured.failure or not configured.value.strip():
-                return flext_infra.r[tuple[str, ...]].fail(
-                    "gate attestation verification requires native Git setting "
-                    f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
-                )
         listed = cls._git_output(
             root,
             "for-each-ref",
@@ -1030,11 +901,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             f"refs/tags/{cls.gate_attestation_tree_prefix(tree).rstrip('/')}",
         )
         if listed.failure:
-            return flext_infra.r[tuple[str, ...]].from_failure(listed)
+            return r[tuple[str, ...]].from_failure(listed)
         proven: dict[str, str] = {}
         rejected: list[str] = []
         for tag in listed.value.splitlines():
-            checked = cls._verified_tag_receipt(root, tree, tag, allowed_signers)
+            checked = cls._verified_tag_receipt(root, tree, tag)
             if checked.failure:
                 rejected.append(f"{tag}: {checked.error}")
                 continue
@@ -1042,11 +913,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         missing = [gate for gate in gates if gate not in proven]
         if missing:
             detail = f"; rejected {'; '.join(rejected)}" if rejected else ""
-            return flext_infra.r[tuple[str, ...]].fail(
+            return r[tuple[str, ...]].fail(
                 f"tree {tree} has no attested proof for gates "
                 f"{', '.join(missing)}{detail}",
             )
-        return flext_infra.r[tuple[str, ...]].ok(tuple(proven[gate] for gate in gates))
+        return r[tuple[str, ...]].ok(tuple(proven[gate] for gate in gates))
 
     @classmethod
     def _verified_tag_receipt(
@@ -1054,27 +925,20 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         root: Path,
         tree: str,
         tag: str,
-        allowed_signers: Path | None = None,
     ) -> p.Result[p.Infra.GateCommandEvidence]:
         ref = f"refs/tags/{tag}"
-        trust = (
-            ("-c", f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}={allowed_signers}")
-            if allowed_signers is not None
-            else ()
-        )
         signature = cls._git_output(
             root,
             "-c",
             cls._SIGNING_FORMAT_OPTION,
-            *trust,
             "verify-tag",
             ref,
         )
         if signature.failure:
-            return flext_infra.r[p.Infra.GateCommandEvidence].from_failure(signature)
+            return r[p.Infra.GateCommandEvidence].from_failure(signature)
         content = cls._git_output(root, "cat-file", "blob", ref)
         if content.failure:
-            return flext_infra.r[p.Infra.GateCommandEvidence].from_failure(content)
+            return r[p.Infra.GateCommandEvidence].from_failure(content)
         raw = content.value.encode()
         accepted = cls._tree_receipt(raw, tree)
         if accepted.failure:
@@ -1083,7 +947,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             tree, accepted.value.gate, u.Cli.sha256_bytes(raw)
         )
         if expected != tag:
-            return flext_infra.r[p.Infra.GateCommandEvidence].fail(
+            return r[p.Infra.GateCommandEvidence].fail(
                 f"receipt blob does not match its tag name; expected {expected}",
             )
         return accepted
@@ -1091,7 +955,7 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     @staticmethod
     def _tree_receipt(
         content: bytes,
-        tree: str | None,
+        tree: str,
     ) -> p.Result[p.Infra.GateCommandEvidence]:
         """Accept only a CLEAN receipt that started and ended clean on ``tree``.
 
@@ -1100,15 +964,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         try:
-            evidence = flext_infra.m.Infra.GateCommandEvidence.model_validate_json(
-                content
-            )
+            evidence = m.Infra.GateCommandEvidence.model_validate_json(content)
         except ValueError as exc:
-            return flext_infra.r[p.Infra.GateCommandEvidence].fail(
+            return r[p.Infra.GateCommandEvidence].fail(
                 "gate receipt is not valid GateCommandEvidence", exception=exc
             )
-        if tree is None:
-            tree = evidence.tree_sha
         refusals = [
             reason
             for reason, unmet in (
@@ -1126,33 +986,27 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                         f"tree_sha {evidence.tree_sha} and after_tree_sha "
                         f"{evidence.after_tree_sha} differ from tree {tree}"
                     ),
-                    not tree
-                    or evidence.tree_sha != tree
-                    or evidence.after_tree_sha != tree,
+                    evidence.tree_sha != tree or evidence.after_tree_sha != tree,
                 ),
             )
             if unmet
         ]
         if refusals:
-            return flext_infra.r[p.Infra.GateCommandEvidence].fail(
+            return r[p.Infra.GateCommandEvidence].fail(
                 f"gate {evidence.gate} receipt is not attestable: {'; '.join(refusals)}"
             )
-        return flext_infra.r[p.Infra.GateCommandEvidence].ok(evidence)
+        return r[p.Infra.GateCommandEvidence].ok(evidence)
 
     @staticmethod
     def _git_output(root: Path, *arguments: str) -> p.Result[str]:
         run = u.Cli.run(
             ("git", *arguments),
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 cwd=root,
-                timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                timeout=settings.Infra.git_command_timeout_seconds,
             ),
         )
-        return (
-            flext_infra.r[str].from_failure(run)
-            if run.failure
-            else flext_infra.r[str].ok(run.value.stdout)
-        )
+        return r[str].from_failure(run) if run.failure else r[str].ok(run.value.stdout)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitAttestation"]

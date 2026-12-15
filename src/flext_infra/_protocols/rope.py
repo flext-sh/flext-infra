@@ -2,16 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, Self, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
 from flext_infra import t
 from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
-
-if TYPE_CHECKING:
-    from typing import Literal, Self
-
 
 if TYPE_CHECKING:
     from collections.abc import MutableMapping
@@ -358,8 +354,6 @@ class FlextInfraProtocolsRope:
 
         def source(self, file_path: Path) -> str: ...
 
-        def reference_files(self, names: frozenset[str]) -> Mapping[str, list[Path]]: ...
-
         def name_index(
             self,
         ) -> Mapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]]: ...
@@ -680,8 +674,14 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def bases(self) -> tuple[FlextInfraProtocolsRope.SourceClassReference, ...]:
-            """Ordered base references of the declaration."""
+        def bases(
+            self,
+        ) -> tuple[FlextInfraProtocolsRope.SourceClassReference, ...] | None:
+            """Structural member projected from the owning model.
+
+            Ordered base references, or None until the external declaration is
+            requested.
+            """
             ...
 
         @property
@@ -713,6 +713,15 @@ class FlextInfraProtocolsRope:
         @property
         def required_line(self) -> int | None:
             """Index only bindings visible at this line when set."""
+            ...
+
+        @property
+        def required_base_line(self) -> int | None:
+            """Structural member projected from the owning model.
+
+            Materialize external bases at this declaration line without restricting
+            completed namespace visibility.
+            """
             ...
 
         @property
@@ -770,6 +779,15 @@ class FlextInfraProtocolsRope:
         @property
         def required_line(self) -> int | None:
             """Index only bindings visible at this line when set."""
+            ...
+
+        @property
+        def required_base_line(self) -> int | None:
+            """Structural member projected from the owning model.
+
+            Materialize external bases at this declaration line without restricting
+            completed namespace visibility.
+            """
             ...
 
         @property

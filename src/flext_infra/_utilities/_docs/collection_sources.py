@@ -6,19 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import MutableMapping
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-
-if TYPE_CHECKING:
-    from collections.abc import MutableMapping
-
-    from flext_infra import p
+from flext_infra import m, p
 
 
 class FlextInfraUtilitiesDocsCollectionSources:
@@ -267,7 +262,7 @@ class FlextInfraUtilitiesDocsCollectionSources:
         metadata = "\n".join(lines[1:closing])
         parsed = u.Cli.yaml_roundtrip_load_map_text(metadata).unwrap()
         selected = next((field for field in fields if field in parsed), None)
-        updated = flext_infra.m.Infra.PlanCollectionTimestamp.model_validate(
+        updated = m.Infra.PlanCollectionTimestamp.model_validate(
             {"value": parsed[selected] if selected is not None else None},
             strict=True,
         ).value
@@ -303,11 +298,11 @@ class FlextInfraUtilitiesDocsCollectionSources:
         manifest_path = canonical / "collection-manifest.json"
         before = cls.collection_capture(manifest_path, states)
         if before.content is None:
-            return flext_infra.m.Infra.PlanCollectionManifest(
+            return m.Infra.PlanCollectionManifest(
                 configuration_sha256=None,
                 coverage=(),
             ), ()
-        manifest = flext_infra.m.Infra.PlanCollectionManifest.model_validate_json(
+        manifest = m.Infra.PlanCollectionManifest.model_validate_json(
             before.content,
         )
         excluded: list[Path] = [manifest_path]

@@ -15,14 +15,10 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Literal
 
-import flext_infra
-from flext_infra import p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeMeasure
-
-if TYPE_CHECKING:
-    from typing import Literal
 
 
 class FlextInfraUtilitiesGitWorktreeFacts(
@@ -49,8 +45,8 @@ class FlextInfraUtilitiesGitWorktreeFacts(
         """
         registry = (
             repository_root.expanduser()
-            / flext_infra.c.Infra.GIT_DIR
-            / flext_infra.c.Infra.GIT_WORKTREES_DIRNAME
+            / c.Infra.GIT_DIR
+            / c.Infra.GIT_WORKTREES_DIRNAME
         )
         if not registry.is_dir():
             return ()
@@ -92,7 +88,7 @@ class FlextInfraUtilitiesGitWorktreeFacts(
                 seen.add(worktree_root)
                 facts.append(
                     cls._worktree_fact(
-                        flext_infra.m.Infra.WorktreeCandidate(
+                        m.Infra.WorktreeCandidate(
                             path=worktree_root,
                             repo=repo_root,
                             branch=branch,
@@ -118,10 +114,10 @@ class FlextInfraUtilitiesGitWorktreeFacts(
 
         """
         facts, actions = cls.collect_worktree_facts(query)
-        return flext_infra.m.Infra.WorktreesReport.model_validate({
+        return m.Infra.WorktreesReport.model_validate({
             "facts": (facts),
             "plan": (
-                flext_infra.m.Infra.PrunePlan.model_validate({
+                m.Infra.PrunePlan.model_validate({
                     "generated_at": (datetime.fromtimestamp(query.now, tz=UTC)),
                     "mode": (mode),
                     "apply": (apply),
@@ -153,11 +149,9 @@ class FlextInfraUtilitiesGitWorktreeFacts(
             deps_path = worktree_root / deps_dir
             if deps_path.is_dir() and not deps_path.is_symlink():
                 deps.append((deps_path, cls._worktree_measure(deps_path)[0]))
-        stale_days = max(
-            0.0, (query.now - newest_mtime) / flext_infra.c.Infra.SECONDS_PER_DAY
-        )
+        stale_days = max(0.0, (query.now - newest_mtime) / c.Infra.SECONDS_PER_DAY)
         stale = stale_days > query.activity_window_days
-        fact = flext_infra.m.Infra.WorktreeFact(
+        fact = m.Infra.WorktreeFact(
             name=worktree_root.name,
             path=worktree_root,
             repo=candidate.repo,
@@ -172,7 +166,7 @@ class FlextInfraUtilitiesGitWorktreeFacts(
         if stale:
             for deps_path, size in deps:
                 actions.append(
-                    flext_infra.m.Infra.PruneAction(
+                    m.Infra.PruneAction(
                         kind="contents-remove",
                         path=deps_path,
                         reason=(
@@ -199,7 +193,7 @@ class FlextInfraUtilitiesGitWorktreeFacts(
         pointer = entry / "gitdir"
         if not pointer.is_file():
             return None
-        text = pointer.read_text(encoding=flext_infra.c.DEFAULT_ENCODING).strip()
+        text = pointer.read_text(encoding=c.DEFAULT_ENCODING).strip()
         return Path(text) if text else None
 
     @staticmethod
@@ -210,10 +204,8 @@ class FlextInfraUtilitiesGitWorktreeFacts(
             The resulting ``str``.
 
         """
-        head = (
-            (entry / "HEAD").read_text(encoding=flext_infra.c.DEFAULT_ENCODING).strip()
-        )
-        prefix = f"ref: {flext_infra.c.Infra.GIT_REFS_HEADS}"
+        head = (entry / "HEAD").read_text(encoding=c.DEFAULT_ENCODING).strip()
+        prefix = f"ref: {c.Infra.GIT_REFS_HEADS}"
         return head.removeprefix(prefix) if head.startswith(prefix) else ""
 
     @staticmethod

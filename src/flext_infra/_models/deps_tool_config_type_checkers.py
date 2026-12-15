@@ -42,13 +42,17 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
             m.Field(description="Tracker key or verbatim operator approval."),
         ]
         changes: Annotated[
-            tuple[
-                (FlextInfraModelsDepsToolConfigLinters.DiagnosticRuleChange),
-                ...,
+            t.DocumentInput[
+                Annotated[
+                    tuple[
+                        (FlextInfraModelsDepsToolConfigLinters.DiagnosticRuleChange),
+                        ...,
+                    ],
+                    m.Field(strict=True),
+                ]
             ],
             m.Field(
                 min_length=1,
-                strict=False,
                 description="Rule-level changes, each naming its checker.",
             ),
         ]
@@ -106,15 +110,16 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
     class PyreflyConfig(m.ArbitraryTypesModel):
         """Pyrefly execution and path policy; native options live in settings."""
 
-        findings_exit_codes: tuple[int, ...] = m.Field(
+        findings_exit_codes: t.DocumentInput[tuple[int, ...]] = m.Field(
             default=(),
             alias="findings-exit-codes",
             description="Native diagnostic statuses",
         )
-        ruling_disabled_rules: tuple[t.NonEmptyStr, ...] = m.Field(
+        ruling_disabled_rules: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             default=(),
             alias="ruling-disabled-rules",
-            strict=False,
             description=(
                 "Operator-authorized global axioms: Pyrefly error kinds disabled "
                 "at the SSOT for every project, projected as ignore."
@@ -157,9 +162,13 @@ class FlextInfraModelsDepsToolConfigTypeCheckers:
                     "search-path."
                 ),
             )
-            diagnostic_path_exceptions: tuple[
-                (FlextInfraModelsDepsToolConfigTypeCheckers.DiagnosticPathException),
-                ...,
+            diagnostic_path_exceptions: t.DocumentInput[
+                tuple[
+                    (
+                        FlextInfraModelsDepsToolConfigTypeCheckers.DiagnosticPathException
+                    ),
+                    ...,
+                ]
             ] = m.Field(
                 default=(),
                 alias="diagnostic-path-exceptions",

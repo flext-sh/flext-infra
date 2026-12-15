@@ -11,9 +11,12 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _typings
-from flext_infra._utilities import _docs
+from flext_infra import c, r, t
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsScope,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,15 +36,15 @@ class FlextInfraUtilitiesDocsValidate:
 
         """
         text = skill_path.read_text(
-            encoding=flext_infra.c.DEFAULT_ENCODING,
-            errors=flext_infra.c.Infra.IGNORE,
+            encoding=c.DEFAULT_ENCODING,
+            errors=c.Infra.IGNORE,
         )
         return "adr" in text.lower()
 
     @staticmethod
     def docs_extract_required_skills(
-        payload: flext_infra.t.JsonPayload | Mapping[str, flext_infra.t.JsonValue],
-    ) -> p.Result[flext_infra.t.JsonList]:
+        payload: t.JsonPayload | Mapping[str, t.JsonValue],
+    ) -> p.Result[t.JsonList]:
         """Extract the configured required skills list from architecture settings.
 
         ``r.ok(list)`` when the configuration block is present and well
@@ -56,23 +59,19 @@ class FlextInfraUtilitiesDocsValidate:
             case Mapping() as outer:
                 pass
             case _:
-                return flext_infra.r[flext_infra.t.JsonList].fail(
-                    "payload is not a mapping"
-                )
+                return r[t.JsonList].fail("payload is not a mapping")
         match outer.get("docs_validation"):
             case Mapping() as inner:
                 pass
             case _:
-                return flext_infra.r[flext_infra.t.JsonList].fail(
+                return r[t.JsonList].fail(
                     "docs_validation block missing or not a mapping",
                 )
         match inner.get("required_skills"):
             case list() as configured:
-                return flext_infra.r[flext_infra.t.JsonList].ok(configured)
+                return r[t.JsonList].ok(configured)
             case _:
-                return flext_infra.r[flext_infra.t.JsonList].fail(
-                    "required_skills missing or not a list"
-                )
+                return r[t.JsonList].fail("required_skills missing or not a list")
 
     @staticmethod
     def docs_load_required_skills(repository_root: Path) -> p.Result[Sequence[str]]:
@@ -90,7 +89,7 @@ class FlextInfraUtilitiesDocsValidate:
         """
         settings = repository_root / "docs/architecture/architecture_config.json"
         if not settings.exists():
-            return flext_infra.r[Sequence[str]].ok([])
+            return r[Sequence[str]].ok([])
         return (
             u.Cli
             .json_read(settings)
@@ -101,9 +100,7 @@ class FlextInfraUtilitiesDocsValidate:
         )
 
     @staticmethod
-    def _validate_required_skills(
-        raw: flext_infra.t.JsonList,
-    ) -> p.Result[Sequence[str]]:
+    def _validate_required_skills(raw: t.JsonList) -> p.Result[Sequence[str]]:
         """Validate ``required_skills`` payload against the canonical adapter.
 
         Returns:
@@ -111,19 +108,17 @@ class FlextInfraUtilitiesDocsValidate:
 
         """
         try:
-            validated: Sequence[str] = (
-                _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(
-                    raw,
-                    strict=True,
-                )
+            validated: Sequence[str] = t.Infra.STR_SEQ_ADAPTER.validate_python(
+                raw,
+                strict=True,
             )
-        except flext_infra.c.ValidationError as exc:
-            return flext_infra.r[Sequence[str]].fail(
+        except c.ValidationError as exc:
+            return r[Sequence[str]].fail(
                 f"invalid required_skills configuration: {exc}",
                 error_code="required_skills_validation",
                 exception=exc,
             )
-        return flext_infra.r[Sequence[str]].ok(validated)
+        return r[Sequence[str]].ok(validated)
 
     @staticmethod
     def docs_missing_required_paths(scope: p.Infra.DocScope) -> Sequence[str]:
@@ -136,7 +131,7 @@ class FlextInfraUtilitiesDocsValidate:
             Required docs paths that are still missing from one scope.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT:
+        if scope.name == c.Infra.RK_ROOT:
             required = [
                 "README.md",
                 "docs/index.md",
@@ -146,7 +141,7 @@ class FlextInfraUtilitiesDocsValidate:
                 "mkdocs.yml",
             ]
         else:
-            required = list(_docs.FlextInfraUtilitiesDocsScope.required_project_files())
+            required = list(FlextInfraUtilitiesDocsScope.required_project_files())
         if not scope.package_name:
             # The api-reference generated surface is the mkdocstrings product
             # over an importable package; a package-less scope (a workspace
@@ -169,14 +164,11 @@ class FlextInfraUtilitiesDocsValidate:
             Public API contract problems for one governed project scope.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT or not scope.package_name:
+        if scope.name == c.Infra.RK_ROOT or not scope.package_name:
             return []
         messages: MutableSequence[str] = []
         init_path = (
-            scope.path
-            / flext_infra.c.Infra.DEFAULT_SRC_DIR
-            / scope.package_name
-            / flext_infra.c.Infra.INIT_PY
+            scope.path / c.Infra.DEFAULT_SRC_DIR / scope.package_name / c.Infra.INIT_PY
         )
         if not init_path.exists():
             messages.append(
@@ -184,7 +176,7 @@ class FlextInfraUtilitiesDocsValidate:
                 f"{init_path.relative_to(scope.path).as_posix()}",
             )
             return messages
-        contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        contract = FlextInfraUtilitiesDocsApi.public_contract(
             scope.path,
             scope.package_name,
         )
@@ -204,19 +196,19 @@ class FlextInfraUtilitiesDocsValidate:
             The resulting ``p.Result[bool]``.
 
         """
-        if scope.name == flext_infra.c.Infra.RK_ROOT or not apply_mode:
-            return flext_infra.r[bool].ok(value=False)
+        if scope.name == c.Infra.RK_ROOT or not apply_mode:
+            return r[bool].ok(value=False)
         path = scope.path / "TODOS.md"
         content = (
             "# TODOS\n\n"
             "- [ ] Resolve documentation validation findings from "
-            f"`{flext_infra.c.Infra.DEFAULT_DOCS_OUTPUT_DIR}/{flext_infra.c.Infra.DOCS_VALIDATE_REPORT_FILENAME}`.\n"
+            f"`{c.Infra.DEFAULT_DOCS_OUTPUT_DIR}/{c.Infra.DOCS_VALIDATE_REPORT_FILENAME}`.\n"
         )
         try:
-            _ = path.write_text(content, encoding=flext_infra.c.DEFAULT_ENCODING)
+            _ = path.write_text(content, encoding=c.DEFAULT_ENCODING)
         except OSError as exc:
-            return flext_infra.r[bool].fail(f"failed to write {path}: {exc}")
-        return flext_infra.r[bool].ok(value=True)
+            return r[bool].fail(f"failed to write {path}: {exc}")
+        return r[bool].ok(value=True)
 
     @staticmethod
     def docs_write_validate_reports(
@@ -224,12 +216,12 @@ class FlextInfraUtilitiesDocsValidate:
         report: p.Infra.DocsPhaseReport,
     ) -> None:
         """Persist the standard validate summary and markdown report."""
-        _ = _docs.FlextInfraUtilitiesDocsBase.write_json_report(
-            scope.report_dir / flext_infra.c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME,
-            {flext_infra.c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
+        _ = FlextInfraUtilitiesDocsBase.write_json_report(
+            scope.report_dir / c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME,
+            {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
         ).unwrap()
-        _ = _docs.FlextInfraUtilitiesDocsBase.write_markdown(
-            scope.report_dir / flext_infra.c.Infra.DOCS_VALIDATE_REPORT_FILENAME,
+        _ = FlextInfraUtilitiesDocsBase.write_markdown(
+            scope.report_dir / c.Infra.DOCS_VALIDATE_REPORT_FILENAME,
             [
                 "# Docs Validate Report",
                 "",

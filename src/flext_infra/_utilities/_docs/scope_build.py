@@ -9,10 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities, p
-from flext_infra._utilities import _docs, _pyproject
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeSelection
+from flext_infra import c, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesWorkspaceManifest,
+)
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsScope,
+    FlextInfraUtilitiesDocsScopeSelection,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,9 +45,7 @@ class FlextInfraUtilitiesDocsScopeBuild(
         """
         if projects is None:
             return []
-        selected = (_utilities.FlextInfraUtilitiesBase).normalize_sequence_values(
-            projects
-        )
+        selected = FlextInfraUtilitiesBase.normalize_sequence_values(projects)
         if not selected:
             msg = f"docs project selection is empty for {repository_root}"
             raise ValueError(msg)
@@ -75,11 +79,9 @@ class FlextInfraUtilitiesDocsScopeBuild(
                 include_root=include_root,
                 root_projection=root_projection,
             )
-        except flext_infra.c.EXC_OS_TYPE_VALUE as exc:
-            return flext_infra.r[Sequence[p.Infra.DocScope]].fail_op(
-                "scope resolution", exc
-            )
-        return flext_infra.r[Sequence[p.Infra.DocScope]].ok(scopes)
+        except c.EXC_OS_TYPE_VALUE as exc:
+            return r[Sequence[p.Infra.DocScope]].fail_op("scope resolution", exc)
+        return r[Sequence[p.Infra.DocScope]].ok(scopes)
 
     @staticmethod
     def _build_scopes_unchecked(
@@ -99,36 +101,28 @@ class FlextInfraUtilitiesDocsScopeBuild(
             ValueError: If the physical repository root is missing.
 
         """
-        resolved_root = _docs.FlextInfraUtilitiesDocsScope.absolute_lexical(
-            repository_root
-        )
-        if not _docs.FlextInfraUtilitiesDocsScope.physical_directory_exists(
-            resolved_root
-        ):
+        resolved_root = FlextInfraUtilitiesDocsScope.absolute_lexical(repository_root)
+        if not FlextInfraUtilitiesDocsScope.physical_directory_exists(resolved_root):
             msg = f"docs repository root is missing: {resolved_root}"
             raise ValueError(msg)
-        project_state = _docs.FlextInfraUtilitiesDocsScope.project_state(
+        project_state = FlextInfraUtilitiesDocsScope.project_state(
             resolved_root, metadata_projection=root_projection
         )
-        is_enabled = _docs.FlextInfraUtilitiesDocsScope.scope_enabled(
+        is_enabled = FlextInfraUtilitiesDocsScope.scope_enabled(
             project_state.docs_meta,
         )
         discovered = FlextInfraUtilitiesDocsScopeBuild._discover_projects(
             resolved_root,
         )
         has_declared_members = bool(
-            (_pyproject.FlextInfraUtilitiesPyprojectConform).workspace_project_paths(
-                resolved_root
-            ),
+            FlextInfraUtilitiesPyprojectConform.workspace_project_paths(resolved_root),
         )
         has_child_projects = any(
             project.path.resolve() != resolved_root for project in discovered
         )
         # Git declarations own workspace composition. A standalone project's
         # configuration cannot turn its documentation into an aggregate scope.
-        has_workspace_topology = (
-            _utilities.FlextInfraUtilitiesWorkspaceManifest
-        ).fleet_umbrella(
+        has_workspace_topology = FlextInfraUtilitiesWorkspaceManifest.fleet_umbrella(
             resolved_root,
         )
         if (
@@ -190,8 +184,8 @@ class FlextInfraUtilitiesDocsScopeBuild(
         """
         scopes: list[p.Infra.DocScope] = (
             [
-                flext_infra.m.Infra.DocScope(
-                    name=flext_infra.c.Infra.RK_ROOT,
+                m.Infra.DocScope(
+                    name=c.Infra.RK_ROOT,
                     path=repository_root,
                     report_dir=FlextInfraUtilitiesDocsScopeBuild._report_directory(
                         repository_root, output_dir
@@ -218,7 +212,7 @@ class FlextInfraUtilitiesDocsScopeBuild(
             # and a governed "." selection is the root scope itself.
             if any(
                 scope.path == repository_root
-                and _docs.FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope)
+                and FlextInfraUtilitiesDocsScope.is_curated_docs_scope(scope)
                 for scope in selected
             ):
                 scopes.clear()
@@ -250,7 +244,7 @@ class FlextInfraUtilitiesDocsScopeBuild(
             ValueError: If ``discovered_result.failure``.
 
         """
-        discovered_result = _docs.FlextInfraUtilitiesDocsScope.resolve_projects(
+        discovered_result = FlextInfraUtilitiesDocsScope.resolve_projects(
             repository_root,
             (),
         )

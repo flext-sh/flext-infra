@@ -608,7 +608,9 @@ class TestsFlextInfraCodegenCatalogExtensions:
         tmp_path: Path,
     ) -> None:
         """``make setup`` provisions tooling; ``make check`` owns conformance."""
-        plan = u.Tests.scaffold_plan(tmp_path / "fixture-project")
+        plan = u.Tests.scaffold_plan(
+            tmp_path / "fixture-project", what=c.Infra.CodegenConformSurface.MAKEFILE
+        )
         content = tm.not_none(u.Tests.planned_text(plan, c.Infra.MAKEFILE_FILENAME))
         tm.that(content, lacks="_builtin_setup_conform")
         before, setup_target, setup_env = content.partition("_setup_lifecycle:")

@@ -7,17 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import shlex
-from collections.abc import MutableSequence
-from typing import TYPE_CHECKING
+from collections.abc import Mapping, MutableSequence, Sequence
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, p
-from flext_infra._utilities import _docs
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+from flext_infra import c, config, m, p
+from flext_infra._utilities import FlextInfraUtilitiesProjectManagedArtifacts
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
 
 
 class FlextInfraUtilitiesDocsCommandContract:
@@ -38,9 +34,7 @@ class FlextInfraUtilitiesDocsCommandContract:
         """
         if fence_language is not None:
             return (
-                (line,)
-                if fence_language in flext_infra.c.Infra.DOCS_SHELL_FENCE_LANGUAGES
-                else ()
+                (line,) if fence_language in c.Infra.DOCS_SHELL_FENCE_LANGUAGES else ()
             )
         stripped = line.lstrip()
         if stripped.startswith("$ "):
@@ -49,8 +43,7 @@ class FlextInfraUtilitiesDocsCommandContract:
             span.content
             for span in spans
             if len(span.content.split()) > 1
-            and flext_infra.c.Infra.DOCS_INLINE_COMMAND_DIRECTIVE_RE.search(span.prefix)
-            is not None
+            and c.Infra.DOCS_INLINE_COMMAND_DIRECTIVE_RE.search(span.prefix) is not None
         )
 
     @staticmethod
@@ -89,12 +82,12 @@ class FlextInfraUtilitiesDocsCommandContract:
 
         """
         allowed = frozenset((
-            *flext_infra.config.Infra.codegen.make.common_arguments,
-            flext_infra.config.Infra.codegen.make.ci.variable,
+            *config.Infra.codegen.make.common_arguments,
+            config.Infra.codegen.make.ci.variable,
             *verb.arguments,
         ))
         for token in shlex.split(arguments, comments=True):
-            selector = flext_infra.c.Infra.MAKE_ASSIGNMENT_RE.match(token)
+            selector = c.Infra.MAKE_ASSIGNMENT_RE.match(token)
             if selector is None:
                 continue
             selector_name = selector.group(0).split("=", maxsplit=1)[0].rstrip(":?+")
@@ -113,10 +106,10 @@ class FlextInfraUtilitiesDocsCommandContract:
             The resulting ``str``.
 
         """
-        make_match = flext_infra.c.Infra.DOCS_MAKE_COMMAND_RE.match(candidate)
-        if flext_infra.c.Infra.DOCS_RAW_PYTEST_COMMAND_RE.match(candidate):
+        make_match = c.Infra.DOCS_MAKE_COMMAND_RE.match(candidate)
+        if c.Infra.DOCS_RAW_PYTEST_COMMAND_RE.match(candidate):
             return "direct pytest command bypasses `make tests`"
-        if flext_infra.c.Infra.DOCS_RAW_TOOL_COMMAND_RE.match(candidate):
+        if c.Infra.DOCS_RAW_TOOL_COMMAND_RE.match(candidate):
             return "direct tool command bypasses the root Make dispatcher"
         if make_match is None:
             return ""
@@ -125,10 +118,7 @@ class FlextInfraUtilitiesDocsCommandContract:
             (spec for spec in effective_verbs if spec.name == verb),
             None,
         )
-        if (
-            flext_infra.c.Infra.DOCS_APPLY_RE.search(make_match.group("args"))
-            is not None
-        ):
+        if c.Infra.DOCS_APPLY_RE.search(make_match.group("args")) is not None:
             return (
                 "legacy `APPLY` flag is exterminated: verbs always "
                 "execute their declared operation"
@@ -166,12 +156,12 @@ class FlextInfraUtilitiesDocsCommandContract:
             issue = cls._candidate_issue(candidate, effective_verbs)
             if issue:
                 break
-        if not issue and flext_infra.c.Infra.DOCS_TEST_DOUBLE_HEADING_RE.match(line):
+        if not issue and c.Infra.DOCS_TEST_DOUBLE_HEADING_RE.match(line):
             return "test-double guidance is prohibited"
         if (
             not issue
             and fence_language in {"py", "python", "python3"}
-            and (flext_infra.c.Infra.DOCS_TEST_DOUBLE_CODE_RE.search(line) is not None)
+            and (c.Infra.DOCS_TEST_DOUBLE_CODE_RE.search(line) is not None)
         ):
             return "test-double code bypasses public-facade test ownership"
         return issue
@@ -206,7 +196,7 @@ class FlextInfraUtilitiesDocsCommandContract:
             )
             if issue:
                 issues.append(
-                    flext_infra.m.Infra.AuditIssue(
+                    m.Infra.AuditIssue(
                         file=relative_path,
                         issue_type="command_contract",
                         severity="high",
@@ -233,9 +223,7 @@ class FlextInfraUtilitiesDocsCommandContract:
             ValueError: If configuration loading fails without an original exception.
 
         """
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             scope.path,
         )
         if loaded.failure:
@@ -251,8 +239,8 @@ class FlextInfraUtilitiesDocsCommandContract:
             ),
         )
         issues: MutableSequence[p.Infra.AuditIssue] = []
-        docs_root = scope.path / flext_infra.c.Infra.DIR_DOCS
-        for path in _docs.FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
+        docs_root = scope.path / c.Infra.DIR_DOCS
+        for path in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             if not path.is_relative_to(docs_root):
                 continue
             relative_docs_path = path.relative_to(docs_root)
@@ -260,12 +248,12 @@ class FlextInfraUtilitiesDocsCommandContract:
             if (
                 not relative_docs_path.parts
                 or relative_docs_path.parts[0]
-                not in flext_infra.c.Infra.DOCS_COMMAND_CONTRACT_DIRNAMES
+                not in c.Infra.DOCS_COMMAND_CONTRACT_DIRNAMES
             ):
                 continue
             content = path.read_text(
-                encoding=flext_infra.c.DEFAULT_ENCODING,
-                errors=flext_infra.c.Infra.IGNORE,
+                encoding=c.DEFAULT_ENCODING,
+                errors=c.Infra.IGNORE,
             )
             issues.extend(
                 FlextInfraUtilitiesDocsCommandContract.docs_command_contract_content_issues(

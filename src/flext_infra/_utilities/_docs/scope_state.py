@@ -11,10 +11,10 @@ from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, c, p, t
-from flext_infra._utilities import _pyproject
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesDependencies
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopePaths
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
@@ -90,11 +90,11 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
                 raise ValueError(msg) from exc
             # The live text is read with managed merge conflicts resolved (the
             # same owner the metadata and overlay readers use).
-            recovered = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).recover_live_pyproject_text(source)
+            recovered = FlextInfraUtilitiesPyprojectConform.recover_live_pyproject_text(
+                source
+            )
             parsed: p.Result[t.JsonMapping] = (
-                flext_infra.r[t.JsonMapping].from_failure(recovered)
+                r[t.JsonMapping].from_failure(recovered)
                 if recovered.failure
                 else u.Cli.toml_mapping_from_text_result(recovered.value)
             )
@@ -108,29 +108,25 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
                             f"docs pyproject TOML is invalid: {pyproject_path}: {error}"
                         ),
                     )
-                message = flext_infra.r.require_error(parsed)
+                message = r.require_error(parsed)
                 error = ValueError(message)
                 if parsed.exception is not None:
                     error.__cause__ = parsed.exception
-                parsed = flext_infra.r[t.JsonMapping].fail(
+                parsed = r[t.JsonMapping].fail(
                     message,
                     error_code=parsed.error_code,
                     error_data=parsed.error_data,
                     exception=error,
                 )
             payload = parsed.unwrap()
-        docs_meta = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).docs_meta_from_payload(payload)
+        docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
         dependency_names = tuple(
-            (
-                _utilities.FlextInfraUtilitiesDependencies
-            ).declared_dependency_names_from_payload(
+            FlextInfraUtilitiesDependencies.declared_dependency_names_from_payload(
                 payload,
             ),
         )
         if not payload:
-            return flext_infra.m.Infra.ProjectPyprojectState(
+            return m.Infra.ProjectPyprojectState(
                 project_root=root,
                 pyproject_path=pyproject_path,
                 payload=payload,
@@ -139,20 +135,18 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
                 package_name="",
                 dependency_names=dependency_names,
             )
-        return flext_infra.m.Infra.ProjectPyprojectState(
+        return m.Infra.ProjectPyprojectState(
             project_root=root,
             pyproject_path=pyproject_path,
             payload=payload,
             docs_meta=docs_meta,
             project_name=(
-                (
-                    _pyproject.FlextInfraUtilitiesPyprojectConform
-                ).project_name_from_payload(root, payload)
+                FlextInfraUtilitiesPyprojectConform.project_name_from_payload(
+                    root, payload
+                )
             ),
             package_name=(
-                (
-                    _pyproject.FlextInfraUtilitiesPyprojectConform
-                ).package_name_from_payload(
+                FlextInfraUtilitiesPyprojectConform.package_name_from_payload(
                     root,
                     payload,
                     docs_meta,

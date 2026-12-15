@@ -15,13 +15,21 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope, _semantic_cutover
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntimeModules,
-    _analysis,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisAstHelpers,
+    FlextInfraUtilitiesRopeAnalysisExports,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRelocation,
+    FlextInfraUtilitiesSemanticFamilyTypeReferences,
+    FlextInfraUtilitiesTypesSemanticNesting,
 )
 
 
@@ -98,7 +106,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         if assignment is not None:
             return assignment[0]
         value = binding.get_object()
-        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        types = FlextInfraUtilitiesRopeRuntimeTypes
         if types.py_function(value) or types.py_class(value):
             return types.require_source_module(value.get_module())
         message = "ownership transfer requires a native source declaration"
@@ -115,7 +123,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         assignment = cls.contract_assignment(binding)
         if assignment is not None:
             return assignment[2].targets[0][0]
-        return _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_named_object(
             binding.get_object(), "retiring declaration"
         ).get_name()
 
@@ -136,13 +144,13 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         path = owned_modules.get(provider)
         if path is None:
             return None
-        resource = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+        resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
             project.get_resource(
                 path.relative_to(Path(project.root.real_path)).as_posix()
             ),
             path,
         )
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         return FlextInfraUtilitiesRopeRuntimeModules.expression_name(
             module.get_scope(), expression
         )
@@ -259,7 +267,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         cls,
         binding: p.Infra.RopePyName,
         proposed: Mapping[t.Infra.RopeSourcePath, str],
-    ) -> tuple[p.Infra.RopePyModule, tuple[t.Infra.RopeSourcePath, str]]:
+    ) -> tuple[p.Infra.RopeSourceModule, tuple[t.Infra.RopeSourcePath, str]]:
         """Authenticate the native declaration owner of the binding.
 
         Returns:
@@ -297,7 +305,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        parents = _analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_parent_map(
+        parents = FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_parent_map(
             module.get_ast()
         )
         target = definition.get_ast()
@@ -354,7 +362,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
 
         """
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        types = _rope.FlextInfraUtilitiesRopeRuntimeTypes
+        types = FlextInfraUtilitiesRopeRuntimeTypes
         value = binding.get_object()
         if types.py_function(value):
             if cls._native_contract_signature(
@@ -388,13 +396,13 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
     ) -> None:
         """Remove newly orphaned imports from every changed governed module."""
         for changed, after in tuple(proposed.items()):
-            resource = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 project.get_resource(
                     changed.relative_to(Path(project.root.real_path)).as_posix()
                 ),
                 changed,
             )
-            before_module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            before_module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 project, resource
             )
             if after != before_module.source_code:
@@ -469,8 +477,8 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             ValueError: If the declaration has no native source resource.
 
         """
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-        analysis_exports = _analysis.FlextInfraUtilitiesRopeAnalysisExports
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        analysis_exports = FlextInfraUtilitiesRopeAnalysisExports
         if cls.contract_assignment(binding) is not None:
             return cls._retire_contract_assignment(
                 project,
@@ -522,16 +530,14 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             resource=resource, source=source, rewrites=edits
         ).new_contents
         if container is not None:
-            with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+            with FlextInfraUtilitiesRopeModulePatch.candidate_module(
                 module, source
             ) as export_module:
-                if _rope.FlextInfraUtilitiesRopeModulePatch.runtime_alias_bindings(
+                if FlextInfraUtilitiesRopeModulePatch.runtime_alias_bindings(
                     export_module, alias="__all__"
                 ):
                     exports = analysis_exports.public_export_names_source(export_module)
-                    source = (
-                        _rope.FlextInfraUtilitiesRopeModulePatch
-                    ).rewrite_all_declaration(
+                    source = FlextInfraUtilitiesRopeModulePatch.rewrite_all_declaration(
                         export_module,
                         names=[name for name in exports if name != target.name],
                     )
@@ -591,7 +597,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         ):
             message = "retiring assignment is not a direct destination reference"
             raise ValueError(message)
-        resource = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+        resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
             module.get_resource(), "retiring assignment"
         )
         path = Path(resource.real_path).resolve()
@@ -609,18 +615,20 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         first = module.lines.get_line_start(start_line)
         last = module.lines.get_line_end(end_line)
         last += int(source[last:].startswith("\n"))
-        rewritten = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+        rewritten = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
             (m.Infra.SourceRewrite(start=first, end=last, text=""),),
         ).new_contents
         if scope.get_kind() == "Module":
-            with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+            with FlextInfraUtilitiesRopeModulePatch.candidate_module(
                 module, rewritten
             ) as candidate:
                 rewritten = (
-                    _rope.FlextInfraUtilitiesRopeModulePatch
-                ).remove_runtime_alias_export(candidate, alias=layout.targets[0][0])
+                    FlextInfraUtilitiesRopeModulePatch.remove_runtime_alias_export(
+                        candidate, alias=layout.targets[0][0]
+                    )
+                )
         proposed[path] = rewritten
         cls._drop_changed_orphaned_imports(project, proposed)
         return path, cls._prove_retired_module_emptiness(
@@ -681,7 +689,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
 
         """
         value = binding.get_object()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(value):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(value):
             message = (
                 "ownership transfer changes a callable into a different native kind"
             )
@@ -759,13 +767,13 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             return
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         binding, container, member = owners
-        resource = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+        resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
             project.get_resource(
                 path.relative_to(Path(project.root.real_path)).as_posix()
             ),
             path,
         )
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
         tree = module.get_ast()
 
         def covers(line: int) -> bool:
@@ -817,7 +825,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             )
             return None
 
-        _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting.rewrite_quoted_types(
+        FlextInfraUtilitiesTypesSemanticNesting.rewrite_quoted_types(
             (project, resource), source, quoted
         )
 
@@ -841,9 +849,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
     ) -> None:
         binding, container, path, callees, member = context
         whole_owner, carries = probes
-        parents = (_analysis.FlextInfraUtilitiesRopeAnalysisAstHelpers).ast_parent_map(
-            tree
-        )
+        parents = FlextInfraUtilitiesRopeAnalysisAstHelpers.ast_parent_map(tree)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Name | ast.Attribute | ast.Call) or covers(
                 node.lineno
@@ -928,10 +934,8 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         path, _source = entry
         binding, container = owners
-        for name in (
-            _analysis.FlextInfraUtilitiesRopeAnalysisExports
-        ).public_export_names_source(
-            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module)
+        for name in FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(module)
         ):
             exported = module.get_attributes().get(name)
             if path != owner_path and (
@@ -1064,17 +1068,15 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         container: p.Infra.RopePyName,
     ) -> None:
         """Remove only class-header edges to the proven empty native container."""
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         for path, source in tuple(sources.items()):
-            resource = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 project.get_resource(
                     path.relative_to(Path(project.root.real_path)).as_posix()
                 ),
                 path,
             )
-            module = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
-                project, resource
-            )
+            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             changes: list[p.Infra.SourceRewrite] = []
             tree = module.get_ast()
             for node in ast.walk(tree):
@@ -1115,9 +1117,9 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
         )
         first_line, _ = module.logical_lines.logical_line_in(node.lineno)
         header_start = module.lines.get_line_start(first_line)
-        arguments = (
-            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-        ).expression_segments(header, first + 1, last - 1, ",")
+        arguments = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+            header, first + 1, last - 1, ","
+        )
         keep = [
             header[left:right]
             for left, right in arguments
@@ -1147,7 +1149,7 @@ class FlextInfraUtilitiesSemanticDeclarationRetirement(
             message = f"retiring base has no native declaring class: {path}:{node.name}"
             raise ValueError(message)
         value = owner.get_object()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
             message = f"retiring base has a non-class owner: {path}:{node.name}"
             raise TypeError(message)
         class_scope = value.get_scope()

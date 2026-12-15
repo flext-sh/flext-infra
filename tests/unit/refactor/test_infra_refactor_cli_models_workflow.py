@@ -179,30 +179,35 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
     ) -> None:
         """A member invocation elects the existing containing-workspace owner."""
         root, _ = u.Tests.create_lazy_init_workspace(tmp_path)
-        producer, package = u.Tests.create_lazy_init_workspace(
-            root,
-            project_name="member-producer",
-            package_name="member_producer",
-        )
-        consumer_root, consumer_package = u.Tests.create_lazy_init_workspace(
-            root,
-            project_name="member-consumer",
-            package_name="member_consumer",
-        )
-        (root / c.Infra.GITMODULES).write_text(
-            f'[submodule "{producer.name}"]\npath = {producer.name}\n'
-            f"url = https://example.invalid/{producer.name}.git\n"
-            f'[submodule "{consumer_root.name}"]\npath = {consumer_root.name}\n'
-            f"url = https://example.invalid/{consumer_root.name}.git\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        source = package / "service.py"
-        source.write_text("class Original:\n    pass\n", encoding=c.DEFAULT_ENCODING)
-        consumer = consumer_package / "consumer.py"
-        consumer.write_text(
-            f"from {package.name}.service import Original\nVALUE = Original()\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
+        u.Tests.copy_tracked_mise_seeds(root)
+        sources = tmp_path / "sources"
+        members: list[tuple[Path, Path]] = []
+        for name, module, content in (
+            ("member-producer", "service.py", "class Original:\n    pass\n"),
+            (
+                "member-consumer",
+                "consumer.py",
+                "from member_producer.service import Original\nVALUE = Original()\n",
+            ),
+        ):
+            origin, origin_package = u.Tests.create_lazy_init_workspace(
+                sources,
+                project_name=name,
+                package_name=name.replace("-", "_"),
+            )
+            _ = (origin_package / module).write_text(
+                content, encoding=c.DEFAULT_ENCODING
+            )
+            _ = u.Tests.git_run(origin, "add", "-A")
+            _ = u.Tests.git_run(origin, "commit", "-m", module)
+            # Members are attached as real submodules, as in a FLEXT workspace.
+            u.Tests.git_add_submodule(root, origin, name)
+            members.append((
+                root / name,
+                root / name / origin_package.relative_to(origin) / module,
+            ))
+        (producer, source), (_, consumer) = members
+        package = source.parent
         selections = m.Infra.SemanticRenameSelections(
             decisions=(
                 m.Infra.SemanticRenameSelection(

@@ -7,16 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import operator
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import p, t
+from flext_infra import c, p, t
 from flext_infra._utilities import FlextInfraUtilitiesProtectedEditLinting
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
 
 
 class FlextInfraUtilitiesProtectedEditPreview(FlextInfraUtilitiesProtectedEditLinting):
@@ -60,9 +55,7 @@ class FlextInfraUtilitiesProtectedEditPreview(FlextInfraUtilitiesProtectedEditLi
         existing_paths: list[Path] = []
         for path in updates:
             if path.exists():
-                before_sources[path] = path.read_text(
-                    encoding=flext_infra.c.DEFAULT_ENCODING
-                )
+                before_sources[path] = path.read_text(encoding=c.DEFAULT_ENCODING)
                 existing_paths.append(path)
                 continue
             before_sources[path] = None
@@ -96,13 +89,13 @@ class FlextInfraUtilitiesProtectedEditPreview(FlextInfraUtilitiesProtectedEditLi
 
         """
         rel = FlextInfraUtilitiesProtectedEditPreview._relative_path(path, workspace)
-        modified = path.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+        modified = path.read_text(encoding=c.DEFAULT_ENCODING)
         diff = FlextInfraUtilitiesProtectedEditPreview.unified_diff_lines(
             before_source,
             modified,
             fromfile=f"a/{rel}",
             tofile=f"b/{rel}",
-            max_lines=flext_infra.c.Infra.EDIT_DIFF_PREVIEW_MAX_LINES,
+            max_lines=c.Infra.EDIT_DIFF_PREVIEW_MAX_LINES,
         )
         report_lines = [f"  VALIDATION FAILED {rel}:"]
         report_lines.extend(
@@ -252,7 +245,7 @@ class FlextInfraUtilitiesProtectedEditPreview(FlextInfraUtilitiesProtectedEditLi
               for the updated source.
 
         """
-        original_source = py_file.read_text(encoding=flext_infra.c.DEFAULT_ENCODING)
+        original_source = py_file.read_text(encoding=c.DEFAULT_ENCODING)
         before = FlextInfraUtilitiesProtectedEditPreview.lint_snapshot(
             py_file, workspace, gates=gates
         )

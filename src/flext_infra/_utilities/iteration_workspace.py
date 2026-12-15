@@ -8,18 +8,17 @@ from __future__ import annotations
 
 import shlex
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import _utilities, p
-from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
+from flext_infra import c, config, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
 
 
 class FlextInfraUtilitiesIterationWorkspace:
@@ -37,10 +36,10 @@ class FlextInfraUtilitiesIterationWorkspace:
             The target's own applicability policy.
 
         """
-        result_type = flext_infra.r[p.Infra.WorkspaceOperationApplicability]
+        result_type = r[p.Infra.WorkspaceOperationApplicability]
         if target.managed is False:
             return result_type.ok(
-                flext_infra.m.Infra.WorkspaceOperationApplicability(
+                m.Infra.WorkspaceOperationApplicability(
                     applicable=False,
                     reason="Git declaration disables workspace management",
                 ),
@@ -49,16 +48,14 @@ class FlextInfraUtilitiesIterationWorkspace:
             return result_type.fail(
                 f"required operation root is missing: {target.root}",
             )
-        if not (target.root / flext_infra.c.PYPROJECT_FILENAME).is_file():
+        if not (target.root / c.PYPROJECT_FILENAME).is_file():
             return result_type.ok(
-                flext_infra.m.Infra.WorkspaceOperationApplicability(
+                m.Infra.WorkspaceOperationApplicability(
                     applicable=False,
                     reason="Repository declares no pyproject manifest",
                 ),
             )
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             target.root,
         )
         if loaded.failure:
@@ -70,9 +67,7 @@ class FlextInfraUtilitiesIterationWorkspace:
         )
         if declared is not None:
             return result_type.ok(declared)
-        return result_type.ok(
-            flext_infra.m.Infra.WorkspaceOperationApplicability(applicable=True)
-        )
+        return result_type.ok(m.Infra.WorkspaceOperationApplicability(applicable=True))
 
     @staticmethod
     def _declared_applicability(
@@ -90,13 +85,13 @@ class FlextInfraUtilitiesIterationWorkspace:
             The declared inapplicability, or None when the target applies.
 
         """
-        if repository.codegen == flext_infra.c.Infra.CodegenKind.NONE:
-            return flext_infra.m.Infra.WorkspaceOperationApplicability(
+        if repository.codegen == c.Infra.CodegenKind.NONE:
+            return m.Infra.WorkspaceOperationApplicability(
                 applicable=False,
                 reason="Repository declaration disables code generation",
             )
         if mutating and repository.read_only:
-            return flext_infra.m.Infra.WorkspaceOperationApplicability(
+            return m.Infra.WorkspaceOperationApplicability(
                 applicable=False,
                 reason="Repository declaration is read-only",
             )
@@ -117,13 +112,13 @@ class FlextInfraUtilitiesIterationWorkspace:
             ValueError: If bootstrap report requires one elected scalar field.
 
         """
-        relative_root = flext_infra.c.Infra.WORKSPACE_BOOTSTRAP_RELATIVE_ROOT
-        report = flext_infra.m.Infra.WorkspaceOperationReport(
+        relative_root = c.Infra.WORKSPACE_BOOTSTRAP_RELATIVE_ROOT
+        report = m.Infra.WorkspaceOperationReport(
             root=relative_root,
             operation="tool-bootstrap",
             scope=(relative_root,),
             receipts=(
-                flext_infra.m.Infra.WorkspaceOperationReceipt(
+                m.Infra.WorkspaceOperationReceipt(
                     root=relative_root,
                     executed=True,
                     outcome=None,
@@ -151,7 +146,7 @@ class FlextInfraUtilitiesIterationWorkspace:
     @staticmethod
     def repository_operation_batch(
         root: Path,
-        scope: flext_infra.c.Infra.CodegenConformScope,
+        scope: c.Infra.CodegenConformScope,
         operation: str,
         task: Callable[[Path], p.Result[Sequence[Path]]],
         *,
@@ -172,7 +167,7 @@ class FlextInfraUtilitiesIterationWorkspace:
             scope,
         )
         if discovered.failure:
-            return flext_infra.r[Sequence[Path]].from_failure(discovered)
+            return r[Sequence[Path]].from_failure(discovered)
         roots = tuple(target.root for target in discovered.value)
         receipts: list[p.Infra.WorkspaceOperationReceipt] = []
         files: list[Path] = []
@@ -190,7 +185,7 @@ class FlextInfraUtilitiesIterationWorkspace:
             files.extend(observed)
             if failure is not None and first_failure is None:
                 first_failure = failure
-        report = flext_infra.m.Infra.WorkspaceOperationReport.model_validate({
+        report = m.Infra.WorkspaceOperationReport.model_validate({
             "root": (resolved),
             "operation": (operation),
             "scope": (roots),
@@ -198,11 +193,11 @@ class FlextInfraUtilitiesIterationWorkspace:
         })
         report_path = (
             resolved
-            / flext_infra.c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY
+            / c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY
             / f"{operation}.json"
         )
         content = (report.model_dump_json(indent=2, round_trip=True) + "\n").encode(
-            flext_infra.c.DEFAULT_ENCODING,
+            c.DEFAULT_ENCODING,
         )
         published = (
             u.Cli
@@ -216,7 +211,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                 lambda before: u.Cli.atomic_write_binary_file_guarded(
                     before,
                     content,
-                    permission_mode=flext_infra.c.Infra.MOD_SCAN_REPORT_MODE,
+                    permission_mode=c.Infra.MOD_SCAN_REPORT_MODE,
                 )
             )
             .flat_map(
@@ -226,12 +221,12 @@ class FlextInfraUtilitiesIterationWorkspace:
             )
             .flat_map(
                 lambda observed: (
-                    flext_infra.r[Path].ok(report_path)
+                    r[Path].ok(report_path)
                     if (
                         observed.content == content
-                        and observed.mode == flext_infra.c.Infra.MOD_SCAN_REPORT_MODE
+                        and observed.mode == c.Infra.MOD_SCAN_REPORT_MODE
                     )
-                    else flext_infra.r[Path].fail(
+                    else r[Path].fail(
                         "published setup receipt differs from planned bytes: "
                         f"{report_path}",
                     )
@@ -243,15 +238,15 @@ class FlextInfraUtilitiesIterationWorkspace:
                 u.Cli.error(
                     f"{operation} receipt publication failed: {published.error}",
                 )
-                return flext_infra.r[Sequence[Path]].from_failure(first_failure)
-            return flext_infra.r[Sequence[Path]].from_failure(published)
+                return r[Sequence[Path]].from_failure(first_failure)
+            return r[Sequence[Path]].from_failure(published)
         if first_failure is not None:
-            return flext_infra.r[Sequence[Path]].from_failure(first_failure)
+            return r[Sequence[Path]].from_failure(first_failure)
         if not any(receipt.executed for receipt in receipts):
-            return flext_infra.r[Sequence[Path]].fail(
+            return r[Sequence[Path]].fail(
                 f"{operation} executed no applicable repository operation",
             )
-        return flext_infra.r[Sequence[Path]].ok(tuple(files))
+        return r[Sequence[Path]].ok(tuple(files))
 
     @staticmethod
     def _operation_target_outcome(
@@ -288,7 +283,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                 f"{applicability.value.reason}",
             )
             return (
-                flext_infra.m.Infra.WorkspaceOperationReceipt(
+                m.Infra.WorkspaceOperationReceipt(
                     root=repository_root,
                     executed=False,
                     outcome=None,
@@ -301,7 +296,7 @@ class FlextInfraUtilitiesIterationWorkspace:
         result = (
             task(repository_root)
             if executed
-            else flext_infra.r[Sequence[Path]].from_failure(applicability)
+            else r[Sequence[Path]].from_failure(applicability)
         )
         if result.failure:
             error = result.error
@@ -309,11 +304,11 @@ class FlextInfraUtilitiesIterationWorkspace:
                 msg = f"{operation} failed without its native error: {repository_root}"
                 raise ValueError(msg)
             issues = (
-                flext_infra.m.Infra.Issue(
+                m.Infra.Issue(
                     file=str(repository_root),
                     line=0,
                     column=0,
-                    code=flext_infra.c.Infra.ToolOutcome.ERROR.value,
+                    code=c.Infra.ToolOutcome.ERROR.value,
                     message=error,
                     severity="error",
                 ),
@@ -327,13 +322,13 @@ class FlextInfraUtilitiesIterationWorkspace:
             result=result.success,
             elapsed=time.monotonic() - start,
         )
-        receipt = flext_infra.m.Infra.WorkspaceOperationReceipt(
+        receipt = m.Infra.WorkspaceOperationReceipt(
             root=repository_root,
             executed=executed,
             outcome=(
-                flext_infra.c.Infra.ToolOutcome.ERROR
+                c.Infra.ToolOutcome.ERROR
                 if result.failure
-                else flext_infra.c.Infra.ToolOutcome.CLEAN
+                else c.Infra.ToolOutcome.CLEAN
             ),
             files=observed,
             issues=issues,
@@ -359,9 +354,9 @@ class FlextInfraUtilitiesIterationWorkspace:
                 smaller, cannot hold one worker.
 
         """
-        budget = flext_infra.config.Infra.execution_budget
+        budget = config.Infra.execution_budget
         memory_gib = min(
-            budget.memory_gib, _utilities.FlextInfraUtilitiesBase.physical_memory_gib()
+            budget.memory_gib, FlextInfraUtilitiesBase.physical_memory_gib()
         )
         if memory_gib < worker_memory_gb:
             msg = (
@@ -369,7 +364,7 @@ class FlextInfraUtilitiesIterationWorkspace:
                 f"physical memory) cannot hold one {worker_memory_gb} GiB worker"
             )
             raise ValueError(msg)
-        return _utilities.FlextInfraUtilitiesBase.pool_width(
+        return FlextInfraUtilitiesBase.pool_width(
             budget.max_parallel, per_worker_gib=worker_memory_gb
         )
 
@@ -393,7 +388,7 @@ class FlextInfraUtilitiesIterationWorkspace:
             None,
         )
         if invalid_root is not None:
-            return flext_infra.r[Sequence[Path]].fail(
+            return r[Sequence[Path]].fail(
                 f"python file iteration failed: project root "
                 f"is not a directory: {invalid_root}",
             )
@@ -403,9 +398,9 @@ class FlextInfraUtilitiesIterationWorkspace:
                 for project_root in request.project_roots
                 for file_path in cls._project_python_files(project_root)
             }
-            return flext_infra.r[Sequence[Path]].ok(tuple(sorted(files)))
+            return r[Sequence[Path]].ok(tuple(sorted(files)))
         except OSError as exc:
-            return flext_infra.r[Sequence[Path]].fail_op("python file iteration", exc)
+            return r[Sequence[Path]].fail_op("python file iteration", exc)
 
     @classmethod
     def _project_python_files(cls, project_root: Path) -> Sequence[Path]:
@@ -420,7 +415,7 @@ class FlextInfraUtilitiesIterationWorkspace:
             for file_path in FlextInfraUtilitiesProjectDiscovery.discover_python_files(
                 project_root, workspace_excluded_top_dirs=frozenset()
             )
-            if file_path.suffixes == [flext_infra.c.Infra.EXT_PYTHON]
+            if file_path.suffixes == [c.Infra.EXT_PYTHON]
         )
 
 

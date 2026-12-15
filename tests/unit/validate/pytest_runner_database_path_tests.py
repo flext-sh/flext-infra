@@ -13,6 +13,8 @@ from flext_infra import config, infra
 from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, t, tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraPytestRunnerDatabase:
     """Testmon keeps its native database file at the checkout root."""

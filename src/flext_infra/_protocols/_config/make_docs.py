@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
@@ -82,7 +81,7 @@ class FlextInfraProtocolsConfigMakeDocs:
         """Structural data contract projected from the owning model."""
 
         @property
-        def contract_guide(self) -> Path | None:
+        def contract_guide(self) -> t.Infra.DocumentPath | None:
             """Canonical guide with the generated Make contract section."""
             ...
 
@@ -101,7 +100,7 @@ class FlextInfraProtocolsConfigMakeDocs:
             ...
 
         @property
-        def reports_dir(self) -> Path:
+        def reports_dir(self) -> t.Infra.DocumentPath:
             """Repository-relative docs reports directory."""
             ...
 

@@ -6,15 +6,16 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
+import sys
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Self, cast, overload, override
 
-from rope.base import ast, exceptions, fscommands, pyobjects
+from rope.base.builtins import BuiltinModule
 from rope.base.project import NoProject, Project
-from rope.base.pynames import ImportedModule
-from rope.base.pyobjectsdef import PyModule, PyPackage
 from rope.base.resources import File, Folder, Resource
 
 from flext_infra import c, p, t
@@ -33,37 +34,6 @@ class FlextInfraRopeNativeProject(Project):
     Unbound SDK projects retain their SDK-owned inventory, including closed
     snapshots whose virtual modules need not exist on disk.
     """
-
-    errors = exceptions
-    parse_source = staticmethod(ast.parse)
-    linearize = staticmethod(pyobjects.linearize)
-    file_data_to_unicode = staticmethod(fscommands.file_data_to_unicode)
-
-    @staticmethod
-    def imported_module_object(
-        spec: p.Infra.SourceBindingCollectorSpec,
-        target: str,
-    ) -> p.Infra.RopePyObject:
-        """Resolve one imported module the way Rope's own import name does.
-
-        Returns:
-            The imported module, or Rope's unknown object when the module is
-            absent from the analysed environment.
-
-        Raises:
-            TypeError: If the provider is not a native Rope module or the
-                import name does not resolve to a native object.
-
-        """
-        importing = spec.provider
-        if not isinstance(importing, PyModule | PyPackage):
-            message = f"import resolution requires a native Rope module: {spec.module}"
-            raise TypeError(message)
-        imported = ImportedModule(importing, target).get_object()
-        if not isinstance(imported, p.Infra.RopePyObject):
-            message = f"Rope import name resolved to a non-object: {target}"
-            raise TypeError(message)
-        return imported
 
     fscommands: p.Infra.RopeProjectFiles
     external_project: NoProject | None
@@ -133,6 +103,18 @@ class FlextInfraRopeNativeProject(Project):
 
         """
         native = cast("p.Infra.RopeProject", super())
+        if self.find_module(name, folder) is None and (
+            name.partition(".")[0] in sys.stdlib_module_names
+        ):
+            # Per-repository resolution law: the interpreter's import system
+            # elects stdlib modules only. Governed member modules resolve
+            # through this project's own index — never through the shared
+            # environment, where divergent member libraries would leak in.
+            spec = importlib.util.find_spec(name)
+            if spec is not None and isinstance(
+                spec.loader, importlib.machinery.ExtensionFileLoader
+            ):
+                return BuiltinModule(name, self.pycore)
         return native.get_module(name, self._native_folder(folder))
 
     @override

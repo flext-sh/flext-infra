@@ -17,9 +17,23 @@ from typing import Final
 
 from flext_cli import u
 
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesCodegenFilePlan, _rope
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMovePublication
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProtectedEditLinting,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCorePyModule,
+    FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeMovePublication,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesTypesSemanticNesting,
 )
@@ -437,7 +451,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         return (
             moved.get_name(),
             frozenset(
-                _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(moved)
+                FlextInfraUtilitiesRopeAnalysis.public_export_names_source(moved)
             ),
         )
 
@@ -468,9 +482,9 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         module_name, exports = published
         parts = module_name.split(".")
         root = Path(project.root.real_path).resolve()
-        destination_package = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).package_name_for_dir(target.parent, project_root=root, source_project=project)
+        destination_package = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            target.parent, project_root=root, source_project=project
+        )
         # Every package in the chain from the top-level package down to the
         # moved module may republish its exports; none of them is regenerated
         # yet in this candidate, so each barrel route is retargeted.
@@ -520,7 +534,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         """
         root, path = location
         barrels, exports, destination_package = route
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         imports = runtime.module_imports_for_pymodule(
             project,
             runtime.build_string_module(
@@ -600,14 +614,14 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 virtual.append(
                     cls._module_destination_plan(root, intermediate, "", mode)
                 )
-            native = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                 project, candidate, declared_files=tuple(virtual)
             )
             try:
                 cls._validate_module_rename_capture(
                     native, root, (source, intermediate), candidate
                 )
-                changes = _rope.FlextInfraUtilitiesRopeRuntime.rename_changes(
+                changes = FlextInfraUtilitiesRopeRuntime.rename_changes(
                     native,
                     cls._resource(native, root, source),
                     None,
@@ -633,11 +647,11 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             finally:
                 native.close()
         if intermediate.parent != target.parent:
-            native = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                 project, candidate, declared_files=tuple(virtual)
             )
             try:
-                mover = _rope.FlextInfraUtilitiesRopeRuntime.create_move(
+                mover = FlextInfraUtilitiesRopeRuntime.create_move(
                     native, cls._resource(native, root, intermediate), None
                 )
                 changes = mover.get_changes(
@@ -691,7 +705,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 or not cls._binds_name(text, source.stem)
             ):
                 continue
-            module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project, cls._resource(project, root, path)
             )
             for scope in cls._module_scopes(module).values():
@@ -736,11 +750,11 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
         """
         expected, destination, target, candidate = route
-        consumer = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        consumer = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             composed,
             FlextInfraUtilitiesRopeClassMove._resource(composed, root, path),
         )
-        destination_module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        destination_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             composed,
             FlextInfraUtilitiesRopeClassMove._resource(composed, root, target),
         )
@@ -751,7 +765,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             moves={expected.get_name(): destination},
             exports={
                 destination: frozenset(
-                    _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                    FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
                         destination_module
                     )
                 )
@@ -777,7 +791,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             ValueError: The native module identity does not select the endpoint.
 
         """
-        elected = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        elected = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, FlextInfraUtilitiesRopeClassMove._resource(project, root, path)
         )
         resolved = project.find_module(elected.get_name())
@@ -819,16 +833,16 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         destination = cls._elected_move_module(
             project, root, target, role="destination"
         ).get_name()
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
 
         checks: dict[Path, dict[tuple[t.StrTuple, str], int]] = {}
         composed = runtime.snapshot_project(
             project, candidate, declared_files=declared_files
         )
         try:
-            destination_module = (
-                _rope.FlextInfraUtilitiesRopeCorePyModule
-            ).resolve_pymodule(composed, cls._resource(composed, root, target))
+            destination_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                composed, cls._resource(composed, root, target)
+            )
             retired = frozenset(
                 plan.path
                 for plan in composed.source_plans
@@ -886,7 +900,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             project, candidate, declared_files=declared_files
         )
         try:
-            relocated = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            relocated = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 verified, cls._resource(verified, root, target)
             )
 
@@ -978,7 +992,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         )
         quoted = re.compile(rf"(?<![A-Za-z0-9_])(?:{names})\.[A-Za-z_]")
         exported = re.compile(rf"^[rRbBuU]?(['\"]){stem_word}\1$")
-        lexer = _rope.FlextInfraUtilitiesRopeRuntime.ignored_regions
+        lexer = FlextInfraUtilitiesRopeRuntime.ignored_regions
         return (
             re.search(rf"['\"]{stem_word}['\"]", text) is not None
             and any(
@@ -1114,10 +1128,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         source, target, path = paths
         root = Path(project.root.real_path).resolve()
         resource = cls._resource(composed, root, path)
-        original = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        original = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, cls._resource(project, root, source if path == target else path)
         )
-        module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             composed, resource
         )
         rewritten, required = cls._module_quoted_rewrite(
@@ -1154,7 +1168,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         # composed basis as the after state: staged sibling plans (for example a
         # sanctioned class rename from another pipeline stage) are present on
         # both sides, so this comparison isolates only this move's own effects.
-        before_module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+        before_module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             composed, text, resource=resource
         )
         before_scopes = cls._module_scopes(before_module)
@@ -1188,7 +1202,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 binding = elected
             return selected
 
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         rewritten = FlextInfraUtilitiesTypesSemanticNesting.rewrite_quoted_types(
             (composed, resource), text, replacement, module=before_module
         )
@@ -1261,7 +1275,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
         """
         paths, identities, destination = destination_info
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         types = FlextInfraUtilitiesTypesSemanticNesting
         parts = expression.split(".")
         for count in range(1, len(parts) + 1):
@@ -1311,7 +1325,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             ValueError: If the elected import would capture an occupied binding.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         imported, elected = runtime.import_binding(project, module, destination, None)
         resource = module.get_resource()
         imported_module = runtime.build_string_module(
@@ -1347,7 +1361,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             Annotation identities keyed to authenticated lexical positions.
 
         """
-        native = _rope.FlextInfraUtilitiesRopeRuntime.require_source_module(module)
+        native = FlextInfraUtilitiesRopeRuntime.require_source_module(module)
         declarations = {
             id(scope): key for key, scope in cls._module_scopes(native).items()
         }
@@ -1381,12 +1395,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
         """
         source, target, _path = paths
-        if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(original):
+        if not FlextInfraUtilitiesRopeRuntime.source_module(original):
             msg = "Quoted module exports require their original native source module"
             raise TypeError(msg)
-        exports = (_rope.FlextInfraUtilitiesRopeAnalysis).public_export_names_source(
-            original
-        )
+        exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(original)
         published = original.get_scope().lookup(source.stem)
         if (
             source.stem != target.stem
@@ -1394,10 +1406,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             and published is not None
             and id(published.get_object()) == expected
         ):
-            with _rope.FlextInfraUtilitiesRopeModulePatch.candidate_module(
+            with FlextInfraUtilitiesRopeModulePatch.candidate_module(
                 original, rewritten
             ) as candidate:
-                return _rope.FlextInfraUtilitiesRopeModulePatch.rewrite_all_declaration(
+                return FlextInfraUtilitiesRopeModulePatch.rewrite_all_declaration(
                     candidate,
                     names=[
                         target.stem if name == source.stem else name for name in exports
@@ -1422,9 +1434,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         """
         root = Path(project.root.real_path).resolve()
         resource = cls._resource(project, root, path)
-        module = (_rope.FlextInfraUtilitiesRopeCorePyModule).resolve_pymodule(
-            project, resource
-        )
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(project, resource)
         positions = cls._module_quoted_positions(project, module, text)
         seen: set[tuple[t.StrTuple, str]] = set()
 
@@ -1433,7 +1443,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             count = required.get(key)
             if count is None:
                 return
-            actual = _rope.FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+            actual = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
                 scope, ".".join(expression.split(".")[:count])
             )
             if actual is None or id(actual.get_object()) != relocated:
@@ -1600,16 +1610,16 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         sources: Mapping[Path, str],
     ) -> tuple[str, str, tuple[str, ...]]:
         root = Path(rope_project.root.real_path).resolve()
-        original = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        original = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             rope_project, sources
         )
         try:
             source_resource = cls._resource(original, root, source)
-            source_module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            source_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 original, source_resource
             )
             source_module_name = source_module.get_name()
-            tools = _rope.FlextInfraUtilitiesRopeRuntime.runtime_callable(
+            tools = FlextInfraUtilitiesRopeRuntime.runtime_callable(
                 "rope.refactor.importutils", "ImportTools"
             )(original)
             if not isinstance(tools, p.Infra.RopeImportTools):
@@ -1650,24 +1660,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         root = Path(request.rope_project.root.real_path).resolve()
         virtual_paths = {plan.path for plan in virtual}
         for origin in reexports:
-            package_plan = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            package_plan = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                 request.rope_project,
                 proposed,
                 declared_files=virtual,
             )
             try:
-                destination = (
-                    (_rope.FlextInfraUtilitiesRopeCorePyModule)
-                    .resolve_pymodule(
-                        package_plan,
-                        cls._resource(
-                            package_plan,
-                            root,
-                            request.target_file.parent / c.Infra.INIT_PY,
-                        ),
-                    )
-                    .get_name()
-                )
+                destination = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                    package_plan,
+                    cls._resource(
+                        package_plan, root, request.target_file.parent / c.Infra.INIT_PY
+                    ),
+                ).get_name()
                 for path in proposed:
                     if (
                         path in virtual_paths
@@ -1675,9 +1679,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                         or sources[path].startswith(c.Infra.AUTOGEN_MARKER)
                     ):
                         continue
-                    updated = (
-                        _rope.FlextInfraUtilitiesRopeImports
-                    ).plan_from_import_aliases(
+                    updated = FlextInfraUtilitiesRopeImports.plan_from_import_aliases(
                         package_plan,
                         cls._resource(package_plan, root, path),
                         source_module=origin,
@@ -1699,7 +1701,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         proposed: Mapping[Path, str],
         virtual: tuple[p.Infra.CodegenFilePlan, ...],
     ) -> dict[Path, str]:
-        planned = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        planned = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             request.rope_project,
             proposed,
             declared_files=virtual,
@@ -1731,13 +1733,13 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         virtual: tuple[p.Infra.CodegenFilePlan, ...],
     ) -> str | None:
         root = Path(request.rope_project.root.real_path).resolve()
-        metadata_project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        metadata_project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             request.rope_project,
             candidate,
             declared_files=virtual,
         )
         try:
-            return _rope.FlextInfraUtilitiesRopeImports.remove_import_names(
+            return FlextInfraUtilitiesRopeImports.remove_import_names(
                 metadata_project,
                 cls._resource(metadata_project, root, request.target_file),
                 from_module=source_module_name,
@@ -1762,24 +1764,24 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
         """
         root = Path(project.root.real_path).resolve()
-        expected = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        expected = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, source
         ).get_attribute(name)
         owners: list[str] = []
         for path in sorted(sources):
             if path.name != c.Infra.INIT_PY:
                 continue
-            module_name = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            module_name = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project,
                 cls._resource(project, root, path),
             ).get_name()
             published = (
-                _rope.FlextInfraUtilitiesRopeRuntime
+                FlextInfraUtilitiesRopeRuntime
                 .require_semantic_module(project.get_module(module_name))
                 .get_attributes()
                 .get(name)
             )
-            if published is not None and _rope.FlextInfraUtilitiesRopeRuntime.same_name(
+            if published is not None and FlextInfraUtilitiesRopeRuntime.same_name(
                 expected,
                 published,
             ):
@@ -1911,7 +1913,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         target = destination / source.name
         if target.exists():
             raise FileExistsError(target)
-        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             root,
             source_project=rope_project,
             declared_files=rope_project.source_plans,
@@ -1924,7 +1926,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             plans = cls.plan_module_move(
                 project, source, destination_file=target, inputs=view
             ).unwrap()
-        _utilities.FlextInfraUtilitiesProtectedEditLinting.publish_codegen_plans(
+        FlextInfraUtilitiesProtectedEditLinting.publish_codegen_plans(
             root, plans
         ).unwrap()
         return target
@@ -1942,7 +1944,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project = request.rope_project
         root = Path(project.root.real_path).resolve()
         target_file = cls._owned_path(root, request.target_file)
-        snapshot = _utilities.FlextInfraUtilitiesWorkspaceSnapshot
+        snapshot = FlextInfraUtilitiesWorkspaceSnapshot
         declared = snapshot.workspace_declared_sources(
             root,
             (),
@@ -1971,7 +1973,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 )
                 for edit in edits
             )
-        _utilities.FlextInfraUtilitiesProtectedEditLinting.publish_codegen_plans(
+        FlextInfraUtilitiesProtectedEditLinting.publish_codegen_plans(
             root, plans
         ).unwrap()
         return target_file
@@ -2061,9 +2063,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             raise FileNotFoundError(source_file)
         source_resource = cls._resource(request.rope_project, root, source_file)
         source = source_resource.read()
-        offset = (
-            _rope.FlextInfraUtilitiesRopeCorePyModule
-        ).find_identifier_offset_in_lines(
+        offset = FlextInfraUtilitiesRopeCorePyModule.find_identifier_offset_in_lines(
             source.splitlines(keepends=True),
             line=request.line,
             symbol=request.class_name,
@@ -2071,7 +2071,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         if offset is None:
             msg = f"class {request.class_name} was not found at line {request.line}"
             raise ValueError(msg)
-        mover = _rope.FlextInfraUtilitiesRopeRuntime.create_move(
+        mover = FlextInfraUtilitiesRopeRuntime.create_move(
             request.rope_project,
             source_resource,
             offset,
@@ -2108,7 +2108,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             namespace_root = project_root / parts[0]
         else:
             namespace_root = project_root
-        directory = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_families()[
+        directory = FlextInfraUtilitiesCodegenNamespace.facade_families()[
             family
         ].directory
         stem = source_file.stem.strip("_")
@@ -2133,7 +2133,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
         relative_path = file_path.relative_to(root).as_posix()
         resource = rope_project.get_resource(relative_path)
-        if not _rope.FlextInfraUtilitiesRopeRuntime.file_resource(resource):
+        if not FlextInfraUtilitiesRopeRuntime.file_resource(resource):
             msg = f"expected a Rope file resource: {file_path}"
             raise TypeError(msg)
         return resource

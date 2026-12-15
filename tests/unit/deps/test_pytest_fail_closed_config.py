@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 from typing_extensions import TypeForm
 
 import flext_infra
-from flext_infra import _typings, config
+from flext_infra import config
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
-from tests import c, tm, u
+from tests import c, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -72,7 +72,7 @@ class TestsFlextInfraPytestFailClosedConfig:
                 ),
             },
         )
-        payload = _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING.validate_python(
+        payload = t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER.validate_python(
             u.Tests.toml_payload(
                 '[project]\nname = "flext-sample"\n'
                 "[tool.pytest.ini_options]\n"

@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Check infrastructure constants."""
 
-    ROPE_DOCS_URL: ClassVar[str] = "https://rope.readthedocs.io/"
+    AST_GREP_DOCS_URL: ClassVar[str] = "https://ast-grep.github.io/"
     LINT: ClassVar[str] = "lint"
     FORMAT: ClassVar[str] = "format"
     # The one finding the formatter itself must satisfy: a surviving E501
@@ -205,8 +205,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 FlextInfraConstantsConfig.GateStage.PUSH,
             ),
             "codemod": (
-                "rope",
-                ROPE_DOCS_URL,
+                "ast-grep",
+                AST_GREP_DOCS_URL,
                 False,
                 True,
                 FlextInfraConstantsConfig.GateStage.PUSH,
@@ -243,10 +243,10 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     The enforcement catalog derives from these claims beside the other owners'
     declarations; a claim by an unregistered gate is inactive.
     """
-    # Ratchet that only goes down: a fix-bearing rule claims its law, then this
-    # count drops in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 125
-    """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
+    # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
+    # then reconcile the exact catalog count in the same change.
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
+    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -421,6 +421,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         """Owner engine whose declaration claims an enforcement law id."""
 
         AST_GREP = "ast-grep"
+        ROPE = "rope"
         RUFF = "ruff"
         GATE = "gate"
         CODEGEN = "codegen"

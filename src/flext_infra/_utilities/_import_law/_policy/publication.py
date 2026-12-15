@@ -6,18 +6,30 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import ast
+from collections.abc import Mapping, MutableMapping, Sequence
+from contextlib import nullcontext
 from pathlib import Path
 from time import monotonic
 from typing import ClassVar
 
-import flext_cli
-from flext_cli import u
+from flext_cli import settings, u
 
-from flext_infra import _utilities, c, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace, _rope
+from flext_infra import c, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._import_law._policy import (
     FlextInfraUtilitiesImportLawPolicyNamespace,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
 
@@ -48,7 +60,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if now < due:
             return due
         u.Cli.info(f"mod: {message}")
-        return now + flext_cli.settings.cli_process_heartbeat_seconds
+        return now + settings.cli_process_heartbeat_seconds
 
     @classmethod
     def _publication_scan_summary(cls) -> None:
@@ -144,80 +156,83 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         directory = cls.import_package_dir(scope.project_root, module, sources=sources)
         if directory is None:
             return None
-        candidates: dict[p.Infra.RopePyObject, str] = {}
-        ancestors: set[p.Infra.RopePyObject] = set()
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
-        snapshot = _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        with snapshot.workspace_planned_source_view(
-            source_project, sources or {}
-        ) as project:
-            cls._scan_lookups += 1
-            cls._scan_consumers.add(scope.file_path)
-            for source_path in sorted(
-                directory.rglob("*.py")
+        candidates: MutableMapping[str, str] = {}
+        declared_sources = (
+            FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources
+        )
+        cls._scan_lookups += 1
+        cls._scan_consumers.add(scope.file_path)
+        for source_path in sorted(
+            directory.rglob("*.py")
+            if sources is None
+            else (
+                path
+                for path in sources
+                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
+            ),
+            key=lambda path: (len(path.parts), path),
+        ):
+            cls._scan_files += 1
+            cls._scan_due = cls.codemod_progress(
+                f"import publication scan project={scope.project_root} "
+                f"consumers={len(cls._scan_consumers)} "
+                f"lookups={cls._scan_lookups} "
+                f"files-scanned={cls._scan_files} "
+                f"providers-found={cls._scan_providers} "
+                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
+                cls._scan_due,
+            )
+            if source_path.name == c.Infra.INIT_PY:
+                continue
+            source = (
+                source_path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
-                else (
-                    path
-                    for path in sources
-                    if path.is_relative_to(directory)
-                    and path.suffix == c.Infra.EXT_PYTHON
-                ),
-                key=lambda path: (len(path.parts), path),
-            ):
-                cls._scan_files += 1
-                cls._scan_due = cls.codemod_progress(
-                    f"import publication scan project={scope.project_root} "
-                    f"consumers={len(cls._scan_consumers)} "
-                    f"lookups={cls._scan_lookups} "
-                    f"files-scanned={cls._scan_files} "
-                    f"providers-found={cls._scan_providers} "
-                    f"(heartbeat {flext_cli.settings.cli_process_heartbeat_seconds:g}s)",
-                    cls._scan_due,
+                else sources[source_path]
+            )
+            with (
+                nullcontext(source_project)
+                if source_project.source_query(source_path, "isfile")
+                and source_project.source_text(source_path) == source
+                else source_project.source_view(
+                    declared_files=declared_sources(
+                        Path(source_project.root.real_path),
+                        (),
+                        {source_path: source},
+                        source_project=source_project,
+                    ),
+                    additional_source_folders=None,
                 )
-                if source_path.name == c.Infra.INIT_PY:
-                    continue
-                native = runtime.require_source_module(
-                    project.get_pymodule(
-                        runtime.file_resource_at(project, source_path),
+            ) as bound_project:
+                native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                    bound_project.get_pymodule(
+                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                            bound_project, source_path
+                        ),
                         force_errors=True,
                     )
                 )
-                if name not in (
-                    _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                        native
-                    )
-                ):
-                    continue
-                binding = native.get_attributes().get(name)
-                if isinstance(binding, p.Infra.RopeImportedName):
-                    binding = cls.resolve_declared_binding(
-                        project,
-                        (native.get_name(), name),
-                        scope.project_root,
-                        sources or {},
-                    )
-                    if binding is None:
-                        msg = (
-                            f"Missing declared public import: {native.get_name()}.{name}"
-                        )
-                        raise ValueError(msg)
-                if binding is None:
-                    continue
-                declaration = binding.get_object()
-                if runtime.py_class(declaration):
-                    lineage = declaration.get_consistent_mro()
-                    if lineage is None:
-                        msg = (
-                            f"Inconsistent public hierarchy: {native.get_name()}.{name}"
-                        )
-                        raise ValueError(msg)
-                    ancestors.update(lineage[1:])
-                elif not runtime.py_function(declaration):
-                    continue
-                relative = source_path.relative_to(directory)
-                owner = ".".join((module, *relative.parent.parts))
-                cls._scan_providers += 1
-                candidates.setdefault(declaration, owner)
+                exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                    native
+                )
+            if name not in exports:
+                continue
+            declaration = cls._module_bindings(native.get_ast()).get(name)
+            if not isinstance(
+                declaration,
+                ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.ImportFrom,
+            ):
+                continue
+            relative = source_path.relative_to(directory)
+            owner = ".".join((module, *relative.parent.parts))
+            identity = cls._declaration_identity(
+                scope,
+                f"{owner}.{source_path.stem}",
+                name,
+                frozenset(),
+                sources=sources,
+            )
+            cls._scan_providers += 1
+            candidates.setdefault(identity, owner)
         cls._scan_due = cls.codemod_progress(
             f"import publication scan done project={scope.project_root} "
             f"consumers={len(cls._scan_consumers)} lookups={cls._scan_lookups} "
@@ -226,13 +241,160 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             f"symbol={module}.{name} candidates={len(candidates)}",
             cls._scan_due,
         )
-        owners = [
-            owner for value, owner in candidates.items() if value not in ancestors
-        ]
-        if len(owners) > 1:
-            msg = f"Ambiguous declared public import {module}.{name}: {sorted(owners)}"
+        ancestors = cls._declared_ancestors(scope, tuple(candidates), sources=sources)
+        candidates = {
+            identity: owner
+            for identity, owner in candidates.items()
+            if identity not in ancestors
+        }
+        if len(candidates) > 1:
+            msg = (
+                f"Ambiguous declared public import {module}.{name}: "
+                f"{sorted(candidates)}"
+            )
             raise ValueError(msg)
-        return next(iter(owners), None)
+        return next(iter(candidates.values()), None)
+
+    @classmethod
+    def _declared_ancestors(
+        cls,
+        scope: p.Infra.ImportLawScope,
+        identities: t.StrTuple,
+        *,
+        sources: Mapping[Path, str] | None = None,
+    ) -> frozenset[str]:
+        """Find explicit source ancestors of the published declarations.
+
+        Returns:
+            Canonical identities extended by another declaration.
+
+        """
+        ancestors: set[str] = set()
+        for identity in identities:
+            provider, _, symbol = identity.rpartition(".")
+            parent = cls.import_package_dir(
+                scope.project_root, provider.rpartition(".")[0], sources=sources
+            )
+            if parent is None:
+                continue
+            path = parent / f"{provider.rpartition('.')[2]}.py"
+            tree = ast.parse(
+                path.read_text(encoding=c.DEFAULT_ENCODING)
+                if sources is None
+                else sources[path]
+            )
+            declaration = cls._module_bindings(tree).get(symbol)
+            if not isinstance(declaration, ast.ClassDef):
+                continue
+            for expression in declaration.bases:
+                base = (
+                    expression.value
+                    if isinstance(expression, ast.Subscript)
+                    else expression
+                )
+                if isinstance(base, ast.Attribute) and base.attr != symbol:
+                    continue
+                receiver = base.value if isinstance(base, ast.Attribute) else base
+                if not isinstance(receiver, ast.Name):
+                    continue
+                bound, binding = cls._declared_binding(tree, receiver.id)
+                if isinstance(binding, ast.ImportFrom) and binding.module:
+                    imported = next(
+                        (
+                            alias
+                            for alias in binding.names
+                            if (alias.asname or alias.name) == bound
+                        ),
+                        None,
+                    )
+                    if imported is not None and (
+                        isinstance(base, ast.Attribute) or imported.name == symbol
+                    ):
+                        ancestors.add(
+                            cls._declaration_identity(
+                                scope,
+                                f"{binding.module}.{imported.name}"
+                                if isinstance(base, ast.Attribute)
+                                else binding.module,
+                                base.attr
+                                if isinstance(base, ast.Attribute)
+                                else imported.name,
+                                frozenset(),
+                                sources=sources,
+                            )
+                        )
+        return frozenset(ancestors)
+
+    @classmethod
+    def _declaration_identity(
+        cls,
+        scope: p.Infra.ImportLawScope,
+        module: str,
+        name: str,
+        seen: frozenset[str],
+        *,
+        sources: Mapping[Path, str] | None = None,
+    ) -> str:
+        """Follow explicit reexports to their source, rejecting cyclic bindings.
+
+        Returns:
+            The canonical declaration's qualified identity.
+
+        Raises:
+            ValueError: When a reexport cycles or has no declared binding.
+            TypeError: When the binding is not a source declaration.
+
+        """
+        identity = f"{module}.{name}"
+        if identity in seen:
+            msg = f"Cyclic declared public import: {identity}"
+            raise ValueError(msg)
+        exports = cls.import_lazy_exports(scope.project_root, module, sources=sources)
+        if exports is not None and name in exports:
+            return cls._declaration_identity(
+                scope, exports[name], name, seen | {identity}, sources=sources
+            )
+        parent = cls.import_package_dir(
+            scope.project_root, module.rpartition(".")[0], sources=sources
+        )
+        if parent is None:
+            return identity
+        path = parent / f"{module.rpartition('.')[2]}.py"
+        if not (path.is_file() if sources is None else path in sources):
+            msg = f"Missing declared public import: {identity}"
+            raise ValueError(msg)
+        binding = cls._module_bindings(
+            ast.parse(
+                path.read_text(encoding=c.DEFAULT_ENCODING)
+                if sources is None
+                else sources[path]
+            )
+        ).get(name)
+        if isinstance(binding, ast.ImportFrom):
+            alias = next(
+                alias for alias in binding.names if (alias.asname or alias.name) == name
+            )
+            parts = module.split(".")[:-1]
+            target = (
+                ".".join((
+                    *parts[: len(parts) - binding.level + 1],
+                    binding.module or "",
+                )).rstrip(".")
+                if binding.level
+                else binding.module
+            )
+            if target:
+                return cls._declaration_identity(
+                    scope, target, alias.name, seen | {identity}, sources=sources
+                )
+        if isinstance(binding, ast.Assign) and isinstance(binding.value, ast.Name):
+            return cls._declaration_identity(
+                scope, module, binding.value.id, seen | {identity}, sources=sources
+            )
+        if not isinstance(binding, c.Infra.AST_DEFINITION_TYPES):
+            msg = f"Missing declared public import: {identity}"
+            raise TypeError(msg)
+        return identity
 
     @classmethod
     def model_utility_target(
@@ -251,48 +413,56 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             ValueError: If the method needs facade dispatch or is not published.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         if binding is None:
-            binding = (
-                _rope.FlextInfraUtilitiesRopeSourceBasesRuntime
-            ).source_member_binding(project, qualified)
-        method = binding.get_object()
-        if not runtime.py_function(method):
+            binding = FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_binding(
+                project, qualified
+            )
+        if not FlextInfraUtilitiesRopeRuntime.py_function(binding.get_object()):
             return None
-        holder = method.get_module()
-        method_scope = method.get_scope()
-        owner_scope = method_scope.parent
-        if (
-            owner_scope is None
-            or owner_scope.parent is not holder.get_scope()
-            or not runtime.py_class(owner_scope.pyobject)
-        ):
+        holder, line = binding.get_definition_location()
+        if holder is None or line is None:
+            msg = f"model utility has no source owner: {qualified}"
+            raise ValueError(msg)
+        tree = holder.get_ast()
+        declarations = [
+            (owner, method)
+            for owner in tree.body
+            if isinstance(owner, ast.ClassDef)
+            for method in owner.body
+            if isinstance(method, c.Infra.AST_FUNCTION_TYPES) and method.lineno == line
+        ]
+        if len(declarations) != 1:
             msg = f"model utility has no unique static owner: {qualified}"
             raise ValueError(msg)
-        owner_name = owner_scope.pyobject.get_name()
-        method_name = method.get_name()
+        owner, method = declarations[0]
+        owner_scope = next(
+            scope
+            for scope in holder.get_scope().get_scopes()
+            if scope.get_start() == owner.lineno
+        )
         staticmethod_binding = runtime.qualified_name(project, "builtins.staticmethod")
         if not any(
-            runtime.same_name(staticmethod_binding, decorator)
-            for decorator in holder.get_source_binding_index().decorator_bindings(
-                method_scope
+            runtime.same_name(
+                staticmethod_binding, runtime.resolve_symbol(owner_scope, decorator)
             )
+            for decorator in method.decorator_list
         ):
             msg = f"model utility requires facade dispatch: {qualified}"
             raise ValueError(msg)
         public_module = holder.get_name().rpartition(".")[0]
         exported_owner = cls.resolve_declared_binding(
-            project, (public_module, owner_name), Path(project.root.real_path), {}
+            project, (public_module, owner.name), Path(project.root.real_path), {}
         )
         exported = (
-            exported_owner.get_object().get_attributes().get(method_name)
+            exported_owner.get_object().get_attributes().get(method.name)
             if exported_owner is not None
             else None
         )
         if not runtime.same_name(binding, exported):
             msg = f"model utility owner is not lazy-published: {qualified}"
             raise ValueError(msg)
-        return public_module, owner_name, method_name
+        return public_module, owner.name, method.name
 
     @classmethod
     def import_contract_routes(
@@ -347,7 +517,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
 
         """
         path = Path(resource.real_path).resolve()
-        root = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+        root = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             Path(project.root.real_path), path, source_project=project
         )
         located = (
@@ -361,8 +531,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         letter = cls.family_letter(namespace, path)
         if letter is None:
             return rule
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-        if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(module):
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        if not FlextInfraUtilitiesRopeRuntime.source_module(module):
             message = f"family contract consumer is not a source module: {path}"
             raise TypeError(message)
         context = m.Infra.ImportLawScope(
@@ -372,7 +542,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             module=module_name,
             layer=cls.module_import_layer(module_name),
             own_exports=frozenset(
-                _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
+                FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
             ),
             family_letter=letter,
         )
@@ -433,7 +603,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
 
         """
         context, module = frame
-        binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(project, identity)
+        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(project, identity)
         provider = binding.get_object().get_module()
         resource = provider.get_resource() if provider is not None else None
         if provider is None or resource is None:
@@ -445,14 +615,12 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             f"{provider.get_name()}."
         ).partition(".")
         if not separator or owner not in (
-            _rope.FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                (_rope.FlextInfraUtilitiesRopeRuntimeTypes).require_source_module(
-                    provider
-                )
+            FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(provider)
             )
         ):
             return None
-        owner_binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(
+        owner_binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
             project, f"{provider.get_name()}.{owner}"
         )
         package = cls.lazy_source(
@@ -463,7 +631,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             sources=sources,
         )
         local = cls._family_owner_spelling(module.get_scope(), owner_binding, owner)
-        if package is None and not _rope.FlextInfraUtilitiesRopeRuntime.same_name(
+        if package is None and not FlextInfraUtilitiesRopeRuntime.same_name(
             owner_binding, module.get_scope().get_names().get(local)
         ):
             message = (
@@ -521,7 +689,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             The existing local spelling, or the declared owner name.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         local = next(
             (
                 name
@@ -561,7 +729,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             ValueError: If a destination is shadowed or lacks its preceding import.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntime
+        runtime = FlextInfraUtilitiesRopeRuntime
         for expression, expected in rule.bindings.items():
             identity = runtime.republished_name(
                 runtime.qualified_name(project, expected)

@@ -15,13 +15,17 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import _utilities, c, e, m, p, t
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot, _rope
+from flext_infra import c, e, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeSourceBasesAliases,
 )
 
 
@@ -168,7 +172,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 else FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
             )
             name = (
-                _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
                     path, project_root=root, source_project=project
                 )
                 if pymodule is None
@@ -240,7 +244,7 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 )
             ),
             aliases=dict(
-                _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
+                FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
                     name, path, source, project=project, pymodule=pymodule
                 )
             ),

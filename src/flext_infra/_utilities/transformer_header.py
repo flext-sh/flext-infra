@@ -9,14 +9,12 @@ from __future__ import annotations
 import ast
 import operator
 from collections.abc import MutableSequence
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser, _rope
+from flext_infra import c
+from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 from flext_infra.protocols_bootstrap import annotation_reference_only
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderParser):
@@ -59,7 +57,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             info.span.docstring_end,
         )
         line_index = normalized[:offset].count("\n")
-        future_line = f"{flext_infra.c.Infra.FUTURE_ANNOTATIONS}\n"
+        future_line = f"{c.Infra.FUTURE_ANNOTATIONS}\n"
         if info.span.docstring_end:
             while line_index < len(body) and not body[line_index].strip():
                 del body[line_index]
@@ -102,7 +100,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         declaration = ast.parse(statement).body
         if (
             len(declaration) != 1
-            or not isinstance(declaration[0], flext_infra.c.Infra.AST_IMPORT_TYPES)
+            or not isinstance(declaration[0], c.Infra.AST_IMPORT_TYPES)
             or len(declaration[0].names) != 1
             or declaration[0].names[0].name == "*"
         ):
@@ -182,9 +180,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             kept = 0
             block: MutableSequence[tuple[int, int, str]] = []
             for child in node.body:
-                if not isinstance(
-                    child, flext_infra.c.Infra.AST_IMPORT_TYPES
-                ) or not any(
+                if not isinstance(child, c.Infra.AST_IMPORT_TYPES) or not any(
                     (name.asname or name.name.partition(".")[0]) == alias
                     for name in child.names
                 ):
@@ -234,9 +230,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         """
         header = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
         expected = (
-            frozenset({alias})
-            if alias is not None
-            else flext_infra.c.FAMILY_CANONICAL_ALIASES
+            frozenset({alias}) if alias is not None else c.FAMILY_CANONICAL_ALIASES
         )
         for node in header:
             if isinstance(node, ast.If) and (
@@ -247,7 +241,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 )
             ):
                 continue
-            if not isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES):
+            if not isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 return False
             if any(
                 (name.asname or name.name.partition(".")[0]) in expected
@@ -363,7 +357,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Source with every resolvable missing letter imported at runtime.
 
         """
-        letters = {family.value for family in flext_infra.c.Infra.FacadeFamily}
+        letters = {family.value for family in c.Infra.FacadeFamily}
         tree = ast.parse(source)
         counts: dict[str, int] = {}
         for node in tree.body:
@@ -433,9 +427,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             if directory is None:
                 continue
             for alias in node.names:
-                initializer = directory.joinpath(
-                    alias.name, flext_infra.c.Infra.INIT_PY
-                )
+                initializer = directory.joinpath(alias.name, c.Infra.INIT_PY)
                 if not initializer.is_file():
                     continue
                 published = cls._initializer_names(initializer.read_text())
@@ -461,7 +453,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             (
                 statement.end_lineno
                 for statement in tree.body
-                if isinstance(statement, flext_infra.c.Infra.AST_IMPORT_TYPES)
+                if isinstance(statement, c.Infra.AST_IMPORT_TYPES)
                 and statement.end_lineno is not None
             ),
             default=0,
@@ -481,7 +473,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
 
         """
         for candidate_root in (checkout_root / "src", checkout_root):
-            initializer = candidate_root / root_package / flext_infra.c.Infra.INIT_PY
+            initializer = candidate_root / root_package / c.Infra.INIT_PY
             if initializer.is_file():
                 return initializer
         return None
@@ -497,7 +489,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         top, *rest = module.split(".")
         for candidate_root in (checkout_root / "src", checkout_root):
             candidate = candidate_root.joinpath(top, *rest)
-            if (candidate / flext_infra.c.Infra.INIT_PY).is_file():
+            if (candidate / c.Infra.INIT_PY).is_file():
                 return candidate
         return None
 
@@ -571,7 +563,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
                 None,
             )
 
-        model_provider = provider_of(flext_infra.c.Infra.FacadeFamily.M.value)
+        model_provider = provider_of(c.Infra.FacadeFamily.M.value)
         if model_provider is not None:
             return model_provider
         if not ranked:
@@ -625,9 +617,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
 
         """
         return (
-            flext_infra.c.Infra.compile(
-                rf"\b{flext_infra.c.Infra.escape(alias)}\.(?![0-9])"
-            ).search(source)
+            c.Infra.compile(rf"\b{c.Infra.escape(alias)}\.(?![0-9])").search(source)
             is not None
         )
 
@@ -675,9 +665,9 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         aliases: set[str] = set()
         while pending:
             node = pending.pop()
-            if isinstance(node, flext_infra.c.Infra.AST_DEFINITION_TYPES):
+            if isinstance(node, c.Infra.AST_DEFINITION_TYPES):
                 continue
-            if isinstance(node, flext_infra.c.Infra.AST_IMPORT_TYPES):
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 aliases.update(
                     name.asname or name.name.partition(".")[0] for name in node.names
                 )
@@ -698,7 +688,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Ids of class-body annotations a model resolves at runtime.
 
         """
-        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(module)
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(module)
         runtime_ids: set[int] = set()
         for node in ast.walk(module):
             if not isinstance(node, ast.AnnAssign):
@@ -713,13 +703,10 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             ):
                 continue
             if not any(
-                (
-                    isinstance(base, ast.Name)
-                    and base.id in flext_infra.c.Infra.RUNTIME_MODEL_BASES
-                )
+                (isinstance(base, ast.Name) and base.id in c.Infra.RUNTIME_MODEL_BASES)
                 or (
                     isinstance(base, ast.Attribute)
-                    and base.attr in flext_infra.c.Infra.RUNTIME_MODEL_BASES
+                    and base.attr in c.Infra.RUNTIME_MODEL_BASES
                 )
                 for base in owner.bases
             ):
@@ -752,8 +739,8 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Whether a module-level definition or assignment owns an alias.
 
         """
-        escaped = flext_infra.c.Infra.escape(alias)
-        pattern = flext_infra.c.Infra.compile(
+        escaped = c.Infra.escape(alias)
+        pattern = c.Infra.compile(
             rf"^(?:{escaped}\s*(?::[^=\n]+)?=(?!=)|(?:class|def)\s+{escaped}\b)",
             multiline=True,
         )
@@ -770,7 +757,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
         return "".join(
             line
             for line in source.splitlines(keepends=True)
-            if line.strip() != flext_infra.c.Infra.FUTURE_ANNOTATIONS
+            if line.strip() != c.Infra.FUTURE_ANNOTATIONS
         )
 
 
