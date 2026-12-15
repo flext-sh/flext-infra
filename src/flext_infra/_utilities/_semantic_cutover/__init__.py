@@ -12,9 +12,6 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_infra._utilities._semantic_cutover.alias_cst import (
-        FlextInfraUtilitiesSemanticCutoverAliasCst,
-    )
     from flext_infra._utilities._semantic_cutover.aliases import (
         FlextInfraUtilitiesSemanticCutoverAliases,
     )
@@ -143,7 +140,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticConstantConsumers": ".constant_consumers",
     "FlextInfraUtilitiesSemanticConstantSources": ".constant_sources",
     "FlextInfraUtilitiesSemanticContracts": ".contracts",
-    "FlextInfraUtilitiesSemanticCutoverAliasCst": ".alias_cst",
     "FlextInfraUtilitiesSemanticCutoverAliases": ".aliases",
     "FlextInfraUtilitiesSemanticCutoverBase": ".base",
     "FlextInfraUtilitiesSemanticCutoverBindings": ".bindings",
@@ -186,7 +182,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticConstantConsumers",
     "FlextInfraUtilitiesSemanticConstantSources",
     "FlextInfraUtilitiesSemanticContracts",
-    "FlextInfraUtilitiesSemanticCutoverAliasCst",
     "FlextInfraUtilitiesSemanticCutoverAliases",
     "FlextInfraUtilitiesSemanticCutoverBase",
     "FlextInfraUtilitiesSemanticCutoverBindings",

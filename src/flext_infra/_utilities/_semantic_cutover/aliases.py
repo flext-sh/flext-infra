@@ -10,7 +10,7 @@ import ast
 from collections import deque
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import NamedTuple, override
+from typing import NamedTuple
 
 from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (
@@ -28,7 +28,6 @@ from flext_infra._utilities._rope import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
-    FlextInfraUtilitiesSemanticCutoverAliasCst,
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
 
@@ -64,7 +63,6 @@ class _PlannedAliasSource(NamedTuple):
 
 
 class FlextInfraUtilitiesSemanticCutoverAliases(
-    FlextInfraUtilitiesSemanticCutoverAliasCst,
     FlextInfraUtilitiesSemanticCutoverEdits,
 ):
     """Plan atomic removal of API and locally owned service aliases."""
@@ -92,9 +90,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             self.line_starts = [0]
             for line in source.splitlines(keepends=True):
                 self.line_starts.append(self.line_starts[-1] + len(line))
-            self.edits: list[
-                FlextInfraUtilitiesSemanticCutoverAliases._AliasEdit
-            ] = []
+            self.edits: list[FlextInfraUtilitiesSemanticCutoverAliases._AliasEdit] = []
 
         def rewrite(self) -> str:
             """Collect every elected edit and apply them to the source.
@@ -198,9 +194,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             self._filter_exports(node)
 
         def _filter_exports(self, node: ast.Assign | ast.AnnAssign) -> None:
-            targets = (
-                node.targets if isinstance(node, ast.Assign) else (node.target,)
-            )
+            targets = node.targets if isinstance(node, ast.Assign) else (node.target,)
             if (
                 len(targets) != 1
                 or not isinstance(targets[0], ast.Name)
@@ -324,8 +318,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                         raise ValueError(message)
                     if attribute_name in retired:
                         message = (
-                            "reflective alias access blocks cutover: "
-                            f"{attribute_name}"
+                            f"reflective alias access blocks cutover: {attribute_name}"
                         )
                         raise ValueError(message)
                     return
@@ -386,8 +379,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             if isinstance(node, ast.Attribute) and any(
                 name in plan.qualified_aliases
                 or any(
-                    name == alias.rpartition(".")[0]
-                    for alias in plan.qualified_aliases
+                    name == alias.rpartition(".")[0] for alias in plan.qualified_aliases
                 )
                 or name
                 in {
@@ -399,24 +391,19 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 for name, _origin in names
             ):
                 return frozenset(
-                    FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames
-                    .prove_import_root(
+                    FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames.prove_import_root(
                         names,
                         self.resolver.names(self.resolver.root(node)),
                     )
                 )
             return frozenset(names)
 
-        def _checked_target(
-            self, node: ast.Name | ast.Attribute, target: str
-        ) -> str:
+        def _checked_target(self, node: ast.Name | ast.Attribute, target: str) -> str:
             plan = self.plan
             if isinstance(node, ast.Attribute):
                 receiver = self.resolver.root(node)
                 head = target.partition(".")[0]
-                for _qualified, origin in self.resolver.scope_bindings(
-                    receiver, head
-                ):
+                for _qualified, origin in self.resolver.scope_bindings(receiver, head):
                     if origin != self.resolver.IMPORT:
                         message = f"alias destination is shadowed: {head}"
                         raise ValueError(message)
@@ -437,7 +424,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 raise ValueError(message)
             return target
 
-    @override
     @classmethod
     def _rewrite_compatibility_alias_source(
         cls,
