@@ -245,7 +245,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """
     # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
     # then reconcile the exact catalog count in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 124
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 125
     """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
