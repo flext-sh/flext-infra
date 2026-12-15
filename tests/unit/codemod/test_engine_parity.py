@@ -1,4 +1,4 @@
-"""One ast-grep rule and its Rope contract must produce identical fix bytes.
+"""Admitted rewrites agree across engines; unproved MRO rewrites are refused.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -8,15 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import ClassVar
 
-import pytest
-
-from tests import c, config, infra, m, p, tm, u
+import flext_infra
+from tests import FlextInfraCodemodLoopPhaseCliRuntimeMigration, c, infra, m, p, tm, u
 
 
 class TestsFlextInfraCodemodEngineParity:
-    """The elected ast-grep rule and its declared Rope contract agree natively."""
+    """Rope migration contracts and refusal preserve each rule's public contract."""
 
     ADMITTED = Path("tests/unit/fixture_test.py")
     UNTOUCHED = Path("consumer.py")
@@ -75,6 +73,7 @@ class TestsFlextInfraCodemodEngineParity:
             },
         ),
     )
+    MRO_RULE = "rewire-mro-membership-to-issubclass"
 
     @classmethod
     def _declared_rope_rule(cls, rope_contract_id: str) -> p.Infra.RopeContractRule:
@@ -118,84 +117,16 @@ class TestsFlextInfraCodemodEngineParity:
             update={"scope": scope.model_copy(update={"targets": targets})}
         )
 
-    @classmethod
-    def _rope_outputs(
-        cls,
-        workspace: p.Infra.RopeWorkspaceDsl,
-        root: Path,
-        sources: Mapping[Path, str],
-        rope_contract_id: str,
-    ) -> Mapping[Path, bytes]:
-        """Plan the declared Rope contract over every fixture source.
+    @staticmethod
+    def _source_workspace(
+        tmp_path: Path, sources: Mapping[Path, str]
+    ) -> tuple[Path, dict[Path, str]]:
+        """Materialize the admitted and excluded modules in a real workspace.
 
         Returns:
-            Every source's planned bytes, changed or not.
+            The workspace root and its absolute source mapping.
 
         """
-        edits = tm.ok(
-            u.Infra.plan_contract_rules(
-                workspace, sources, (cls._fixture_rule(root, rope_contract_id),)
-            )
-        )
-        updated = dict(sources)
-        updated.update({edit.file_path: edit.updated_source for edit in edits})
-        return {
-            path: source.encode(c.DEFAULT_ENCODING) for path, source in updated.items()
-        }
-
-    @classmethod
-    def _native_outputs(
-        cls, root: Path, sources: Mapping[Path, str], ast_grep_rule_id: str
-    ) -> Mapping[Path, bytes]:
-        """Apply the packaged ast-grep rule to every fixture source.
-
-        Returns:
-            Every source's bytes after the native cascade, changed or not.
-
-        """
-        catalog = config.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH
-        rule = next(
-            rule
-            for rule in tm.ok(u.Infra.codemod_catalog_rules(config.Infra.name, catalog))
-            if rule.id == ast_grep_rule_id
-        )
-        originals: dict[Path, bytes] = {}
-        for path, source in sources.items():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            content = source.encode(c.DEFAULT_ENCODING)
-            path.write_bytes(content)
-            originals[path] = content
-        plan = m.Infra.CodemodRulePlan.model_validate({
-            "provider_order": (config.Infra.name,),
-            "rules": (rule,),
-            "rulesets": (
-                m.Infra.CodemodRuleset(
-                    provider=config.Infra.name,
-                    config=catalog,
-                    rule_ids=(rule.id,),
-                    fixable_rule_ids=(rule.id,),
-                ),
-            ),
-            "project_rule_ids": {root.absolute(): (rule.id,)},
-        })
-        changed = u.Infra.native_cascade(root, plan, originals)
-        return {path: changed.get(path, content) for path, content in originals.items()}
-
-    @c.Tests.MARK.slow
-    @pytest.mark.parametrize(
-        ("ast_grep_rule_id", "rope_contract_id", "sources", "expected"),
-        tuple(CASES),
-        ids=tuple(case[0] for case in CASES),
-    )
-    def test_declared_rule_rewrites_identically_in_both_engines(
-        self,
-        tmp_path: Path,
-        ast_grep_rule_id: str,
-        rope_contract_id: str,
-        sources: Mapping[Path, str],
-        expected: Mapping[Path, str],
-    ) -> None:
-        """Both engines emit exactly the expected bytes for every path."""
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
         root = root.resolve()
         for relative, source in sources.items():
@@ -204,31 +135,52 @@ class TestsFlextInfraCodemodEngineParity:
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
         for package_dir in (root / "tests", root / "tests" / "unit"):
             (package_dir / c.Infra.INIT_PY).write_text("", encoding=c.DEFAULT_ENCODING)
-        absolute_sources = {
+        return root, {
             (root / relative).resolve(): source for relative, source in sources.items()
         }
-        native_root = (tmp_path / "native").resolve()
-        native = self._native_outputs(
-            native_root,
-            {native_root / relative: source for relative, source in sources.items()},
-            ast_grep_rule_id,
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_retired_native_capture_rule_keeps_its_rope_migration_contract(
+        self, tmp_path: Path
+    ) -> None:
+        """The retired native duplicate leaves capture migration to its Rope phase."""
+        source = 'value = u.Cli.capture([GIT, "x"])\n'
+        expected = 'value = u.Cli.run([GIT, "x"]).map(lambda out: out.stdout.strip())\n'
+        root, sources = self._source_workspace(
+            tmp_path, dict.fromkeys((self.ADMITTED, self.UNTOUCHED), source)
+        )
+        rules = m.Infra.RopeContractRules(
+            rules=(self._fixture_rule(root, "infra-cli-runtime-migration-capture"),)
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH,
+                rules.model_dump(mode="json"),
+            )
         )
         with infra.rope_workspace(root) as workspace:
-            rope = self._rope_outputs(
-                workspace, root, absolute_sources, rope_contract_id
+            edits = tm.ok(
+                FlextInfraCodemodLoopPhaseCliRuntimeMigration.plan_edits(
+                    root, workspace, sources
+                )
+            )
+            updated = {
+                **sources,
+                **{edit.file_path: edit.updated_source for edit in edits},
+            }
+            tm.that(
+                updated,
+                eq={root / self.ADMITTED: expected, root / self.UNTOUCHED: source},
+            )
+            tm.that(
+                tm.ok(
+                    FlextInfraCodemodLoopPhaseCliRuntimeMigration.plan_edits(
+                        root, workspace, updated
+                    )
+                ),
+                eq=(),
             )
         tm.that(
-            {
-                path.relative_to(native_root): content
-                for path, content in native.items()
-            },
-            eq={path.relative_to(root): content for path, content in rope.items()},
-        )
-        outputs = {path.relative_to(root): content for path, content in rope.items()}
-        tm.that(
-            outputs,
-            eq={
-                path: source.encode(c.DEFAULT_ENCODING)
-                for path, source in expected.items()
-            },
+            {path: path.read_text(encoding=c.DEFAULT_ENCODING) for path in sources},
+            eq=sources,
         )

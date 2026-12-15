@@ -10,6 +10,7 @@ import re
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, infra
 from flext_infra.codemod import (
     FlextInfraApplyRenames,
@@ -34,7 +35,12 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         def emit(self, message: str) -> None:
             """Validate before either consumer text rewrites or the census run."""
             if message == "mod: apply declared consumer text cutovers":
-                tm.ok(u.Cli.run((sys.executable, str(self.sample))))
+                tm.ok(
+                    u.Cli.run(
+                        (sys.executable, str(self.sample)),
+                        m.Cli.RunRequest(check=False),
+                    )
+                )
                 self.validated = True
 
         @staticmethod
@@ -43,8 +49,8 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             _ = report
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "broken"),
         [("census", True), ("pipeline", False), ("noop", False)],
     )
@@ -191,8 +197,8 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=invalid)
             tm.that(capsys.readouterr().out, has=f"[FAIL] {c.Infra.PYREFLY}")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "contract",
         ["t.JsonMapping", "Annotated[t.JsonMapping, None]"],
     )
@@ -272,8 +278,10 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             entries=(finding,),
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("outcome", ["converged", "cycle", "rejected"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "outcome", ["converged", "cycle", "rejected"]
+    )
     def test_general_syntax_candidate_is_atomic(
         self, mod_workspace: Path, outcome: str
     ) -> None:
@@ -328,7 +336,9 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             )
             if outcome == "cycle":
                 # A non-settling native stage names its rules and files.
-                with u.Tests.raises(RuntimeError, match=re.escape("does not settle")):
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    RuntimeError, match=re.escape("does not settle")
+                ):
                     service.execute()
             if outcome == "rejected":
                 # The candidate is refused by the validation it introduced.
@@ -350,6 +360,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
             tm.ok(service.execute())
             tm.that(sample.read_bytes(), eq=first)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_allows_a_later_rule_enabled_by_a_prior_rewrite(
         self,
         tmp_path: Path,
@@ -360,6 +371,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
 
         FlextInfraCodemodBatchApply.validate_fix_match(before, after)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rejects_a_rewrite_that_introduces_its_own_rule_again(
         self,
         tmp_path: Path,
@@ -368,10 +380,13 @@ class TestsFlextInfraCodemodBatchApplyValidation:
         before = self._report(tmp_path / "subject.py", "rewrite-test-utility-receiver")
         after = self._report(tmp_path / "other.py", "rewrite-test-utility-receiver")
 
-        with u.Tests.raises(RuntimeError, match="introduced 1 new actionable"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="introduced 1 new actionable"
+        ):
             FlextInfraCodemodBatchApply.validate_fix_match(before, after)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_syntax_findings_exclude_engine_only_rules(
         tmp_path: Path,
     ) -> None:

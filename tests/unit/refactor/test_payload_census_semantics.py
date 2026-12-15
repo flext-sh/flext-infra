@@ -9,16 +9,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPayloadCensusSemantics:
     """Exercise the existing inventory and duplicate grouping public boundaries."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_definitions_retain_mutation_and_json_round_trip(
         tmp_path: Path,
     ) -> None:
@@ -47,7 +49,8 @@ class TestsFlextInfraPayloadCensusSemantics:
         tm.that(restored.definitions[0].file_path, eq=last.file_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("change", "expected_candidate"),
         [
             ("alias", True),
@@ -163,6 +166,7 @@ class TestsFlextInfraPayloadCensusSemantics:
             tm.ok(u.Cli.process_succeeded(observed.outcome))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_non_pydantic_homonyms_have_no_payload_candidate(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> None:

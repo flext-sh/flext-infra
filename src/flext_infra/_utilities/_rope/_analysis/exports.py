@@ -9,12 +9,12 @@ from __future__ import annotations
 from collections.abc import MutableSequence, Sequence
 
 from flext_infra import c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPythonModel
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisAstHelpers,
     FlextInfraUtilitiesRopeAnalysisSourceScan,
 )
-from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
 
 
 class FlextInfraUtilitiesRopeAnalysisExports:
@@ -303,7 +303,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     @staticmethod
     @FlextInfraUtilitiesRopeRuntime.semantic_matching_context()
     def assignment_docstrings_source(
-        source_module: p.Infra.RopePyModule,
+        source_module: p.Infra.RopeSourceModule,
     ) -> Sequence[str]:
         """Pair native direct assignment declarations with their following strings.
 

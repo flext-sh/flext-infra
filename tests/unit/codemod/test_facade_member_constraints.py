@@ -19,10 +19,11 @@ from pathlib import Path
 
 import pytest
 
+import flext_infra
 from flext_infra import config
 from tests import c, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 def _member_search_paths() -> Sequence[str]:
@@ -46,6 +47,7 @@ class TestsFlextInfraFacadeMemberConstraints:
     PACKAGE: str = "flext_core"
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_ancestor_keeps_publisher_and_member_owner(
         tmp_path: Path,
     ) -> None:
@@ -126,7 +128,8 @@ class TestsFlextInfraFacadeMemberConstraints:
         )
 
     @classmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("core_project", "module_name", "holder", "member", "kind"),
         [
             (
@@ -208,6 +211,7 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_value_origin_classification_preserves_declarations(
         cls, core_project: Path
     ) -> None:
@@ -234,6 +238,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                 )
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_facade_strict_string_alias_keeps_its_annotation_owner(
         cls, core_project: Path
     ) -> None:
@@ -254,7 +259,10 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("name", ["expected_alias", "expected_family"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "name", ["expected_alias", "expected_family"]
+    )
     def test_optional_annotated_none_field_keeps_constant_kind(
         name: str, monkeypatch: t.Tests.MonkeyPatch
     ) -> None:
@@ -290,7 +298,10 @@ class TestsFlextInfraFacadeMemberConstraints:
         tm.that(sys.modules.get(module_name, sys), none=True)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("annotation_module", ["typing", "typing_extensions"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "annotation_module", ["typing", "typing_extensions"]
+    )
     def test_annotated_classification_does_not_execute_metadata(
         tmp_path: Path, annotation_module: str
     ) -> None:
@@ -320,7 +331,8 @@ class TestsFlextInfraFacadeMemberConstraints:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "class Annotated: pass\nStrict = Annotated[str, metadata()]\n",
@@ -353,7 +365,9 @@ class TestsFlextInfraFacadeMemberConstraints:
             binding = u.Infra.require_semantic_module(
                 project.get_module(f"{package.name}.annotations")
             ).get_attributes()["Strict"]
-            with u.Tests.raises(ValueError, match="unknown facade member kind:"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="unknown facade member kind:"
+            ):
                 u.Infra.facade_member_kind(
                     binding,
                     resolver_factory=resolver_factory,
@@ -394,6 +408,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         return found
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_relocations_name_only_foreign_references(cls, core_project: Path) -> None:
         """Each census reference is a non-owner reference bound to its owner."""
         project = core_project
@@ -424,6 +439,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(f"{owner}.{member}" in references, eq=False)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_retirements_match_their_relocations(cls, core_project: Path) -> None:
         """Every retired name of the package is a relocated reference of its letter.
 
@@ -454,6 +470,7 @@ class TestsFlextInfraFacadeMemberConstraints:
         tm.that(retired - references, empty=True)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_wrong_layer_names_are_unbound_by_their_owner(
         cls, core_project: Path
     ) -> None:
@@ -478,6 +495,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                     tm.that(name in retirements.get(letter, ()), eq=False)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_documents_scope_their_letter_family(cls, core_project: Path) -> None:
         """Every document lists only files of its declaring letter's family."""
         rules = cls._ownership_rules(core_project)
@@ -489,6 +507,7 @@ class TestsFlextInfraFacadeMemberConstraints:
                 tm.that(u.Infra.facade_family_of_source(relative), eq=letter)
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_derivation_is_a_fixed_point(cls, core_project: Path) -> None:
         """Two derivations publish identical rules and census."""
         first = cls._ownership_rules(core_project)

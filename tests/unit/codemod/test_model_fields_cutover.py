@@ -9,10 +9,11 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +23,8 @@ class TestsFlextInfraModelFieldsCutover:
     """Migration preserves rejection semantics and reaches a stable source."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "access",
         [
             'getattr(candidate, "model_fields", None)',
@@ -89,6 +91,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_rejection_keeps_the_source_untouched(
         tmp_path: Path,
     ) -> None:
@@ -111,6 +114,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conflicting_guard_binding_is_not_overwritten(tmp_path: Path) -> None:
         """Test conflicting guard binding is not overwritten."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -131,7 +135,8 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result, has="conflicts with a local binding")
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "from another import type\n",
@@ -164,7 +169,8 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "body",
         [
             (
@@ -197,6 +203,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.fail(result)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_protocol_fields_are_port_wrapped_and_validate(
         tmp_path: Path,
     ) -> None:
@@ -259,6 +266,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(outcome.stderr, eq="")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_inherited_local_model_fields_are_port_wrapped(tmp_path: Path) -> None:
         """The source classifier follows imported local bases through mixins."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -298,6 +306,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_annotated_value_model_protocol_fields_are_port_wrapped(
         tmp_path: Path,
     ) -> None:
@@ -352,6 +361,7 @@ class TestsFlextInfraModelFieldsCutover:
         tm.that(repeated, empty=True)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_model_outside_models_tree_is_port_wrapped(
         tmp_path: Path,
     ) -> None:

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.check import FlextInfraGateRegistry
 from tests import c, m, tm, u
 
@@ -16,7 +17,10 @@ class TestsFlextInfraScannerAvailability:
     """Exercise missing scanners through the real registry and gate owners."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("gate_id", (c.Infra.CUBIC, c.Infra.SMELLS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate_id", (c.Infra.CUBIC, c.Infra.SMELLS)
+    )
     def test_missing_applicable_scanner_is_an_operational_error(
         tmp_path: Path,
         gate_id: str,
@@ -46,6 +50,7 @@ class TestsFlextInfraScannerAvailability:
         tm.that(receipt.read_text(encoding=c.DEFAULT_ENCODING), has=message)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_cubic_without_credentials_is_not_selected(tmp_path: Path) -> None:
         """Offline applicability does not invent an execution or a passing gate."""
         registry = FlextInfraGateRegistry.default()

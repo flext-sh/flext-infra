@@ -509,12 +509,22 @@ class FlextInfraProtocolsGit(
 
         @property
         def regenerable_bytecode(self) -> int:
-            """Bytecode removed beside its tracked source."""
+            """Bytecode removed beside its Python source."""
             ...
 
         @property
         def regenerable_cache(self) -> int:
             """Files removed under an authenticated cache tag."""
+            ...
+
+        @property
+        def regenerable_declared(self) -> int:
+            """Ignored files covered by the project declaration."""
+            ...
+
+        @property
+        def retained_elsewhere(self) -> int:
+            """Ignored copies and links retained outside the lane."""
             ...
 
         @property

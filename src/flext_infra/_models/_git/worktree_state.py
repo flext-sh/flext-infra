@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, ClassVar
 
@@ -50,6 +51,24 @@ class FlextInfraModelsGitWorktreeState:
             str,
             m.Field(description="Exact advertised checkpoint commit"),
         ]
+
+    class GitWorktreeRetirementRequest(m.ContractModel):
+        """Registration owner and ignored policy for checkpoint source retirement."""
+
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
+        source_root: Annotated[
+            Path,
+            m.Field(description="Surviving repository whose registry owns the source"),
+        ]
+        accept_retained_ignored: Annotated[
+            bool,
+            m.Field(description="Accept ignored bytes proven in surviving peer paths"),
+        ] = False
+        declared_ignored: t.Port[Callable[[str], bool]] | None = m.Field(
+            default=None,
+            exclude=True,
+            description="The same root-only derived-file policy used for removal",
+        )
 
     class GitWorktreeStateRequest(m.ContractModel):
         """Literal repository-relative owned paths; directories select subtrees."""

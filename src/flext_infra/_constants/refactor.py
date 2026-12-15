@@ -43,6 +43,10 @@ class FlextInfraConstantsRefactor:
         / "mod-findings.json"
     )
     "Canonical single-file evidence snapshot for the latest mod scan."
+    MOD_NATIVE_ARTIFACT_RELATIVE_PATH: ClassVar[Path] = (
+        MOD_SCAN_REPORT_RELATIVE_PATH.parent / "native"
+    )
+    "Content-addressed native artifacts and their operation staging."
     MOD_NATIVE_STAGE_RELATIVE_PATH: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "codemod" / "native"
     )
@@ -97,11 +101,11 @@ class FlextInfraConstantsRefactor:
         re.MULTILINE,
     )
     """The check report's generated lint line; its count is the repo's lint column."""
-    AST_GREP_ERROR_FINDING_RECEIPT: ClassVar[str] = (
+    CODEMOD_ERROR_FINDING_RECEIPT: ClassVar[str] = (
         "Error: {count} error(s) found in code."
     )
     "Exact first stderr line emitted for error-severity JSONL findings."
-    AST_GREP_ERROR_FINDING_HELP: ClassVar[str] = (
+    CODEMOD_ERROR_FINDING_HELP: ClassVar[str] = (
         "Help: Scan succeeded and found error level diagnostics in the codebase."
     )
     "Exact second stderr line emitted for error-severity JSONL findings."
@@ -177,7 +181,8 @@ class FlextInfraConstantsRefactor:
     class ModFindingOrigin(StrEnum):
         """Native producer provenance retained by scan findings."""
 
-        AST_GREP = "ast-grep"
+        NATIVE = "native"
+        ROPE = "rope"
         OWNED_PATH = "owned-path"
 
     @unique
@@ -400,7 +405,7 @@ class FlextInfraConstantsRefactor:
     RK_ALLOW_TARGET_SUFFIXES: ClassVar[str] = "allow_target_suffixes"
     CODEMOD_RULE_SUFFIX: ClassVar[str] = ".yml"
     CODEMOD_NATIVE_RULE_BUNDLE_FILENAME: ClassVar[str] = "rules.yml"
-    # Exact ast-grep diagnostic for a projected rule it refuses to load (for
+    # Exact native engine diagnostic for a projected rule it refuses to load (for
     # example a matcher left without a positive anchor). Staging converts it
     # into a typed failure naming the ruleset instead of failing a consumer's
     # scan with no rule attribution.
@@ -409,7 +414,7 @@ class FlextInfraConstantsRefactor:
         "missing required id",
     )
     CODEMOD_NATIVE_DOCUMENT_SEPARATOR: ClassVar[str] = "\n---\n"
-    # Native ast-grep language of every generated utility rule.
+    # Native native engine language of every generated utility rule.
     CODEMOD_PYTHON_LANGUAGE: ClassVar[str] = "Python"
     # Rust-regex pattern that matches no text: a generated utility whose
     # source of truth is empty still exists, so a referencing rule loads.
@@ -601,7 +606,7 @@ class FlextInfraConstantsRefactor:
     CODEMOD_NAME_BINDING_UTILITY: ClassVar[str] = "name-binding"
     CODEMOD_CONFIG_FILENAME: ClassVar[str] = "sgconfig.yml"
     # Static rules are data under the one rule root, config/rules: the
-    # ast-grep corpus (sgconfig, rules, utils, tests with snapshots) and the
+    # native engine corpus (sgconfig, rules, utils, tests with snapshots) and the
     # rope phase data. The same relative path names a governed checkout's
     # catalog and the copy a distribution ships as <pkg>/config.
     CODEMOD_RULES_RELPATH: ClassVar[Path] = Path("config") / "rules"
@@ -666,7 +671,7 @@ class FlextInfraConstantsRefactor:
 
         PROMOTED_COMMAND_HEADER = "promoted-command-header"
 
-    # ast-grep rejects unknown top-level keys, so an ast-grep rule declares
+    # native engine rejects unknown top-level keys, so an native engine rule declares
     # its finding-count receipt under the `metadata` mapping it does accept.
     CODEMOD_RULE_METADATA_KEY: ClassVar[str] = "metadata"
     # A rule scoped to everything but its owning project names that project's
@@ -679,7 +684,7 @@ class FlextInfraConstantsRefactor:
     # A rule that enforces a catalog law names its stable law ids under
     # `metadata.enforce`; the enforcement catalog is derived from these claims.
     CODEMOD_RULE_ENFORCE_KEY: ClassVar[str] = "enforce"
-    # ast-grep's own severity that switches a rule off; its claims are inactive.
+    # native engine's own severity that switches a rule off; its claims are inactive.
     CODEMOD_RULE_SEVERITY_KEY: ClassVar[str] = "severity"
     CODEMOD_RULE_SEVERITY_OFF: ClassVar[str] = "off"
     # A detection-only rule names the rope relocation that repairs it under
@@ -695,16 +700,13 @@ class FlextInfraConstantsRefactor:
     })
     CODEMOD_SNAPSHOT_DIRNAME: ClassVar[str] = "__snapshots__"
     CODEMOD_SNAPSHOT_SUFFIX: ClassVar[str] = "-snapshot.yml"
-    # ast-grep rule-test protocol keys: a test names its rule and lists the
+    # native engine rule-test protocol keys: a test names its rule and lists the
     # invalid cases; a snapshot file maps each invalid case to its projection.
     CODEMOD_RULE_TEST_ID_KEY: ClassVar[str] = "id"
     CODEMOD_RULE_TEST_INVALID_KEY: ClassVar[str] = "invalid"
     CODEMOD_SNAPSHOTS_KEY: ClassVar[str] = "snapshots"
-    # `make mod` only verifies committed snapshots; the regeneration is its own
-    # verb so every snapshot change lands as a reviewed commit.
     CODEMOD_SNAPSHOT_REFRESH_HINT: ClassVar[str] = (
-        "ast-grep snapshots are projections of the rule tests: run "
-        "`make mod-snapshots`, review the snapshot diff and commit it"
+        "Review the rule fixture against its declared transformation before publishing"
     )
     CODEMOD_EPHEMERAL_DIRNAME: ClassVar[str] = "__pycache__"
     TYPING_DEFINITION_FILES: ClassVar[frozenset[str]] = frozenset({

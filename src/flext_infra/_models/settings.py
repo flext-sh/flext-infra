@@ -103,7 +103,7 @@ class FlextInfraModelsSettings:
             description="uv launcher path resolved for dependency orchestration.",
         )
         toolchain_repair_tool: t.NonEmptyStr | None = m.Field(
-            None,
+            default=None,
             validation_alias="FLEXT_INFRA_TOOLCHAIN_REPAIR_TOOL",
             description=(
                 "Explicit declared tool selected by codegen mise-repair; unset refuses "

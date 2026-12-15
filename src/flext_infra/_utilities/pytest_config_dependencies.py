@@ -40,24 +40,25 @@ from hashlib import sha256
 from importlib import import_module
 from importlib.util import find_spec
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
-from testmon.pytest_testmon import TestmonSelect
-from testmon.testmon_core import TestmonData
 
-from flext_infra import FlextInfraConfig, c, p, t
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
-    FlextInfraUtilitiesPytest,
     FlextInfraUtilitiesPytestCollection,
 )
+
+if TYPE_CHECKING:
+    from testmon.testmon_core import TestmonData
 
 
 class FlextInfraUtilitiesPytestConfigDependencies:
     """The runner's per-test config dependency recorder for pytest-testmon."""
 
     @classmethod
-    def config_dependencies_bind(cls, config: t.Infra.Pytest.Config) -> None:
+    def config_dependencies_bind(cls, config: t.Infra.TestRunner.Config) -> None:
         """Start recording per-test config dependencies for Testmon.
 
         Runs at session start, after every ``pytest_configure`` (project
@@ -87,7 +88,11 @@ class FlextInfraUtilitiesPytestConfigDependencies:
         config.add_cleanup(recorder.unbind)
         testmon_data = getattr(config, "testmon_data", None)
         if recorder.controller and testmon_data is not None:
-            if not isinstance(testmon_data, TestmonData):
+            # Testmon put its data on the config, so it is already imported:
+            # the module read binds no new import here, and importing this
+            # recorder (composed by ``u``) never loads Testmon.
+            testmon_core = import_module("testmon.testmon_core")
+            if not isinstance(testmon_data, testmon_core.TestmonData):
                 msg = (
                     "config.testmon_data must be Testmon's data, not "
                     f"{type(testmon_data).__qualname__}"
@@ -172,7 +177,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
         def refresh_selection(
             self,
-            config: t.Infra.Pytest.Config,
+            config: t.Infra.TestRunner.Config,
             testmon_data: TestmonData,
         ) -> None:
             """Let Testmon's selection see this session's receipt refresh.
@@ -203,7 +208,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)
             config.pluginmanager.unregister(name=name)
-            config.pluginmanager.register(TestmonSelect(config, testmon_data), name)
+            selecting = import_module("testmon.pytest_testmon").TestmonSelect
+            config.pluginmanager.register(selecting(config, testmon_data), name)
 
         def unbind(self) -> None:
             """Stop observing; the process-wide audit hook stays inert."""
@@ -268,7 +274,8 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 )
                 fields = {name: frozenset({receipt}) for name, receipt in owned.items()}
                 reads[id(node)] = (fields, whole)
-                union_fields, union_whole = unions.get(type(node), ({}, frozenset()))
+                no_reads: t.Infra.ConfigLeafReads = ({}, frozenset())
+                union_fields, union_whole = unions.get(type(node), no_reads)
                 unions[type(node)] = (
                     {
                         name: union_fields.get(name, frozenset())
@@ -468,8 +475,10 @@ class FlextInfraUtilitiesPytestConfigDependencies:
             """End the running test's attribution after its teardown report."""
             self.current = None
 
-        @FlextInfraUtilitiesPytest.Pytest.hookimpl(tryfirst=True)
-        def pytest_runtest_logreport(self, report: t.Infra.Pytest.TestReport) -> None:
+        @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
+        def pytest_runtest_logreport(
+            self, report: t.Infra.TestRunner.TestReport
+        ) -> None:
             """Name config dependencies in the batch Testmon attaches on teardown.
 
             Testmon attaches each flushed batch to the teardown report of the

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
+import flext_infra
 from flext_infra import FlextInfraCli
 from tests import c, t, tm, u
 
@@ -42,7 +41,7 @@ class TestsFlextInfraValidateCli:
         """Test stub validate help returns zero."""
         tm.that(FlextInfraCli.infra_main(["validate", "stub-validate", "--help"]), eq=0)
 
-    @pytest.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def namespace_project(tmp_path: Path) -> Path:
         """Create a package project whose own catalog declares one rule.
@@ -84,7 +83,7 @@ class TestsFlextInfraValidateCli:
         return project
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_validate_passes_without_findings(
         namespace_project: Path,
     ) -> None:
@@ -103,7 +102,7 @@ class TestsFlextInfraValidateCli:
         tm.that(exit_code, eq=0)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_namespace_validate_exits_nonzero_for_rule_findings(
         namespace_project: Path,
         capsys: t.Tests.CaptureFixture[str],

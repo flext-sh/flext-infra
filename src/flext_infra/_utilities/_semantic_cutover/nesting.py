@@ -14,11 +14,14 @@ from contextlib import ExitStack
 from difflib import SequenceMatcher
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import override
 
+import libcst as cst
 from flext_cli import u
+from libcst.metadata import CodeRange, MetadataWrapper, PositionProvider
 from rope.base.fscommands import file_data_to_unicode
 
-from flext_infra import c, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
@@ -966,13 +969,18 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                     and cls._pytest_name_matches(replacement, patterns[1])
                     and cls._new_suite_collection_risk(tree, declaration, patterns[2])
                 ):
-                    msg = (
-                        f"test class prefix rename would newly collect "
-                        f"helper {path}:{declaration.name}; an explicit "
-                        "class-owned non-suite lifecycle contract is "
-                        "required"
-                    )
-                    raise ValueError(msg)
+                    # The prefix would make pytest collect a helper: the helper
+                    # first owns the non-suite contract pytest honors, then the
+                    # next iteration renames it like any other test class.
+                    working[path] = cls._declare_non_suite(previous_source, declaration)
+                    if working[path] == previous_source:
+                        msg = (
+                            f"test class prefix rename would newly collect "
+                            f"helper {path}:{declaration.name}; its class body "
+                            "cannot own the non-suite contract"
+                        )
+                        raise ValueError(msg)
+                    continue
                 started = time.monotonic()
                 cls._rename_test_class(
                     workspace, working, path, (declaration, replacement)
@@ -1165,6 +1173,58 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             working[consumer] = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
                 candidate, working[consumer], edits
             ).new_contents
+
+    class _NonSuiteContract(cst.CSTTransformer):
+        """Declare ``__test__ = False`` first in one positioned class body."""
+
+        def __init__(
+            self,
+            target: tuple[str, int],
+            positions: Mapping[t.Infra.SyntaxTree.CSTNode, CodeRange],
+        ) -> None:
+            super().__init__()
+            self.name, self.line = target
+            self.positions = positions
+
+        @override
+        def leave_ClassDef(
+            self,
+            original_node: t.Infra.SyntaxTree.ClassDef,
+            updated_node: t.Infra.SyntaxTree.ClassDef,
+        ) -> t.Infra.SyntaxTree.ClassDef:
+            body = updated_node.body
+            if (
+                original_node.name.value != self.name
+                or self.positions[original_node].start.line != self.line
+                or not isinstance(body, FlextInfraSyntaxTree.nodes.IndentedBlock)
+            ):
+                return updated_node
+            # The contract follows the class docstring, which stays first.
+            index = int(updated_node.get_docstring(clean=False) is not None)
+            statements = list(body.body)
+            statements.insert(index, cst.parse_statement("__test__ = False\n"))
+            return updated_node.with_changes(
+                body=body.with_changes(body=tuple(statements))
+            )
+
+    @classmethod
+    def _declare_non_suite(cls, source: str, declaration: ast.ClassDef) -> str:
+        """Give a helper class the class-owned non-suite contract pytest honors.
+
+        A class whose ``__test__`` is ``False`` is never collected, so a test
+        tier prefix can rename it without inventing a suite.
+
+        Returns:
+            The source with ``__test__ = False`` in the declaration's body.
+
+        """
+        wrapper = MetadataWrapper(cst.parse_module(source))
+        return wrapper.visit(
+            cls._NonSuiteContract(
+                (declaration.name, declaration.lineno),
+                wrapper.resolve(PositionProvider),
+            )
+        ).code
 
     @classmethod
     def _new_suite_collection_risk(

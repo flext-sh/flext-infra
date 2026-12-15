@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, p, tm, u
 
@@ -16,12 +17,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraSingleClassExportRuntime:
     """Exercise the real catalog, publication and Python import boundaries."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("surface", sorted(c.Infra.NON_PUBLIC_LAZY_ROOTS))
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "surface", sorted(c.Infra.NON_PUBLIC_LAZY_ROOTS)
+    )
     def test_internal_source_is_published_through_its_lazy_package(
         tmp_path: Path,
         surface: str,
@@ -93,11 +97,12 @@ class TestsFlextInfraSingleClassExportRuntime:
         tm.that(u.Tests.run_lazy_init(root, check_only=True), eq=0)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "project_name",
         ["flext-outer-sample", "flext-connector-example"],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "scope_kind", ["standalone", "workspace", "nested-member"]
     )
     def test_canonical_source_is_published_for_an_external_consumer(

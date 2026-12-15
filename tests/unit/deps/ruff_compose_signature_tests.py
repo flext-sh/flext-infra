@@ -11,13 +11,14 @@ from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
+import flext_infra
 from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
 from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,7 +28,10 @@ class TestsFlextInfraRuffProjectPolicy:
     """One native policy replaces both fresh and formerly suppressed inputs."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("missing_contract", ["check", "repair"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "missing_contract", ["check", "repair"]
+    )
     def test_delegation_rejects_a_missing_owner_election(missing_contract: str) -> None:
         """A declared owner cannot disappear from either canonical contract."""
         make = config.Infra.codegen.make
@@ -39,7 +43,9 @@ class TestsFlextInfraRuffProjectPolicy:
                 for gate in (*make.check_gates_fixable, *make.fmt_gates)
                 if gate != owner
             )
-            with u.Tests.raises(ValueError, match="elected native check/repair owner"):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="elected native check/repair owner"
+            ):
                 FlextInfraGateRegistry.default().delegated_lint_rules(
                     owners,
                     check_gates=(
@@ -55,6 +61,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_delegation_is_derived_from_arbitrary_declared_order() -> None:
         """Projection depends on the typed mapping, not an independent rule roster."""
         owners = config.Infra.tooling.tools.ruff.lint.rule_owners
@@ -70,6 +77,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_delegation_rejects_an_owner_without_native_file_repair() -> None:
         """Registration alone cannot turn a non-repairing checker into an owner."""
         registry = FlextInfraGateRegistry.default()
@@ -81,7 +89,7 @@ class TestsFlextInfraRuffProjectPolicy:
                 or gate is None
                 or not gate.can_fix
             ):
-                with u.Tests.raises(
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
                     ValueError, match="elected native check/repair owner"
                 ):
                     registry.delegated_lint_rules(
@@ -91,7 +99,8 @@ class TestsFlextInfraRuffProjectPolicy:
                     )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("delegate", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("delegate", [False, True])
     def test_modernization_uses_the_supplied_validated_owner_policy(
         tmp_path: Path,
         *,
@@ -159,6 +168,7 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernization_replaces_local_suppression_with_native_policy(
         tmp_path: Path,
     ) -> None:
@@ -222,7 +232,8 @@ class TestsFlextInfraRuffProjectPolicy:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "surface",
         u.Infra.native_tool_setting(config.Infra.tooling, "ruff", "src", list[str]),
     )
@@ -281,6 +292,7 @@ class TestsFlextInfraRuffProjectPolicy:
         tm.that(selected.read_text(encoding="utf-8"), eq="import os\n")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_lint_and_format_owners_reach_a_checked_fixed_point(
         tmp_path: Path,
     ) -> None:

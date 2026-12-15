@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Check infrastructure constants."""
 
-    AST_GREP_DOCS_URL: ClassVar[str] = "https://ast-grep.github.io/"
     LINT: ClassVar[str] = "lint"
     FORMAT: ClassVar[str] = "format"
     # The one finding the formatter itself must satisfy: a surviving E501
@@ -45,9 +44,16 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     LOCK_FRESHNESS: ClassVar[str] = "lock-freshness"
     # Runtime-integrity component proving the installed .venv matches uv.lock.
     ENVIRONMENT_SYNC: ClassVar[str] = "environment-sync"
-    # Native ``uv sync --check`` exit for an outdated environment; a missing
-    # lock or other uv error exits differently and keeps the native message.
+    # Native ``uv sync --check`` and ``uv lock --check`` exit for an outdated
+    # environment or lock; any other uv error keeps its own native message.
     ENVIRONMENT_STALE_EXIT_CODE: ClassVar[int] = 1
+    LOCK_STALE_REMEDY: ClassVar[str] = (
+        "uv.lock does not match the declared requirements; only `make upg`"
+        " changes requirements and locks, run `make upg`."
+    )
+    UPG_REPAIR_GATE_IDS: ClassVar[tuple[str, ...]] = (DEPS,)
+    """Repairs that change resolution metadata: only ``make upg`` applies them,
+    in the same pass that locks, so ``make check`` never drifts a lock."""
     # Repair named when a runtime-integrity component reports its known defect.
     RUNTIME_INTEGRITY_REMEDIES: ClassVar[Mapping[str, str]] = MappingProxyType({
         ENVIRONMENT_SYNC: (
@@ -198,8 +204,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 FlextInfraConstantsConfig.GateStage.PUSH,
             ),
             "codemod": (
-                "ast-grep",
-                AST_GREP_DOCS_URL,
+                "Flext Codemod Gate",
+                "internal://flext-infra/codemod",
                 False,
                 True,
                 FlextInfraConstantsConfig.GateStage.PUSH,
@@ -236,10 +242,10 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     The enforcement catalog derives from these claims beside the other owners'
     declarations; a claim by an unregistered gate is inactive.
     """
-    # Ratchet that only goes down: a fix-bearing rule claims its law, then this
-    # count drops in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 125
-    """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
+    # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
+    # then reconcile the exact catalog count in the same change.
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
+    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -269,7 +275,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         for gate, tool in tools.items()
         if tool[2]
     )
-    """Independent repair policy; formatting remains owned by Make fmt."""
+    """Independent repair policy; formatting remains owned by Make fmt and
+    resolution metadata by Make upg (``UPG_REPAIR_GATE_IDS``)."""
     CANONICAL_FILE_GATE_IDS: ClassVar[tuple[str, ...]] = tuple(
         gate
         for tools in GATE_TOOLS_BY_KIND.values()
@@ -398,19 +405,22 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         """Gate inventory a Make verb asks the checker to resolve at runtime.
 
         ``check`` resolves the CI or local partition from the declared CI
-        token, ``fix`` the repair-capable gates and ``fmt`` the formatter
-        gates, so no generated projection enumerates a gate id.
+        token, ``fix`` the repair-capable gates, ``fmt`` the formatter gates
+        and ``upg`` the resolution-metadata repairs, so no generated projection
+        enumerates a gate id.
         """
 
         CHECK = "check"
         FIX = "fix"
         FMT = "fmt"
+        UPG = "upg"
 
     @unique
     class EnforcementEngine(StrEnum):
         """Owner engine whose declaration claims an enforcement law id."""
 
-        AST_GREP = "ast-grep"
+        NATIVE = "native"
+        ROPE = "rope"
         RUFF = "ruff"
         GATE = "gate"
         CODEGEN = "codegen"
@@ -651,13 +661,20 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "python": ("py", "pyi"),
         "yaml": ("yaml", "yml"),
         "django": ("j2",),
+        "markdown": ("md",),
     })
     (
         "Declared scan languages and their extensions: the jscpd include set. "
-        "Python sources, declared YAML trees and Jinja projections parsed in "
-        "place; every other language (Dockerfiles, shell, JSON) is outside "
-        "the gate by declaration, never by an ignore list."
+        "Python sources, declared YAML trees, Jinja projections and Markdown "
+        "documentation parsed in place; every other language (Dockerfiles, "
+        "shell, JSON) is outside the gate by declaration, never by an ignore "
+        "list."
     )
+    # Lint-Rule Change Freeze record (FLEXT ADR-028 Decision 16, amended
+    # 2026-12-12): operator authorization of 2026-12-12 for key
+    # JSCPD_FORMAT_EXTENSIONS; old value (python, yaml, j2); new value
+    # (python, yaml, j2, markdown); reason: make the duplication gate catch
+    # duplicated documentation. The scan scope keys are unchanged.
     # NOTE: JSCPD_IGNORE_PATTERNS was removed: the duplication gate derives
     # its ignore list from the declared sgconfig fixture topology, the
     # generated-surface and snapshot declarations, the artifact
@@ -686,7 +703,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "push",
         "tag",
     })
-    MANUAL_CMD_REWRITE_TOOLS: ClassVar[frozenset[str]] = frozenset({"ast-grep"})
     MANUAL_CMD_RUNNERS: ClassVar[frozenset[str]] = frozenset({"python", "python3"})
     MANUAL_CMD_UV_RUN_VALUE_OPTIONS: ClassVar[frozenset[str]] = frozenset({
         "--default-index",
@@ -725,11 +741,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "nice",
         "ionice",
         "stdbuf",
-    })
-    MANUAL_CMD_REWRITE_FLAGS: ClassVar[frozenset[str]] = frozenset({
-        "--rewrite",
-        "-U",
-        "--update-all",
     })
     MANUAL_CMD_SEGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
         r"&&|\|\||;|\||\n|`|\$\(",

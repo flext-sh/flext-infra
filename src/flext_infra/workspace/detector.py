@@ -189,16 +189,16 @@ class FlextInfraWorkspaceDetector(
                 f"invalid repository-local Beads configuration ({beads_path}): "
                 f"{loaded.error or 'configuration load failed'}",
             )
-        validated: p.Result[p.Infra.BeadsProjectSpec] = u.validate_value(
-            m.Infra.BeadsProjectSpec,
-            loaded.value.data,
-        )
-        if validated.failure:
+        try:
+            spec = u.Cli.config_decode(
+                loaded.value.data, m.Infra.BeadsProjectSpec, source_path=beads_path
+            )
+        except m.ValidationError as exc:
             return r[p.Infra.BeadsProjectSpec].fail_op(
                 f"Beads configuration model validation ({beads_path})",
-                validated.error,
+                str(exc),
             )
-        return r[p.Infra.BeadsProjectSpec].ok(validated.value)
+        return r[p.Infra.BeadsProjectSpec].ok(spec)
 
     @staticmethod
     def _git_origin_url(repository_root: Path) -> p.Result[str]:
@@ -1076,13 +1076,10 @@ class FlextInfraWorkspaceDetector(
             return result_type.fail(
                 f"repository root is not a directory: {resolved_root}",
             )
-        identity = u.Infra.git_identity(
+        return u.Infra.git_identity(
             m.Infra.GitRepoRequest(repo_root=resolved_root),
             include_status=False,
         )
-        if identity.failure:
-            return result_type.from_failure(identity)
-        return result_type.ok(identity.value)
 
     @classmethod
     def _effective_workspace_beads(

@@ -9,18 +9,19 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config, infra, settings
 from flext_infra.gates import FlextInfraGatesRuffFormat, FlextInfraGatesRuffLint
 from tests import c, m, p, tm, u
 from tests.unit.codegen import test_codegen_ci_matrix
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenConfigLifecycle:
     """Exercise the generated public config rather than inspect source spelling."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def installed_generated_config(tmp_path: Path) -> Path:
         """Generate and install the real consumer before exercising its settings.
@@ -158,6 +159,7 @@ class TestsFlextInfraCodegenConfigLifecycle:
         return root
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_config_keeps_settings_independent(
         installed_generated_config: Path,
     ) -> None:
@@ -171,7 +173,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import get_protocol_members, get_type_hints, is_protocol
 
-from flext_cli import FlextCliConfig, u
+from flext_cli import FlextCliConfig
+
 from flext_core import c
 from flext_demo import FlextDemo, FlextDemoConfig, config, m, p, settings
 from flext_tests import tm
@@ -358,6 +361,7 @@ print(
         tm.that(process.stdout, has="generated config: frozen YAML")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_initializer_no_op_publishes_observable_request_proof(
         installed_artifact_consumer: Path,
     ) -> None:
@@ -429,7 +433,10 @@ print(
         tm.ok(u.Cli.atomic_verify_binary_file_states(before))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("target_exists", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "target_exists", [False, True]
+    )
     def test_directed_initializer_uses_literal_mapping_when_proxy_is_banned(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,

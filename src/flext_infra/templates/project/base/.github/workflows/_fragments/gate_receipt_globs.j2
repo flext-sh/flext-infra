@@ -1,6 +1,6 @@
-{#- The structured gate receipts both CI uploads archive: original receipts and
-    check SARIF/Markdown, never raw logs. One definition, so the success and
-    failure uploads cannot drift. -#}
-{% macro gate_receipt_globs(report_root, receipts_dir, original_receipt) %}            {{ report_root }}{{ receipts_dir }}/**/{{ original_receipt }}
+{#- Both CI uploads archive the same structured gate and pytest receipts.
+    Keep raw logs, profiles and coverage databases outside this allowlist. -#}
+{% macro gate_receipt_globs(report_root, receipts_dir, original_receipt, tests_dir) %}            {{ report_root }}{{ receipts_dir }}/**/{{ original_receipt }}
             {{ report_root }}{{ receipts_dir }}/**/check/**/*.sarif
-            {{ report_root }}{{ receipts_dir }}/**/check/**/*.md{% endmacro %}
+            {{ report_root }}{{ receipts_dir }}/**/check/**/*.md{% for name in ("junit.xml", "run-context.json", "run-accounting.json", "selection-plan.json", "testmon-selection.json", "testmon-inventory.json", "selection-outcome.json", "suite-outcome.json", "cache-before.json", "cache-after.json") %}
+            {{ report_root }}{{ tests_dir }}/**/{{ name }}{% endfor %}{% endmacro %}

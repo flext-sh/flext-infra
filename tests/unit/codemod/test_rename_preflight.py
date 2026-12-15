@@ -9,17 +9,21 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraApplyRenames
-from tests import c, m, tm, u
+from tests import m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRenamePreflight:
     """Observe real native rename events without replacing publication owners."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("enum_value", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "enum_value", [False, True]
+    )
     def test_target_override_rejects_the_campaign_before_text_publication(
         mod_workspace: Path,
         *,
@@ -50,7 +54,9 @@ class TestsFlextInfraRenamePreflight:
         consumer.write_text(original, encoding="utf-8")
         guide = mod_workspace / "guide.md"
         guide.write_text("Old\n", encoding="utf-8")
-        with u.Tests.raises(ValueError, match="overrides the declared destination"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="overrides the declared destination"
+        ):
             FlextInfraApplyRenames.run(
                 m.Infra.ApplyRenamesInput(
                     csv=str(driver),
@@ -64,6 +70,7 @@ class TestsFlextInfraRenamePreflight:
         tm.that(guide.read_text(), eq="Old\n")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_docstring_replacement_has_no_publication(
         mod_workspace: Path,
     ) -> None:
@@ -92,7 +99,12 @@ class TestsFlextInfraRenamePreflight:
             "        text_globs=('**/*.md',), python_documentation=True))\n"
             "print(len(effects))\n"
         )
-        output = tm.ok(u.Cli.run((sys.executable, "-c", script, str(mod_workspace))))
+        output = tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", script, str(mod_workspace)),
+                m.Cli.RunRequest(check=False),
+            )
+        )
         tm.that(output.stdout, eq="0\n")
         tm.that(guide.read_text(), eq="campaign_token\n")
         tm.that(source.read_text(), eq='"""campaign_token"""\n')

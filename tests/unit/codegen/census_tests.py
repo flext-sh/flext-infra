@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.codegen import FlextInfraCodegenCensus
 from flext_infra.validate import FlextInfraNamespaceValidator
 from tests import c, m, p, r, tm, u
@@ -60,12 +61,12 @@ class TestsFlextInfraCodegenCensus:
             encoding="utf-8",
         )
         # A governed project carries its Mise declaration: the census runs
-        # ast-grep from the project, and the shim resolves the pinned tool
+        # native engine from the project, and the shim resolves the pinned tool
         # from that declaration, never from a developer's global config.
         u.Tests.copy_tracked_mise_seeds(project)
         return project
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_report_violations_carry_rule_location_and_fixability(
         self,
         tmp_path: Path,
@@ -97,7 +98,8 @@ class TestsFlextInfraCodegenCensus:
         tm.ok(fixable.fixable)
         tm.fail(detect.fixable)
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "violation",
         [
             "",
@@ -115,9 +117,12 @@ class TestsFlextInfraCodegenCensus:
             m.Infra.ValidationReport(passed=False, violations=[violation]),
         )
 
-        with u.Tests.raises(ValueError, match="report format"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="report format"
+        ):
             u.Infra.parse_namespace_validation(report, project)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_report_failure_propagates(self, tmp_path: Path) -> None:
         """Test report failure propagates."""
         project = self._project(tmp_path)
@@ -126,6 +131,7 @@ class TestsFlextInfraCodegenCensus:
         tm.fail(u.Infra.parse_namespace_validation(report, project), has="scan failed")
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_execute_fails_when_apply_changes_requested(tmp_path: Path) -> None:
         """Test execute fails when apply changes requested."""
         result = FlextInfraCodegenCensus(

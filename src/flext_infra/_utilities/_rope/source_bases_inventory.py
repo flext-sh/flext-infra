@@ -59,6 +59,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
             "provider": (provider),
             "package": (package),
             "required_line": (request.required_line),
+            "required_base_line": (request.required_base_line),
             "allow_conditional": (request.allow_conditional),
             "source_owned": (request.project.source_owned(request.path)),
             "definitions": (definitions),
@@ -86,7 +87,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
         request: p.Infra.SourceBindingInventoryRequest,
         *,
         provider: t.Infra.RopePyModule | None = None,
-    ) -> t.Infra.RopePyModule:
+    ) -> t.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
         An explicitly supplied mismatched provider raises ValueError with its
@@ -123,7 +124,7 @@ class FlextInfraUtilitiesRopeSourceBasesInventory:
                     }"
                 )
                 raise failure
-            return provider
+            return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(provider)
         resource = FlextInfraUtilitiesRopeCoreResources.resolve_resource_from_path(
             request.project,
             request.path,

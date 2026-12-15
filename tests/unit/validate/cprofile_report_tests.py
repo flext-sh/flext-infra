@@ -11,10 +11,12 @@ import sys
 from pathlib import Path
 from time import monotonic
 
-from flext_infra import FlextInfraCli, config, validate
+import flext_infra
+from flext_infra import FlextInfraCli, config
+from flext_infra.validate import FlextInfraCProfileReport
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCProfileReport:
@@ -58,8 +60,12 @@ class TestsFlextInfraCProfileReport:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("selected_file", [None, False, True])
-    @c.Tests.MARK.parametrize("suite_state", ["absent", "published", "stale"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "selected_file", [None, False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suite_state", ["absent", "published", "stale"]
+    )
     def test_interrupted_suite_reports_native_outcome_before_artifacts(
         tmp_path: Path,
         native_cprofile: Path,
@@ -163,7 +169,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -186,8 +192,10 @@ class TestsFlextInfraCProfileReport:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("exit_code", [0, 1])
-    @c.Tests.MARK.parametrize("stage", ["selection", "inventory"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("exit_code", [0, 1])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "stage", ["selection", "inventory"]
+    )
     def test_selection_profile_without_plan_requires_failed_receipt(
         tmp_path: Path,
         native_cprofile: Path,
@@ -247,7 +255,7 @@ class TestsFlextInfraCProfileReport:
                 encoding=c.DEFAULT_ENCODING,
             )
         output = directory / "profile.txt"
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=tmp_path,
             profile=profile,
             output=output,
@@ -304,7 +312,7 @@ class TestsFlextInfraCProfileReport:
             ).map(lambda _: True),
         )
         tm.ok(
-            validate.FlextInfraCProfileReport(
+            FlextInfraCProfileReport(
                 repository_root=root,
                 profile=profile,
                 output=output,
@@ -322,7 +330,9 @@ class TestsFlextInfraCProfileReport:
         tm.that(callers, has=str(owned))
 
     @staticmethod
-    @c.Tests.MARK.parametrize("absolute_profile", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "absolute_profile", [False, True]
+    )
     def test_entry_renders_member_profile_from_workspace_root(
         tmp_path: Path,
         *,
@@ -390,7 +400,9 @@ class TestsFlextInfraCProfileReport:
         tm.that(rendered, has="function calls")
 
     @staticmethod
-    @c.Tests.MARK.parametrize("inventory_only", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "inventory_only", [False, True]
+    )
     def test_real_profile_renders_bounded_text(
         tmp_path: Path,
         *,
@@ -459,7 +471,7 @@ class TestsFlextInfraCProfileReport:
             ),
         )
 
-        result = validate.FlextInfraCProfileReport(
+        result = FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,
@@ -494,8 +506,10 @@ class TestsFlextInfraCProfileReport:
         """Test profile artifacts cannot escape workspace reports."""
         policy = config.Infra.tooling.tools.pytest
 
-        with u.Tests.raises(ValueError, match="cProfile path must stay under"):
-            validate.FlextInfraCProfileReport(
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cProfile path must stay under"
+        ):
+            FlextInfraCProfileReport(
                 repository_root=tmp_path,
                 profile=tmp_path / "outside.pstats",
                 output=tmp_path / "outside.txt",

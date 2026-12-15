@@ -340,6 +340,38 @@ def runner_ci_context_cleared() -> Iterator[None]:
 
 
 @pytest.fixture(scope="session")
+def suite_git_config_isolated(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[Path]:
+    """Keep the host's global and system Git configuration out of every test.
+
+    Git reads ``~/.gitconfig`` and the system file for every command a test or
+    the code under test runs. A host that signs commits (``commit.gpgsign``,
+    ``gpg.ssh.program``), rewrites URLs or sets other defaults would otherwise
+    change fixture behavior, so the suite reads empty session-owned global and
+    system files instead; an explicit ``--system`` read still works. A
+    scenario that exercises global configuration still points
+    ``GIT_CONFIG_GLOBAL`` at its own fixture file.
+    The verb's own process-scoped ``GIT_CONFIG_COUNT`` policy (the uv cache's
+    file transport) is not host configuration and stays inherited.
+
+    Yields:
+        The session's empty global Git configuration file.
+
+    """
+    directory = tmp_path_factory.mktemp("git-config")
+    global_config = directory / "global.gitconfig"
+    system_config = directory / "system.gitconfig"
+    for path in (global_config, system_config):
+        path.write_text("", encoding=c.DEFAULT_ENCODING)
+    with u.Tests.env_vars_context({
+        "GIT_CONFIG_GLOBAL": str(global_config),
+        "GIT_CONFIG_SYSTEM": str(system_config),
+    }):
+        yield global_config
+
+
+@pytest.fixture(scope="session")
 def suite_runtime_root() -> Path:
     """Elect the runtime that owns this suite's checkout, through its owner.
 
@@ -521,18 +553,17 @@ def cached_runner_project(tmp_path: Path) -> Path:
     tests_root.mkdir(parents=True)
     # Python source discovery reads a Git checkout, as every real consumer is.
     u.Tests.initialize_git_repo(project_root)
-    # A faithful consumer project carries the fleet-standard coverage
-    # boundary: the Cython provider mapping of dependency_injector is not
-    # parseable source and is omitted by every fleet coverage config.
+    # The real consumer inherits the native coverage boundary and measurement
+    # policy from its owner, including branch collection and Cython exclusions.
     tm.ok(
         u.Cli.toml_write_mapping(
             project_root / c.PYPROJECT_FILENAME,
             {
                 "project": {"name": "runner-sample", "version": "0.1.0"},
                 "tool": {
-                    "coverage": {
-                        "run": {"omit": ["*/dependency_injector/providers.pyx"]},
-                    },
+                    "coverage": u.Infra.native_tool_configuration(
+                        config.Infra.tooling, "coverage"
+                    ),
                     "pytest": {
                         "ini_options": {
                             "pythonpath": [c.Infra.DEFAULT_SRC_DIR],
@@ -761,21 +792,8 @@ def mod_workspace(
         u.Tests.provision_scan_workspace(
             workspace,
             session_runtime=session_runtime,
+            requirements=(f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",),
         )
-    )
-    tm.ok(
-        u.Cli.run((
-            u.Tests.managed_uv(),
-            "pip",
-            "install",
-            "--offline",
-            "--no-deps",
-            "--link-mode",
-            config.Infra.codegen.toolchain.uv_link_mode,
-            "--python",
-            str(u.Infra.runtime_environment_dir(workspace)),
-            f"{c.Infra.PYREFLY}=={version(c.Infra.PYREFLY)}",
-        ), m.Cli.RunRequest(cwd=workspace)).map(lambda _: True)
     )
     return workspace
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import runpy
 from typing import TYPE_CHECKING
 
+import flext_infra
 from tests import c, tm, u
 
 if TYPE_CHECKING:
@@ -19,6 +20,7 @@ class TestsFlextInfraAssertionMessageEvaluation:
     """Formatted messages retain Python's conditional evaluation."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_rewrite_preserves_lazy_message_evaluation(
         fixture_tree: p.Tests.FixtureTree,
     ) -> None:

@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+import tempfile
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from contextlib import closing
 from functools import cache, partial
@@ -16,7 +17,7 @@ from flext_cli import u
 from packaging.utils import canonicalize_name
 
 import flext_infra
-from flext_infra import FlextInfraConfig, c, config, m, p, r, settings, t
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
     FlextInfraUtilitiesCodemodScopes,
@@ -508,6 +509,12 @@ class FlextInfraUtilitiesCodemodRules(
         if len({rule.id for rule in plan.rules}) != len(plan.rules):
             msg = "native codemod rule IDs must be unique across providers"
             raise ValueError(msg)
+        # The native Rope contracts execute in the semantic engine; this
+        # ruleset is ast-grep's, so only syntax rules are projected into it.
+        syntax_rules = tuple(
+            rule for rule in plan.rules if rule.native_contract is None
+        )
+        syntax_ids = frozenset(rule.id for rule in syntax_rules)
         rule_directory = destination / c.Infra.CODEMOD_RULE_DIRS_KEY
         utility_directory = destination / c.Infra.CODEMOD_UTIL_DIRS_KEY
         u.Cli.ensure_dir(rule_directory).unwrap()
@@ -523,6 +530,8 @@ class FlextInfraUtilitiesCodemodRules(
         ]
         scopes = cls._merge_generated_scopes(generated)
         for ruleset in plan.rulesets:
+            if not syntax_ids.intersection(ruleset.rule_ids):
+                continue
             cls._project_provider_utilities(
                 ruleset.config.resolve(),
                 native_config,
@@ -537,6 +546,8 @@ class FlextInfraUtilitiesCodemodRules(
                 atomic=False,
             )
         for ruleset in plan.rulesets:
+            if not syntax_ids.intersection(ruleset.rule_ids):
+                continue
             cls.codemod_catalog_rules(
                 ruleset.provider, ruleset.config, documents=documents
             ).unwrap()
@@ -547,14 +558,14 @@ class FlextInfraUtilitiesCodemodRules(
             if isinstance(rule_body := document.get("rule"), Mapping)
         }
         sensitive = FlextInfraUtilitiesCodemodScopes.codemod_binding_sensitive(bodies)
-        if plan.rules:
+        if syntax_rules:
             cls.codemod_write_native_documents(
                 rule_directory / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME,
                 tuple(
                     cls._project_rule_document(
                         rule, documents, aliases, (scopes, (bodies, sensitive))
                     )
-                    for rule in plan.rules
+                    for rule in syntax_rules
                 ),
                 atomic=False,
             )
@@ -563,13 +574,13 @@ class FlextInfraUtilitiesCodemodRules(
         config_path = destination / c.Infra.CODEMOD_CONFIG_FILENAME
         cls.codemod_write_native_documents(config_path, (native_config,), atomic=False)
         cls.codemod_validate_native_ruleset(
-            destination, rule_ids=tuple(rule.id for rule in plan.rules)
+            destination, rule_ids=tuple(rule.id for rule in syntax_rules)
         )
         return m.Infra.CodemodRuleset(
             provider=",".join(plan.provider_order),
             config=config_path,
-            rule_ids=tuple(rule.id for rule in plan.rules),
-            fixable_rule_ids=tuple(rule.id for rule in plan.rules if rule.fixable),
+            rule_ids=tuple(rule.id for rule in syntax_rules),
+            fixable_rule_ids=tuple(rule.id for rule in syntax_rules if rule.fixable),
         )
 
     @classmethod
@@ -599,16 +610,17 @@ class FlextInfraUtilitiesCodemodRules(
             bundle, rule_ids=rule_ids, targets=(".",)
         )
         config_path = bundle.parent.parent
-        probe = settings.work_dir / "ast-grep" / f"probe{c.Infra.EXT_PYTHON}"
-        if not probe.is_file():
-            u.Cli.ensure_dir(probe.parent).unwrap()
-            probe.write_text("", encoding=c.DEFAULT_ENCODING)
         prefix = "projected codemod ruleset cannot be parsed by ast-grep"
+        # The parse probe is scratch, not a derivation: it lives only for
+        # this validation and never under the Infra work directory.
         try:
-            executed = u.Cli.run(
-                (str(binary), *command[1:-1], str(probe)),
-                m.Cli.RunRequest(check=False, cwd=probe.parent),
-            )
+            with tempfile.TemporaryDirectory() as scratch:
+                probe = Path(scratch) / f"probe{c.Infra.EXT_PYTHON}"
+                u.Cli.atomic_write_text_file(probe, "").unwrap()
+                executed = u.Cli.run(
+                    (str(binary), *command[1:-1], str(probe)),
+                    m.Cli.RunRequest(check=False, cwd=probe.parent),
+                )
         except ValueError as exc:
             msg = f"{prefix}: {config_path}: {exc}"
             raise ValueError(msg) from exc
@@ -698,6 +710,8 @@ class FlextInfraUtilitiesCodemodRules(
             "rules": (rules),
             "rulesets": (rulesets),
             "project_rule_ids": ({root: tuple(rule.id for rule in rules)}),
+            "selected_rule_ids": plan.selected_rule_ids,
+            "catalogue_inputs": plan.catalogue_inputs,
         })
 
     @classmethod
@@ -1441,11 +1455,7 @@ class FlextInfraUtilitiesCodemodRules(
                 c.Infra.CODEMOD_RULE_RELOCATION_KEY,
             ),
         })
-        if payload.failure:
-            return r[p.Infra.CodemodRule].from_failure(payload)
-        return r[p.Infra.CodemodRule].ok(
-            m.Infra.CodemodRule.model_validate_json(payload.value),
-        )
+        return payload.map(m.Infra.CodemodRule.model_validate_json)
 
     @classmethod
     def _parse_rules(

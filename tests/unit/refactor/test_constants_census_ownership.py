@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
-from tests import c, tm, u
+from flext_infra.refactor import FlextInfraRefactorCensus
+from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,6 +23,7 @@ class TestsFlextInfraConstantsCensusOwnership:
     """The constants contract overrides a containing file's behavior family."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_ancestor_cannot_elect_a_source_family(
         tmp_path: Path,
     ) -> None:
@@ -57,6 +60,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=u.Infra.facade_families()["c"].suffix)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_family_directory_owns_a_conflicting_facade_filename(
         tmp_path: Path,
     ) -> None:
@@ -96,6 +100,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=filename_owner.suffix)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conflicting_family_directories_fail_before_classification(
         tmp_path: Path,
     ) -> None:
@@ -118,7 +123,9 @@ class TestsFlextInfraConstantsCensusOwnership:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            u.Tests.raises(ValueError, match="ambiguous facade family directories"),
+            flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="ambiguous facade family directories"
+            ),
         ):
             _ = workspace.objects(
                 path,
@@ -127,7 +134,8 @@ class TestsFlextInfraConstantsCensusOwnership:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("nested", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
     def test_exported_constants_keep_their_declared_family(
         tmp_path: Path,
         *,
@@ -169,7 +177,8 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=family.suffix)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "relative_module",
         [
             "_utilities/base.py",
@@ -178,7 +187,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             "service.py",
         ],
     )
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("typing_import", "name", "annotation"),
         [
             ("from typing import ClassVar", "PROTOCOL_TOKEN", "ClassVar[str]"),
@@ -230,6 +239,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.actual_tier, ne=expected_family)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_user_final_homonym_remains_an_attribute(tmp_path: Path) -> None:
         """A user-defined Final name does not prove an immutable declaration."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -257,3 +267,59 @@ class TestsFlextInfraConstantsCensusOwnership:
                 if item.scope_path == "Declaration.token"
             )
         tm.that(declaration.kind, eq="attribute")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_generated_initializer_declares_no_census_object(
+        tmp_path: Path,
+    ) -> None:
+        """A generated lazy map is a projection, not an authored constant."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path,
+            project_name="flext-demo",
+            package_name="flext_demo",
+        )
+        body = (
+            "from __future__ import annotations\n"
+            '_LAZY_IMPORTS: dict[str, str] = {"Owner": ".owner"}\n'
+            "__all__ = ('Owner',)\n"
+            "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n"
+        )
+        generated = package / "generated.py"
+        generated.write_text(
+            f"{c.Infra.AUTOGEN_MARKER}Regenerate with: make check\n{body}",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        authored = package / "authored.py"
+        authored.write_text(body, encoding=c.DEFAULT_ENCODING)
+        service = FlextInfraRefactorCensus(
+            workspace_factory=infra.rope_workspace,
+            repository_root=root,
+            source_preview=infra.source_preview(root),
+            options=m.Infra.CensusInput(
+                repository_root=root,
+                families=("c",),
+                rules=("duplicate", "wrong_tier"),
+            ),
+        )
+        objects = tuple(
+            item
+            for project in service.build_report().projects
+            for item in project.objects
+        )
+        tm.that(
+            [
+                item.name
+                for item in objects
+                if Path(item.file_path).name == generated.name
+            ],
+            eq=[],
+        )
+        tm.that(
+            [
+                item.name
+                for item in objects
+                if Path(item.file_path).name == authored.name
+            ],
+            has="_LAZY_IMPORTS",
+        )

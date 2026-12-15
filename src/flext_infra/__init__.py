@@ -25,12 +25,15 @@ if TYPE_CHECKING:
     from flext_infra.constants import FlextInfraConstants, c
     from flext_infra.cprofile import FlextInfraFlextInfraCprofile
     from flext_infra.git import FlextInfraGitService
+    from flext_infra.make_contract import FlextInfraConfigMakeContract
     from flext_infra.models import FlextInfraModels, m
     from flext_infra.preview import FlextInfraFlextInfraPreview
     from flext_infra.promoted import FlextInfraPromoted
     from flext_infra.protocols import FlextInfraProtocols, p
     from flext_infra.pytest import FlextInfraFlextInfraPytest
     from flext_infra.pytest_profile import FlextInfraPytestProfile
+    from flext_infra.syntax_tree import FlextInfraSyntaxTree
+    from flext_infra.test_runner import FlextInfraTestRunner
     from flext_infra.typings import FlextInfraTypes, t
     from flext_infra.utilities import FlextInfraUtilities, u
     from flext_infra.version import (
@@ -51,6 +54,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfra": ".api",
     "FlextInfraCli": ".cli",
     "FlextInfraConfig": "._config",
+    "FlextInfraConfigMakeContract": ".make_contract",
     "FlextInfraConstants": ".constants",
     "FlextInfraFlextInfraConfig": ".config",
     "FlextInfraFlextInfraConform": ".conform",
@@ -65,6 +69,8 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraPytestProfile": ".pytest_profile",
     "FlextInfraServiceBase": ".base",
     "FlextInfraSettings": "._settings",
+    "FlextInfraSyntaxTree": ".syntax_tree",
+    "FlextInfraTestRunner": ".test_runner",
     "FlextInfraTypes": ".typings",
     "FlextInfraUtilities": ".utilities",
     "FlextInfraVersion": ".version",
@@ -96,6 +102,7 @@ __all__ = (
     "FlextInfra",
     "FlextInfraCli",
     "FlextInfraConfig",
+    "FlextInfraConfigMakeContract",
     "FlextInfraConstants",
     "FlextInfraFlextInfraConfig",
     "FlextInfraFlextInfraConform",
@@ -110,6 +117,8 @@ __all__ = (
     "FlextInfraPytestProfile",
     "FlextInfraServiceBase",
     "FlextInfraSettings",
+    "FlextInfraSyntaxTree",
+    "FlextInfraTestRunner",
     "FlextInfraTypes",
     "FlextInfraUtilities",
     "FlextInfraVersion",

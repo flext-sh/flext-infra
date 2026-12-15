@@ -7,13 +7,16 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import configparser
+import fnmatch
+import os
 import threading
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
 from git import GitCommandError, Repo, Submodule
 
-from flext_infra import c, m
+import flext_infra
+from flext_infra import c, m, p
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRepo,
     FlextInfraUtilitiesGitSemanticIdentity,
@@ -22,6 +25,70 @@ from flext_infra._utilities._git import (
 
 class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
     """Static helpers for resolving tracked files and directories within Git scopes."""
+
+    @staticmethod
+    def git_files_matching(
+        root: Path,
+        *,
+        includes: Sequence[str],
+        excludes: Sequence[str] = (),
+    ) -> p.Result[Sequence[Path]]:
+        """Select Git-visible files under ``root``: tracked, untracked, never ignored.
+
+        Outside a Git worktree every file on disk is a candidate. Patterns match the
+        POSIX path relative to ``root``; an empty ``includes`` selects every file.
+
+        Returns:
+            The resulting ``p.Result[Sequence[Path]]``.
+
+        """
+        result = flext_infra.r[Sequence[Path]]
+        if not root.is_dir():
+            return result.fail(f"file selection root is not a directory: {root}")
+        scope = root.resolve()
+        listed = flext_infra.u.Cli.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+            flext_infra.m.Cli.RunRequest(
+                cwd=scope,
+                timeout=c.DEFAULT_TIMEOUT_SECONDS,
+                check=False,
+                output=c.Cli.ProcessOutputMode.BYTES,
+                env={**os.environ, "LC_ALL": "C"},
+                remove_env_keys=c.Infra.GIT_REPOSITORY_ENV_KEYS,
+            ),
+        )
+        if listed.failure:
+            return result.from_failure(listed)
+        listing = listed.value
+        outcome = listing.outcome
+        if outcome.timed_out or outcome.forwarded_signal is not None:
+            return result.fail(f"Git file selection interrupted: {scope}")
+        if outcome.raw_return_code == c.Cli.EXIT_CODE_SUCCESS:
+            candidates = (
+                scope / os.fsdecode(relative)
+                for relative in listing.stdout_bytes.split(b"\0")
+                if relative
+            )
+        elif (
+            outcome.raw_return_code == c.Infra.GIT_NOT_A_REPOSITORY_EXIT_CODE
+            and listing.stderr_bytes.startswith(b"fatal: not a git repository (")
+        ):
+            candidates = scope.rglob("*")
+        else:
+            return result.fail(os.fsdecode(listing.stderr_bytes))
+
+        def selected(path: Path) -> bool:
+            relative = path.relative_to(scope).as_posix()
+            return (
+                (
+                    not includes
+                    or any(fnmatch.fnmatchcase(relative, rule) for rule in includes)
+                )
+                and not any(fnmatch.fnmatchcase(relative, rule) for rule in excludes)
+                and path.is_file()
+            )
+
+        return result.ok(sorted(path for path in candidates if selected(path)))
 
     class ScopeFacts:
         """One invocation's Git scope facts, read from Git once and shared.
@@ -105,7 +172,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         return str(Path(working_tree_dir).resolve())
 
     @classmethod
-    def git_binding_issues(cls, workspace_root: Path) -> tuple[m.Infra.Issue, ...]:
+    def git_binding_issues(cls, workspace_root: Path) -> tuple[p.Infra.Issue, ...]:
         """Report gitlink and member-head inconsistencies of a superproject.
 
         Returns:
@@ -135,7 +202,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             return ()
         branch = None if repository.head.is_detached else repository.active_branch.name
         pinned_tree = repository.head.commit.tree
-        issues: list[m.Infra.Issue] = []
+        issues: list[p.Infra.Issue] = []
         for member in members:
             entry = pinned_tree[member]
             if not isinstance(entry, Submodule):
@@ -203,7 +270,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         state: str,
         detail: str,
         severity: str = c.Infra.GateSeverity.ERROR,
-    ) -> m.Infra.Issue:
+    ) -> p.Infra.Issue:
         """Build the issue that names one binding edge and its repair route.
 
         Returns:

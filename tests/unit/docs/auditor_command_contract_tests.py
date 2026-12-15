@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraAuditorCommandContract:
     """Prove canonical Make, Testmon, and public-test documentation policy."""
 
-    @u.Tests.fixture
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def command_contract_scope(
         tmp_path: Path,
@@ -100,8 +101,10 @@ class TestsFlextInfraAuditorCommandContract:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("verb_name", ["publish-preview", "archive-assets"])
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "verb_name", ["publish-preview", "archive-assets"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("declared", "expected"),
         [
             (True, ""),
@@ -175,7 +178,9 @@ class TestsFlextInfraAuditorCommandContract:
         tm.that(u.Infra.docs_command_contract_issues(scope), eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("with_guide", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "with_guide", [False, True]
+    )
     def test_malformed_selected_codegen_blocks_with_exact_cause(
         command_contract_scope: p.Infra.DocScope,
         *,
@@ -192,17 +197,21 @@ class TestsFlextInfraAuditorCommandContract:
             scope.path / c.Infra.CODEGEN_CONFIG_DIR / c.Infra.CODEGEN_CONFIG_FILENAME
         )
         u.write_file(declaration, "Infra: [\n")
-        with u.Tests.raises(u.Yaml.YAMLError) as loaded:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError) as loaded:
             u.Infra.load_codegen_inputs(scope.path)
         cause = loaded.value
 
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as caught:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as caught:
             u.Infra.docs_command_contract_issues(scope)
 
         tm.that(type(caught.value), eq=type(cause))
         tm.that(str(caught.value), eq=str(cause))
 
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as selected:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as selected:
             u.Infra.iter_scope_markdown_files(scope)
 
         tm.that(type(selected.value), eq=type(cause))
@@ -229,21 +238,34 @@ class TestsFlextInfraAuditorCommandContract:
         tm.ok(state)
         destination = source_scope.path / "member"
         destination.mkdir()
+        integration_branch = config.Infra.codegen.branch_policy.integration_branch
         scope = m.Infra.DocScope(
             name="member",
             path=destination,
             report_dir=destination / ".reports/docs",
+            governance_source=m.Infra.CodegenBootstrapSource(
+                url=c.Infra.GITHUB_REPO_URL,
+                ref=integration_branch,
+            ),
         )
 
         projected = u.Infra.docs_project_guides_artifacts(
             scope,
             repository_root=source_scope.path,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
         )
 
         tm.ok(projected)
         tm.that(len(projected.value), eq=1)
         tm.that(projected.value[0][1], eq=destination / "docs/guides/commands.md")
-        tm.that(projected.value[0][2], has=f"make {spec.name}")
+        tm.that(
+            projected.value[0][2],
+            has=(
+                f"[commands]({c.Infra.GITHUB_REPO_URL}/blob/"
+                f"{integration_branch}/docs/guides/commands.md)"
+            ),
+        )
+        tm.that(projected.value[0][2], lacks=f"make {spec.name}")
 
         declaration = (
             source_scope.path
@@ -251,13 +273,16 @@ class TestsFlextInfraAuditorCommandContract:
             / c.Infra.CODEGEN_CONFIG_FILENAME
         )
         u.write_file(declaration, "Infra: [\n")
-        with u.Tests.raises(u.Yaml.YAMLError) as loaded:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError) as loaded:
             u.Infra.load_codegen_inputs(source_scope.path)
         cause = loaded.value
-        with u.Tests.raises(type(cause), match=re.escape(str(cause))) as blocked:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(cause), match=re.escape(str(cause))
+        ) as blocked:
             u.Infra.docs_project_guides_artifacts(
                 scope,
                 repository_root=source_scope.path,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
             )
         tm.that(type(blocked.value), eq=type(cause))
         tm.that(str(blocked.value), eq=str(cause))
@@ -302,30 +327,38 @@ class TestsFlextInfraAuditorCommandContract:
             ).map(lambda _: True),
         )
         member = workspace / "member"
+        integration_branch = config.Infra.codegen.branch_policy.integration_branch
         member_scope = m.Infra.DocScope(
             name="member",
             path=member,
             report_dir=member / ".reports/docs",
+            governance_source=m.Infra.CodegenBootstrapSource(
+                url=c.Infra.GITHUB_REPO_URL,
+                ref=integration_branch,
+            ),
         )
 
         attached = u.Infra.docs_project_guides_artifacts(
             member_scope,
             repository_root=member,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
         )
 
         tm.ok(attached)
         tm.that(len(attached.value), eq=1)
         tm.that(attached.value[0][1], eq=member / "docs/guides/using-demo.md")
+        member_page = attached.value[0][2] or ""
         tm.that(
-            attached.value[0][2],
-            eq=u.Infra.docs_sanitize_internal_anchor_links(
-                u.Infra.docs_project_guide_content(
-                    guide.read_text(encoding=c.DEFAULT_ENCODING),
-                    member_scope.name,
-                    guide.name,
-                ),
+            member_page,
+            has=(
+                f"]({c.Infra.GITHUB_REPO_URL}/blob/"
+                f"{integration_branch}/docs/guides/using-demo.md)"
             ),
         )
+        tm.that(member_page, has="# member - Using Demo")
+        tm.that(member_page, lacks="Workspace-owned guidance.")
+        recorded, actual = u.Infra.docs_guide_projection_digest(member_page)
+        tm.that(recorded, eq=actual)
         for scope, root in (
             (workspace_scope, workspace),
             (
@@ -337,6 +370,68 @@ class TestsFlextInfraAuditorCommandContract:
                 source,
             ),
         ):
-            own = u.Infra.docs_project_guides_artifacts(scope, repository_root=root)
+            own = u.Infra.docs_project_guides_artifacts(
+                scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            )
             tm.ok(own)
             tm.that(own.value, eq=())
+
+    @staticmethod
+    def test_standalone_guide_projection_fails_closed_on_hand_edit(
+        command_contract_scope: p.Infra.DocScope,
+    ) -> None:
+        """A standalone checkout verifies each owned projection's digest."""
+        root = command_contract_scope.path
+        projection = root / "docs/guides/testing.md"
+        projection.parent.mkdir(parents=True)
+        guide_url = (
+            f"{c.Infra.GITHUB_REPO_URL}/blob/"
+            f"{config.Infra.codegen.branch_policy.integration_branch}/"
+            f"docs/guides/{projection.name}"
+        )
+        sealed = u.Infra.docs_sealed_guide_projection(
+            u.Infra.docs_project_guide_content(
+                "# Testing\n\nWorkspace guidance.\n",
+                command_contract_scope.name,
+                projection.name,
+                guide_url,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            ),
+        )
+        u.write_file(projection, sealed)
+        tm.ok(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            )
+        )
+
+        u.write_file(projection, sealed + "\nHand-edited guidance.\n")
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            ),
+            has=projection.as_posix(),
+        )
+
+        unsealed = u.Infra.docs_project_guide_content(
+            "# Testing\n\nWorkspace guidance.\n",
+            command_contract_scope.name,
+            projection.name,
+            guide_url,
+            width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+        )
+        u.write_file(projection, unsealed)
+        tm.fail(
+            u.Infra.docs_project_guides_artifacts(
+                command_contract_scope,
+                repository_root=root,
+                width=u.Infra.docs_markdown_line_length(config.Infra.tooling),
+            ),
+            has="recorded=None",
+        )

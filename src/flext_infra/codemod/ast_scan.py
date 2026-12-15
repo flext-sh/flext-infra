@@ -153,8 +153,12 @@ class FlextInfraCodemodAstScan(s[t.Cli.ResultValue]):
                 ),
             )
             if fingerprint in seen:
+                repeated = "\n".join(
+                    f"{rule_id} {file}" for rule_id, file, _, _ in fingerprint[:8]
+                )
                 return r[t.Cli.ResultValue].fail(
-                    f"ast apply iteration {iteration} made no progress",
+                    f"ast apply iteration {iteration} made no progress; "
+                    f"repeated findings:\n{repeated}",
                 )
             seen.add(fingerprint)
             cli.display_text(f"ast: apply iteration {iteration}")

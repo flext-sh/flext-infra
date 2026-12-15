@@ -9,14 +9,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._constants import FlextInfraConstantsConfig
-from flext_infra._protocols._config import (
-    FlextInfraProtocolsConfigContract,
-    FlextInfraProtocolsConfigExternalCache,
-)
+from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
     from flext_infra import c, t
@@ -67,22 +63,6 @@ class FlextInfraProtocolsConfigMake:
         @property
         def timeout_seconds(self) -> int:
             """Native module check wall-time limit."""
-            ...
-
-    @runtime_checkable
-    class RuffCacheSpec(
-        FlextInfraProtocolsConfigExternalCache.Directory[str], Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def data_home_environment_variable(self) -> str:
-            """XDG persistent cache-home variable."""
-            ...
-
-        @property
-        def user_home_environment_variable(self) -> str:
-            """User home variable for the XDG default."""
             ...
 
     @runtime_checkable
@@ -415,22 +395,22 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def gate_receipts_directory(self) -> Path:
+        def gate_receipts_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative immutable execution receipts."""
             ...
 
         @property
-        def generation_profile_path(self) -> Path:
+        def generation_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical generation profile."""
             ...
 
         @property
-        def modification_profile_path(self) -> Path:
+        def modification_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical modification profile."""
             ...
 
         @property
-        def check_profile_path(self) -> Path:
+        def check_profile_path(self) -> t.Infra.DocumentPath:
             """Structural member projected from the owning model.
 
             Repository-relative profile of the check route; the captured checker
@@ -439,7 +419,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def tests_profile_path(self) -> Path:
+        def tests_profile_path(self) -> t.Infra.DocumentPath:
             """Structural member projected from the owning model.
 
             Repository-relative profile of the tests route; each pytest child
@@ -450,11 +430,6 @@ class FlextInfraProtocolsConfigMake:
         @property
         def check_report_output_environment_variable(self) -> str:
             """Invocation-owned checker report destination transport."""
-            ...
-
-        @property
-        def ruff_cache(self) -> FlextInfraProtocolsConfigMake.RuffCacheSpec:
-            """Shared external Ruff cache; Ruff keys its own entries."""
             ...
 
     @runtime_checkable
@@ -469,12 +444,12 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def target_directory(self) -> Path:
+        def target_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative pytest target."""
             ...
 
         @property
-        def reports_directory(self) -> Path:
+        def reports_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative pytest reports root."""
             ...
 
@@ -775,7 +750,7 @@ class FlextInfraProtocolsConfigMake:
 
         @property
         def check_gates_fixable(self) -> tuple[str, ...]:
-            """Repair-capable gates outside the declared formatter operation."""
+            """Repair-capable gates outside the formatter and upgrade operations."""
             ...
 
         @property

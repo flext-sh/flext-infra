@@ -9,16 +9,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUvNativeResolution:
     """Resolve real local Git packages without external-service prerequisites."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_override_layers_elect_local_source_without_losing_inherited_policy(
         tmp_path: Path,
     ) -> None:
@@ -168,6 +170,7 @@ class TestsFlextInfraUvNativeResolution:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_conformed_group_aliases_resolve_without_merging_dependency_tiers(
         tmp_path: Path,
     ) -> None:
@@ -278,7 +281,10 @@ class TestsFlextInfraUvNativeResolution:
         return u.Tests.toml_mapping(resolved["source"])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("source_kind", ["path", "git"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source_kind", ["path", "git"]
+    )
     def test_package_owned_runtime_source_is_resolved_natively(
         tmp_path: Path,
         source_kind: str,
@@ -330,7 +336,8 @@ class TestsFlextInfraUvNativeResolution:
         tm.that((directory / c.PYPROJECT_FILENAME).read_bytes(), eq=declared)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("identity", "expected_error"),
         [
             (

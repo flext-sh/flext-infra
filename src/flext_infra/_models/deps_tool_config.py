@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from flext_cli import m
@@ -32,7 +31,7 @@ class FlextInfraModelsDepsToolConfig(
 
         name: Annotated[t.NonEmptyStr, m.Field(description="Stage identity")]
         kind: Annotated[
-            c.Infra.ModStageKind,
+            t.DocumentInput[c.Infra.ModStageKind],
             m.Field(description="Native ast-grep apply or Ruff import repair"),
         ]
         shapes: Annotated[
@@ -102,9 +101,11 @@ class FlextInfraModelsDepsToolConfig(
             ),
         )
         stages: Annotated[
-            tuple[
-                FlextInfraModelsDepsToolConfig.ModStageConfig,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsDepsToolConfig.ModStageConfig,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1,
@@ -230,27 +231,27 @@ class FlextInfraModelsDepsToolConfig(
     class PytestFixtureConfig(FlextInfraModelsMiseToolchainBase.SchemaRecord):
         """Elect an existing prepared, setup-qualified pytest fixture."""
 
-        checkout_root: Path = m.Field(
+        checkout_root: t.Infra.DocumentPath = m.Field(
             alias="checkout-root",
             description="Physical private checkout owning the native Testmon state",
         )
-        setup_root: Path = m.Field(
+        setup_root: t.Infra.DocumentPath = m.Field(
             alias="setup-root",
             description="Repository that issued the current native tool setup receipt",
         )
-        git_inputs: tuple[Path, ...] = m.Field(
+        git_inputs: t.DocumentInput[tuple[t.Infra.DocumentPath, ...]] = m.Field(
             alias="git-inputs",
             min_length=1,
             description=(
                 "Approved repository-relative Git metadata for native discovery"
             ),
         )
-        runtime_trees: tuple[Path, ...] = m.Field(
+        runtime_trees: t.DocumentInput[tuple[t.Infra.DocumentPath, ...]] = m.Field(
             alias="runtime-trees",
             min_length=1,
             description="Disjoint physical executable runtime roots",
         )
-        runtime_files: tuple[Path, ...] = m.Field(
+        runtime_files: t.DocumentInput[tuple[t.Infra.DocumentPath, ...]] = m.Field(
             alias="runtime-files",
             default=(),
             description="Individual qualified executable and loader inputs",
@@ -324,21 +325,24 @@ class FlextInfraModelsDepsToolConfig(
             alias="enforcement-plugin",
             description="Required pytest11 enforcement plugin loaded by Make.",
         )
-        progress_args: tuple[t.NonEmptyStr, ...] = m.Field(
+        progress_args: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="progress-args",
-            strict=False,
             min_length=1,
             description="Arguments that expose each pytest item and live progress.",
         )
-        report_args: tuple[t.NonEmptyStr, ...] = m.Field(
+        report_args: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="report-args",
-            strict=False,
             min_length=1,
             description="Canonical concise pytest reporting arguments.",
         )
-        diagnostic_args: tuple[t.NonEmptyStr, ...] = m.Field(
+        diagnostic_args: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="diagnostic-args",
-            strict=False,
             min_length=1,
             description="Canonical expanded pytest diagnostic arguments.",
         )
@@ -423,17 +427,19 @@ class FlextInfraModelsDepsToolConfig(
             alias="standard-markers",
             description="Standard pytest markers enforced by modernizer.",
         )
-        external_gate_markers: tuple[str, ...] = m.Field(
+        external_gate_markers: t.DocumentInput[
+            Annotated[tuple[str, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="external-gate-markers",
-            strict=False,
             description=(
                 "Markers of external-token gates deselected by offline verification and"
                 " reported as NOT EXECUTED; each must be declared in standard-markers."
             ),
         )
-        harness_gate_markers: tuple[str, ...] = m.Field(
+        harness_gate_markers: t.DocumentInput[
+            Annotated[tuple[str, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="harness-gate-markers",
-            strict=False,
             description=(
                 "External gate markers whose suites run only under their own harness:"
                 " every other scope deselects them, local or CI; the harness scope"
@@ -446,15 +452,17 @@ class FlextInfraModelsDepsToolConfig(
             """Pytest ``-m`` expression that skips external gates."""
             return f"not ({' or '.join(self.external_gate_markers)})"
 
-        ci_excluded_markers: tuple[str, ...] = m.Field(
+        ci_excluded_markers: t.DocumentInput[
+            Annotated[tuple[str, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="ci-excluded-markers",
-            strict=False,
             description="Declared markers deselected in CI and pre-commit only.",
         )
-        ci_excluded_fixtures: tuple[str, ...] = m.Field(
-            (),
+        ci_excluded_fixtures: t.DocumentInput[
+            Annotated[tuple[str, ...], m.Field(strict=True)]
+        ] = m.Field(
+            default=(),
             alias="ci-excluded-fixtures",
-            strict=False,
             description="Fixtures that need local-only provisioning",
         )
 
@@ -673,9 +681,11 @@ class FlextInfraModelsDepsToolConfig(
     class MarkdownConfig(m.ArbitraryTypesModel):
         """Markdown rules; artifact and exclusion declarations own file scope."""
 
-        projected_blocks: tuple[
-            FlextInfraModelsDepsToolConfig.MarkdownProjectedBlock,
-            ...,
+        projected_blocks: t.DocumentInput[
+            tuple[
+                FlextInfraModelsDepsToolConfig.MarkdownProjectedBlock,
+                ...,
+            ]
         ] = m.Field(
             alias="projected-blocks",
             description=(
@@ -684,7 +694,7 @@ class FlextInfraModelsDepsToolConfig(
             ),
         )
 
-        findings_exit_codes: tuple[int, ...] = m.Field(
+        findings_exit_codes: t.DocumentInput[tuple[int, ...]] = m.Field(
             alias="findings-exit-codes",
             description="Exit statuses with which rumdl reports its findings.",
         )
@@ -701,7 +711,7 @@ class FlextInfraModelsDepsToolConfig(
                 lambda value: tuple(value) if isinstance(value, list) else value
             ),
         ] = m.Field(
-            (),
+            default=(),
             alias="extend-enable",
             description="Opt-in rules activated on top of the default set.",
         )
@@ -784,7 +794,7 @@ class FlextInfraModelsDepsToolConfig(
     class LazyInitConfig(m.ArbitraryTypesModel):
         """Declarative policy for ``__init__.py`` lazy export generation."""
 
-        import_layer_order: tuple[t.NonEmptyStr, ...] = m.Field(
+        import_layer_order: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
             alias="import-layer-order",
             description=(
                 "Canonical dependency layer order for project imports. Lower index = "
@@ -804,7 +814,7 @@ class FlextInfraModelsDepsToolConfig(
                 "runtime-legal; the import-cycle law keeps them acyclic."
             ),
         )
-        stdlib_backports: tuple[t.NonEmptyStr, ...] = m.Field(
+        stdlib_backports: t.DocumentInput[tuple[t.NonEmptyStr, ...]] = m.Field(
             alias="stdlib-backports",
             description=(
                 "Import roots of stdlib backports that every module may import like the"
@@ -855,7 +865,7 @@ class FlextInfraModelsDepsToolConfig(
         """Single owner of every facade member, derived from its runtime object."""
 
         owners: Annotated[
-            Mapping[c.Infra.FacadeMemberKind, t.NonEmptyStr],
+            Mapping[t.DocumentInput[c.Infra.FacadeMemberKind], t.NonEmptyStr],
             m.Field(
                 description=(
                     "Facade letter that owns each member kind. A member bound "
@@ -864,17 +874,19 @@ class FlextInfraModelsDepsToolConfig(
                 ),
             ),
         ]
-        model_declaration_modules: tuple[t.NonEmptyStr, ...] = m.Field(
+        model_declaration_modules: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="model-declaration-modules",
-            strict=False,
             description=(
                 "Modules of the model library whose callables declare models (field "
                 "specifiers, validators, serializers)."
             ),
         )
-        type_constructor_modules: tuple[t.NonEmptyStr, ...] = m.Field(
+        type_constructor_modules: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="type-constructor-modules",
-            strict=False,
             description=(
                 "Modules of the model library whose callables build constrained types "
                 "(``constr``, ``conint``) used in annotations."
@@ -910,7 +922,7 @@ class FlextInfraModelsDepsToolConfig(
             ),
         )
         enforce: Annotated[
-            Mapping[t.NonEmptyStr, t.Infra.EnforcementIds],
+            Mapping[t.NonEmptyStr, t.DocumentInput[t.Infra.EnforcementIds]],
             m.Field(
                 description=(
                     "qlty check name -> enforcement law ids the smells gate "
@@ -948,9 +960,10 @@ class FlextInfraModelsDepsToolConfig(
             ),
         ]
 
-        derived_tool_roots: tuple[t.NonEmptyStr, ...] = m.Field(
+        derived_tool_roots: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="derived-tool-roots",
-            strict=False,
             description=(
                 "Native roots whose owner combines declared options with typed topology"
                 " or execution policy."
@@ -958,7 +971,7 @@ class FlextInfraModelsDepsToolConfig(
         )
 
         derived_settings: Mapping[
-            t.NonEmptyStr, Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=False)]
+            t.NonEmptyStr, t.DocumentInput[tuple[t.NonEmptyStr, ...]]
         ] = m.Field(
             alias="derived-settings",
             description="Native keys owned by topology and execution policy.",
@@ -1188,7 +1201,7 @@ class FlextInfraModelsDepsToolConfig(
         """Resolved topology and native tool tables consumed by every template."""
 
         document: FlextInfraModelsDepsToolConfig.ToolConfigDocument | None = m.Field(
-            None,
+            default=None,
             exclude=True,
             description="The elected tooling policy shared by every render context.",
         )
@@ -1205,7 +1218,7 @@ class FlextInfraModelsDepsToolConfig(
             m.Field(description="Conformed native tables keyed by declared table path"),
         ]
         sources: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
-            (),
+            default=(),
             exclude=True,
             description="Original configuration layers bound to the render",
         )

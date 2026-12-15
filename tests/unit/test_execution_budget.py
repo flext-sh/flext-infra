@@ -40,7 +40,9 @@ class TestsFlextInfraExecutionBudget:
         infra = FlextInfraConfig.fetch_global().Infra
         payload = infra.model_dump(by_alias=True, exclude_computed_fields=True)
         payload["execution_budget"]["load_source"] = "loadavg"
-        with u.Tests.raises(e.PydanticValidationError, match="absolute"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="absolute"
+        ):
             type(infra).model_validate(payload)
 
     @classmethod
@@ -118,19 +120,23 @@ class TestsFlextInfraExecutionBudget:
         tm.that(peak, lte=total)
 
     @staticmethod
-    def test_scan_threads_of_a_batch_pool_stay_inside_the_total() -> None:
+    def test_scan_threads_of_a_batch_pool_stay_inside_the_total(
+        tmp_path: Path,
+    ) -> None:
         """Batch workers times their ast-grep scan threads never exceed the total."""
         total = min(
             FlextInfraConfig.fetch_global().Infra.execution_budget.max_parallel,
             u.Infra.process_cpus(),
         )
-        root = Path(flext_infra.__file__).resolve().parent
-        rule = (
-            root
-            / c.Infra.CODEMOD_CONFIG_RELPATH.parent
-            / c.Cli.RULES_DIR_NAME
-            / "config-dict-type-from-typings.yml"
+        project = tmp_path / "rules" / "ast-grep"
+        project.mkdir(parents=True)
+        (project / c.Infra.CODEMOD_CONFIG_FILENAME).write_text(
+            "scope: universal\n", encoding=c.DEFAULT_ENCODING
         )
+        rules = project / c.Cli.RULES_DIR_NAME
+        rules.mkdir()
+        rule = rules / "sample-rule.yml"
+        rule.write_text("id: sample-rule\n", encoding=c.DEFAULT_ENCODING)
         for requested in (1, 2, 64):
             width = u.Infra.pool_width(requested)
             with u.Infra.bounded_pool(requested):
@@ -177,11 +183,15 @@ class TestsFlextInfraExecutionBudget:
         pytest_payload["parallel-worker-overrides"]["over-budget"] = {
             "workers": cap + 1
         }
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
         del pytest_payload["parallel-worker-overrides"]["over-budget"]
         pytest_payload["parallel-workers"] = cap + 1
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
 
     @staticmethod
@@ -194,16 +204,67 @@ class TestsFlextInfraExecutionBudget:
         tm.that(admission["max_processes"], lte=cap)
         verb = infra.codegen.make.verbs[0].name
         admission["overrides"][verb] = {"max_processes": cap + 1}
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
         del admission["overrides"][verb]
         admission["max_processes"] = cap + 1
-        with u.Tests.raises(e.PydanticValidationError, match="max_parallel"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            e.PydanticValidationError, match="max_parallel"
+        ):
             type(infra).model_validate(payload)
 
     @staticmethod
     def test_a_worker_the_memory_cannot_hold_fails_loud() -> None:
         """No silent clamp: capacity refuses a worker larger than the memory."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
-        with u.Tests.raises(ValueError, match="cannot hold one"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="cannot hold one"
+        ):
             u.Infra.machine_worker_capacity(budget.memory_gib + 1)
+
+    @staticmethod
+    def test_child_environment_only_tightens_limits() -> None:
+        """Cap all consumers without widening a stricter parent setting."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        env = u.Infra.capped_parallel_env({
+            "MAKEFLAGS": "-k -j 1",
+            "RAYON_NUM_THREADS": "1",
+            "UV_CONCURRENT_DOWNLOADS": "9999",
+        })
+        tm.that(env["MAKEFLAGS"], eq="-k -j1")
+        tm.that(env["RAYON_NUM_THREADS"], eq="1")
+        tm.that(env["PYTHON_CPU_COUNT"], eq=str(budget.cpu_count))
+        tm.that(env["UV_CONCURRENT_DOWNLOADS"], eq=str(budget.max_parallel))
+        tm.that(env["PREK_CONCURRENT_HOOKS"], eq=str(budget.max_parallel))
+
+    @staticmethod
+    def test_effective_limits_walk_to_cgroup_root(tmp_path: Path) -> None:
+        """CPU and memory may be enforced by different ancestors."""
+        child = tmp_path / "slice" / "scope"
+        child.mkdir(parents=True)
+        (tmp_path / "cpu.max").write_text("25000 100000")
+        (child.parent / "memory.max").write_text("1048576")
+        (child / "cpu.max").write_text("max 100000")
+        (child / "memory.max").write_text("max")
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/slice/scope"), eq=(25, 1048576))
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/"), eq=(25, None))
+        (child / "cpu.max").write_text("10000 100000")
+        tm.that(u.Infra.cgroup_limits(tmp_path, "0::/slice/scope"), eq=(10, 1048576))
+
+    @staticmethod
+    def test_execution_budget_rejects_relaxed_agent_caps() -> None:
+        """Reject wider parallelism or higher priority at the configuration boundary."""
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        for field, value in (
+            ("nice_floor", 9),
+            ("nice_floor", 20),
+            ("max_parallel", 5),
+        ):
+            payload = budget.model_dump()
+            payload[field] = value
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                e.PydanticValidationError, match=field
+            ):
+                type(budget).model_validate(payload)

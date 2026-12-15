@@ -74,6 +74,22 @@ class FlextInfraCodemodSnapshotReconciler:
         return tuple(sorted(test_dirs))
 
     @staticmethod
+    def config_root_opt(rule: Path) -> Path | None:
+        """Resolve the nearest ast-grep configuration, or None when unowned.
+
+        A rule document outside any ast-grep configuration (a Rope contract)
+        is owned by the Rope engine, so the ast-grep fixture gate skips it.
+
+        Returns:
+            The owning configuration, or None when another engine owns the rule.
+
+        """
+        for ancestor in rule.resolve().parents:
+            if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file():
+                return ancestor
+        return None
+
+    @staticmethod
     def config_root(rule: Path) -> Path:
         """Resolve the nearest ast-grep configuration that owns a rule.
 
@@ -84,11 +100,11 @@ class FlextInfraCodemodSnapshotReconciler:
             ValueError: If ast-grep rule has no owning sgconfig.yml.
 
         """
-        for ancestor in rule.resolve().parents:
-            if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file():
-                return ancestor
-        msg = f"ast-grep rule has no owning sgconfig.yml: {rule}"
-        raise ValueError(msg)
+        owner = FlextInfraCodemodSnapshotReconciler.config_root_opt(rule)
+        if owner is None:
+            msg = f"ast-grep rule has no owning sgconfig.yml: {rule}"
+            raise ValueError(msg)
+        return owner
 
     @classmethod
     def fixture_directories(
@@ -266,10 +282,8 @@ class FlextInfraCodemodSnapshotReconciler:
 
         ``ast-grep test`` rejects a drifted or missing snapshot but accepts the
         snapshot file of a removed rule and the entry of a deleted test case.
-        Both are residue of an unreviewed change, so they are reported, never
-        deleted in place: ``make mod-snapshots`` regenerates the owner's
-        projections for a reviewed commit. ``rule_ids`` scopes the report to the
-        snapshots of a selected run; ``None`` audits the whole catalog.
+        Report both for review without changing the fixtures. A selection
+        limits the report to the requested rule IDs.
 
         Returns:
             The resulting ``Sequence[str]``.
@@ -293,10 +307,10 @@ class FlextInfraCodemodSnapshotReconciler:
                 snapshot_dir.glob(f"*{c.Infra.CODEMOD_SNAPSHOT_SUFFIX}"),
             ):
                 rule_id = snapshot.name.removesuffix(c.Infra.CODEMOD_SNAPSHOT_SUFFIX)
-                if rule_ids is not None and rule_id not in rule_ids:
-                    continue
                 if rule_id not in active_rule_ids:
                     stale.append(f"{snapshot}: rule {rule_id} is not declared")
+                    continue
+                if rule_ids is not None and rule_id not in rule_ids:
                     continue
                 declared = invalid_cases.get(rule_id, frozenset())
                 stale.extend(
@@ -319,9 +333,7 @@ class FlextInfraCodemodSnapshotReconciler:
         """
         cases: MutableMapping[str, frozenset[str]] = {}
         for test_file in sorted(test_dir.glob(f"*{c.Infra.CODEMOD_RULE_SUFFIX}")):
-            documents = u.Cli.yaml_parse_documents(
-                u.Cli.files_read_text(test_file).unwrap()
-            ).unwrap()
+            documents = u.Cli.yaml_load_documents(test_file).unwrap()
             if not documents:
                 msg = f"empty ast-grep rule-test document stream: {test_file}"
                 raise TypeError(msg)

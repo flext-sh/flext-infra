@@ -1,4 +1,4 @@
-"""The collection plugin never imports the model facade to honor a runner request.
+"""Native collection publishes manifests without composing the utilities facade.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -9,10 +9,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestCollectionManifest:
@@ -43,8 +44,8 @@ class TestsFlextInfraPytestCollectionManifest:
         (project / "conftest.py").write_text(
             "import sys\nfrom pathlib import Path\n\n"
             "def pytest_sessionfinish(session):\n"
-            "    Path(session.config.rootpath, 'models-loaded.txt').write_text(\n"
-            "        str('flext_infra.models' in sys.modules))\n",
+            "    Path(session.config.rootpath, 'utilities-loaded.txt').write_text(\n"
+            "        str('flext_infra.utilities' in sys.modules))\n",
             encoding="utf-8",
         )
         tm.ok(
@@ -60,7 +61,7 @@ class TestsFlextInfraPytestCollectionManifest:
                     "-p",
                     config.Infra.tooling.tools.pytest.enforcement_plugin,
                     "-p",
-                    "flext_infra._pytest.collection",
+                    u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                     *(
                         ("-p", "pytest_markdown_docs.plugin", "--markdown-docs")
                         if markdown is not None
@@ -75,20 +76,20 @@ class TestsFlextInfraPytestCollectionManifest:
                 ),
             ),
         )
-        return (project / "models-loaded.txt").read_text(encoding="utf-8")
+        return (project / "utilities-loaded.txt").read_text(encoding="utf-8")
 
-    @c.Tests.MARK.parametrize("reportlog", [False, True])
-    def test_unrequested_manifest_never_imports_the_model_facade(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
+    def test_unrequested_manifest_keeps_utilities_facade_unloaded(
         self,
         tmp_path: Path,
         *,
         reportlog: bool,
     ) -> None:
-        """Test unrequested manifest never imports the model facade."""
+        """Unrequested manifests keep utilities and output files untouched."""
         tm.that(self._collect(tmp_path, reportlog=reportlog), eq="False")
         tm.that(list(tmp_path.glob("*.json")), eq=[])
 
-    @c.Tests.MARK.parametrize("reportlog", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
     def test_runner_requested_manifest_publishes_the_collected_items(
         self,
         tmp_path: Path,
@@ -121,7 +122,7 @@ class TestsFlextInfraPytestCollectionManifest:
             f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}={target}",
             markdown=(
                 "```text\nnot Python\n```\n"
-                "```python\nraise RuntimeError('not executed')\n```\n"
+                "```python notest\nraise RuntimeError('not executed')\n```\n"
                 "```python\nvalue = 1\n```\n"
                 "```python continuation\nassert value == 1\n```\n"
             ),
@@ -144,7 +145,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_real_markdown_first_cause_and_monitor_cleanup(
         cached_runner_project: Path,
     ) -> None:
@@ -215,7 +216,7 @@ class TestsFlextInfraPytestCollectionManifest:
         tm.that(attempt.first_exception_type, eq=None)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_collection_manifest_preserves_file_failure(
         cached_runner_project: Path,
     ) -> None:
@@ -230,5 +231,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        with u.Tests.raises(FileNotFoundError, match=r"testmon-selection\.json"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            FileNotFoundError, match=r"testmon-selection\.json"
+        ):
             runner.execute()

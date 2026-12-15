@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
 
@@ -269,7 +269,7 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
-    class RopeContractRuleTarget(FlextCliProtocols.BaseModel, Protocol):
+    class RopeCatalogDeclaration(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
@@ -280,6 +280,34 @@ class FlextInfraProtocolsCodemod:
             universal policy.
             """
             ...
+
+    @runtime_checkable
+    class RopeOwnedPathRule(RopeCatalogDeclaration, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.NonEmptyStr:
+            """Stable owned-path rule identity."""
+            ...
+
+        @property
+        def suffix(self) -> Literal[".pyi"]:
+            """Forbidden owned source suffix."""
+            ...
+
+        @property
+        def message(self) -> t.NonEmptyStr:
+            """Owned-path admission diagnostic."""
+            ...
+
+        @property
+        def enforce(self) -> t.Infra.EnforcementIds:
+            """Enforcement laws claimed by this native owner."""
+            ...
+
+    @runtime_checkable
+    class RopeContractRuleTarget(RopeCatalogDeclaration, Protocol):
+        """Structural data contract projected from the owning model."""
 
         @property
         def id(self) -> t.NonEmptyStr:
@@ -326,6 +354,11 @@ class FlextInfraProtocolsCodemod:
         @property
         def goal(self) -> str:
             """Native Rope replacement."""
+            ...
+
+        @property
+        def variants(self) -> Mapping[t.NonEmptyStr, str]:
+            """Additional Rope pattern and goal pairs for the same rule."""
             ...
 
         @property
@@ -416,6 +449,11 @@ class FlextInfraProtocolsCodemod:
         """Structural data contract projected from the owning model."""
 
         @property
+        def enforce(self) -> t.Infra.EnforcementIds:
+            """Enforcement laws claimed by this native owner."""
+            ...
+
+        @property
         def receiver_methods(self) -> tuple[str, ...]:
             """Discarded-call interface required of a factory product."""
             ...
@@ -469,12 +507,50 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
+    class RopeFixtureDirectory(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def test_dir(self) -> t.Infra.DocumentPath:
+            """Fixture directory relative to its catalog."""
+            ...
+
+    @runtime_checkable
+    class CodemodRuleFixture(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def id(self) -> t.NonEmptyStr:
+            """Exact contract rule identity."""
+            ...
+
+        @property
+        def file(self) -> t.Infra.DocumentPath:
+            """Logical consumer path relative to the fixture repository."""
+            ...
+
+        @property
+        def valid(self) -> tuple[str, ...]:
+            """Sources the rule must leave unchanged."""
+            ...
+
+        @property
+        def invalid(self) -> tuple[str, ...]:
+            """Sources requiring a native contract edit."""
+            ...
+
+    @runtime_checkable
     class RopeContractRules(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def rules(self) -> Sequence[FlextInfraProtocolsCodemod.RopeContractRule]:
             """Ordered, identity-constrained Rope contract rules."""
+            ...
+
+        @property
+        def owned_paths(self) -> Sequence[FlextInfraProtocolsCodemod.RopeOwnedPathRule]:
+            """Declared unconditional owned-path admission rules."""
             ...
 
         @property
@@ -496,6 +572,13 @@ class FlextInfraProtocolsCodemod:
             self,
         ) -> Sequence[FlextInfraProtocolsCodemod.RopeSignatureRemoval]:
             """Ordered native parameter retirements."""
+            ...
+
+        @property
+        def test_configs(
+            self,
+        ) -> Sequence[FlextInfraProtocolsCodemod.RopeFixtureDirectory]:
+            """Declared native fixture directories owned by this catalog."""
             ...
 
     @runtime_checkable

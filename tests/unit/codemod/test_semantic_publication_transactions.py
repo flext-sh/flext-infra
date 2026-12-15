@@ -12,16 +12,21 @@ import threading
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import codemod, infra, transformers, workspace
+import flext_infra
+from flext_infra import infra
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
+from flext_infra.transformers import FlextInfraTransformersSemantic
+from flext_infra.workspace import FlextInfraWorkspaceNativeReference
 from tests import c, m, p, r, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticPublicationTransactions:
     """Publish semantic candidates atomically and prove the real public consumers."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_cold_public_cli_composes_semantic_ports_without_an_import_cycle() -> None:
         """A fresh native CLI process must finish API composition before dispatch."""
         u.Tests.run_native_callable(
@@ -31,7 +36,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
     @staticmethod
     def _scenario_cold_cli() -> None:
         """Spawn retains the native thread hook and the real public capture graph."""
-        reference = workspace.FlextInfraWorkspaceNativeReference
+        reference = FlextInfraWorkspaceNativeReference
         tm.that(threading.excepthook is threading.__excepthook__, truth=True)
         selections = tm.ok(reference.producer_selections(threading.Thread.__init__, ()))
         before = tm.ok(reference.capture(selections))
@@ -48,6 +53,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.ok(reference.compare(before, tm.ok(reference.capture(selections))))
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_public_workspace_factory_preserves_selected_rope_root(
         tmp_path: Path,
     ) -> None:
@@ -60,6 +66,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.not_none(rope.module(path))
             tm.that(rope.source(path), eq=source)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_joint_phases_reconcile_an_unchanged_initializer_later_owned_by_lazy_init(
         self,
         mod_workspace: Path,
@@ -104,7 +111,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             for state in states
         )
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
                 plans,
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(
@@ -130,6 +137,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.ok(u.Cli.process_succeeded(output.outcome))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_publication_creates_absent_parent_directories(
         self,
         mod_workspace: Path,
@@ -140,7 +148,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
     @staticmethod
     def _scenario_absent_parents(mod_workspace: Path) -> None:
         """Publish a new nested module and import it through its real consumer."""
-        publication = transformers.FlextInfraTransformersSemantic
+        publication = FlextInfraTransformersSemantic
         package = mod_workspace / "src" / mod_workspace.name
         target = package / "relocated" / "nested" / "service.py"
         source = (
@@ -189,6 +197,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         (normalized,) = tm.ok(u.Infra.normalized_codegen_changes((plan,)))
         tm.that(target.read_bytes(), eq=normalized.desired_content)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_publication_retires_old_package_with_its_move(
         self,
         mod_workspace: Path,
@@ -223,7 +232,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             ),
         )
         published = tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
                 plans, repository_root=mod_workspace
             )
         )
@@ -248,7 +257,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
 
-    @c.Tests.MARK.parametrize("unchanged", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("unchanged", [False, True])
     def test_stub_retirement_and_consumer_annotations_publish_together(
         self,
         mod_workspace: Path,
@@ -321,7 +331,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             return r[bool].ok(value=True)
 
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
                 plans,
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(validator=validate),
@@ -331,11 +341,12 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.that(source.read_text(encoding=c.DEFAULT_ENCODING), eq=desired)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_no_effect_publication_requires_true_acceptance(
         mod_workspace: Path,
     ) -> None:
         """A successful false result rejects publication without filesystem effects."""
-        publication = transformers.FlextInfraTransformersSemantic
+        publication = FlextInfraTransformersSemantic
         before = TestsFlextInfraSemanticPublicationTransactions._worktree_effects(
             mod_workspace
         )
@@ -396,14 +407,15 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("raises", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("raises", [False, True])
     def test_no_effect_publication_retains_validator_failure(
         mod_workspace: Path,
         *,
         raises: bool,
     ) -> None:
         """An explicit consumer rejection cannot become a no-effect success."""
-        publication = transformers.FlextInfraTransformersSemantic
+        publication = FlextInfraTransformersSemantic
         path = mod_workspace / "consumer.py"
         source = 'raise RuntimeError("consumer rejected")\n'
         path.write_text(source, encoding="utf-8")
@@ -426,7 +438,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
 
         options = m.Infra.SemanticPublicationOptions(validator=reject)
         if raises:
-            with u.Tests.raises(RuntimeError) as raised:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
                 publication.publish_semantic_file_plans(
                     (), repository_root=mod_workspace, options=options
                 )
@@ -439,8 +451,8 @@ class TestsFlextInfraSemanticPublicationTransactions:
             tm.ok(rejected.exception is failure)
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("rejected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rejected", [False, True])
     def test_unchanged_semantic_entry_validates_generated_public_consumer(
         self,
         tmp_path: Path,
@@ -494,7 +506,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         report_glob = f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
         before_reports = frozenset(reports.glob(report_glob))
         with infra.rope_workspace(root) as rope:
-            result = codemod.FlextInfraCodemodSemanticApply.apply(
+            result = FlextInfraCodemodSemanticApply.apply(
                 root,
                 report,
                 rope,
@@ -588,6 +600,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 )
             )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publication_refreshes_warm_normalized_export_route(
         self,
         mod_workspace: Path,
@@ -616,7 +629,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
                 encoding=c.DEFAULT_ENCODING,
             )
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(
@@ -715,7 +728,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
             return r[bool].ok(value=True)
 
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 plans,
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(
@@ -726,7 +739,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         initializer = package / c.Infra.INIT_PY
         published = initializer.read_bytes()
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(
@@ -736,6 +749,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.that(initializer.read_bytes(), eq=published)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_projection_only_publication_serves_real_public_consumer(
         self,
         mod_workspace: Path,
@@ -758,7 +772,7 @@ class TestsFlextInfraSemanticPublicationTransactions:
         initializer.write_text("", encoding="utf-8")
         original = initializer.read_bytes()
         tm.ok(
-            transformers.FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            FlextInfraTransformersSemantic.publish_semantic_file_plans(
                 (),
                 repository_root=mod_workspace,
                 options=m.Infra.SemanticPublicationOptions(

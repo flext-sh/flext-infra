@@ -146,9 +146,7 @@ class FlextInfraUtilitiesMiseBinary:
             owner_root,
             selector,
         )
-        if requested.failure:
-            return r[bool].from_failure(requested)
-        return r[bool].ok(bool(requested.value))
+        return requested.map(bool)
 
     @staticmethod
     def managed_mise_process_options(runtime_root: Path) -> m.Cli.ProcessOptions:
@@ -522,7 +520,9 @@ class FlextInfraUtilitiesMiseBinary:
             return None
         pinned = entry.get("version")
         specifiers = entry.get("specifiers", ())
-        if not isinstance(pinned, str) or not isinstance(specifiers, (list, tuple)):
+        if not isinstance(pinned, str) or not isinstance(
+            specifiers, c.SEQUENCE_PAIR_TYPES
+        ):
             return None
         return pinned, specifiers
 

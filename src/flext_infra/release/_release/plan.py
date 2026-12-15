@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import batched
 from pathlib import Path
 from typing import ClassVar
 
@@ -17,10 +18,8 @@ from flext_infra.release._release import FlextInfraReleaseReleasePublish
 class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     """Decide the release and prove no version changed outside the protocol."""
 
-    _SUBJECT_BODY_FORMAT: ClassVar[str] = "--format=%s%x1f%b%x1e"
-    "``git log`` format: subject, unit separator, body, record separator."
-    _FIELD_SEPARATOR: ClassVar[str] = "\x1f"
-    _RECORD_SEPARATOR: ClassVar[str] = "\x1e"
+    _LOG_FORMAT: ClassVar[tuple[str, ...]] = ("-z", "--format=%P%x00%s%x00%b")
+    "NUL-delimited parents, subject and body keep commit text out of the framing."
 
     def phase_plan(
         self,
@@ -123,10 +122,19 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
         if document.failure:
             return result_type.from_failure(document)
-        return u.validate_value(
-            m.Infra.ReleasePolicySpec,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "release")),
-        )
+        try:
+            return result_type.ok(
+                u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(
+                        u.Cli.json_walk_path(
+                            document.value.values, ("Infra", "release")
+                        )
+                    ),
+                    m.Infra.ReleasePolicySpec,
+                )
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
 
     @classmethod
     def _derive_plan(cls, root: Path, current: str) -> p.Result[p.Infra.ReleasePlan]:
@@ -143,15 +151,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         if latest != c.Infra.TAG_FORMAT.format(version=current) and any(
             u.Infra.release_subject(subject, current) for subject in history
         ):
-            # The release commit is merged and awaits its tag: nothing to bump.
-            return r[p.Infra.ReleasePlan].ok(
-                m.Infra.ReleasePlan(
-                    current=current,
-                    next=current,
-                    bump=c.Infra.VersionBump.NONE,
-                    previous_tag=latest or None,
-                ),
-            )
+            return cls._untagged_release_plan(root, latest, current)
         final = u.Infra.finalize_version(current)
         if final.failure:
             return r[p.Infra.ReleasePlan].from_failure(final)
@@ -180,6 +180,83 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
                 ),
             )
         return cls._bump_plan(root, current, latest)
+
+    @classmethod
+    def _untagged_release_plan(
+        cls,
+        root: Path,
+        latest: str,
+        current: str,
+    ) -> p.Result[p.Infra.ReleasePlan]:
+        """Plan around a merged release commit whose tag does not exist.
+
+        Returns:
+            The awaiting-tag plan, or a patch past a superseded version.
+
+        """
+        superseded = cls._release_superseded(root, latest, current)
+        if superseded.failure:
+            return r[p.Infra.ReleasePlan].from_failure(superseded)
+        # Work landed after the untagged release commit: that version never
+        # shipped, so the next release steps past it. Otherwise the release
+        # commit awaits its tag and nothing is bumped.
+        merges: tuple[str, ...] = ()
+        bump = c.Infra.VersionBump.NONE
+        if superseded.value:
+            subjects = cls._subjects(root, latest, merges_only=True)
+            if subjects.failure:
+                return r[p.Infra.ReleasePlan].from_failure(subjects)
+            merges = subjects.value
+            bump = c.Infra.VersionBump.PATCH
+        return u.Infra.bump_version(current, bump).map(
+            lambda next_version: m.Infra.ReleasePlan(
+                current=current,
+                next=next_version,
+                bump=bump,
+                previous_tag=latest or None,
+                merges=merges,
+            ),
+        )
+
+    @classmethod
+    def _release_superseded(
+        cls,
+        root: Path,
+        latest: str,
+        current: str,
+    ) -> p.Result[bool]:
+        """Whether work landed on the integration line after the release commit.
+
+        Only the first-parent line counts: CI's synthetic pull-request merge
+        carries the release commit off that line, or sits above it as a test
+        merge that lands nothing, and neither supersedes the release.
+
+        Returns:
+            True when a landed commit follows the untagged release commit.
+
+        """
+        log = u.Cli.run(
+            [
+                c.Infra.GIT,
+                "log",
+                "--first-parent",
+                *cls._LOG_FORMAT,
+                f"{latest}..{c.Infra.GIT_HEAD}" if latest else c.Infra.GIT_HEAD,
+            ],
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: cls._record_subjects(output.stdout))
+        if log.failure:
+            return r[bool].from_failure(log)
+        subjects = log.value
+        position = next(
+            (
+                index
+                for index, subject in enumerate(subjects)
+                if u.Infra.release_subject(subject, current)
+            ),
+            None,
+        )
+        return r[bool].ok(position is not None and position > 0)
 
     @classmethod
     def _tag_and_history(
@@ -369,9 +446,9 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
     ) -> p.Result[tuple[str, ...]]:
         """Return commit subjects reachable from HEAD since ``since``.
 
-        The first-parent merges are the pull requests merged into the
-        integration line; they carry the titles the bump and the notes derive
-        from. Merges inside a lane (base adoption, lane-to-lane) are not
+        Follow the integration line for pull-request titles. A squash has
+        one parent and GitHub's PR-number suffix. A regular merge has
+        multiple parents. Merges inside a lane (base adoption, lane-to-lane) are not
         releases and stay out. GitHub's default merge message puts the
         pull-request title in the body under a ``Merge pull request #N``
         subject; the title is read there, so a repository left on that
@@ -385,28 +462,38 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
             [
                 c.Infra.GIT,
                 "log",
-                *(("--merges", "--first-parent") if merges_only else ()),
-                cls._SUBJECT_BODY_FORMAT,
+                *(("--first-parent",) if merges_only else ()),
+                *cls._LOG_FORMAT,
                 f"{since}..{c.Infra.GIT_HEAD}",
             ],
             m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        return log.map(cls._record_subjects)
+        )
+        return log.map(
+            lambda output: cls._record_subjects(output.stdout, merges_only=merges_only)
+        )
 
     @staticmethod
-    def _record_subjects(text: str) -> tuple[str, ...]:
+    def _record_subjects(text: str, *, merges_only: bool = False) -> tuple[str, ...]:
         """Return one subject per log record, a default merge by its body title.
 
         Returns:
-            The subjects in log order, blank records left out.
+            The subjects in log order, excluding blanks and synthetic CI merges.
 
         """
+        if not text:
+            return ()
         subjects: list[str] = []
-        for record in text.split(FlextInfraReleaseReleasePlan._RECORD_SEPARATOR):
-            subject, _, body = record.strip().partition(
-                FlextInfraReleaseReleasePlan._FIELD_SEPARATOR
-            )
-            subject = subject.strip()
+        fields = text.removesuffix("\0").split("\0")
+        for parents, raw_subject, body in batched(fields, 3, strict=True):
+            subject = raw_subject.strip()
+            if (
+                merges_only
+                and " " not in parents
+                and not c.Infra.PULL_REQUEST_SUFFIX_RE.search(subject)
+            ):
+                continue
+            if c.Infra.PULL_REQUEST_TEST_MERGE_SUBJECT_RE.match(subject):
+                continue
             if c.Infra.PULL_REQUEST_MERGE_SUBJECT_RE.match(subject):
                 title = next(
                     (line.strip() for line in body.splitlines() if line.strip()),

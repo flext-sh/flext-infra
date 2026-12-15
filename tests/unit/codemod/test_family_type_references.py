@@ -11,10 +11,11 @@ import runpy
 import sys
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import infra
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +25,10 @@ class TestsFlextInfraFamilyTypeReferences:
     """Exercise the real Rope graph for generic bases and deferred annotations."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize("protocol_imported", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "protocol_imported", [False, True]
+    )
     def test_nested_result_regions_publish_one_native_protocol_cutover(
         tmp_path: Path,
         *,
@@ -108,7 +112,8 @@ class TestsFlextInfraFamilyTypeReferences:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             (
@@ -180,7 +185,8 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "VALUE = 'payload'\n",
@@ -224,7 +230,10 @@ class TestsFlextInfraFamilyTypeReferences:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("label", ["é", "payload; kept"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "label", ["é", "payload; kept"]
+    )
     def test_semicolon_members_keep_values_and_uninitialized_annotations(
         tmp_path: Path, label: str
     ) -> None:
@@ -314,6 +323,7 @@ class TestsFlextInfraFamilyTypeReferences:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_quoted_types_follow_symbols_without_rewriting_literal_homonyms(
         tmp_path: Path,
     ) -> None:

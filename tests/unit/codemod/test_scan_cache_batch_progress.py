@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, override
 
+import flext_infra
 from flext_infra import r, u as infra_u
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, p, tm, u
@@ -81,7 +82,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         return root
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_stopped_scan_keeps_completed_batches(
         cls,
         duplicate_project: Path,
@@ -108,7 +109,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         tm.that(capsys.readouterr().err, has=" hit=2 miss=2\n")
 
     @classmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_wave_share_bounds_every_batch_scan(cls, duplicate_project: Path) -> None:
         """A scan run by a wave worker uses at most the share its wave left."""
         root = cls._project(duplicate_project)

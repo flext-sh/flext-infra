@@ -20,6 +20,19 @@ from flext_infra.codemod._gates import (
     FlextInfraModGateFixtures,
 )
 
+type _ScanTarget = tuple[
+    Path,
+    p.Infra.CodemodRuleset,
+    p.Infra.ModScanSourceContext,
+    Path,
+]
+type _BatchState = tuple[
+    Sequence[tuple[int, frozenset[Path]]],
+    Path,
+    Mapping[Path, str],
+    MutableMapping[Path, Path | str | None],
+]
+
 
 class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindings):
     """Run per-source cached ast-grep batch scans across governed targets."""
@@ -59,6 +72,18 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
 
         """
         context = selection[1]
+        if not ruleset.rule_ids:
+            # A ruleset that projects no ast-grep rule has nothing to scan;
+            # its documents may not even be an ast-grep catalog (native Rope).
+            artifact_directory = u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap()
+            empty = artifact_directory / "empty-native-scan"
+            u.Cli.atomic_write_text_file(empty, "").unwrap()
+            published = u.Infra.publish_mod_native_artifact(artifact_root, empty)
+            return r[p.Infra.ModScanReport].ok(
+                cls.recounted((), native_artifacts=(published,))
+            )
         ruleset_files = {
             rule_id: rules_by_id[rule_id].resource for rule_id in ruleset.rule_ids
         }
@@ -158,18 +183,8 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
     @classmethod
     def _execute_batches_sequential(
         cls,
-        scan_target: tuple[
-            Path,
-            p.Infra.CodemodRuleset,
-            p.Infra.ModScanSourceContext,
-            Path,
-        ],
-        batch_state: tuple[
-            Sequence[tuple[int, frozenset[Path]]],
-            Path,
-            Mapping[Path, str],
-            MutableMapping[Path, Path | str | None],
-        ],
+        scan_target: _ScanTarget,
+        batch_state: _BatchState,
     ) -> p.Result[
         tuple[
             tuple[
@@ -232,18 +247,8 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
     @classmethod
     def _execute_batches_parallel(
         cls,
-        scan_target: tuple[
-            Path,
-            p.Infra.CodemodRuleset,
-            p.Infra.ModScanSourceContext,
-            Path,
-        ],
-        batch_state: tuple[
-            Sequence[tuple[int, frozenset[Path]]],
-            Path,
-            Mapping[Path, str],
-            MutableMapping[Path, Path | str | None],
-        ],
+        scan_target: _ScanTarget,
+        batch_state: _BatchState,
     ) -> p.Result[
         tuple[
             tuple[
@@ -372,10 +377,11 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
         missing = frozenset(
             path for path, fragment in fragments.items() if fragment is None
         )
-        sys.stderr.write(
-            f"mod: ast-grep cache hit={len(keys) - len(missing)} miss={len(missing)}\n"
+        u.Infra.derivation_cache_report(
+            c.Infra.DerivationCache.NATIVE_SCAN,
+            hits=len(keys) - len(missing),
+            misses=len(missing),
         )
-        sys.stderr.flush()
         ordered = sorted(missing)
         batch_size = (
             context.scan_batch_files or config.Infra.codegen.make.scan_batch_files
@@ -389,7 +395,12 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             if context.runner is None and len(indexed_batches) > 1
             else cls._execute_batches_sequential
         )
-        with tempfile.TemporaryDirectory(prefix="mod-native-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="mod-native-",
+            dir=u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap(),
+        ) as directory:
             executed = executor(
                 (root, ruleset, context, artifact_root),
                 (indexed_batches, Path(directory), keys, fragments),

@@ -16,9 +16,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import ClassVar
 
-from tests import c, tm, u
+import flext_infra
+from tests import tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolSubscriptedSiblingBase:
@@ -46,6 +47,7 @@ class TestsProtocolSubscriptedSiblingBase:
     }
 
     @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_sibling_type_argument_is_spelled_bare(cls, tmp_path: Path) -> None:
         """The projected base reads the sibling contract already bound."""
         root, package = u.Tests.create_lazy_init_workspace(

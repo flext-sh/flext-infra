@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import Annotated, Self
 
 from flext_cli import m
@@ -21,7 +21,7 @@ class FlextInfraModelsConfigStatic:
     class RopePreferencesSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Native source-engine policy in the engine's own vocabulary."""
 
-        preferred_import_style: c.Infra.RopeImportStyle = m.Field(
+        preferred_import_style: t.DocumentInput[c.Infra.RopeImportStyle] = m.Field(
             description="Native import form used by identity-preserving refactors"
         )
 
@@ -29,20 +29,26 @@ class FlextInfraModelsConfigStatic:
         """Canonical production roots and recursively ignored directories."""
 
         roots: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Ordered production source directory names"),
         ]
 
     class ExecutionBudgetSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Resources every agent-run command fits (operator order 2026-12-10)."""
 
+        cpu_count: Annotated[t.PositiveInt, m.Field(description="CPU quota in cores")]
+        nice_floor: Annotated[
+            int, m.Field(ge=10, le=19, description="Minimum niceness")
+        ]
         memory_gib: Annotated[
             t.PositiveInt,
             m.Field(description="Physical memory one run may use, in GiB"),
         ]
         max_parallel: Annotated[
             t.PositiveInt,
-            m.Field(description="Ceiling of every worker pool and xdist worker count"),
+            m.Field(
+                le=4, description="Ceiling of every worker pool and xdist worker count"
+            ),
         ]
         load_per_cpu_ceiling: Annotated[
             t.PositiveFloat,
@@ -70,7 +76,7 @@ class FlextInfraModelsConfigStatic:
         @m.field_validator("load_source")
         @classmethod
         def _validate_absolute_load_source(cls, value: str) -> str:
-            if not Path(value).is_absolute():
+            if not PurePosixPath(value).is_absolute():
                 msg = f"execution_budget.load_source must be absolute: {value}"
                 raise ValueError(msg)
             return value

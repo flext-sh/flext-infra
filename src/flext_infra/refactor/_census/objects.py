@@ -539,10 +539,18 @@ class FlextInfraRefactorCensusObjects:
         parameters = tuple(argument.arg for argument in node.args.args)
         if isinstance(call.func, ast.Name) and call.func.id in parameters:
             return ""
-        bound = tuple(
-            child.id for child in ast.walk(call) if isinstance(child, ast.Name)
+        # Every declared parameter is evaluated exactly once and in declaration
+        # order: an unused or repeated parameter would drop or duplicate the
+        # argument's evaluation when the call is inlined.
+        used = sorted(
+            (
+                child
+                for child in ast.walk(call)
+                if isinstance(child, ast.Name) and child.id in parameters
+            ),
+            key=lambda child: (child.lineno, child.col_offset),
         )
-        if any(bound.count(name) > 1 for name in parameters):
+        if tuple(child.id for child in used) != parameters:
             return ""
         return ast.unparse(call)
 
@@ -670,11 +678,57 @@ class FlextInfraRefactorCensusObjects:
         return bool(census_kinds & selectors)
 
     @classmethod
+    def _sites_inlinable(
+        cls,
+        name: str,
+        sites: Sequence[p.Infra.ReferenceSite],
+        sources: Mapping[Path, str],
+    ) -> bool:
+        """Whether every reference site is one plain call of the helper.
+
+        Rope's inline binds call arguments to parameters; a site with keyword
+        or unpacked arguments, or one that is not a direct call, would not
+        reproduce the original evaluation. A helper without sites is unused and
+        belongs to the removal classification, not to the inline cure.
+
+        Returns:
+            True when at least one site exists and all of them are plain calls.
+
+        """
+        if not sites:
+            return False
+        for site in sites:
+            source = sources.get(Path(site.file_path))
+            if source is None or site.offset is None:
+                return False
+            try:
+                tree = ast.parse(source)
+            except SyntaxError:
+                return False
+            calls = [
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == name
+                and node.lineno == site.line
+            ]
+            if len(calls) != 1:
+                return False
+            call = calls[0]
+            if call.keywords or any(
+                isinstance(argument, ast.Starred) for argument in call.args
+            ):
+                return False
+        return True
+
+    @classmethod
     def _module_shortest_rows(
         cls,
         path: Path,
         tree: ast.Module,
         by_site: Mapping[tuple[str, str], p.Infra.Object],
+        sources: Mapping[Path, str],
         *,
         census_kinds: frozenset[str] | None,
     ) -> tuple[p.Infra.ShortestFormCensus, ...]:
@@ -691,8 +745,7 @@ class FlextInfraRefactorCensusObjects:
             *,
             canonical: str,
             kind: str,
-            reason: str,
-            cure: str,
+            fixable: bool = False,
         ) -> None:
             if not cls._kind_wanted(kind, census_kinds):
                 return
@@ -710,13 +763,16 @@ class FlextInfraRefactorCensusObjects:
                     "users": (
                         cls._object_reference_sites(by_site.get((str(path), node.name)))
                     ),
-                    "reason": (reason),
-                    "cure": (cure),
+                    "file_path": (path),
+                    "line": (node.lineno),
+                    "fixable": (fixable),
+                    "reason": ("" if fixable else c.Infra.CENSUS_KIND_REASONS[kind]),
+                    "cure": (c.Infra.CENSUS_KIND_CURES[kind]),
                 }),
             )
 
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            if isinstance(node, c.Infra.AST_FUNCTION_TYPES):
                 forwarded = (
                     ""
                     if node.name in c.Infra.CENSUS_ENTRYPOINT_NAMES
@@ -727,26 +783,25 @@ class FlextInfraRefactorCensusObjects:
                         node,
                         canonical=forwarded,
                         kind="wrapper",
-                        reason="requires delegation proof",
-                        cure=c.Infra.CENSUS_MANUAL_CURE,
                     )
                     continue
                 inlined = cls._single_statement_target(node)
                 if inlined:
+                    sites = cls._object_reference_sites(
+                        by_site.get((str(path), node.name))
+                    )
+                    provable = cls._sites_inlinable(node.name, sites, sources)
                     row(
                         node,
                         canonical=inlined,
                         kind=c.Infra.CENSUS_SINGLE_STATEMENT_KIND,
-                        reason="",
-                        cure=c.Infra.CENSUS_INLINE_CURE,
+                        fixable=provable,
                     )
             elif isinstance(node, ast.ClassDef) and cls._is_ceremony(node):
                 row(
                     node,
                     canonical="owner value or type",
                     kind="ceremony",
-                    reason="ceremony class requires owner review",
-                    cure=c.Infra.CENSUS_MANUAL_CURE,
                 )
         return tuple(rows)
 
@@ -864,7 +919,11 @@ class FlextInfraRefactorCensusObjects:
             ):
                 shortest.extend(
                     cls._module_shortest_rows(
-                        path, tree, by_site, census_kinds=census_kinds
+                        path,
+                        tree,
+                        by_site,
+                        sources,
+                        census_kinds=census_kinds,
                     )
                 )
         duplicate_rows = (

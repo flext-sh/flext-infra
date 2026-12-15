@@ -36,7 +36,7 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
         )
         authorized_on: date = m.Field(
             alias="date",
-            strict=False,
+            strict=True,
             description="Calendar date on which the operator approved.",
         )
         channel: Annotated[
@@ -137,10 +137,11 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
                 raise ValueError(msg)
             return owners
 
-        ruling_disabled_rules: tuple[t.NonEmptyStr, ...] = m.Field(
-            (),
+        ruling_disabled_rules: t.DocumentInput[
+            Annotated[tuple[t.NonEmptyStr, ...], m.Field(strict=True)]
+        ] = m.Field(
+            default=(),
             alias="ruling-disabled-rules",
-            strict=False,
             description=(
                 "Operator-ruled rules disabled at the SSOT because the lazy facade "
                 "architecture requires what they forbid; projected into lint ignore, "
@@ -148,7 +149,7 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
             ),
         )
         enforce: Annotated[
-            Mapping[t.Infra.RuffRule, t.Infra.EnforcementIds],
+            Mapping[t.Infra.RuffRule, t.DocumentInput[t.Infra.EnforcementIds]],
             m.Field(
                 description=(
                     "Ruff rule name -> enforcement law ids the rule claims; a "
@@ -156,7 +157,9 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
                 ),
             ),
         ]
-        fix_recipes: Mapping[t.Infra.RuffRule, c.Infra.LintFixRecipe] = m.Field(
+        fix_recipes: Mapping[
+            t.Infra.RuffRule, t.DocumentInput[c.Infra.LintFixRecipe]
+        ] = m.Field(
             alias="fix-recipes",
             description=(
                 "Ruff rule name -> repair make check applies to the findings Ruff "
@@ -164,7 +167,11 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
                 " without a fix of its own."
             ),
         )
-        fix_recipe_phases: tuple[tuple[c.Infra.LintFixRecipe, ...], ...] = m.Field(
+        fix_recipe_phases: t.DocumentInput[
+            tuple[
+                t.DocumentInput[tuple[t.DocumentInput[c.Infra.LintFixRecipe], ...]], ...
+            ]
+        ] = m.Field(
             alias="fix-recipe-phases",
             description=(
                 "Recipe phases make check applies in order; Ruff re-reads the tree "
@@ -177,9 +184,10 @@ class FlextInfraModelsDepsToolConfigLinters(FlextInfraModelsDepsToolConfigProjec
     class RuffConfig(m.ArbitraryTypesModel):
         """Ruff top-level settings loaded from YAML."""
 
-        findings_exit_codes: tuple[int, ...] = m.Field(
+        findings_exit_codes: t.DocumentInput[
+            Annotated[tuple[int, ...], m.Field(strict=True)]
+        ] = m.Field(
             alias="findings-exit-codes",
-            strict=False,
             description="Exit statuses with which Ruff reports its findings.",
         )
         lint: FlextInfraModelsDepsToolConfigLinters.RuffLintConfig = m.Field(

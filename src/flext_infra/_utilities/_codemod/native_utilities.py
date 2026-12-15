@@ -30,15 +30,15 @@ from flext_cli import u
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 
-from flext_infra import c, config, m, p, r, settings, t
+from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDependencyRequirements,
+    FlextInfraUtilitiesDerivationCache,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesCodemodNative:
@@ -113,23 +113,11 @@ class FlextInfraUtilitiesCodemodNative:
         del snapshot
         return {
             c.Infra.CODEMOD_OWN_PACKAGE_UTILITY: (
-                cls.codemod_module_names_rule(cls.codemod_own_package_names(project))
+                cls.codemod_module_names_rule(
+                    FlextInfraUtilitiesCodegenNamespace.project_package_names(project)
+                )
             ),
         }
-
-    @staticmethod
-    def codemod_own_package_names(project: Path) -> Sequence[str]:
-        """Top-level packages the project owns: its package, tiers, namespaces.
-
-        Returns:
-            The import package names an absolute import of the project uses.
-
-        """
-        return (
-            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
-            *c.Infra.NON_PUBLIC_LAZY_ROOTS,
-            *FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(project),
-        )
 
     @classmethod
     def codemod_stdlib_module_utilities(
@@ -322,15 +310,24 @@ class FlextInfraUtilitiesCodemodNative:
         key = (root, cls._generated_key(snapshot, root, spec, rule_ids, catalog))
         rendered = snapshot.codemod_renderings.get(key)
         if rendered is None:
-            cache_path = cls._rendering_cache_path(key[1])
-            if cache_path.is_file():
+            cache = c.Infra.DerivationCache.CODEMOD_RENDERING
+            stored = FlextInfraUtilitiesDerivationCache.derivation_cache_lookup(
+                cache, key[1], c.Infra.DERIVATION_CACHE_MODEL_SUFFIX
+            )
+            if stored is not None:
                 try:
                     rendered = m.Infra.CodemodNativeGenerated.model_validate_json(
-                        cache_path.read_text(encoding=c.DEFAULT_ENCODING)
+                        stored
                     )
-                except ValueError:
+                except ValueError as error:
+                    # Recovery: an invalid entry is rendered again and
+                    # atomically replaced below, never served.
+                    u.Cli.warning(f"{cache.value}: invalid cache entry: {error}")
                     rendered = None
             if rendered is not None:
+                FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+                    cache, hits=1, misses=0
+                )
                 snapshot.codemod_renderings[key] = rendered
                 return rendered
             scopes: Mapping[str, t.StrTuple] = (
@@ -365,39 +362,17 @@ class FlextInfraUtilitiesCodemodNative:
             rendered = m.Infra.CodemodNativeGenerated(
                 utilities=utilities, rules=rules, scopes=scopes
             )
-            cls._store_rendering(cache_path, rendered)
+            FlextInfraUtilitiesDerivationCache.derivation_cache_store(
+                cache,
+                key[1],
+                c.Infra.DERIVATION_CACHE_MODEL_SUFFIX,
+                rendered.model_dump_json(),
+            ).unwrap()
+            FlextInfraUtilitiesDerivationCache.derivation_cache_report(
+                cache, hits=0, misses=1
+            )
             snapshot.codemod_renderings[key] = rendered
         return rendered
-
-    @staticmethod
-    def _rendering_cache_path(digest: str) -> Path:
-        """Return the persistent rendering cache path of one input digest.
-
-        Returns:
-            The cache file holding the rendered generated provider.
-
-        """
-        return settings.work_dir / "codemod-renderings" / f"{digest}.json"
-
-    @staticmethod
-    def _store_rendering(path: Path, rendered: m.Infra.CodemodNativeGenerated) -> None:
-        """Publish one rendering to its cache without exposing a partial file.
-
-        The cache is content-addressed, so concurrent writers of one digest
-        produce identical bytes; each stages its own temporary file and the
-        last atomic replace wins.
-        """
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding=c.DEFAULT_ENCODING,
-            dir=path.parent,
-            prefix=f"{path.stem}.",
-            suffix=".tmp",
-            delete=False,
-        ) as staged:
-            staged.write(rendered.model_dump_json())
-        Path(staged.name).replace(path)
 
     @staticmethod
     def _selected_catalog_documents(
@@ -531,7 +506,11 @@ class FlextInfraUtilitiesCodemodNative:
 
         """
         snapshots = FlextInfraUtilitiesWorkspaceSnapshot
-        digest = hashlib.sha256(spec.model_dump_json().encode(c.DEFAULT_ENCODING))
+        digest = hashlib.sha256(
+            FlextInfraUtilitiesDerivationCache.derivation_release_identity().encode()
+        )
+        digest.update(b"\0")
+        digest.update(spec.model_dump_json().encode(c.DEFAULT_ENCODING))
         digest.update(b"\0")
         digest.update(config.Infra.tooling.model_dump_json().encode(c.DEFAULT_ENCODING))
         digest.update(b"\0")
@@ -672,55 +651,6 @@ class FlextInfraUtilitiesCodemodNative:
             yield snapshot
 
     @classmethod
-    def codemod_rule_plan(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        *,
-        rule_ids: Sequence[str] | None = None,
-    ) -> p.Result[p.Infra.CodemodRulePlan]:
-        """Build the sole executable rule plan for check and mutation.
-
-        The caller injects its single repository snapshot. The public workspace
-        composition invokes each repository separately, so generated identities
-        and scopes never merge with a sibling's project plan. A repository is
-        identified by its ``pyproject.toml`` ``[project]`` table; a root without
-        one fails before any rendering reads it.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
-
-        """
-        spec = config.Infra.codegen.ast_grep
-        root = snapshot.workspace_root.resolve()
-        if snapshot.members != (root,):
-            return r[p.Infra.CodemodRulePlan].fail(
-                "codemod rule planning requires one repository-owned snapshot"
-            )
-        if rule_ids is not None:
-            if not rule_ids or any(not rule_id.strip() for rule_id in rule_ids):
-                return r[p.Infra.CodemodRulePlan].fail(
-                    "codemod rule selection requires non-empty exact rule IDs",
-                )
-            if len(frozenset(rule_ids)) != len(rule_ids):
-                return r[p.Infra.CodemodRulePlan].fail(
-                    "duplicate codemod rule IDs in selection",
-                )
-        project = FlextInfraUtilitiesCodemodRules.project_requirements(root)
-        if project.failure:
-            return r[p.Infra.CodemodRulePlan].from_failure(project)
-        catalogs: t.Infra.CodemodCatalogLedger = {}
-        provider = cls.codemod_generated_provider(
-            snapshot, root, spec, rule_ids=rule_ids, catalogs=catalogs
-        )
-        return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root,
-            {root: provider},
-            rule_ids=rule_ids,
-            snapshot=snapshot,
-            catalogs=catalogs,
-        )
-
-    @classmethod
     def codemod_law_rule_ids(
         cls,
         snapshot: p.Infra.WorkspaceSnapshot,
@@ -800,6 +730,7 @@ class FlextInfraUtilitiesCodemodNative:
                 rule.resource
                 for rule in plan.rules
                 if rule.provider != c.Infra.CODEMOD_GENERATED_PROVIDER
+                and rule.native_contract is None
             )
         )
 

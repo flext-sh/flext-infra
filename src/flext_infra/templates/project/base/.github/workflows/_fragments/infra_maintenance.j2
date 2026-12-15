@@ -3,6 +3,35 @@
 . == ".envrc" or . == ".pre-commit-config.yaml" or
 test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
 {%- endmacro %}
+{% macro export_native_output(path, parent, operation) -%}
+python3 - "{{ path }}" "{{ parent }}" "{{ operation }}" <<'PY'
+import base64
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+if path.is_symlink() or not path.is_file():
+    raise ValueError("Native output must be a regular JSON file")
+if not 0 < path.stat().st_size <= 8 * 1024 * 1024:
+    raise ValueError("Native output exceeds the 8 MiB publication bound")
+data = path.read_bytes()
+json.loads(data)
+chunk_size = 6144
+chunks = (len(data) + chunk_size - 1) // chunk_size
+print(json.dumps({"native_output": {
+    "parent": sys.argv[2], "operation": sys.argv[3],
+    "sha256": hashlib.sha256(data).hexdigest(),
+    "size": len(data), "chunks": chunks,
+}}))
+for index in range(chunks):
+    chunk = data[index * chunk_size:(index + 1) * chunk_size]
+    print(json.dumps({"native_output_chunk": {
+        "index": index, "base64": base64.b64encode(chunk).decode("ascii"),
+    }}))
+PY
+{%- endmacro %}
   infra-maintenance:
     if: >-
       {% raw %}${{ github.event_name == 'issue_comment' && github.event.issue.pull_request &&
@@ -12,6 +41,8 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
       contents: read
       pull-requests: read
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: {% raw %}${{ github.token }}{% endraw %}
     outputs:
       operation: {% raw %}${{ steps.admit.outputs.operation }}{% endraw %}
       sha: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
@@ -41,6 +72,7 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
           ref: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
           persist-credentials: false
           fetch-depth: 0
+{%- include "_fragments/private_dependency_auth.j2" %}
       - name: Provision the declared runtime
         run: |
           set -euo pipefail
@@ -51,16 +83,16 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
         if: {% raw %}${{ steps.admit.outputs.operation == 'maintain' }}{% endraw %}
         run: |
           set -euo pipefail
-          for component in makefile pyproject; do
+          for component in makefile pyproject mise-config; do
             .venv/bin/flext-infra codegen generate --root "$PWD" --scope self --what "$component"
           done
           make upg
           make setup
           make check
-          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!uv.lock' ':!mise.lock'
+          git diff --exit-code -- . ':!Makefile' ':!pyproject.toml' ':!.mise.toml' ':!uv.lock' ':!mise.lock'
           test -z "$(git ls-files --others --exclude-standard)"
           mkdir "$RUNNER_TEMP/native-output"
-          cp Makefile pyproject.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
+          cp Makefile pyproject.toml .mise.toml uv.lock mise.lock "$RUNNER_TEMP/native-output/"
 
       - name: Generate and qualify locked projections
         if: {% raw %}${{ steps.admit.outputs.operation == 'generate' }}{% endraw %}
@@ -133,6 +165,9 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
           for path in "${outputs[@]}"; do
             if [[ -f "$path" && ! -L "$path" ]]; then
               [[ "$(stat --format='%a' -- "$path")" == 644 ]]
+              if [[ -z "$(git status --porcelain=v1 --untracked-files=all -- ":(top,literal)$path")" ]]; then
+                continue
+              fi
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$path"
             else
               [[ ! -e "$path" && ! -L "$path" ]]
@@ -143,11 +178,31 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
             fi
           done | jq -s . > "$RUNNER_TEMP/native-output/tree.json"
 
+      - name: Export bounded native bytes for connector publication
+        env:
+          OPERATION: {% raw %}${{ steps.admit.outputs.operation }}{% endraw %}
+          PARENT_SHA: {% raw %}${{ steps.admit.outputs.sha }}{% endraw %}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$PARENT_SHA" ]]
+          base=$(git rev-parse "$PARENT_SHA^{tree}")
+          if [[ "$OPERATION" == maintain ]]; then
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
+              test -f "$RUNNER_TEMP/native-output/$path" && test ! -L "$RUNNER_TEMP/native-output/$path" || exit 1
+              jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "$RUNNER_TEMP/native-output/$path"
+            done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > "$RUNNER_TEMP/native-output/payload.json"
+          else
+            [[ "$OPERATION" == generate ]]
+            jq --arg base "$base" '{base_tree:$base,tree:.}' "$RUNNER_TEMP/native-output/tree.json" > "$RUNNER_TEMP/native-output/payload.json"
+          fi
+          {{ export_native_output("$RUNNER_TEMP/native-output/payload.json", "$PARENT_SHA", "$OPERATION") | indent(10) }}
+
       - uses: {{ github_actions["upload-artifact"].repository }}@{{ github_actions["upload-artifact"].version }}
         with:
           name: native-output
           path: {% raw %}${{ runner.temp }}/native-output/{% endraw %}
           if-no-files-found: error
+          include-hidden-files: true
           overwrite: true
 
   prepare-maintenance-commit:
@@ -174,7 +229,7 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n native-output -D native
           base=$(gh api "$api/git/commits/$parent" --jq .tree.sha)
           if [[ "$OPERATION" == maintain ]]; then
-            for path in Makefile pyproject.toml uv.lock mise.lock; do
+            for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock; do
               test -f "native/$path" && test ! -L "native/$path" || exit 1
               jq -Rs --arg path "$path" '{path:$path,mode:"100644",type:"blob",content:.}' "native/$path"
             done | jq -s --arg base "$base" '{base_tree:$base,tree:.}' > tree.json
@@ -187,6 +242,11 @@ test("^\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$")
                 ((has("content") and (.content | type == "string") and (has("sha") | not)) or
                  (has("sha") and .sha == null and (has("content") | not))))' native/tree.json
             jq --arg base "$base" '{base_tree:$base,tree:.}' native/tree.json > tree.json
+          fi
+          {{ export_native_output("tree.json", "$parent", "$OPERATION") | indent(10) }}
+          if jq -e '.tree | any(.[]; .path | startswith(".github/workflows/"))' tree.json > /dev/null; then
+            echo "Native workflow outputs require connector publication for parent $parent" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           tree=$(gh api "$api/git/trees" --input tree.json --jq .sha)
           if [[ "$tree" == "$base" ]]; then

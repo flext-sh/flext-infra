@@ -13,10 +13,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
@@ -32,6 +33,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
             ).map(lambda _: True),
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ssh_origin_resolves(self, tmp_path: Path) -> None:
         """A plain SSH origin is the same repository as its HTTPS form."""
         organization = u.Tests.provider().organization
@@ -45,6 +47,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
 
         tm.that(spec.repository.name, eq="ssh-origin")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ssh_host_alias_origin_resolves(self, tmp_path: Path) -> None:
         """A deploy-key Host alias is not a different owner.
 
@@ -62,6 +65,7 @@ class TestsFlextInfraProviderResolutionAcceptsSshRemotes:
 
         tm.that(spec.repository.name, eq="alias-origin")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_organization_not_alias_names_the_provider(self, tmp_path: Path) -> None:
         """Accepting SSH must not make the organization stop discriminating.
 

@@ -8,16 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import c, p, t, u
+import flext_infra
+from tests import p, t, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsNativeReferenceEpoch:
     """Native container traversal preserves source and declaration change guards."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         [
             "none",
@@ -97,6 +99,7 @@ class TestsNativeReferenceEpoch:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_nested_native_operands_retain_distinct_source_owners(
         real_python_package: t.DirectoryPath,
     ) -> None:

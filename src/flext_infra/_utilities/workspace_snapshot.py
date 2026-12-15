@@ -16,6 +16,7 @@ import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -30,6 +31,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
+    FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
 
@@ -155,6 +157,13 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
 
         """
         discover = FlextInfraUtilitiesProjectDiscovery.discover_python_files
+        # Only a path no view overlays may come from the bounded disk cache: a
+        # caller's shared project carries its own overlay, and planned sources
+        # overlay this binding beside the declared files.
+        overlaid = source_project is not None
+        declared = frozenset(plan.path for plan in declared_files) | frozenset(
+            planned_sources or ()
+        )
         with cls.workspace_candidate_project(
             root,
             declared_files=declared_files,
@@ -165,7 +174,11 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             yield (
                 project,
                 {
-                    path: project.source_text(path)
+                    path: (
+                        project.source_text(path)
+                        if overlaid or path in declared
+                        else cls._unchanged_source_text(path, cls._source_stamp(path))
+                    )
                     for scope in sorted({path.resolve() for path in project_roots})
                     or (root.resolve(),)
                     for path in discover(
@@ -177,6 +190,39 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     )
                 },
             )
+
+    @staticmethod
+    def _source_stamp(path: Path) -> tuple[int, ...]:
+        """Return the content stamp of one source file.
+
+        Returns:
+            The file identity, change and modification times, and size.
+
+        """
+        stat = path.stat()
+        return (
+            stat.st_dev,
+            stat.st_ino,
+            stat.st_ctime_ns,
+            stat.st_mtime_ns,
+            stat.st_size,
+        )
+
+    @staticmethod
+    @lru_cache(maxsize=c.Infra.CONTENT_CACHE_MAXSIZE)
+    def _unchanged_source_text(path: Path, stamp: tuple[int, ...]) -> str:
+        """Reuse decoded disk sources while their file identity and state match.
+
+        Include identity and change time so a replacement that retains the
+        original size and modification time cannot reuse the prior entry.
+        An overlaid file never enters this cache.
+
+        Returns:
+            The file's decoded source.
+
+        """
+        del stamp
+        return path.read_bytes().decode(c.DEFAULT_ENCODING)
 
     @classmethod
     @contextmanager
@@ -431,6 +477,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 exports={},
                 bindings={},
                 initializer_aliases={},
+                provider_aliases={},
                 receiver_bindings={},
                 facade_paths={},
                 pyproject_texts={},
@@ -740,29 +787,14 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
             return edges
         module = cls.workspace_source(snapshot, path).module
         base = module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
-        runtime: set[str] = set()
-        typing: set[str] = set()
-        pending: list[tuple[ast.AST, bool]] = [
-            (statement, False)
-            for statement in cls.workspace_module_tree(snapshot, path).body
-        ]
-        while pending:
-            node, typing_only = pending.pop()
-            if isinstance(node, ast.Import | ast.ImportFrom):
-                (typing if typing_only else runtime).update(
-                    cls._import_targets(node, base)
-                )
-                continue
-            if isinstance(node, ast.If) and cls._typing_guard(node.test):
-                pending.extend((child, True) for child in node.body)
-                pending.extend((child, typing_only) for child in node.orelse)
-                continue
-            pending.extend(
-                (child, typing_only)
-                for child in ast.iter_child_nodes(node)
-                if isinstance(child, ast.stmt | ast.excepthandler | ast.match_case)
-            )
-        edges = (frozenset(runtime), frozenset(typing - runtime))
+        engine = snapshot.engine
+        resource = engine.get_resource(
+            path.relative_to(Path(engine.root.real_path)).as_posix()
+        )
+        source = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            engine.get_pymodule(resource)
+        )
+        edges = source.get_source_binding_index().import_dependencies(base)
         snapshot.import_edges[path] = edges
         return edges
 
@@ -860,35 +892,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         if path.name == c.Infra.INIT_PY or not package:
             return package
         return f"{package}.{path.stem}"
-
-    @staticmethod
-    def _typing_guard(test: ast.expr) -> bool:
-        """Report whether an ``if`` test is the typing-only guard.
-
-        Returns:
-            True for ``TYPE_CHECKING`` and ``typing.TYPE_CHECKING``.
-
-        """
-        return (
-            isinstance(test, ast.Name) and test.id == c.Infra.TYPING_GUARD_NAME
-        ) or (
-            isinstance(test, ast.Attribute) and test.attr == c.Infra.TYPING_GUARD_NAME
-        )
-
-    @staticmethod
-    def _import_targets(node: ast.Import | ast.ImportFrom, base: str) -> Sequence[str]:
-        """Return every module name one import statement can bind from.
-
-        Returns:
-            The candidate module names.
-
-        """
-        if isinstance(node, ast.Import):
-            return tuple(alias.name for alias in node.names)
-        parts = base.split(".") if base else []
-        anchor = ".".join(parts[: len(parts) - node.level + 1]) if node.level else ""
-        source = ".".join(part for part in (anchor, node.module or "") if part)
-        return (source, *(f"{source}.{alias.name}" for alias in node.names))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesWorkspaceSnapshot"]

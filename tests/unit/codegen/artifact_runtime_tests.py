@@ -17,6 +17,7 @@ from time import monotonic
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, p, tm, u
 
@@ -269,9 +270,7 @@ class TestsArtifactRuntime:
         )
         synced = tm.ok(
             u.Cli.run(
-                # uv compiles the consumer's bytecode in parallel at install;
-                # otherwise every probe process compiles it serially on import.
-                [uv, "sync", "--frozen", "--no-default-groups", "--compile-bytecode"],
+                [uv, "sync", "--frozen", "--no-default-groups"],
                 m.Cli.RunRequest.model_validate(
                     {**dict(consumer_options), "cwd": consumer},
                 ),
@@ -298,9 +297,13 @@ class TestsArtifactRuntime:
         return consumer, python, consumer_options
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("subject", ["infra", "core"])
-    @c.Tests.MARK.parametrize("archive_kind", ["wheel", "sdist"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "subject", ["infra", "core"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "archive_kind", ["wheel", "sdist"]
+    )
     def test_artifact_runs_with_runtime_dependencies_only(
         tmp_path: Path,
         hermetic_git_environment: Mapping[str, str],

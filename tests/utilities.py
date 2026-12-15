@@ -146,11 +146,9 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     "make_profile": make_profile,
                     "repository_branch": repository_branch,
                     "ci_trigger_branches": ci_trigger_branches,
-                    "tool_cache_refresh_cron": (
-                        codegen.branch_policy.tool_cache_refresh_cron
-                    ),
                     "system_packages": overrides.system_packages,
                     "packages_read": overrides.packages_read,
+                    "infra_maintenance": dist in codegen.ci_infra_maintenance,
                     "docs_site_publish": overrides.docs_site_publish,
                     "python_version": codegen.toolchain.python_version,
                     "github_actions": codegen.github_actions,
@@ -269,6 +267,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
             profile: c.Infra.MakeProfile,
             *,
             bootstrap: bool = False,
+            makefile_only: bool = False,
             shape: MakeEnvironmentShape | None = None,
         ) -> tuple[Path, Path]:
             """Build the generated Make and activation fixture consumed by real verbs.
@@ -381,6 +380,14 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
                     },
                 )
             )
+            if makefile_only:
+                tm.ok(
+                    u.Cli.atomic_write_text_file(
+                        project_root / c.Infra.MAKEFILE_FILENAME,
+                        u.Tests.conform_makefile_text(project_root, workspace),
+                    )
+                )
+                return project_root, repository_root
             plan = u.Tests.conform_plan(
                 project_root,
                 workspace,

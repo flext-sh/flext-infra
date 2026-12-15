@@ -9,10 +9,11 @@ from __future__ import annotations
 import ast
 import textwrap
 from collections.abc import Mapping, MutableSequence, Sequence
+from difflib import SequenceMatcher
 from operator import itemgetter
 from pathlib import Path
 
-from flext_infra import c, p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
@@ -25,6 +26,47 @@ from flext_infra._utilities._rope import (
 
 class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
     """Text-oriented helpers shared by Rope-backed refactors."""
+
+    @staticmethod
+    def source_content_rewrites(
+        original: str,
+        updated: str,
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Bound character comparisons to lines that changed.
+
+        Returns:
+            Ordered edits that turn the original source into the updated source.
+
+        """
+        before = original.splitlines(keepends=True)
+        after = updated.splitlines(keepends=True)
+        offsets = [0]
+        for line in before:
+            offsets.append(offsets[-1] + len(line))
+        updated_offsets = [0]
+        for line in after:
+            updated_offsets.append(updated_offsets[-1] + len(line))
+        rewrites: list[p.Infra.SourceRewrite] = []
+        for kind, first, last, updated_first, updated_last in SequenceMatcher(
+            a=before, b=after, autojunk=False
+        ).get_opcodes():
+            if kind == "equal":
+                continue
+            base, new_base = offsets[first], updated_offsets[updated_first]
+            old_block = original[base : offsets[last]]
+            new_block = updated[new_base : updated_offsets[updated_last]]
+            rewrites.extend(
+                m.Infra.SourceRewrite(
+                    start=base + start,
+                    end=base + end,
+                    text=new_block[updated_start:updated_end],
+                )
+                for inner, start, end, updated_start, updated_end in SequenceMatcher(
+                    a=old_block, b=new_block, autojunk=False
+                ).get_opcodes()
+                if inner != "equal"
+            )
+        return tuple(rewrites)
 
     @classmethod
     def source_class_fields(

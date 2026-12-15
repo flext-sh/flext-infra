@@ -58,6 +58,12 @@ class FlextInfraRefactorCensusCollect(
         project = self.project_name_for_module(module, convention)
         if not project:
             return
+        resource = rope.resource(module.file_path)
+        if resource is not None and resource.read().startswith(c.Infra.AUTOGEN_MARKER):
+            # A generated initializer is a projection of its source owner: the
+            # generator's fixed point verifies it, so the census owns authored
+            # declarations only and never classifies its runtime lazy map.
+            return
         report_projects.add(project)
         objects = tuple(
             item

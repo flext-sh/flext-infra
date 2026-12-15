@@ -9,10 +9,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra.workspace import FlextInfraRuntimeDependencyCollector
 from tests import c, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRuntimeDependencyCollector:
@@ -114,7 +115,8 @@ class TestsFlextInfraRuntimeDependencyCollector:
         )
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("overlay", "retained"),
         [
             (("Requests[socks]>=2; python_version > '0'",), True),
@@ -191,6 +193,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_changed_runtime_overlay_rejects_stale_dependency_removal(
         duplicate_project: Path,
         tmp_path: Path,
@@ -220,7 +223,9 @@ class TestsFlextInfraRuntimeDependencyCollector:
             root, (authored,)
         )
 
-        with u.Tests.raises(RuntimeError, match="atomic source changed") as rejected:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="atomic source changed"
+        ) as rejected:
             u.Infra.publish_runtime_dependency_plan(plan)
 
         tm.that(str(rejected.value), has=str(declaration))
@@ -228,6 +233,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_runtime_overlay_preserves_native_failure(
         duplicate_project: Path,
         tmp_path: Path,
@@ -269,6 +275,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that((root / c.Infra.UV_LOCK_FILENAME).read_bytes(), eq=lock_before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_overlay_does_not_supply_an_undeclared_import(
         duplicate_project: Path,
         tmp_path: Path,
@@ -308,6 +315,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         tm.that(inputs.lock.path.read_bytes(), eq=lock_before)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_collect_native_dependency_suppliers(tmp_path: Path) -> None:
         """The public collector accepts the current real wheel inventories."""
         root = tm.ok(
@@ -331,6 +339,7 @@ class TestsFlextInfraRuntimeDependencyCollector:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_console_script_reference_is_usage_evidence(tmp_path: Path) -> None:
         """A Make recipe running a script elects its distribution.
 

@@ -67,6 +67,7 @@ class FlextInfraConstantsCli:
     )
     SHARED_BOOL_FLAGS: ClassVar[frozenset[str]] = frozenset(_SHARED_BOOL_FLAG_VALUES)
     SHARED_VALUE_FLAGS: ClassVar[frozenset[str]] = frozenset(_SHARED_VALUE_FLAG_VALUES)
+    CLI_GROUP_RUN: ClassVar[str] = "run"
     CLI_GROUP_DESCRIPTIONS: ClassVar[Mapping[str, str]] = MappingProxyType({
         "check": "Lint gates and pyrefly settings management",
         "codegen": "Code generation and workspace standardization",
@@ -76,6 +77,7 @@ class FlextInfraConstantsCli:
         "maintenance": "Python version enforcement",
         "refactor": "Declarative refactoring and modernization",
         "release": "Release orchestration",
+        CLI_GROUP_RUN: "Run a command under the host resource budget",
         "workspace": "Workspace detection, environment, and member propagation",
     })
 

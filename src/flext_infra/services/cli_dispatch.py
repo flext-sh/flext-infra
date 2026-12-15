@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import FlextCli
 
-from flext_infra import c, r, u
+from flext_infra import c, r, services, u
 from flext_infra.services import FlextInfraCliRouteService
 
 if TYPE_CHECKING:
@@ -56,7 +56,29 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
                     error_code=c.ErrorCode.VALIDATION_ERROR,
                 ),
             )
+        if group == "run":
+            return self.run_command(group_args)
         return self.run_group(group, group_args)
+
+    def run_command(self, args: list[str]) -> int:
+        """Pass the payload through without parsing child options.
+
+        Returns:
+            The command status or an input error.
+
+        """
+        usage = "Usage: flext-infra run -- COMMAND [ARG...]"
+        if len(args) == 1 and args[0] in self.help_flags:
+            self.display_message(usage, c.Cli.MessageTypes.INFO)
+            return 0
+        if args[:1] != ["--"] or not args[1:] or not args[1]:
+            self.display_message(usage, c.Cli.MessageTypes.INFO)
+            return self.finalize_result(
+                r.fail("expected -- COMMAND", error_code=c.ErrorCode.VALIDATION_ERROR)
+            )
+        return services.FlextInfraRunService(
+            scope=services.FlextInfraRunPlatform.scope
+        ).execute(args[1:])
 
     def print_help(self) -> None:
         """Display the canonical command groups."""

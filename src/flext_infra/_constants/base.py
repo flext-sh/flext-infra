@@ -39,6 +39,21 @@ class FlextInfraConstantsBase(
         TYPINGS = "typings"
 
     @unique
+    class DerivationCache(StrEnum):
+        """The admitted content-addressed derivation caches (ADR-028 D16 R1).
+
+        Each member names one cache directory below ``settings.work_dir``;
+        this enumeration is the single declared owner set of that directory.
+        """
+
+        NATIVE_SCAN = "ast-grep-scan"
+        CODEMOD_RENDERING = "codemod-renderings"
+        PROTOCOL_PROJECTION = "protocol-projection"
+
+    DERIVATION_CACHE_MODEL_SUFFIX: ClassVar[str] = ".json"
+    DERIVATION_CACHE_RECORDS_SUFFIX: ClassVar[str] = ".jsonl"
+
+    @unique
     class ScopeLevel(StrEnum):
         """Scope-resolution granularity enum for refactor selectors."""
 

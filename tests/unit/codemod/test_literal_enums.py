@@ -9,16 +9,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, infra, m, p, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLiteralEnums:
     """Prove enum identities and wire behavior through the public phase."""
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("imports", "qualifier"),
         [
             ("from typing import Literal", "Literal"),
@@ -114,6 +116,7 @@ class TestsFlextInfraLiteralEnums:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_literal_homonym_does_not_acquire_enum_semantics(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -142,7 +145,10 @@ class TestsFlextInfraLiteralEnums:
         constant_candidate(sources, ())
 
     @staticmethod
-    @c.Tests.MARK.parametrize("case", ["shadowed", "ambiguous"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "case", ["shadowed", "ambiguous"]
+    )
     def test_competing_enum_bindings_fail_before_publication(
         constants_workspace: tuple[Path, Path],
         case: str,

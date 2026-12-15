@@ -205,7 +205,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def namespace_scan_dirs(self) -> Sequence[str]:
+        def namespace_scan_dirs(self) -> tuple[str, ...]:
             """Own namespace analysis roots."""
             ...
 
@@ -219,7 +219,7 @@ class FlextInfraProtocolsConfigWorkspace:
             ...
 
         @property
-        def workspace_inventory_command(self) -> Sequence[str]:
+        def workspace_inventory_command(self) -> tuple[str, ...]:
             """Structural member projected from the owning model.
 
             Own public host inventory argv; empty leaves host discovery unselected,
@@ -237,6 +237,15 @@ class FlextInfraProtocolsConfigWorkspace:
     @runtime_checkable
     class RepositoryDeltaSpec(RepositoryDeltaAnalysisSpec, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def deferred_instances(self) -> tuple[t.NonEmptyStr, ...]:
+            """Structural member projected from the owning model.
+
+            Deprecated for at most one week from 2026-12-13: the removed stand-in
+            declaration is accepted so older checkouts validate; it has no effect.
+            """
+            ...
 
         @property
         def beads_enabled(self) -> bool:
@@ -341,7 +350,7 @@ class FlextInfraProtocolsConfigWorkspace:
         """Structural data contract projected from the owning model."""
 
         @property
-        def path(self) -> Path:
+        def path(self) -> t.Infra.DocumentPath:
             """Relative candidate worktree path."""
             ...
 

@@ -181,9 +181,9 @@ class FlextInfraModelsScan:
             description="Severity supplied by the native rule result"
         )
         origin: Literal[
-            c.Infra.ModFindingOrigin.AST_GREP, c.Infra.ModFindingOrigin.OWNED_PATH
+            c.Infra.ModFindingOrigin.NATIVE, c.Infra.ModFindingOrigin.OWNED_PATH
         ] = m.Field(
-            default=c.Infra.ModFindingOrigin.AST_GREP,
+            default=c.Infra.ModFindingOrigin.NATIVE,
             description="Syntax scan or owned inventory admission",
         )
         native_record: FlextInfraModelsScan.ModNativeRecord = m.Field(
@@ -236,7 +236,7 @@ class FlextInfraModelsScan:
         repositories: Annotated[
             MutableMapping[Path, str],
             m.Field(description="One ownership election per file"),
-        ] = m.Field(default_factory=dict[Path, str])
+        ] = m.Field(default_factory=dict)
         runner: Annotated[
             t.Port[p.Cli.CommandRunner] | None,
             m.Field(

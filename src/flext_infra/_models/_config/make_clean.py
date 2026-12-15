@@ -26,19 +26,28 @@ class FlextInfraModelsConfigMakeClean:
         """
 
         cache_dirs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Cache directory names removed anywhere in the tree"),
         ]
+        analysis_cache_dirs: Annotated[
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
+            m.Field(
+                description=(
+                    "Subset of cache_dirs that CI restores and saves on every"
+                    " green run as incremental analysis state"
+                ),
+            ),
+        ]
         root_dirs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Directories removed at the project root only"),
         ]
         root_files: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Files removed at the project root only"),
         ]
         trace_globs: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Trace/profile globs removed anywhere in the tree"),
         ]
 

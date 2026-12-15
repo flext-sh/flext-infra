@@ -120,7 +120,7 @@ class FlextInfraModelsMiseToolchain:
         """Beads ledger and Gas City projection contract."""
 
         ownership_command_prefix: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Public ownership command projected into each repository",
@@ -135,7 +135,7 @@ class FlextInfraModelsMiseToolchain:
             m.Field(description="Canonical status for a managed-city inherited rig"),
         ]
         required_custom_types: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description="Immutable custom bead types required by Gas City",
@@ -213,7 +213,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = None
         resources: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Exact relative installed resources authenticated before an "
@@ -226,7 +226,7 @@ class FlextInfraModelsMiseToolchain:
             m.Field(description="Executable name resolved through `mise which`"),
         ]
         arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Arguments that make the binary print its version"),
         ]
         pattern: Annotated[
@@ -407,11 +407,11 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = None
         depends: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Declared tool keys installed before this tool"),
         ] = ()
         os: Annotated[
-            tuple[Literal["linux", "macos", "windows"], ...],
+            t.DocumentInput[tuple[Literal["linux", "macos", "windows"], ...]],
             m.Field(description="Mise operating systems eligible for this tool"),
         ] = ()
         install_env: Annotated[
@@ -485,7 +485,8 @@ class FlextInfraModelsMiseToolchain:
 
         tool: Annotated[t.NonEmptyStr, m.Field(description="Declared Mise tool key")]
         relative_path: Annotated[
-            Path, m.Field(description="Resource path inside the installed tool")
+            t.Infra.DocumentPath,
+            m.Field(description="Resource path inside the installed tool"),
         ]
         sha256: Annotated[
             str,
@@ -519,7 +520,7 @@ class FlextInfraModelsMiseToolchain:
         """Explicit native process profiles requested by this workspace setup."""
 
         profiles: Annotated[
-            tuple[Literal["read-only", "fixture"], ...],
+            t.DocumentInput[tuple[Literal["read-only", "fixture"], ...]],
             m.Field(min_length=1, description="Profiles to qualify exactly once"),
         ]
         launcher: Annotated[
@@ -535,15 +536,15 @@ class FlextInfraModelsMiseToolchain:
             m.Field(description="Authenticated static SDK archive extractor"),
         ]
         extractor_arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Native archive extraction arguments"),
         ]
         compiler_member: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Compiler path relative to the SDK archive"),
         ]
         compiler_arguments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Native arguments selecting the compiler driver"),
         ] = ()
         seccomp_header: Annotated[
@@ -580,8 +581,8 @@ class FlextInfraModelsMiseToolchain:
                 description=(
                     "Supply-chain cooldown in days, the single value every "
                     "resolver honours: the generated mise minimum_release_age, "
-                    "the [tool.uv] exclude-newer span and every dependabot "
-                    "ecosystem entry. Forks and local projects (direct git, "
+                    "the [tool.uv] exclude-newer span and the Renovate "
+                    "minimumReleaseAge. Forks and local projects (direct git, "
                     "URL and path sources) are outside it natively."
                 ),
             ),
@@ -593,7 +594,7 @@ class FlextInfraModelsMiseToolchain:
                     "Registry packages released inside the cooldown on purpose, "
                     "each mapped to its advisory id or critical-fix reason: "
                     "rendered as [tool.uv] exclude-newer-package false and "
-                    "excluded from the dependabot pip cooldown. Repository "
+                    "exempted from the Renovate minimumReleaseAge. Repository "
                     "config overlays add entries; remove one once the fixed "
                     "release ages past the cooldown."
                 )
@@ -604,7 +605,7 @@ class FlextInfraModelsMiseToolchain:
             m.Field(description="Portable uv installation link mode"),
         ]
         uv_environments: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Marker expressions limiting the environments uv resolves "
@@ -613,7 +614,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = ()
         uv_constraint_dependencies: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "PEP 508 constraints rendered into every generated "
@@ -626,7 +627,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = ()
         editable_sources: Annotated[
-            Mapping[str, Path],
+            Mapping[str, t.Infra.DocumentPath],
             m.Field(
                 description=(
                     "Additional installed distributions bound to explicit local "
@@ -636,9 +637,11 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = m.Field(default_factory=dict)
         uv_override_dependencies: Annotated[
-            tuple[
-                t.NonEmptyStr | FlextInfraModelsMiseToolchain.UvScopedOverride,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    t.NonEmptyStr | FlextInfraModelsMiseToolchain.UvScopedOverride,
+                    ...,
+                ]
             ],
             m.Field(
                 description=(
@@ -653,7 +656,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = ()
         environment_path_prepends: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=(),
                 description=(
@@ -726,7 +729,7 @@ class FlextInfraModelsMiseToolchain:
             ),
         ] = False
         mise_lockfile_platforms: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -749,9 +752,11 @@ class FlextInfraModelsMiseToolchain:
             ),
         ]
         tools: Annotated[
-            tuple[
-                FlextInfraModelsMiseToolchain.MiseToolEntry,
-                ...,
+            t.DocumentInput[
+                tuple[
+                    FlextInfraModelsMiseToolchain.MiseToolEntry,
+                    ...,
+                ]
             ],
             m.Field(
                 min_length=1,

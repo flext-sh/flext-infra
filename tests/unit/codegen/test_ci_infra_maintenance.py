@@ -6,10 +6,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
-from tests import c, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraCiInfraMaintenance:
@@ -20,6 +24,7 @@ class TestsFlextInfraCiInfraMaintenance:
         / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_consumer_rerun_downloads_the_producer_artifact(self) -> None:
         """A rerun of the consumer job reads the artifact its producer uploaded."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -34,10 +39,62 @@ class TestsFlextInfraCiInfraMaintenance:
         tm.that(rendered, has="prepare-maintenance-commit:")
         tm.that(rendered, has="name: native-output\n")
         tm.that(rendered, has="overwrite: true\n")
+        document = tm.ok(u.Cli.yaml_parse(rendered))
+        jobs = u.Cli.json_as_mapping(document["jobs"])
+        maintenance = u.Cli.json_as_mapping(jobs["infra-maintenance"])
+        steps = tuple(
+            u.Cli.json_as_mapping(step)
+            for step in u.Cli.json_as_sequence(maintenance["steps"])
+        )
+        upload = next(
+            u.Cli.json_as_mapping(step["with"])
+            for step in steps
+            if u.Cli.json_as_mapping(step.get("with", {})).get("name")
+            == "native-output"
+        )
+        tm.that(upload["include-hidden-files"], eq=True)
         tm.that(rendered, has="-n native-output -D native")
         tm.that(rendered, lacks="run_attempt")
         tm.that(rendered, lacks="RUN_ATTEMPT")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("dist", "expected"),
+        [
+            ("flext-infra", True),
+            ("ai-hub", True),
+            ("agents-governance", True),
+            ("flext-cli", False),
+        ],
+    )
+    def test_maintenance_requires_the_declared_distribution_opt_in(
+        self, dist: str, *, expected: bool
+    ) -> None:
+        """Only declared consumers enable maintenance through the typed render flag."""
+        tm.that(
+            config.Infra.codegen.ci_infra_maintenance,
+            eq=("flext-infra", "ai-hub", "agents-governance"),
+        )
+        spec = u.CodegenTestSupport.Ci.workflow_spec(
+            dist=dist,
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="develop",
+            ci_trigger_branches=("develop",),
+        )
+        tm.that(spec.infra_maintenance, eq=expected)
+        for candidate, enabled in (
+            (spec, expected),
+            (spec.model_copy(update={"infra_maintenance": not expected}), not expected),
+        ):
+            rendered = tm.ok(u.Cli.template_render(self.ci_template, candidate))
+            document = tm.ok(u.Cli.yaml_parse(rendered))
+            jobs = u.Cli.json_as_mapping(document["jobs"])
+            triggers = u.Cli.json_as_mapping(document["on"])
+            tm.that("infra-maintenance" in jobs, eq=enabled)
+            tm.that("prepare-maintenance-commit" in jobs, eq=enabled)
+            tm.that("issue_comment" in triggers, eq=enabled)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_runs_after_setup_publishes_tool_paths(self) -> None:
         """Generation receives tool directories published by an earlier step."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -72,6 +129,7 @@ class TestsFlextInfraCiInfraMaintenance:
             msg="GITHUB_PATH becomes available only in a later workflow step",
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_and_upgrade_keep_distinct_effect_contracts(self) -> None:
         """An exact-head generation request never enters dependency resolution."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -119,7 +177,21 @@ class TestsFlextInfraCiInfraMaintenance:
             generation["if"],
             eq="${{ steps.admit.outputs.operation == 'generate' }}",
         )
-        tm.that(str(upgrade["run"]), has="make upg")
+        upgrade_script = str(upgrade["run"])
+        tm.that(
+            upgrade_script,
+            has="for component in makefile pyproject mise-config; do",
+        )
+        tm.that(
+            upgrade_script.index("for component in makefile pyproject mise-config")
+            < upgrade_script.index("make upg"),
+            eq=True,
+        )
+        tm.that(upgrade_script, has="':!.mise.toml'")
+        tm.that(
+            upgrade_script,
+            has="cp Makefile pyproject.toml .mise.toml uv.lock mise.lock",
+        )
         script = str(generation["run"])
         tm.that(script, lacks="make upg")
         tm.that(
@@ -148,6 +220,7 @@ class TestsFlextInfraCiInfraMaintenance:
             eq=True,
         )
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publication_job_accepts_data_and_never_advances_a_ref(self) -> None:
         """The writer admits projection data after the read-only producer succeeds."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -180,12 +253,149 @@ class TestsFlextInfraCiInfraMaintenance:
         )
         script = str(step["run"])
         tm.that(script, has=".head.sha == $parent")
-        tm.that(script, has="for path in Makefile pyproject.toml uv.lock mise.lock")
+        tm.that(
+            script,
+            has="for path in Makefile pyproject.toml .mise.toml uv.lock mise.lock",
+        )
         tm.that(script, has='[[ "$OPERATION" == generate ]]')
         tm.that(script, has="native/tree.json")
         tm.that(script, has='".pre-commit-config.yaml"')
+        tm.that(
+            script,
+            has='.tree | any(.[]; .path | startswith(".github/workflows/"))',
+        )
+        tm.that(
+            script.index('print(json.dumps({"native_output":')
+            < script.index('tree=$(gh api "$api/git/trees"'),
+            eq=True,
+        )
+        tm.that(
+            script.index("Native workflow outputs require connector publication")
+            < script.index('tree=$(gh api "$api/git/trees"'),
+            eq=True,
+        )
         tm.that(script, has="/git/trees")
         tm.that(script, has="/git/commits")
         tm.that(script, lacks="/git/refs")
         tm.that(script, lacks="make setup")
         tm.that(script, lacks="codegen generate")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "operation", ["maintain", "generate"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("oversized", [False, True])
+    def test_read_only_export_preserves_native_bytes_within_the_bound(
+        self, tmp_path: Path, operation: str, *, oversized: bool
+    ) -> None:
+        """Native Bash exports bounded inert data with an exact parent and digest."""
+        spec = u.CodegenTestSupport.Ci.workflow_spec(
+            dist="flext-infra",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="0.12.0-dev",
+            ci_trigger_branches=("0.12.0-dev",),
+        )
+        rendered = tm.ok(u.Cli.template_render(self.ci_template, spec))
+        maintenance = u.Cli.json_as_mapping(
+            u.Cli.json_as_mapping(tm.ok(u.Cli.yaml_parse(rendered))["jobs"])[
+                "infra-maintenance"
+            ]
+        )
+        step = next(
+            u.Cli.json_as_mapping(value)
+            for value in u.Cli.json_as_sequence(maintenance["steps"])
+            if u.Cli.json_as_mapping(value).get("name")
+            == "Export bounded native bytes for connector publication"
+        )
+        root = u.Tests.git_repository(tmp_path)
+        parent = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+        native = tmp_path / "runner" / "native-output"
+        native.mkdir(parents=True)
+        payload = "$(touch should-not-exist)\nAção\n" + "x" * (
+            8 * 1024 * 1024 if oversized else 8192
+        )
+        entries: list[t.JsonMapping] = []
+        if operation == "maintain":
+            for name in (
+                "Makefile",
+                "pyproject.toml",
+                ".mise.toml",
+                "uv.lock",
+                "mise.lock",
+            ):
+                content = payload if name == "Makefile" else name + "\n"
+                (native / name).write_text(content, encoding="utf-8")
+                entries.append({
+                    "path": name,
+                    "mode": "100644",
+                    "type": "blob",
+                    "content": content,
+                })
+        else:
+            entries = [
+                {
+                    "path": ".github/workflows/ci.yml",
+                    "mode": "100644",
+                    "type": "blob",
+                    "content": payload,
+                },
+                {
+                    "path": ".github/workflows/retired.yml",
+                    "mode": "100644",
+                    "type": "blob",
+                    "sha": None,
+                },
+            ]
+            (native / "tree.json").write_text(
+                json.dumps(entries, ensure_ascii=False), encoding="utf-8"
+            )
+        executed = tm.ok(
+            u.Cli.run(
+                (
+                    "bash",
+                    "--noprofile",
+                    "--norc",
+                    "-eo",
+                    "pipefail",
+                    "-c",
+                    str(step["run"]),
+                ),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=root,
+                    env={
+                        "RUNNER_TEMP": str(native.parent),
+                        "PARENT_SHA": parent,
+                        "OPERATION": operation,
+                    },
+                ),
+            )
+        )
+        if oversized:
+            tm.that(u.Cli.process_succeeded(executed.outcome), eq=False)
+            tm.that(executed.stderr, has="8 MiB publication bound")
+            tm.that(executed.stdout, eq="")
+            return
+        tm.ok(u.Cli.process_succeeded(executed.outcome))
+        records = tuple(
+            u.Cli.JSON_MAPPING_ADAPTER.validate_json(line)
+            for line in executed.stdout.splitlines()
+        )
+        metadata = u.Cli.json_as_mapping(records[0]["native_output"])
+        chunks = tuple(
+            u.Cli.json_as_mapping(record["native_output_chunk"])
+            for record in records[1:]
+        )
+        tm.that(tuple(chunk["index"] for chunk in chunks), eq=tuple(range(len(chunks))))
+        data = b"".join(
+            base64.b64decode(str(chunk["base64"]), validate=True) for chunk in chunks
+        )
+        tm.that(metadata["parent"], eq=parent)
+        tm.that(metadata["operation"], eq=operation)
+        tm.that(metadata["sha256"], eq=hashlib.sha256(data).hexdigest())
+        tm.that(metadata["size"], eq=len(data))
+        tm.that(metadata["chunks"], eq=len(chunks))
+        tm.that(len(chunks) > 1, eq=True)
+        tm.that(max(map(len, executed.stdout.splitlines())), lt=9000)
+        tm.that(u.Cli.JSON_MAPPING_ADAPTER.validate_json(data)["tree"], eq=entries)
+        tm.that((root / "should-not-exist").exists(), eq=False)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from tests import c, tm, u
 
 
@@ -34,6 +35,7 @@ class TestsFlextInfraCodegenCiTemplateProjection:
         )
         return tm.ok(u.Cli.template_render(cls.template, spec))
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_projection_ends_with_exactly_one_newline(self) -> None:
         """The last step is the last line: no blank line follows it at EOF."""
         rendered = self._render()
@@ -41,6 +43,7 @@ class TestsFlextInfraCodegenCiTemplateProjection:
         tm.that(rendered.endswith("\n"), eq=True)
         tm.that(rendered.endswith("\n\n"), eq=False)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_steps_are_separated_by_single_blank_lines(self) -> None:
         """Every step, the checkout included, is set apart by one blank line."""
         rendered = self._render()

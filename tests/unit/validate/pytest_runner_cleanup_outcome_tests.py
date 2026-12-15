@@ -13,16 +13,19 @@ import sys
 import time
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import m, t, tm, u
 
 
 class TestsFlextInfraPytestRunnerCleanupOutcome:
     """The runner records the process owner's outcome of a failed cleanup."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.skipif(sys.platform != "linux", reason="prctl child subreaper")
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.skipif(
+        sys.platform != "linux", reason="prctl child subreaper"
+    )
     def test_timed_out_suite_with_an_unreaped_member_keeps_its_receipt(
         cached_runner_project: Path,
         capfd: t.Tests.CaptureFixture[str],

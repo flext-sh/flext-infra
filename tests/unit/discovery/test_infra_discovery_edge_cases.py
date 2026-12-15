@@ -10,20 +10,21 @@ import ast
 import os
 from pathlib import Path
 
+import flext_infra
 from tests import c, t, tm, u
 
 
 class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
     """Edge-case tests for project discovery."""
 
-    @u.Tests.fixture(autouse=True)
+    @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
     @staticmethod
     def _git_checkout(tmp_path: Path) -> None:
         """Every discovery scenario is a real checkout, like every project."""
         u.Tests.git_bootstrap(tmp_path, ("init", "--quiet"))
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "expected"),
         [
             ("class Alpha: ...\n__all__ = ['Alpha']\n", ("Alpha",)),
@@ -122,7 +123,9 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             )
 
     @staticmethod
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_source_files_discover_their_authenticated_project_root(
         tmp_path: Path, suffix: str
     ) -> None:
@@ -135,8 +138,12 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             tm.that(u.Infra.project_root(source, source_project=project), eq=tmp_path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("nested_manifest", [False, True])
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "nested_manifest", [False, True]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_nearest_manifest_owns_nestedsource_layout(
         tmp_path: Path, suffix: str, *, nested_manifest: bool
     ) -> None:
@@ -161,7 +168,9 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
             tm.that(u.Infra.project_root(source, source_project=project), eq=expected)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "suffix", [c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB]
+    )
     def test_publication_policy_preserves_explicit_project_layout(
         tmp_path: Path, suffix: str
     ) -> None:
@@ -290,7 +299,7 @@ class TestsFlextInfraDiscoveryInfraDiscoveryEdgeCases:
         tm.ok(result, eq=[])
 
     @staticmethod
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("file_name", "expected"),
         [
             ("test_feature.py", True),

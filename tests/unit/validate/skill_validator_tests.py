@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.validate import FlextInfraSkillValidator
 from tests import c, p, tm, u
 
@@ -30,21 +31,27 @@ class TestsFlextInfraSkillValidator:
         tm.that(list_value, eq=["item1", "item2"])
 
     @staticmethod
-    @c.Tests.MARK.parametrize("content", ["", "null"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("content", ["", "null"])
     def test_empty_and_null(tmp_path: Path, content: str) -> None:
         """An empty or null YAML document fails loudly (flext-cli strict loader)."""
         path = tmp_path / "empty.yml"
         path.write_text(content)
-        with u.Tests.raises(RuntimeError, match="YAML document is empty"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="YAML document is empty"
+        ):
             u.Cli.yaml_load_mapping(path)
 
     @staticmethod
-    @c.Tests.MARK.parametrize("content", ["- item1\n- item2", "just a string"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "content", ["- item1\n- item2", "just a string"]
+    )
     def test_non_mapping_fails_loudly(tmp_path: Path, content: str) -> None:
         """A non-mapping YAML document fails (flext-cli strict loader)."""
         path = tmp_path / "document.yml"
         path.write_text(content)
-        with u.Tests.raises(RuntimeError, match="YAML document must be a mapping"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="YAML document must be a mapping"
+        ):
             u.Cli.yaml_load_mapping(path)
 
     @staticmethod
@@ -65,9 +72,11 @@ class TestsFlextInfraSkillValidator:
     @staticmethod
     def test_invalid_input_raises() -> None:
         """Non-string items and non-list values raise."""
-        with u.Tests.raises(TypeError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(TypeError):
             u.Infra.string_list(["a", 123, "c"])
-        with u.Tests.raises(TypeError, match="expected list"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            TypeError, match="expected list"
+        ):
             u.Infra.string_list({"key": "value"})
 
     @staticmethod
@@ -145,54 +154,6 @@ class TestsFlextInfraSkillValidator:
         package_root.mkdir(parents=True)
         (package_root / "m.py").write_text(source, encoding="utf-8")
 
-    def test_empty_ast_grep_rule_file_fails_closed(self, tmp_path: Path) -> None:
-        """An ast-grep rule with an empty file is invalid configuration."""
-        self._write_skill(
-            tmp_path,
-            'rules:\n  - id: t\n    type: ast-grep\n    file: ""\n',
-        )
-        tm.fail(
-            FlextInfraSkillValidator(skill="test-skill").build_report(
-                tmp_path,
-                "test-skill",
-                mode=c.Infra.OperationMode.STRICT,
-            ),
-            has="non-empty file",
-        )
-
-    def test_missing_ast_grep_rule_file_fails_closed(self, tmp_path: Path) -> None:
-        """An ast-grep rule pointing at a missing file is invalid configuration."""
-        self._write_skill(
-            tmp_path,
-            'rules:\n  - id: t\n    type: ast-grep\n    file: "nonexistent.yml"\n',
-        )
-        tm.fail(
-            FlextInfraSkillValidator(skill="test-skill").build_report(
-                tmp_path,
-                "test-skill",
-                mode=c.Infra.OperationMode.STRICT,
-            ),
-            has="does not exist",
-        )
-
-    def test_matching_ast_grep_rule_reports_violation(self, tmp_path: Path) -> None:
-        """A matching ast-grep rule over include globs surfaces a violation."""
-        self._write_skill(
-            tmp_path,
-            'scan_targets:\n  include: ["**/*.py"]\n'
-            'rules:\n  - id: t\n    type: ast-grep\n    file: "rule.yaml"\n',
-        )
-        self._write_target(tmp_path, "forbidden_token = 1\n")
-        report = tm.ok(
-            FlextInfraSkillValidator(skill="test-skill").build_report(
-                tmp_path,
-                "test-skill",
-                mode=c.Infra.OperationMode.STRICT,
-            ),
-        )
-        tm.fail(report.passed)
-        tm.that(report.summary, has="1 violations")
-
     def test_missing_custom_script_fails_closed(self, tmp_path: Path) -> None:
         """A custom rule pointing at a missing script is invalid configuration."""
         self._write_skill(
@@ -207,41 +168,3 @@ class TestsFlextInfraSkillValidator:
             ),
             has="does not exist",
         )
-
-    @staticmethod
-    def test_relative_baseline_path_resolves_with_skill_name(
-        tmp_path: Path,
-    ) -> None:
-        """A relative baseline file template is resolved under the workspace."""
-        skill_dir = tmp_path / c.Infra.SKILLS_DIR / "test-skill"
-        skill_dir.mkdir(parents=True)
-        (skill_dir / "rule.yaml").write_text(
-            "id: t\nlanguage: python\nrule: {pattern: 'forbidden_token'}\n",
-            encoding="utf-8",
-        )
-        (skill_dir / "rules.yml").write_text(
-            'scan_targets:\n  include: ["**/*.py"]\n'
-            'baseline:\n  strategy: total\n  file: ".reports/{skill}/baseline.json"\n'
-            'rules:\n  - id: t\n    type: ast-grep\n    file: "rule.yaml"\n',
-            encoding="utf-8",
-        )
-        package_root = tmp_path / "demo" / "src" / "demo"
-        package_root.mkdir(parents=True)
-        (package_root / "m.py").write_text("forbidden_token = 1\n", encoding="utf-8")
-        baseline_path = tmp_path / ".reports" / "test-skill" / "baseline.json"
-        baseline_path.parent.mkdir(parents=True)
-        baseline_path.write_text(
-            tm.ok(u.Cli.json_dumps({"counts": {"t": 0}})),
-            encoding="utf-8",
-        )
-
-        report = tm.ok(
-            FlextInfraSkillValidator(skill="test-skill").build_report(
-                tmp_path,
-                "test-skill",
-                mode=c.Infra.OperationMode.BASELINE,
-            ),
-        )
-
-        # Resolved templated baseline (counts.t=0) disallows the 1 real match.
-        tm.fail(report.passed)

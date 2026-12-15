@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra import config
 from flext_infra.deps import FlextInfraExtraPathsManager
 from tests import c, tm, u
@@ -21,6 +22,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
     """Tests for ``FlextInfraExtraPathsSearchPaths``."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_include_declared_generated_roots(
         tmp_path: Path,
     ) -> None:
@@ -40,6 +42,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_included_scripts_root_obeys_declared_search_paths(tmp_path: Path) -> None:
         """Analysis inclusion does not introduce an undeclared import identity."""
         (tmp_path / "src").mkdir()
@@ -67,6 +70,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
     """Verify productive, existing Pyrefly search roots."""
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_only_use_local_project_dirs(
         tmp_path: Path,
     ) -> None:
@@ -110,6 +114,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_include_project_root_for_tests_package(
         tmp_path: Path,
     ) -> None:
@@ -135,6 +140,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_ignore_non_path_dependencies_at_root(
         tmp_path: Path,
     ) -> None:
@@ -153,6 +159,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_omit_workspace_dependency_src_dirs_at_root(
         tmp_path: Path,
     ) -> None:
@@ -196,6 +203,7 @@ class TestsFlextInfraExtraPathsSearchPaths:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_search_paths_exclude_dependency_dirs_at_root(
         tmp_path: Path,
     ) -> None:

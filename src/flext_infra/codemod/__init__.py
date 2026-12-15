@@ -24,7 +24,6 @@ if TYPE_CHECKING:
     from flext_infra.codemod.snapshot_reconciler import (
         FlextInfraCodemodSnapshotReconciler,
     )
-    from flext_infra.codemod.snapshot_refresh import FlextInfraCodemodSnapshotRefresh
     from flext_infra.codemod.text_gates import FlextInfraModTextGateEngine
 
 
@@ -37,7 +36,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodRename": ".rename",
     "FlextInfraCodemodSemanticApply": ".semantic_apply",
     "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
-    "FlextInfraCodemodSnapshotRefresh": ".snapshot_refresh",
     "FlextInfraModGateEngine": ".batch_gates",
     "FlextInfraModReplacements": ".batch_replacements",
     "FlextInfraModTextGateEngine": ".text_gates",
@@ -51,7 +49,6 @@ __all__ = (
     "FlextInfraCodemodRename",
     "FlextInfraCodemodSemanticApply",
     "FlextInfraCodemodSnapshotReconciler",
-    "FlextInfraCodemodSnapshotRefresh",
     "FlextInfraModGateEngine",
     "FlextInfraModReplacements",
     "FlextInfraModTextGateEngine",

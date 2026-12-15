@@ -41,17 +41,17 @@ class FlextInfraUtilitiesWorkspaceManifest:
             The validated declaration belonging to the document's own repository.
 
         """
-        result_type = r[p.Infra.RepositoryDeltaSpec]
+        r[p.Infra.RepositoryDeltaSpec]
         fields = set(m.Infra.RepositoryDeltaSpec.model_fields)
         values = legacy.model_dump(
-            mode="json",
+            mode="python",
             include=fields.intersection(m.Infra.WorkspaceManifestSpec.model_fields),
             exclude_none=True,
             exclude_computed_fields=True,
         )
         values.update(
             legacy.repository.model_dump(
-                mode="json",
+                mode="python",
                 include=fields.intersection(m.Infra.RepositoryRef.model_fields),
                 exclude_none=True,
                 exclude_computed_fields=True,
@@ -61,7 +61,7 @@ class FlextInfraUtilitiesWorkspaceManifest:
             if policy.project == legacy.repository.distribution:
                 values.update(
                     policy.model_dump(
-                        mode="json",
+                        mode="python",
                         include=fields.intersection(
                             m.Infra.RepositoryPolicyOverlaySpec.model_fields,
                         ),
@@ -73,10 +73,16 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        validated = u.validate_value(m.Infra.RepositoryDeltaSpec, values)
-        if validated.failure:
-            return result_type.from_failure(validated)
-        return result_type.ok(validated.value)
+        try:
+            declaration = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(values),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RepositoryDeltaSpec].fail_op(
+                "validate workspace repository declaration", exc
+            )
+        return r[p.Infra.RepositoryDeltaSpec].ok(declaration)
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:
@@ -131,16 +137,17 @@ class FlextInfraUtilitiesWorkspaceManifest:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            m.Infra.WorkspaceManifestSpec,
-            loaded.value,
-        )
-        if validated.failure:
+        try:
+            validated = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(loaded.value),
+                m.Infra.WorkspaceManifestSpec,
+            )
+        except m.ValidationError as exc:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
                 f"workspace manifest model validation ({manifest_path})",
-                validated.error,
+                str(exc),
             )
-        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated.value,))
+        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated,))
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:

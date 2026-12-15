@@ -20,13 +20,13 @@ from flext_cli import u
 
 from flext_infra import FlextInfraConfig, c, config, m, p, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNative,
     FlextInfraUtilitiesCodemodNativePackage,
     FlextInfraUtilitiesCodemodProject,
     FlextInfraUtilitiesCodemodRules,
@@ -117,7 +117,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
         facts = (
             cls._runtime_letter_ranks(order),
             cls._reverse_import_targets(ranks),
-            FlextInfraUtilitiesCodemodNative.codemod_own_package_names(root),
+            FlextInfraUtilitiesCodegenNamespace.project_package_names(root),
         )
         guard = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
             FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
@@ -515,9 +515,7 @@ class FlextInfraUtilitiesCodemodImportLawRules:
                 *(
                     alias.asname or alias.name.split(".")[0]
                     for alias in (
-                        node.names
-                        if isinstance(node, ast.Import | ast.ImportFrom)
-                        else ()
+                        node.names if isinstance(node, c.Infra.AST_IMPORT_TYPES) else ()
                     )
                 ),
                 *((node.name,) if isinstance(node, ast.ClassDef) else ()),
