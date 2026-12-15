@@ -59,6 +59,18 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
 
         """
         context = selection[1]
+        if not ruleset.rule_ids:
+            # A ruleset that projects no ast-grep rule has nothing to scan;
+            # its documents may not even be an ast-grep catalog (native Rope).
+            artifact_directory = u.Cli.ensure_dir(
+                artifact_root / c.Infra.MOD_NATIVE_ARTIFACT_RELATIVE_PATH
+            ).unwrap()
+            empty = artifact_directory / "empty-native-scan"
+            u.Cli.atomic_write_text_file(empty, "").unwrap()
+            published = u.Infra.publish_mod_native_artifact(artifact_root, empty)
+            return r[p.Infra.ModScanReport].ok(
+                cls.recounted((), native_artifacts=(published,))
+            )
         ruleset_files = {
             rule_id: rules_by_id[rule_id].resource for rule_id in ruleset.rule_ids
         }

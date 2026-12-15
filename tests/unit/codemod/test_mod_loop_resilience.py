@@ -208,18 +208,23 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         tmp_path=tmp_path,
         name="sample-proj",
         pkg_name="sample_pkg",
-        files={
-            f"{name}.py": (
-                f'"""Module {name}."""\n\nfrom __future__ import annotations\n\n'
-                f"{name.upper()}_VALUE = 1\n"
-            )
-            for name in names
-        },
+        files={},
     )
     pkg = project / "src" / "sample_pkg"
     for extra in pkg.iterdir():
-        if extra.name not in {c.Infra.INIT_PY, *(f"{name}.py" for name in names)}:
-            extra.unlink()
+        if extra.name != c.Infra.INIT_PY:
+            extra.unlink() if extra.is_file() else None
+    parts = pkg / "_constants"
+    parts.mkdir(parents=True, exist_ok=True)
+    _ = (parts / c.Infra.INIT_PY).write_text("", encoding="utf-8")
+    for name in names:
+        _ = (parts / f"{name}.py").write_text(
+            f'"""Module {name}."""\n\nfrom __future__ import annotations\n\n\n'
+            f"class SamplePkgConstants{name.title()}:\n"
+            f'    """{name.title()} declarations."""\n\n'
+            f"    {name.upper()}_VALUE = 1\n",
+            encoding="utf-8",
+        )
     _ = (project / c.PYPROJECT_FILENAME).write_text(
         "[project]\nname='sample-proj'\n"
         f"version='{config.Infra.initial_project_version}'\n"
@@ -235,7 +240,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         encoding="utf-8",
     )
     u.Tests.provision_checkout(project)
-    alpha, beta, gamma = ((pkg / f"{name}.py").resolve() for name in names)
+    alpha, beta, gamma = ((parts / f"{name}.py").resolve() for name in names)
     return project, alpha, beta, gamma
 
 
