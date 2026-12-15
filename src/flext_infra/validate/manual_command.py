@@ -69,12 +69,7 @@ class FlextInfraManualCommandValidator(s[bool]):
             return True
         if head == "git" and rest and rest[0] in c.Infra.MANUAL_CMD_BLOCKED_GIT:
             return True
-        if head == "sed" and any(cls._is_sed_inplace(arg) for arg in rest):
-            return True
-        return head in c.Infra.MANUAL_CMD_REWRITE_TOOLS and any(
-            arg in c.Infra.MANUAL_CMD_REWRITE_FLAGS or arg.startswith("--rewrite=")
-            for arg in rest
-        )
+        return head == "sed" and any(cls._is_sed_inplace(arg) for arg in rest)
 
     @classmethod
     def _strip_wrappers(cls, tokens: Sequence[str]) -> MutableSequence[str]:

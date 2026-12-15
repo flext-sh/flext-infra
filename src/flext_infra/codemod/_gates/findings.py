@@ -29,8 +29,8 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
         """
         expected = (
             "\n".join((
-                c.Infra.AST_GREP_ERROR_FINDING_RECEIPT.format(count=errors),
-                c.Infra.AST_GREP_ERROR_FINDING_HELP,
+                c.Infra.CODEMOD_ERROR_FINDING_RECEIPT.format(count=errors),
+                c.Infra.CODEMOD_ERROR_FINDING_HELP,
             ))
             + "\n\n"
         ).encode(c.DEFAULT_ENCODING)
@@ -379,7 +379,7 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
                     if finding.get("origin") == c.Infra.ModFindingOrigin.ROPE
                     else c.Infra.ModFindingOrigin.OWNED_PATH
                     if finding.get("origin") == "owned-path"
-                    else c.Infra.ModFindingOrigin.AST_GREP
+                    else c.Infra.ModFindingOrigin.NATIVE
                 ),
                 "replacement_offsets": (
                     m.Infra.ModReplacementOffsets.model_validate(

@@ -46,7 +46,7 @@ class FlextInfraConstantsBase(
         this enumeration is the single declared owner set of that directory.
         """
 
-        AST_GREP_SCAN = "ast-grep-scan"
+        NATIVE_SCAN = "ast-grep-scan"
         CODEMOD_RENDERING = "codemod-renderings"
         PROTOCOL_PROJECTION = "protocol-projection"
 

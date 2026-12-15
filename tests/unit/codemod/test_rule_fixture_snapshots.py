@@ -675,7 +675,7 @@ class TestsFlextInfraModRuleFixtureSnapshots:
                 f"id: demo\nvalid:\n  - baz(1)\ninvalid:\n{cases}",
             ),
         )
-        # The rule engine runs ast-grep through the owner's pinned Mise lock,
+        # The rule engine runs native engine through the owner's pinned Mise lock,
         # which every governed repository carries; without it a host-global
         # binary (or none, on CI runners) answered instead.
         u.Tests.copy_tracked_mise_seeds(root)
