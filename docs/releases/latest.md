@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-ymn7k work-in-progress save (#3282)
 - refactor(models): one line-scope base for the binding inventory requests (flext-we0yy)
   (#3283)
 - chore(wip): flext-dfpjo work-in-progress (#3280)
