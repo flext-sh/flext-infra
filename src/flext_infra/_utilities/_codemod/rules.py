@@ -524,6 +524,11 @@ class FlextInfraUtilitiesCodemodRules(
         ]
         scopes = cls._merge_generated_scopes(generated)
         for ruleset in plan.rulesets:
+            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
+                # Rope contracts are the Rope engine's data, never an ast-grep
+                # provider declaration: merging them into the native config
+                # would collide their keys with the sgconfig contract.
+                continue
             cls._project_provider_utilities(
                 ruleset.config.resolve(),
                 native_config,
@@ -538,6 +543,10 @@ class FlextInfraUtilitiesCodemodRules(
                 atomic=False,
             )
         for ruleset in plan.rulesets:
+            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
+                # The catalog is the ast-grep contract; Rope contracts carry
+                # their own native documents.
+                continue
             cls.codemod_catalog_rules(
                 ruleset.provider, ruleset.config, documents=documents
             ).unwrap()
@@ -548,14 +557,18 @@ class FlextInfraUtilitiesCodemodRules(
             if isinstance(rule_body := document.get("rule"), Mapping)
         }
         sensitive = FlextInfraUtilitiesCodemodScopes.codemod_binding_sensitive(bodies)
-        if plan.rules:
+        native_rules = tuple(
+            rule for rule in plan.rules if rule.native_contract is None
+        )
+        native_rule_ids = tuple(rule.id for rule in native_rules)
+        if native_rules:
             cls.codemod_write_native_documents(
                 rule_directory / c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME,
                 tuple(
                     cls._project_rule_document(
                         rule, documents, aliases, (scopes, (bodies, sensitive))
                     )
-                    for rule in plan.rules
+                    for rule in native_rules
                 ),
                 atomic=False,
             )
@@ -563,14 +576,14 @@ class FlextInfraUtilitiesCodemodRules(
         native_config[c.Infra.CODEMOD_UTIL_DIRS_KEY] = [utility_directory.name]
         config_path = destination / c.Infra.CODEMOD_CONFIG_FILENAME
         cls.codemod_write_native_documents(config_path, (native_config,), atomic=False)
-        cls.codemod_validate_native_ruleset(
-            destination, rule_ids=tuple(rule.id for rule in plan.rules)
-        )
+        cls.codemod_validate_native_ruleset(destination, rule_ids=native_rule_ids)
         return m.Infra.CodemodRuleset(
             provider=",".join(plan.provider_order),
             config=config_path,
-            rule_ids=tuple(rule.id for rule in plan.rules),
-            fixable_rule_ids=tuple(rule.id for rule in plan.rules if rule.fixable),
+            rule_ids=native_rule_ids,
+            fixable_rule_ids=tuple(
+                rule.id for rule in native_rules if rule.fixable
+            ),
         )
 
     @classmethod

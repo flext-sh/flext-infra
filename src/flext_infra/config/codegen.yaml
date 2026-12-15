@@ -371,7 +371,7 @@ Infra:
       # locked entry with a plain `mise lock`, and mise computes the checksum
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
-      # self-managed mise, uv, direnv, taplo, gitleaks, scc, qlty,
+      # self-managed mise, uv, direnv, taplo, ast-grep, gitleaks, scc, qlty,
       # jscpd, waza, prek, gh, bd, rtk). A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
@@ -404,6 +404,19 @@ Infra:
           binary: taplo
           arguments: [ --version ]
           pattern: "^taplo {version}$"
+      # ast-grep publishes glibc-only native binaries (GitHub release assets
+      # app-{x86_64,aarch64}-unknown-linux-gnu); no channel ships a musl
+      # build, so aqua locks the gnu asset for linux-x64-musl as well.
+      # The codemod pipeline still executes it as its matcher
+      # (native_cascade._run_native_stage): the declaration leaves only when
+      # the native matcher lands (flext-ze14p engine slice).
+      - name: ast-grep
+        selector: aqua:ast-grep/ast-grep
+        version: latest
+        version_probe:
+          binary: ast-grep
+          arguments: [ --version ]
+          pattern: "^ast-grep {version}$"
       - name: gitleaks
         version: latest
         version_probe:

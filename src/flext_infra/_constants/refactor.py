@@ -113,6 +113,8 @@ class FlextInfraConstantsRefactor:
     "Fixed-point pass ceiling for import normalization."
     NATIVE_CASCADE_MAX_PASSES: ClassVar[int] = 64
     "Fixed-point pass ceiling for the native ast-grep cascade."
+    NATIVE_CASCADE_RUN_TIMEOUT: ClassVar[int] = 3600
+    "Wall-time budget of one native ast-grep run over a whole repository."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
     IMPORT_LAW_BASE_LAYER: ClassVar[str] = "base"
