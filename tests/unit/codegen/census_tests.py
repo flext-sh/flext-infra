@@ -61,7 +61,7 @@ class TestsFlextInfraCodegenCensus:
             encoding="utf-8",
         )
         # A governed project carries its Mise declaration: the census runs
-        # ast-grep from the project, and the shim resolves the pinned tool
+        # native engine from the project, and the shim resolves the pinned tool
         # from that declaration, never from a developer's global config.
         u.Tests.copy_tracked_mise_seeds(project)
         return project
