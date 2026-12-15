@@ -228,7 +228,7 @@ class FlextInfraCodegenConformScaffoldPlan(FlextInfraCodegenConformExistingPlan)
                 self._scaffold_entry_destination(entry, target, project, codegen),
             )
             for entry in codegen.templates.entries
-            if self._scaffold_entry_available(entry, target, workspace)
+            if self._scaffold_entry_available(entry, target, workspace, codegen)
             and (entry.destination != c.PYPROJECT_FILENAME or contract.pyproject)
             and (
                 contract.delegates
