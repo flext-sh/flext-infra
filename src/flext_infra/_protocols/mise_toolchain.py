@@ -420,7 +420,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def relative_path(self) -> Path:
+        def relative_path(self) -> t.Infra.DocumentPath:
             """Resource path inside the installed tool."""
             ...
 
@@ -461,7 +461,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def compiler_member(self) -> Path:
+        def compiler_member(self) -> t.Infra.DocumentPath:
             """Compiler path relative to the SDK archive."""
             ...
 
@@ -556,7 +556,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def editable_sources(self) -> Mapping[str, Path]:
+        def editable_sources(self) -> Mapping[str, t.Infra.DocumentPath]:
             """Structural member projected from the owning model.
 
             Additional installed distributions bound to explicit local sources by

@@ -10,13 +10,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import c, m, p, r
+from flext_infra import c, e, m, p, r
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
@@ -73,7 +74,14 @@ class FlextInfraUtilitiesWorkspaceManifest:
                         exclude_computed_fields=True,
                     ),
                 )
-        return u.validate_value(m.Infra.RepositoryDeltaSpec, values)
+        try:
+            return r[m.Infra.RepositoryDeltaSpec].ok(
+                m.Infra.RepositoryDeltaSpec.model_validate_json(json.dumps(values))
+            )
+        except c.EXC_ATTR_RUNTIME_VALIDATION as exc:
+            return r[m.Infra.RepositoryDeltaSpec].from_failure(
+                e.fail_validation(error=exc)
+            )
 
     @staticmethod
     def workspace_manifest_path(repository_root: Path) -> Path:
@@ -128,16 +136,16 @@ class FlextInfraUtilitiesWorkspaceManifest:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail(
                 f"invalid workspace manifest ({manifest_path}): {loaded.error}",
             )
-        validated: p.Result[p.Infra.WorkspaceManifestSpec] = u.validate_value(
-            m.Infra.WorkspaceManifestSpec,
-            loaded.value,
-        )
-        if validated.failure:
+        try:
+            validated = m.Infra.WorkspaceManifestSpec.model_validate_json(
+                json.dumps(loaded.value)
+            )
+        except c.EXC_ATTR_RUNTIME_VALIDATION as exc:
             return r[Sequence[p.Infra.WorkspaceManifestSpec]].fail_op(
                 f"workspace manifest model validation ({manifest_path})",
-                validated.error,
+                exc,
             )
-        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated.value,))
+        return r[Sequence[p.Infra.WorkspaceManifestSpec]].ok((validated,))
 
     @classmethod
     def fleet_umbrella(cls, repository_root: Path) -> bool:

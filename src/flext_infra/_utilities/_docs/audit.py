@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
 from flext_cli import u
@@ -62,6 +62,9 @@ class FlextInfraUtilitiesDocsAudit(
         Returns:
             The resulting ``m.Infra.DocsAuditPolicySpec``.
 
+        Raises:
+            TypeError: The audit declaration is not a mapping.
+
         """
         # Why: the scope's own declared `repository_root` (not a `.parent`
         # heuristic) owns docs policy resolution — a workspace-root project
@@ -69,7 +72,11 @@ class FlextInfraUtilitiesDocsAudit(
         # scope carries a `repository_root_override` set at scope build time.
 
         payload = FlextInfraUtilitiesDocsScope.load_config(scope.repository_root)
-        return m.Infra.DocsAuditPolicySpec.model_validate(payload.get("audit", {}))
+        policy = payload.get("audit", {})
+        if not isinstance(policy, Mapping):
+            message = f"{scope.repository_root}: expected a docs audit mapping"
+            raise TypeError(message)
+        return u.Cli.config_decode(policy, m.Infra.DocsAuditPolicySpec)
 
     @staticmethod
     def generated_api_reference_path(relative_docs_path: str) -> bool:

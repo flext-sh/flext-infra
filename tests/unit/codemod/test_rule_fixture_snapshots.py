@@ -13,11 +13,12 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
+import flext_infra
 from flext_infra.codemod import (
     FlextInfraCodemodSnapshotReconciler,
     FlextInfraModGateEngine,
 )
-from tests import c, m, t, tm, u
+from tests import FlextInfraCli, c, m, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 

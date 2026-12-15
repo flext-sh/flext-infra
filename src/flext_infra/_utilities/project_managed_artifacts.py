@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
@@ -578,10 +579,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         codegen = u.Cli.json_walk_path(document, ("Infra", "codegen"))
         try:
-            return u.Cli.config_decode(
-                u.json_mapping_adapter().validate_python(codegen),
-                m.Infra.CodegenConfigSpec,
-            )
+            return m.Infra.CodegenConfigSpec.model_validate_json(json.dumps(codegen))
         except m.ValidationError as error:
             # Config-authoring failures surface as the service contract's own
             # error type, never as a raw third-party validation exception.

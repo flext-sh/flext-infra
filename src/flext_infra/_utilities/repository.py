@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
@@ -19,7 +20,7 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import c, m, p, r, settings, t
+from flext_infra import c, e, m, p, r, settings, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependencies,
     FlextInfraUtilitiesGit,
@@ -971,12 +972,18 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
-        repository = u.validate_value(
-            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
-        )
-        if repository.failure:
-            return result_type.from_failure(repository)
-        return result_type.ok((repository.value, codegen.get("branch_policy")))
+        raw_repository = codegen.get("repository", {})
+        if not isinstance(raw_repository, Mapping):
+            return result_type.fail(
+                f"{repository_root}: expected an Infra.codegen.repository mapping"
+            )
+        try:
+            repository = m.Infra.RepositoryDeltaSpec.model_validate_json(
+                json.dumps(raw_repository)
+            )
+        except c.EXC_ATTR_RUNTIME_VALIDATION as exc:
+            return result_type.from_failure(e.fail_validation(error=exc))
+        return result_type.ok((repository, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(
