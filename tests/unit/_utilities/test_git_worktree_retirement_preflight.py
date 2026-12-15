@@ -11,6 +11,8 @@ from pathlib import Path
 import flext_infra
 from tests import tm, u
 
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+
 
 class TestsFlextInfraGitWorktreeRetirementPreflight:
     """Keep both dirty layers intact until every retirement guard has passed."""
@@ -135,3 +137,29 @@ class TestsFlextInfraGitWorktreeRetirementPreflight:
         tm.fail(result, has="commit requires a surviving ref")
         tm.that(u.Tests.git_capture(lane, "rev-parse", "HEAD"), eq=tip)
         tm.that((lane / "README.md").read_bytes(), eq=b"working\n")
+
+    @staticmethod
+    def test_preflight_reports_a_member_commit_absent_from_the_peer_store(
+        git_submodule_lane: tuple[Path, Path],
+    ) -> None:
+        repository, lane = git_submodule_lane
+        member = lane / "member"
+        u.Tests.git_run(member, "config", "user.email", "fixture@example.invalid")
+        u.Tests.git_run(member, "config", "user.name", "Fixture Owner")
+        hidden = u.Tests.git_capture(
+            member,
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "member commit only this lane store holds",
+        )
+        u.Tests.git_run(member, "update-ref", "refs/remotes/origin/hidden", hidden)
+
+        result = u.Infra.git_preflight_worktree_removal(repository, lane)
+
+        tm.fail(result, has="commit requires a surviving ref")
+        tm.that(
+            str(lane) in u.Tests.git_capture(repository, "worktree", "list"), truth=True
+        )

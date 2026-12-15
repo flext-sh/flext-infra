@@ -17,7 +17,10 @@ from flext_cli import FlextCliProtocols
 from flext_infra._protocols import FlextInfraProtocolsBase
 
 if TYPE_CHECKING:
+    from flext_cli import p
+
     from flext_infra import c, t
+    from flext_infra._protocols import FlextInfraProtocolsCodemod
 
 
 class FlextInfraProtocolsRefactorAstGrep:
@@ -50,6 +53,11 @@ class FlextInfraProtocolsRefactorAstGrep:
         @property
         def fixable(self) -> bool:
             """Whether the rule declares an automated fix."""
+            ...
+
+        @property
+        def native_contract(self) -> FlextInfraProtocolsCodemod.RopeContractRule | None:
+            """Native contract from its authenticated catalog."""
             ...
 
         @property
@@ -194,6 +202,11 @@ class FlextInfraProtocolsRefactorAstGrep:
             scanned only on the files the selection matches. None plans the complete
             catalog.
             """
+            ...
+
+        @property
+        def catalogue_inputs(self) -> tuple[p.Cli.AtomicFileState, ...]:
+            """Original native catalogs authenticated by this rule plan."""
             ...
 
     @runtime_checkable

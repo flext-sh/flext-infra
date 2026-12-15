@@ -23,7 +23,7 @@ class FlextInfraModelsConfigRender(FlextInfraModelsConfigSonarcloud):
         """Fleet SonarCloud automatic-analysis scope policy."""
 
         exclusions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -33,11 +33,11 @@ class FlextInfraModelsConfigRender(FlextInfraModelsConfigSonarcloud):
             ),
         ]
         cpd_exclusions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="sonar.cpd.exclusions duplication-scope patterns"),
         ] = ()
         additional_test_directories: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Repository-relative native test directories in addition to "
@@ -57,9 +57,11 @@ class FlextInfraModelsConfigRender(FlextInfraModelsConfigSonarcloud):
             m.Field(description="Per-request SonarCloud web API timeout"),
         ]
         issue_exclusions: Annotated[
-            tuple[
-                (FlextInfraModelsConfigSonarcloud.SonarcloudIssueExclusionSpec),
-                ...,
+            t.DocumentInput[
+                tuple[
+                    (FlextInfraModelsConfigSonarcloud.SonarcloudIssueExclusionSpec),
+                    ...,
+                ]
             ],
             m.Field(
                 description=(

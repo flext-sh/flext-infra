@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Check infrastructure constants."""
 
-    AST_GREP_DOCS_URL: ClassVar[str] = "https://ast-grep.github.io/"
     LINT: ClassVar[str] = "lint"
     FORMAT: ClassVar[str] = "format"
     # The one finding the formatter itself must satisfy: a surviving E501
@@ -205,8 +204,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 FlextInfraConstantsConfig.GateStage.PUSH,
             ),
             "codemod": (
-                "ast-grep",
-                AST_GREP_DOCS_URL,
+                "Flext Codemod Gate",
+                "internal://flext-infra/codemod",
                 False,
                 True,
                 FlextInfraConstantsConfig.GateStage.PUSH,
@@ -245,8 +244,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """
     # Ratchet that only goes down: claim a fix's law or retire an unsound fix,
     # then reconcile the exact catalog count in the same change.
-    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 124
-    """Active packaged ast-grep rules that carry a ``fix`` and claim no law."""
+    ENFORCEMENT_UNCLAIMED_FIX_RULES: ClassVar[int] = 25
+    """Active packaged native contract rules that rewrite and claim no law."""
     GATE_KINDS: ClassVar[Mapping[str, FlextInfraConstantsConfig.GateKind]] = (
         MappingProxyType({
             gate: kind for kind, tools in GATE_TOOLS_BY_KIND.items() for gate in tools
@@ -420,7 +419,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     class EnforcementEngine(StrEnum):
         """Owner engine whose declaration claims an enforcement law id."""
 
-        AST_GREP = "ast-grep"
+        NATIVE = "native"
+        ROPE = "rope"
         RUFF = "ruff"
         GATE = "gate"
         CODEGEN = "codegen"
@@ -703,7 +703,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "push",
         "tag",
     })
-    MANUAL_CMD_REWRITE_TOOLS: ClassVar[frozenset[str]] = frozenset({"ast-grep"})
     MANUAL_CMD_RUNNERS: ClassVar[frozenset[str]] = frozenset({"python", "python3"})
     MANUAL_CMD_UV_RUN_VALUE_OPTIONS: ClassVar[frozenset[str]] = frozenset({
         "--default-index",
@@ -742,11 +741,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         "nice",
         "ionice",
         "stdbuf",
-    })
-    MANUAL_CMD_REWRITE_FLAGS: ClassVar[frozenset[str]] = frozenset({
-        "--rewrite",
-        "-U",
-        "--update-all",
     })
     MANUAL_CMD_SEGMENT_RE: ClassVar[t.RegexPattern] = re.compile(
         r"&&|\|\||;|\||\n|`|\$\(",

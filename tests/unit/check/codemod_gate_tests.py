@@ -657,7 +657,7 @@ class TestsFlextInfraCodemodGate:
             eq=True,
         )
         # Authored catalogs are composed into one staged native provider
-        # (docs/guides/codemod-rules.md): the native ast-grep diagnostic names
+        # (docs/guides/codemod-rules.md): the native native engine diagnostic names
         # the staged bundle and quotes the refused rule document; its wording
         # for the bad field is the tool's, not this contract's.
         tm.that(execution.raw_output, has="Cannot parse rule")

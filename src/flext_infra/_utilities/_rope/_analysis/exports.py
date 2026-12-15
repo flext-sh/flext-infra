@@ -303,7 +303,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     @staticmethod
     @FlextInfraUtilitiesRopeRuntime.semantic_matching_context()
     def assignment_docstrings_source(
-        source_module: p.Infra.RopePyModule,
+        source_module: p.Infra.RopeSourceModule,
     ) -> Sequence[str]:
         """Pair native direct assignment declarations with their following strings.
 

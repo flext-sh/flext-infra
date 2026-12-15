@@ -74,6 +74,7 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_canonical_link_round_trip_and_missing_path(docs_repository: Path) -> None:
         repo = tm.not_none(
             u.Infra.docs_github_repo_lookup(

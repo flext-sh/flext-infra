@@ -21,7 +21,7 @@ from packaging.utils import canonicalize_name
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDiscovery,
-    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
@@ -38,6 +38,20 @@ from flext_infra._utilities._rope._analysis import (
 
 class FlextInfraUtilitiesCodegenNamespace:
     """Canonical namespace helpers for codegen discovery, parsing, and fixes."""
+
+    @staticmethod
+    def project_package_names(project: Path) -> Sequence[str]:
+        """Top-level packages the project owns: its package, tiers, namespaces.
+
+        Returns:
+            The import package names an absolute import of the project uses.
+
+        """
+        return (
+            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
+            *c.Infra.NON_PUBLIC_LAZY_ROOTS,
+            *FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(project),
+        )
 
     # Only syntax-derived values are shared; every lookup still consumes its
     # actual source snapshot before reusing an identical declaration.
@@ -578,7 +592,7 @@ class FlextInfraUtilitiesCodegenNamespace:
                 package_dir, rope_project=rope_project
             ),
             repository_namespace_packages=tuple(
-                cls.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     resolved_root, source_project=rope_project
                 )
             ),
@@ -746,25 +760,6 @@ class FlextInfraUtilitiesCodegenNamespace:
             else ""
         )
         return f"{surface_prefix}{class_stem}" if surface_prefix else class_stem
-
-    @staticmethod
-    def repository_namespace_packages(
-        project_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Read independent repository packages from their typed declaration.
-
-        Returns:
-            Explicit namespace packages, never directories inferred from layout.
-
-        """
-        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
-        declaration = artifacts.load_repository_declaration_inputs(
-            project_root, source_project=source_project
-        ).unwrap()
-        project = declaration.spec.project
-        return () if project is None else project.repository_namespace_packages
 
     @staticmethod
     def _policy_surface_name(package_parts: Sequence[str]) -> str:

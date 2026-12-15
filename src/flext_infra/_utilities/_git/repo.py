@@ -84,10 +84,26 @@ class FlextInfraUtilitiesGitRepo:
 
     @classmethod
     def _unretained_commits(cls, repo: Repo, candidates: str) -> str:
-        """Return a candidate unreachable from this surviving store's shared refs."""
+        """Return a candidate unreachable from this surviving store's shared refs.
+
+        Candidates come from another object store (a lane's submodule) and may be
+        absent here; an absent object cannot be proven retained, so it is
+        reported instead of aborting the reachability walk.
+        """
+        resolvable: list[str] = []
+        for oid in candidates.splitlines():
+            if not oid.strip():
+                continue
+            try:
+                repo.git.cat_file("-e", oid)
+            except GitCommandError:
+                return oid
+            resolvable.append(oid)
+        if not resolvable:
+            return ""
         # --all would include detached HEAD and per-worktree refs that disappear.
         with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
-            candidates.encode(c.DEFAULT_ENCODING)
+            "\n".join(resolvable).encode(c.DEFAULT_ENCODING)
         ) as stream:
             return repo.git.rev_list(
                 "-1",

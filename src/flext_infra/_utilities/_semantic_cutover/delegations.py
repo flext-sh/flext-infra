@@ -524,7 +524,7 @@ class FlextInfraUtilitiesSemanticDelegations(
         ):
             msg = "delegation wrapper has an ambiguous argument contract"
             raise ValueError(msg)
-        supplied = dict(zip((item.arg for item in parameters), call.args, strict=False))
+        supplied = {parameters[i].arg: arg for i, arg in enumerate(call.args)}
         for keyword in call.keywords:
             if (
                 keyword.arg is None

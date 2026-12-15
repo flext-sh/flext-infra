@@ -12,7 +12,7 @@ from pathlib import Path
 import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraProjectGitignorePatterns:
@@ -80,6 +80,45 @@ class TestsFlextInfraProjectGitignorePatterns:
 
         patterns = tm.ok(resolved).artifacts.Gitignore.patterns
         tm.that(sorted(patterns) == [".dcache/", ".serena/", "logs/"], truth=True)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_only_document_input_decodes_pattern_and_block_lists(
+        self, tmp_path: Path
+    ) -> None:
+        """Document decoding admits lists; strict Python validation rejects them."""
+        root = self._project(tmp_path / "project", {})
+        payload: t.JsonDict = {
+            "patterns": [".dcache/"],
+            "preserved_blocks": [
+                {
+                    "begin": "# BEGIN external projection",
+                    "end": "# END external projection",
+                }
+            ],
+        }
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / "tooling.yaml",
+                {"ManagedArtifacts": {"Gitignore": payload}},
+            )
+        )
+        gitignore = tm.ok(
+            u.Infra.load_project_managed_artifacts(root)
+        ).artifacts.Gitignore
+        tm.that(gitignore.patterns, eq=(".dcache/",))
+        tm.that(
+            gitignore.preserved_blocks,
+            eq=(
+                m.Infra.ProjectGitignorePreservedBlock(
+                    begin="# BEGIN external projection",
+                    end="# END external projection",
+                ),
+            ),
+        )
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError) as rejected:
+            _ = m.Infra.ProjectGitignoreConfig.model_validate(payload, strict=True)
+        for field in ("patterns", "preserved_blocks"):
+            tm.that(str(rejected.value), has=field)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_declaration_adds_no_section(self, tmp_path: Path) -> None:

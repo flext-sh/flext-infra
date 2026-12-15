@@ -304,12 +304,24 @@ class FlextInfraModReplacements:
         """
         elected: list[tuple[int, int, bytes]] = []
         for start, end, replacement in sorted(
-            set(replacements), key=lambda item: (item[0], -item[1])
+            set(replacements), key=lambda item: (item[0], -item[1], item[2])
         ):
-            if all(
-                end <= kept_start or start >= kept_end
-                for kept_start, kept_end, _ in elected
-            ):
+            for kept_start, kept_end, kept_replacement in elected:
+                if (start, end) == (kept_start, kept_end):
+                    if replacement != kept_replacement:
+                        return r[bytes].fail(
+                            f"native replacements disagree at bytes {start}:{end}"
+                        )
+                    break
+                if end <= kept_start or start >= kept_end:
+                    continue
+                if kept_start <= start and end <= kept_end:
+                    break
+                return r[bytes].fail(
+                    "native replacement ranges cross: "
+                    f"{kept_start}:{kept_end} and {start}:{end}"
+                )
+            else:
                 elected.append((start, end, replacement))
         updated = content
         for start, end, replacement in sorted(elected, reverse=True):

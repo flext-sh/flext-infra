@@ -15,12 +15,12 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesTransformerHeader,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
@@ -326,7 +326,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
                 continue
             reference = ast.unparse(node.value)
             if not all(
-                FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+                FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                     module, scope, name, runtime.source_offset(module.source_code, node)
                 )
                 for name in dict.fromkeys((reference.partition(".")[0], reference))
@@ -380,7 +380,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             )
         ):
             return False
-        if FlextInfraUtilitiesCodemodProject.single_reaching_declarations(
+        if FlextInfraUtilitiesRopeStructure.single_reaching_declarations(
             module, scope, keyword.value.id
         ):
             return False
@@ -390,7 +390,7 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             return False
         callee = ast.unparse(call.func)
         return all(
-            FlextInfraUtilitiesCodemodProject.single_reaching_binding(
+            FlextInfraUtilitiesRopeStructure.single_reaching_binding(
                 module, scope, name, runtime.source_offset(module.source_code, call)
             )
             for name in dict.fromkeys((callee.partition(".")[0], callee))

@@ -69,7 +69,10 @@ class FlextInfraUtilitiesDocsAudit(
         # scope carries a `repository_root_override` set at scope build time.
 
         payload = FlextInfraUtilitiesDocsScope.load_config(scope.repository_root)
-        return m.Infra.DocsAuditPolicySpec.model_validate(payload.get("audit", {}))
+        return u.Cli.config_decode(
+            u.json_mapping_adapter().validate_python(payload.get("audit", {})),
+            m.Infra.DocsAuditPolicySpec,
+        )
 
     @staticmethod
     def generated_api_reference_path(relative_docs_path: str) -> bool:

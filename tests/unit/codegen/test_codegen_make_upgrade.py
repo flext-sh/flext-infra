@@ -256,6 +256,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         upgrade_steps = (
             '$(UV) lock --project "$(RUNTIME_ROOT)"',
+            "$(UV) export --frozen",
+            "$(UV) lock $$upgrade_args",
+            "$(INSTALL_RUNTIME_RECIPE)",
             "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
             "$(UV) lock $(UV_UPGRADE_ARGS)",
             "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
@@ -265,11 +268,12 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         for start, steps in (
             ("INSTALL_RUNTIME_RECIPE = ", setup_steps),
-            ("\n_upg_lifecycle:\n", upgrade_steps),
+            ("\n_upg_lifecycle:", upgrade_steps),
         ):
             recipe = makefile.split(start, 1)[1].split("\n\n", 1)[0]
-            positions = [recipe.index(step) for step in steps]
-            tm.that(positions, eq=sorted(positions))
+            for step in steps:
+                tm.that(recipe, has=step)
+                recipe = recipe.split(step, 1)[1]
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -285,7 +289,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         makefile = (project_root / c.Infra.MAKEFILE_FILENAME).read_text(
             encoding=c.DEFAULT_ENCODING,
         )
-        upgrade = makefile.split("\n_upg_lifecycle:\n", 1)[1].split("\n\n", 1)[0]
+        upgrade = makefile.split("\n_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
         repaired = upgrade.split("--gate-set upg --scope self --apply", 1)[1]
         tm.that(repaired, has='$(UV) lock --project "$(PROJECT_ROOT)"')
         tm.that(repaired, lacks="$(UV_UPGRADE_ARGS)")

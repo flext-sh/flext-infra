@@ -114,3 +114,6 @@ class FlextInfraRunPlatform:
                 u.debug(f"Cannot inspect effective limits: {exc}")
         u.warning(f"Running without verified kernel resource limits on {sys.platform}")
         return []
+
+
+__all__: list[str] = ["FlextInfraRunPlatform"]

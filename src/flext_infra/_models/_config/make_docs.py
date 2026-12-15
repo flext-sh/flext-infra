@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated, Self
 
 from flext_cli import m
@@ -59,7 +58,7 @@ class FlextInfraModelsConfigMakeDocs:
         """Generated Makefile docs verb lifecycle and audit policy."""
 
         contract_guide: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(
                 description=(
                     "Canonical guide with the generated Make contract section"
@@ -67,7 +66,7 @@ class FlextInfraModelsConfigMakeDocs:
             ),
         ] = None
         actions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -77,11 +76,11 @@ class FlextInfraModelsConfigMakeDocs:
             ),
         ]
         mutable_actions: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(min_length=1, description="Docs actions that mutate"),
         ]
         reports_dir: Annotated[
-            Path,
+            t.Infra.DocumentPath,
             m.Field(description="Repository-relative docs reports directory"),
         ]
         overview_preview_limits: Annotated[
@@ -95,7 +94,7 @@ class FlextInfraModelsConfigMakeDocs:
             ),
         ]
         stale_github_organizations: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 default=("organization",),
                 description="Placeholder GitHub orgs that must be rewritten",

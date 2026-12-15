@@ -89,7 +89,7 @@ class TestsFlextInfraIntegrationDocsServeE2e:
         port = self._free_local_port()
         dev_addr = f"127.0.0.1:{port}"
         context = multiprocessing.get_context("spawn")
-        server = FlextInfraDocServer(dev_addr=dev_addr, livereload=False, strict=False)
+        server = FlextInfraDocServer(dev_addr=dev_addr, livereload=False, strict=True)
         process = context.Process(target=server.serve, args=(tmp_path,))
         try:
             process.start()

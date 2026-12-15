@@ -971,12 +971,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
-        repository = u.validate_value(
-            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
-        )
-        if repository.failure:
-            return result_type.from_failure(repository)
-        return result_type.ok((repository.value, codegen.get("branch_policy")))
+        try:
+            repository = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen.get("repository", {})),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        return result_type.ok((repository, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(
@@ -1044,10 +1046,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
 
         """
         if policy_branch is None:
-            policy = u.validate_value(m.Infra.BranchPolicySpec, policy_section)
-            if policy.failure:
-                return r[str].from_failure(policy)
-            policy_branch = policy.value.integration_branch
+            try:
+                policy = u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(policy_section),
+                    m.Infra.BranchPolicySpec,
+                )
+            except m.ValidationError as exc:
+                return r[str].fail_op(
+                    f"validate branch policy for {repository_root}", exc
+                )
+            policy_branch = policy.integration_branch
         baseline = cls.repository_baseline_branch(
             repository_root,
             declared_branch=policy_branch,

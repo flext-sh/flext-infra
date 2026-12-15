@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
@@ -117,7 +116,7 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
         """Structural data contract projected from the owning model."""
 
         @property
-        def rewire_directory(self) -> Path:
+        def rewire_directory(self) -> t.Infra.DocumentPath:
             """Repository-relative immutable native rewire artifacts."""
             ...
 
@@ -136,12 +135,12 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
             ...
 
         @property
-        def semantic_plan(self) -> Path | None:
+        def semantic_plan(self) -> t.Infra.DocumentPath | None:
             """Explicit workspace-relative semantic rename artifact."""
             ...
 
         @property
-        def semantic_decisions(self) -> Path | None:
+        def semantic_decisions(self) -> t.Infra.DocumentPath | None:
             """Workspace-relative SemanticRenameSelections JSON input."""
             ...
 

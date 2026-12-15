@@ -26,11 +26,11 @@ from libcst.metadata import (
 
 from flext_infra import FlextInfraSyntaxTree, c, p, t
 from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodBindingChain
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverNestingModuleAliases,
@@ -167,7 +167,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             root_binding = runtime.expression_name(scope, root)
             if not matches and not isinstance(root_binding, p.Infra.RopeAssignedName):
                 return None
-            proof = FlextInfraUtilitiesCodemodBindingChain
+            proof = FlextInfraUtilitiesRopeStructure
             declarations = proof.single_reaching_declarations(
                 self.original,
                 scope,

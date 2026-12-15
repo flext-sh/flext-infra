@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from flext_infra._protocols import FlextInfraProtocolsMiseToolchainBase
@@ -57,7 +56,7 @@ class FlextInfraProtocolsConfigContract:
             ...
 
         @property
-        def historical_evidence_files(self) -> tuple[Path, ...]:
+        def historical_evidence_files(self) -> tuple[t.Infra.DocumentPath, ...]:
             """Exact dated Markdown records preserving observed paths."""
             ...
 

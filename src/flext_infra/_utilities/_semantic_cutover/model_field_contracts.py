@@ -162,7 +162,7 @@ class FlextInfraUtilitiesSemanticModelFieldContracts(
 
     @staticmethod
     def _apply_patch_imports(
-        module: p.Infra.RopePyModule,
+        module: p.Infra.RopeSourceModule,
         source: str,
         pkg: str | None,
         rewriter: _ModelFieldProtocolRewriter,

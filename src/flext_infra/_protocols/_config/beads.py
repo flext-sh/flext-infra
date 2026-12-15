@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
@@ -50,7 +49,7 @@ class FlextInfraProtocolsConfigBeads:
             ...
 
         @property
-        def ownership_command_cwd(self) -> Path | None:
+        def ownership_command_cwd(self) -> t.Infra.DocumentPath | None:
             """Declared city/rig scope of ownership reads."""
             ...
 

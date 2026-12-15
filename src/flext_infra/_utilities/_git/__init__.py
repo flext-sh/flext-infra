@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities._git.mutation_scope import (
         FlextInfraUtilitiesGitMutationScope,
     )
+    from flext_infra._utilities._git.native_sdk import FlextInfraGitNative
     from flext_infra._utilities._git.physical_scope import (
         FlextInfraUtilitiesGitPhysicalScope,
     )
@@ -104,6 +105,7 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraGitNative": ".native_sdk",
     "FlextInfraUtilitiesGitAttestation": ".attestation",
     "FlextInfraUtilitiesGitAttestationEvidence": ".attestation_evidence",
     "FlextInfraUtilitiesGitMutationScope": ".mutation_scope",
@@ -141,6 +143,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesGitignore": ".ignore",
 }
 __all__ = (
+    "FlextInfraGitNative",
     "FlextInfraUtilitiesGitAttestation",
     "FlextInfraUtilitiesGitAttestationEvidence",
     "FlextInfraUtilitiesGitMutationScope",

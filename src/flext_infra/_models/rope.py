@@ -275,27 +275,9 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Member name to shadowing reference mapping"),
         ]
 
-    class SourceBindingCollectorSpec(m.ContractModel):
-        """Execution context one lexical-binding collector pass consumes.
+    class SourceBindingLineScope(m.ContractModel):
+        """Line-scoped options shared by the collector spec and its request."""
 
-        The scalar fields describe the module under inventory. The two
-        injected maps are shared execution state the caller owns: they
-        travel unvalidated by reference so every pass accumulates directly
-        into the caller's inventories instead of pydantic copies.
-        """
-
-        module: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Qualified module name under inventory"),
-        ]
-        provider: Annotated[
-            t.Port[p.Infra.RopeSourceModule],
-            m.Field(description="Native provider elected for the captured source"),
-        ]
-        package: Annotated[
-            str,
-            m.Field(description="Enclosing package name of the module"),
-        ]
         required_line: Annotated[
             int | None,
             m.Field(
@@ -319,6 +301,28 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
                 description="Whether conditional bindings may degrade to unknown",
             ),
         ] = False
+
+    class SourceBindingCollectorSpec(SourceBindingLineScope):
+        """Execution context one lexical-binding collector pass consumes.
+
+        The scalar fields describe the module under inventory. The two
+        injected maps are shared execution state the caller owns: they
+        travel unvalidated by reference so every pass accumulates directly
+        into the caller's inventories instead of pydantic copies.
+        """
+
+        module: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Qualified module name under inventory"),
+        ]
+        provider: Annotated[
+            t.Port[p.Infra.RopeSourceModule],
+            m.Field(description="Native provider elected for the captured source"),
+        ]
+        package: Annotated[
+            str,
+            m.Field(description="Enclosing package name of the module"),
+        ]
         source_owned: Annotated[
             bool,
             m.Field(
@@ -351,7 +355,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             ),
         ]
 
-    class SourceBindingInventoryRequest(m.ContractModel):
+    class SourceBindingInventoryRequest(SourceBindingLineScope):
         """One captured module's request for a lexical-binding inventory."""
 
         project: Annotated[
@@ -373,29 +377,6 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             t.StringConstraints(strip_whitespace=False),
             m.Field(description="Captured module source text"),
         ]
-        required_line: Annotated[
-            int | None,
-            m.Field(
-                ge=1,
-                description="Index only bindings visible at this line when set",
-            ),
-        ] = None
-        required_base_line: Annotated[
-            int | None,
-            m.Field(
-                ge=1,
-                description=(
-                    "Materialize external bases at this declaration line without "
-                    "restricting completed namespace visibility"
-                ),
-            ),
-        ] = None
-        allow_conditional: Annotated[
-            bool,
-            m.Field(
-                description="Whether conditional bindings may degrade to unknown",
-            ),
-        ] = False
 
     class ScopeDefinition(FlextInfraModelsMixins.PositiveLineMixin, m.ContractModel):
         """One semantic scope (def/class) discovered via rope's scope tree.

@@ -35,8 +35,7 @@ from types import FrameType
 
 from flext_cli import u
 
-from flext_infra import p, t
-from flext_infra._utilities import FlextInfraUtilitiesPytest
+from flext_infra import FlextInfraTestRunner, p, t
 
 
 class FlextInfraUtilitiesPytestSuiteStop:
@@ -47,14 +46,14 @@ class FlextInfraUtilitiesPytestSuiteStop:
 
         def __init__(self, *, stop_at_monotonic: float) -> None:
             self.stop_at_monotonic = stop_at_monotonic
-            self.session: t.Infra.Pytest.Session | None = None
+            self.session: t.Infra.TestRunner.Session | None = None
             self.completed_items: set[str] = set()
             self.selected_count = 0
             self.stopping = False
             self.previous_sigint: t.Infra.SignalHandler = signal.SIG_DFL
             self.previous_sigterm: t.Infra.SignalHandler = signal.SIG_DFL
 
-        def pytest_sessionstart(self, session: t.Infra.Pytest.Session) -> None:
+        def pytest_sessionstart(self, session: t.Infra.TestRunner.Session) -> None:
             """Bind the controller session and its graceful wall interruption."""
             self.session = session
             self.previous_sigint = signal.signal(signal.SIGINT, self._interrupt)
@@ -62,7 +61,7 @@ class FlextInfraUtilitiesPytestSuiteStop:
 
         def pytest_keyboard_interrupt(
             self,
-            excinfo: t.Infra.Pytest.ExceptionInfo[BaseException],
+            excinfo: t.Infra.TestRunner.ExceptionInfo[BaseException],
         ) -> None:
             """Keep the announced interruption terminal for the rest of the process."""
             del excinfo
@@ -98,12 +97,14 @@ class FlextInfraUtilitiesPytestSuiteStop:
             self.stopping = True
             raise KeyboardInterrupt
 
-        @FlextInfraUtilitiesPytest.Pytest.hookimpl(trylast=True)
-        def pytest_collection_finish(self, session: t.Infra.Pytest.Session) -> None:
+        @FlextInfraTestRunner.nodes.hookimpl(trylast=True)
+        def pytest_collection_finish(self, session: t.Infra.TestRunner.Session) -> None:
             """Record the selected population before any stop shortens it."""
             self.selected_count = len(session.items)
 
-        def pytest_runtest_logreport(self, report: t.Infra.Pytest.TestReport) -> None:
+        def pytest_runtest_logreport(
+            self, report: t.Infra.TestRunner.TestReport
+        ) -> None:
             """Request the stop once a completed item crosses the instant.
 
             The request is suppressed when this item was the last one still

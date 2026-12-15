@@ -149,7 +149,7 @@ class TestsFlextInfraCodemodGeneratedBoundaryRules:
             ("layer-zero/module_guarded_models", MODULE),
         ],
     )
-    # Why (suite budget): every case runs a native ast-grep scan over a
+    # Why (suite budget): every case runs a native native engine scan over a
     # repository; a loaded host measured 1.05 s against the 2 s ordinary
     # budget.
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

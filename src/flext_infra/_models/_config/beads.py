@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from flext_cli import m
@@ -38,15 +37,15 @@ class FlextInfraModelsConfigBeads:
             m.Field(description="Repository-owned issue prefix"),
         ]
         ownership_command_prefix: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Declared public wrapper for ownership reads"),
         ] = ()
         ownership_command_cwd: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(description="Declared city/rig scope of ownership reads"),
         ] = None
         custom_issue_types: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Repository-owned custom types beyond the Gas City baseline"

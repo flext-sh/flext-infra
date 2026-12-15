@@ -110,7 +110,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         ),
     ] = False
     tooling: Annotated[
-        m.Infra.ToolConfigDocument,
+        t.Port[p.Infra.ToolConfigDocument],
         m.Field(
             description=(
                 "The repository's tooling document, elected once at the runner "
@@ -258,7 +258,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         return report_dir if self.fixture is None else report_dir / phase
 
     @classmethod
-    def _elect_tooling(cls, repository_root: Path) -> m.Infra.ToolConfigDocument:
+    def _elect_tooling(cls, repository_root: Path) -> p.Infra.ToolConfigDocument:
         """Elect the repository's tooling document from its governed YAML layers.
 
         The election always merges the packaged fleet defaults as its base. It
@@ -278,7 +278,7 @@ class FlextInfraPytestRunnerBase(s[int]):
         if tooling.failure:
             msg = f"repository pytest tooling election failed: {tooling.error}"
             raise ValueError(msg)
-        return m.Infra.ToolConfigDocument.model_validate(tooling.value.document)
+        return tooling.value.document
 
     def _deadline_monotonic(
         self, *, execution_mode: c.Infra.PytestExecutionMode

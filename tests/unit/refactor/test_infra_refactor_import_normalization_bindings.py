@@ -152,11 +152,15 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             target,
             "from __future__ import annotations\n"
             "\n"
-            "from .._utilities.helper import DemoHelper\n"
+            "from .._utilities.helper import DemoHelper as Helper\n"
+            "\n"
+            "\n"
+            "def echo(Helper: str) -> str:\n"
+            "    return Helper\n"
             "\n"
             "\n"
             "def run() -> str:\n"
-            "    return DemoHelper.read('lazy-value')\n"
+            "    return Helper.read(echo('lazy-value'))\n"
             "__all__ = ['run']\n",
         )
         target.write_text(normalized, encoding="utf-8")

@@ -39,7 +39,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
-from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesCodemodNative:
@@ -114,23 +113,11 @@ class FlextInfraUtilitiesCodemodNative:
         del snapshot
         return {
             c.Infra.CODEMOD_OWN_PACKAGE_UTILITY: (
-                cls.codemod_module_names_rule(cls.codemod_own_package_names(project))
+                cls.codemod_module_names_rule(
+                    FlextInfraUtilitiesCodegenNamespace.project_package_names(project)
+                )
             ),
         }
-
-    @staticmethod
-    def codemod_own_package_names(project: Path) -> Sequence[str]:
-        """Top-level packages the project owns: its package, tiers, namespaces.
-
-        Returns:
-            The import package names an absolute import of the project uses.
-
-        """
-        return (
-            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
-            *c.Infra.NON_PUBLIC_LAZY_ROOTS,
-            *FlextInfraUtilitiesCodegenNamespace.repository_namespace_packages(project),
-        )
 
     @classmethod
     def codemod_stdlib_module_utilities(
@@ -664,55 +651,6 @@ class FlextInfraUtilitiesCodemodNative:
             yield snapshot
 
     @classmethod
-    def codemod_rule_plan(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        *,
-        rule_ids: Sequence[str] | None = None,
-    ) -> p.Result[p.Infra.CodemodRulePlan]:
-        """Build the sole executable rule plan for check and mutation.
-
-        The caller injects its single repository snapshot. The public workspace
-        composition invokes each repository separately, so generated identities
-        and scopes never merge with a sibling's project plan. A repository is
-        identified by its ``pyproject.toml`` ``[project]`` table; a root without
-        one fails before any rendering reads it.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
-
-        """
-        spec = config.Infra.codegen.ast_grep
-        root = snapshot.workspace_root.resolve()
-        if snapshot.members != (root,):
-            return r[p.Infra.CodemodRulePlan].fail(
-                "codemod rule planning requires one repository-owned snapshot"
-            )
-        if rule_ids is not None:
-            if not rule_ids or any(not rule_id.strip() for rule_id in rule_ids):
-                return r[p.Infra.CodemodRulePlan].fail(
-                    "codemod rule selection requires non-empty exact rule IDs",
-                )
-            if len(frozenset(rule_ids)) != len(rule_ids):
-                return r[p.Infra.CodemodRulePlan].fail(
-                    "duplicate codemod rule IDs in selection",
-                )
-        project = FlextInfraUtilitiesCodemodRules.project_requirements(root)
-        if project.failure:
-            return r[p.Infra.CodemodRulePlan].from_failure(project)
-        catalogs: t.Infra.CodemodCatalogLedger = {}
-        provider = cls.codemod_generated_provider(
-            snapshot, root, spec, rule_ids=rule_ids, catalogs=catalogs
-        )
-        return FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
-            root,
-            {root: provider},
-            rule_ids=rule_ids,
-            snapshot=snapshot,
-            catalogs=catalogs,
-        )
-
-    @classmethod
     def codemod_law_rule_ids(
         cls,
         snapshot: p.Infra.WorkspaceSnapshot,
@@ -792,6 +730,7 @@ class FlextInfraUtilitiesCodemodNative:
                 rule.resource
                 for rule in plan.rules
                 if rule.provider != c.Infra.CODEMOD_GENERATED_PROVIDER
+                and rule.native_contract is None
             )
         )
 
