@@ -1,16 +1,8 @@
-# Release v0.12.8
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.9
 
 ## Scope
 
-- Release version: 0.12.8
+- Release version: 0.12.9
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,20 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-2s5zu work-in-progress save (#3284)
+- chore(wip): flext-ymn7k work-in-progress save (#3282)
+- refactor(models): one line-scope base for the binding inventory requests (flext-we0yy)
+  (#3283)
+- chore(wip): flext-dfpjo work-in-progress (#3280)
+- chore(wip): flext-ze14p work-in-progress save (#3279)
+- perf(infra): resolve the run service only when its group dispatches (flext-sfy14)
+  (#3281)
+- fix(upg): prepare the runtime CLI before cooldown admission (#3278)
+- chore(wip): flext-ze14p work-in-progress save (#3276)
+- chore(release): v0.12.8 (#3275)
+- fix(codemod): normalize imports by native Rope binding identity (#3257)
+- fix(infra): decode strict documents and publish the pytest runner (#3259)
+- fix(refactor): cross-root renames reach every consumer import (#3274)
 - chore(wip): flext-wska0 work-in-progress save (#3273)
 - chore(release): v0.12.7 (#3264)
 - fix(make): align governed members to gitlinks before upg resolves locks (#3263)
