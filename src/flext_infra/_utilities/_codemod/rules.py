@@ -524,6 +524,11 @@ class FlextInfraUtilitiesCodemodRules(
         ]
         scopes = cls._merge_generated_scopes(generated)
         for ruleset in plan.rulesets:
+            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
+                # Rope contracts are the Rope engine's data, never an ast-grep
+                # provider declaration: merging them into the native config
+                # would collide their keys with the sgconfig contract.
+                continue
             cls._project_provider_utilities(
                 ruleset.config.resolve(),
                 native_config,
@@ -538,6 +543,10 @@ class FlextInfraUtilitiesCodemodRules(
                 atomic=False,
             )
         for ruleset in plan.rulesets:
+            if ruleset.config.name != c.Infra.CODEMOD_CONFIG_FILENAME:
+                # The catalog is the ast-grep contract; Rope contracts carry
+                # their own native documents.
+                continue
             cls.codemod_catalog_rules(
                 ruleset.provider, ruleset.config, documents=documents
             ).unwrap()
