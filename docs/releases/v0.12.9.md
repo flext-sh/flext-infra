@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(upg): prepare the runtime CLI before cooldown admission (#3278)
 - chore(wip): flext-ze14p work-in-progress save (#3276)
 - chore(release): v0.12.8 (#3275)
 - fix(codemod): normalize imports by native Rope binding identity (#3257)
