@@ -730,6 +730,7 @@ class FlextInfraUtilitiesCodemodNative:
                 rule.resource
                 for rule in plan.rules
                 if rule.provider != c.Infra.CODEMOD_GENERATED_PROVIDER
+                and rule.native_contract is None
             )
         )
 
