@@ -72,7 +72,7 @@ class FlextInfraCodemodScanCache:
 
         """
         return u.Infra.derivation_cache_lookup(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+            c.Infra.DerivationCache.NATIVE_SCAN,
             cache_key,
             c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
         )
@@ -86,7 +86,7 @@ class FlextInfraCodemodScanCache:
 
         """
         return u.Infra.derivation_cache_store(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+            c.Infra.DerivationCache.NATIVE_SCAN,
             cache_key,
             c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX,
             records,

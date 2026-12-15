@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
     """Check infrastructure constants."""
 
-    AST_GREP_DOCS_URL: ClassVar[str] = "https://ast-grep.github.io/"
     LINT: ClassVar[str] = "lint"
     FORMAT: ClassVar[str] = "format"
     # The one finding the formatter itself must satisfy: a surviving E501
@@ -205,8 +204,8 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 FlextInfraConstantsConfig.GateStage.PUSH,
             ),
             "codemod": (
-                "ast-grep",
-                AST_GREP_DOCS_URL,
+                "Flext Codemod Gate",
+                "internal://flext-infra/codemod",
                 False,
                 True,
                 FlextInfraConstantsConfig.GateStage.PUSH,

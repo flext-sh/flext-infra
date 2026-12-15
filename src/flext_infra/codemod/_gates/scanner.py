@@ -373,7 +373,7 @@ class FlextInfraModGateScanner(FlextInfraModGateFixtures, FlextInfraModGateFindi
             path for path, fragment in fragments.items() if fragment is None
         )
         u.Infra.derivation_cache_report(
-            c.Infra.DerivationCache.AST_GREP_SCAN,
+            c.Infra.DerivationCache.NATIVE_SCAN,
             hits=len(keys) - len(missing),
             misses=len(missing),
         )

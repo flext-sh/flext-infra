@@ -101,11 +101,11 @@ class FlextInfraConstantsRefactor:
         re.MULTILINE,
     )
     """The check report's generated lint line; its count is the repo's lint column."""
-    AST_GREP_ERROR_FINDING_RECEIPT: ClassVar[str] = (
+    CODEMOD_ERROR_FINDING_RECEIPT: ClassVar[str] = (
         "Error: {count} error(s) found in code."
     )
     "Exact first stderr line emitted for error-severity JSONL findings."
-    AST_GREP_ERROR_FINDING_HELP: ClassVar[str] = (
+    CODEMOD_ERROR_FINDING_HELP: ClassVar[str] = (
         "Help: Scan succeeded and found error level diagnostics in the codebase."
     )
     "Exact second stderr line emitted for error-severity JSONL findings."

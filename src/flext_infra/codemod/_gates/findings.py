@@ -29,8 +29,8 @@ class FlextInfraModGateFindings(FlextInfraModGateRunner):
         """
         expected = (
             "\n".join((
-                c.Infra.AST_GREP_ERROR_FINDING_RECEIPT.format(count=errors),
-                c.Infra.AST_GREP_ERROR_FINDING_HELP,
+                c.Infra.CODEMOD_ERROR_FINDING_RECEIPT.format(count=errors),
+                c.Infra.CODEMOD_ERROR_FINDING_HELP,
             ))
             + "\n\n"
         ).encode(c.DEFAULT_ENCODING)
