@@ -185,7 +185,7 @@ class TestsFlextInfraCodemodEngineParity:
     @pytest.mark.parametrize(
         ("ast_grep_rule_id", "rope_contract_id", "sources", "expected"),
         tuple(CASES),
-        ids=tuple(case[0] for case in CASES),
+        ids=tuple(f"{case[0]}--{case[1]}" for case in CASES),
     )
     def test_declared_rule_rewrites_identically_in_both_engines(
         self,
