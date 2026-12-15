@@ -10,10 +10,17 @@ from collections.abc import Callable, Generator, Sequence
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-import flext_infra
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery, _rope
+from rope.base.exceptions import RopeError
+
+from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesGit,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesWorkspaceInventory,
+)
 from flext_infra._utilities._rope import (
+    FlextInfraRopeProject,
     FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeCoreResources,
     FlextInfraUtilitiesRopeRuntime,
@@ -81,7 +88,7 @@ class FlextInfraUtilitiesRopeCore(
             {
                 str(scan_path.relative_to(resolved_root))
                 for project_root in project_roots
-                for dir_name in flext_infra.config.Infra.source_scan.roots
+                for dir_name in config.Infra.source_scan.roots
                 if consumer_root is None or project_root == consumer_root
                 if (scan_path := project_root / dir_name).is_dir()
                 and scan_path.resolve().is_relative_to(resolved_root)
@@ -101,7 +108,7 @@ class FlextInfraUtilitiesRopeCore(
             save_objectdb=False,
             filter_lists=(
                 sorted({
-                    *flext_infra.config.Infra.codegen.source_scan_ignored,
+                    *config.Infra.codegen.source_scan_ignored,
                     *(
                         owner.relative_to(resolved_root).as_posix()
                         for owner in project_roots
@@ -142,9 +149,7 @@ class FlextInfraUtilitiesRopeCore(
         for parent in (resolved, *resolved.parents):
             if not (parent / c.Infra.GITMODULES).exists():
                 continue
-            declarations = (
-                _utilities.FlextInfraUtilitiesGit
-            ).git_submodule_declarations(parent)
+            declarations = FlextInfraUtilitiesGit.git_submodule_declarations(parent)
             if declarations.failure:
                 raise ValueError(declarations.error or "invalid .gitmodules")
             members = tuple(parent / item.path for item in declarations.value)
@@ -161,19 +166,13 @@ class FlextInfraUtilitiesRopeCore(
             roots = (standalone if standalone is not None else resolved,)
         if not include_consumers:
             return roots
-        inputs = (
-            (_utilities.FlextInfraUtilitiesProjectManagedArtifacts)
-            .load_codegen_inputs(roots[0])
-            .unwrap()
-        )
-        consumers = (
-            (_utilities.FlextInfraUtilitiesWorkspaceInventory)
-            .discover_external_consumers(
-                roots[0],
-                inputs,
-            )
-            .unwrap()
-        )
+        inputs = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            roots[0]
+        ).unwrap()
+        consumers = FlextInfraUtilitiesWorkspaceInventory.discover_external_consumers(
+            roots[0],
+            inputs,
+        ).unwrap()
         discovery = FlextInfraUtilitiesProjectDiscovery
         return tuple(
             dict.fromkeys(
@@ -234,7 +233,7 @@ class FlextInfraUtilitiesRopeCore(
         if any(not project.is_relative_to(root) for project in project_roots):
             msg = "Rope declared project root is outside the original authority"
             raise ValueError(msg)
-        files = _rope.FlextInfraRopeProject.OverlayFiles((), source_roots=(root,))
+        files = FlextInfraRopeProject.OverlayFiles((), source_roots=(root,))
         with FlextInfraUtilitiesRopeCore.open_project(
             next(path for path in (root, *root.parents) if path.is_dir()),
             project_roots=project_roots or None,
@@ -243,7 +242,7 @@ class FlextInfraUtilitiesRopeCore(
             election = m.Infra.RopeProjectElection(
                 preferred_import_style=live.get_prefs().imports.preferred_import_style,
                 ignored_resources=tuple(
-                    sorted(flext_infra.config.Infra.codegen.source_scan_ignored)
+                    sorted(config.Infra.codegen.source_scan_ignored)
                 ),
                 source_folders=tuple(
                     sorted(folder.path for folder in live.get_source_folders())
@@ -259,7 +258,7 @@ class FlextInfraUtilitiesRopeCore(
             )
             with (
                 closing(
-                    _rope.FlextInfraRopeProject.from_atomic_reads(
+                    FlextInfraRopeProject.from_atomic_reads(
                         live,
                         election=election,
                         declared_files=declared_files,
@@ -376,7 +375,7 @@ class FlextInfraUtilitiesRopeCore(
             baseline = cls._apply_reducing_steps(
                 rope_project, steps=steps, diagnostics=diagnostics
             )
-        except (_rope.FlextInfraRopeNativeProject.errors.RopeError, TypeError, RuntimeError, ValueError) as exc:
+        except (RopeError, TypeError, RuntimeError, ValueError) as exc:
             return r[int].fail(str(exc), exception=exc)
         return r[int].ok(value=baseline)
 

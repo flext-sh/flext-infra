@@ -9,15 +9,18 @@ from __future__ import annotations
 import configparser
 import fnmatch
 import os
-import re
 import threading
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
+from git import GitCommandError, Repo, Submodule
+
 import flext_infra
-from flext_infra import c, m, p, r
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
+from flext_infra import c, m, p
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitRepo,
+    FlextInfraUtilitiesGitSemanticIdentity,
+)
 
 
 class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
@@ -39,13 +42,13 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[Sequence[Path]]``.
 
         """
-        result = r[Sequence[Path]]
+        result = flext_infra.r[Sequence[Path]]
         if not root.is_dir():
             return result.fail(f"file selection root is not a directory: {root}")
         scope = root.resolve()
         listed = flext_infra.u.Cli.run(
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-            m.Cli.RunRequest(
+            flext_infra.m.Cli.RunRequest(
                 cwd=scope,
                 timeout=c.DEFAULT_TIMEOUT_SECONDS,
                 check=False,
@@ -153,7 +156,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
         """
         resolved_scope = Path(scope_root).resolve()
-        probe = _git.FlextInfraUtilitiesGitSemanticIdentity.git_is_inside_work_tree
+        probe = FlextInfraUtilitiesGitSemanticIdentity.git_is_inside_work_tree
         probed = probe(m.Infra.GitRepoRequest(repo_root=resolved_scope))
         if probed.failure:
             raise OSError(probed.error or "failed to probe Git work tree")
@@ -202,7 +205,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         issues: list[p.Infra.Issue] = []
         for member in members:
             entry = pinned_tree[member]
-            if not isinstance(entry, _git.FlextInfraGitNative.git.Submodule):
+            if not isinstance(entry, Submodule):
                 issues.append(
                     cls._binding_issue(
                         member,
@@ -231,7 +234,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
 
     @staticmethod
     def _binding_state(
-        member: _git.FlextInfraGitNative.git.Repo,
+        member: Repo,
         pinned: str,
         branch: str | None,
     ) -> tuple[str, str, str]:
@@ -252,7 +255,7 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         if observed and observed != pinned:
             try:
                 member.git.merge_base("--is-ancestor", pinned, observed)
-            except _git.FlextInfraGitNative.git.GitCommandError:
+            except GitCommandError:
                 return "member-behind", detail, c.Infra.GateSeverity.ERROR
             return "member-ahead", detail, c.Infra.GateSeverity.ERROR
         if tip not in {"unavailable", pinned}:
@@ -370,141 +373,6 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             cls.git_tracked_repo_relative_paths(repo_root),
         )
 
-    @staticmethod
-    def git_checkout_root(root: Path, *, timeout: int) -> p.Result[Path]:
-        """Return the checkout root without promoting submodules to their parent."""
-        try:
-            top = _git.FlextInfraGitNative.git.Git(root).rev_parse(
-                "--show-toplevel", kill_after_timeout=timeout
-            )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return r[Path].fail_op("git checkout root", exc)
-        return r[Path].ok(Path(top).resolve())
-
-    @staticmethod
-    def git_search_head(
-        root: Path, patterns: Sequence[str], *, ignore_case: bool = False
-    ) -> p.Result[tuple[tuple[Path, int, str], ...]]:
-        """Search literal patterns in committed text without quoting filenames.
-
-        Returns:
-            Matching relative paths, line numbers and text in Git order.
-
-        """
-        matches = tuple[tuple[Path, int, str], ...]
-        flags = ("-i",) if ignore_case else ()
-        try:
-            status, output, error = _git.FlextInfraGitNative.git.Git(root).grep(
-                "-n",
-                "-I",
-                "-z",
-                "--no-color",
-                "--fixed-strings",
-                *flags,
-                *(arg for pattern in patterns for arg in ("-e", pattern)),
-                "HEAD",
-                "--",
-                with_extended_output=True,
-                with_exceptions=False,
-                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
-            )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return r[matches].fail_op("git grep HEAD", exc)
-        if status not in {0, 1} or error:
-            return r[matches].fail(error or f"{root}: committed search failed")
-        rows: list[tuple[Path, int, str]] = []
-        record = re.compile(r"HEAD:([^\0]+)\0([0-9]+)\0([^\n]*)(?:\n|$)")
-        offset = 0
-        while offset < len(output):
-            found = record.match(output, offset)
-            if found is None:
-                return r[matches].fail(f"{root}: invalid Git search record")
-            name, line, content = found.groups()
-            rows.append((Path(name), int(line), content))
-            offset = found.end()
-        return r[matches].ok(tuple(rows))
-
-    @staticmethod
-    def git_tracked_text_paths(root: Path) -> p.Result[frozenset[str]]:
-        """Use Git attributes and content to identify nonempty text files.
-
-        Returns:
-            Literal paths, including an empty set when grep finds no matches.
-
-        """
-        try:
-            status, output, error = _git.FlextInfraGitNative.git.Git(root).grep(
-                "-I",
-                "-l",
-                "-z",
-                "-e",
-                "",
-                "--",
-                with_extended_output=True,
-                with_exceptions=False,
-                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
-            )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return r[frozenset[str]].fail_op("git grep text classification", exc)
-        if status not in {0, 1} or error.strip():
-            return r[frozenset[str]].fail(
-                f"git grep text classification failed (exit {status}): "
-                f"{error or output}",
-            )
-        return r[frozenset[str]].ok(frozenset(output.split("\0")) - {""})
-
-    @staticmethod
-    def _source_listing(repository: Path, timeout: int | None = None) -> str:
-        """Return the raw tracked and unpublished Git source listing."""
-        return _git.FlextInfraGitNative.git.Git(repository).ls_files(
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "-z",
-            strip_newline_in_stdout=False,
-            kill_after_timeout=timeout,
-        )
-
-    @classmethod
-    def git_source_inventory(
-        cls, root: Path, *, timeout: int
-    ) -> p.Result[tuple[str, str]]:
-        """Capture a source listing and its lossless worktree status.
-
-        Returns:
-            NUL-delimited paths and porcelain v1 records in Git order.
-
-        """
-        try:
-            listed = cls._source_listing(root, timeout)
-            git = _git.FlextInfraGitNative.git.Git(root)
-            with git.custom_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO):
-                status = git.status(
-                    "--porcelain=v1",
-                    "-z",
-                    "--untracked-files=all",
-                    kill_after_timeout=timeout,
-                )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return r[tuple[str, str]].fail_op("git source inventory", exc)
-        return r[tuple[str, str]].ok((listed, status))
-
     @classmethod
     def git_source_scope_paths(cls, scope_root: Path) -> tuple[Path, ...] | None:
         """Inventory tracked and unpublished source paths without following links.
@@ -521,7 +389,13 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
         if root is None:
             return None
         repository = Path(root)
-        output = cls._source_listing(repository)
+        output = cls._repo(repository).git.ls_files(
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            strip_newline_in_stdout=False,
+        )
         scope = scope_root.resolve()
         if not scope.is_relative_to(repository):
             return ()

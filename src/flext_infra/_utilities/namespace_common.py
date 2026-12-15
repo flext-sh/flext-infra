@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraUtilitiesRefactorNamespaceCommon:
@@ -54,7 +54,7 @@ class FlextInfraUtilitiesRefactorNamespaceCommon:
         """
         if not imports:
             return list(lines)
-        insert_idx = _rope.FlextInfraUtilitiesRopeSource.find_import_insert_position(
+        insert_idx = FlextInfraUtilitiesRopeSource.find_import_insert_position(
             lines,
             past_existing=False,
         )

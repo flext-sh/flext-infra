@@ -11,12 +11,13 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from flext_cli import u
+from git import GitCommandError
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import _git
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitMutationScope,
     FlextInfraUtilitiesGitStateTrees,
+    FlextInfraUtilitiesGitWorktreeIO,
 )
 
 
@@ -108,7 +109,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
         for file in snapshot.files:
             if file.mode == c.Infra.GIT_GITLINK_MODE_TEXT:
                 continue
-            with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
+            with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
                 cls._state_file_bytes(snapshot.repo_root / file.path),
             ) as stream:
                 oid = repo.git.hash_object("-w", "--stdin", istream=stream)
@@ -127,7 +128,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
         retained_parents = tuple(
             part for oid in snapshot.retained_commits for part in ("-p", oid)
         )
-        with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
+        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
             snapshot.model_dump_json().encode(c.DEFAULT_ENCODING),
         ) as stream:
             worktree_commit = repo.git.commit_tree(
@@ -166,11 +167,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
         """
         try:
             checkpoint = cls._state_checkpoint(snapshot, checkpoint_ref)
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return r[p.Infra.GitWorktreeStateCheckpoint].fail(str(exc), exception=exc)
         return r[p.Infra.GitWorktreeStateCheckpoint].ok(checkpoint)
 
@@ -218,11 +215,7 @@ class FlextInfraUtilitiesGitStateCheckpoint(FlextInfraUtilitiesGitStateTrees):
         """
         try:
             cls._state_verify_saved(checkpoint, destination_root, saved_commit)
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 

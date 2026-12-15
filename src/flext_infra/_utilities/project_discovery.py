@@ -12,11 +12,12 @@ from operator import attrgetter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import _utilities, c, m
+from flext_infra import c, config, m
 from flext_infra._utilities import (
+    FlextInfraUtilitiesGit,
     FlextInfraUtilitiesIterationDirectory,
     FlextInfraUtilitiesProject,
+    FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesRuntimeOwner,
 )
 
@@ -39,7 +40,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         declared = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_policy(
                 repository_root,
             )
@@ -50,7 +51,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             declared
             if declared is not None
             else m.Infra.RefactorConfigSpec(
-                project_scan_dirs=flext_infra.config.Infra.source_scan.roots
+                project_scan_dirs=config.Infra.source_scan.roots
             )
         )
 
@@ -82,7 +83,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             ValueError: If ``declared.failure``.
 
         """
-        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
             repository_root,
             source_project=source_project,
         )
@@ -111,6 +112,25 @@ class FlextInfraUtilitiesProjectDiscovery(
             (c for c in candidates if c != resolved_repository_root),
             key=configured_key,
         )
+
+    @staticmethod
+    def repository_namespace_packages(
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> Sequence[str]:
+        """Read independent repository packages from their typed declaration.
+
+        Returns:
+            Explicit namespace packages, never directories inferred from layout.
+
+        """
+        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        declaration = artifacts.load_repository_declaration_inputs(
+            project_root, source_project=source_project
+        ).unwrap()
+        project = declaration.spec.project
+        return () if project is None else project.repository_namespace_packages
 
     @classmethod
     def discover_rope_project_roots(
@@ -142,7 +162,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         resolved_root = repository_root.resolve()
-        declarations = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declarations = FlextInfraUtilitiesGit.git_submodule_declarations(
             resolved_root,
             source_project=source_project,
         )
@@ -197,7 +217,7 @@ class FlextInfraUtilitiesProjectDiscovery(
             True when the path is inside a directory below a scenario data root.
 
         """
-        roots = flext_infra.config.Infra.codegen.exclusions.scenario_data_roots
+        roots = config.Infra.codegen.exclusions.scenario_data_roots
         return any(
             relative.is_relative_to(root) and len(relative.relative_to(root).parts) > 1
             for root in map(Path, roots)
@@ -297,10 +317,10 @@ class FlextInfraUtilitiesProjectDiscovery(
         ):
             return []
         effective_skip = (
-            frozenset(flext_infra.config.Infra.codegen.analysis_excluded_dirs)
+            frozenset(config.Infra.codegen.analysis_excluded_dirs)
             if skip_dirs is None
             else skip_dirs
-        ) | frozenset(flext_infra.config.Infra.codegen.source_scan_ignored)
+        ) | frozenset(config.Infra.codegen.source_scan_ignored)
         nonparticipants = cls.repository_nonparticipant_paths(
             project_dir, source_project=source_project
         )
@@ -427,8 +447,8 @@ class FlextInfraUtilitiesProjectDiscovery(
             The analysis-excluded and source-scan-ignored directory names.
 
         """
-        return frozenset(flext_infra.config.Infra.codegen.analysis_excluded_dirs) | frozenset(
-            flext_infra.config.Infra.codegen.source_scan_ignored
+        return frozenset(config.Infra.codegen.analysis_excluded_dirs) | frozenset(
+            config.Infra.codegen.source_scan_ignored
         )
 
     @classmethod
@@ -637,7 +657,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         owned_artifacts = (
             frozenset[str](
                 artifact.name
-                for artifact in flext_infra.config.Infra.codegen.artifacts
+                for artifact in config.Infra.codegen.artifacts
                 if artifact.retired_typing_root
             )
             if owned_path_admission
@@ -708,21 +728,21 @@ class FlextInfraUtilitiesProjectDiscovery(
         retired_roots = (
             frozenset[Path](
                 directory / artifact.name
-                for artifact in flext_infra.config.Infra.codegen.artifacts
+                for artifact in config.Infra.codegen.artifacts
                 if artifact.retired_typing_root
             )
             if owned_path_admission
             else frozenset[Path]()
         )
         owned_roots = (
-            frozenset[Path](directory / root for root in flext_infra.config.Infra.source_scan.roots)
+            frozenset[Path](directory / root for root in config.Infra.source_scan.roots)
             | retired_roots
             if owned_path_admission
             else frozenset[Path]()
         )
         artifact_boundaries = frozenset(
             artifact.name
-            for artifact in flext_infra.config.Infra.codegen.artifacts
+            for artifact in config.Infra.codegen.artifacts
             if artifact.source_scan_ignore and not artifact.retired_typing_root
         ) | {c.Infra.GIT_DIR}
         source_paths = (
@@ -763,7 +783,7 @@ class FlextInfraUtilitiesProjectDiscovery(
                     or any((parent / name).is_relative_to(root) for root in owned_roots)
                     or any(
                         (parent / name).is_relative_to(directory / root)
-                        for root in flext_infra.config.Infra.source_scan.roots
+                        for root in config.Infra.source_scan.roots
                     )
                 )
                 and (
@@ -826,9 +846,7 @@ class FlextInfraUtilitiesProjectDiscovery(
 
         """
         try:
-            source_paths = (_utilities.FlextInfraUtilitiesGit).git_source_scope_paths(
-                directory
-            )
+            source_paths = FlextInfraUtilitiesGit.git_source_scope_paths(directory)
         except OSError as error:
             error.add_note(f"Python source discovery scope: {directory}")
             raise

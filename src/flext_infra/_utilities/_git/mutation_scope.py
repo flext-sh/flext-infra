@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from git import GitError
+
 from flext_infra import m, p, r
-from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
 
 
 class FlextInfraUtilitiesGitMutationScope:
@@ -27,10 +29,10 @@ class FlextInfraUtilitiesGitMutationScope:
 
         """
         try:
-            root, git_dir = _git.FlextInfraUtilitiesGitPhysicalScope.scope_paths(
+            root, git_dir = FlextInfraUtilitiesGitPhysicalScope.scope_paths(
                 request.repo_root
             )
-        except (_git.FlextInfraGitNative.git.GitError, OSError, ValueError) as exc:
+        except (GitError, OSError, ValueError) as exc:
             return r.fail(str(exc), exception=exc)
         return r.ok(m.Infra.GitMutationScope(root=root, git_dir=git_dir))
 
@@ -47,8 +49,8 @@ class FlextInfraUtilitiesGitMutationScope:
 
         """
         try:
-            lock_path = _git.FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
-        except (_git.FlextInfraGitNative.git.GitError, OSError, ValueError) as exc:
+            lock_path = FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
+        except (GitError, OSError, ValueError) as exc:
             return r.fail(str(exc), exception=exc)
         return r.ok(lock_path)
 

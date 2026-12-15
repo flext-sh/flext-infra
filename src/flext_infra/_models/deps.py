@@ -18,9 +18,11 @@ from flext_infra._models import (
     FlextInfraModelsDepsToolConfig,
     FlextInfraModelsMixins,
     FlextInfraModelsWorkspace,
-    _config,
 )
-from flext_infra._models._config import FlextInfraModelsConfigArtifact
+from flext_infra._models._config import (
+    FlextInfraModelsConfigArtifact,
+    FlextInfraModelsConfigRepository,
+)
 
 GitSourceUrlPrefixField = Annotated[
     t.NonEmptyStr | None,
@@ -475,9 +477,9 @@ class FlextInfraModelsDeps(
                 The validated project-relative hook path.
 
             """
-            return (
-                _config.FlextInfraModelsConfigRepository
-            ).validated_hatch_build_hook_path(value)
+            return FlextInfraModelsConfigRepository.validated_hatch_build_hook_path(
+                value
+            )
 
     class PyprojectAnalyzerContext(m.ContractModel):
         """Placement and Python roots of one pyproject the analyzer phases conform.

@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import _utilities, c
+from flext_infra import c
+from flext_infra._utilities import FlextInfraUtilitiesBase
 from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedWorkspace
 
 if TYPE_CHECKING:
@@ -114,7 +115,7 @@ class FlextInfraUtilitiesPromotedInvocation(FlextInfraUtilitiesPromotedWorkspace
         """
         if param.name == c.Infra.PromotedSelector.WHAT:
             return command.what
-        return _utilities.FlextInfraUtilitiesBase.env_value(param.name, param.default)
+        return FlextInfraUtilitiesBase.env_value(param.name, param.default)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesPromotedInvocation"]

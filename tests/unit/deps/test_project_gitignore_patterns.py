@@ -9,9 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraProjectGitignorePatterns:
@@ -25,7 +26,7 @@ class TestsFlextInfraProjectGitignorePatterns:
             (root / "config" / name).write_text(body, encoding="utf-8")
         return root
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_declared_patterns_render_as_one_project_section(
         self,
         tmp_path: Path,
@@ -57,7 +58,7 @@ class TestsFlextInfraProjectGitignorePatterns:
         )
         tm.that("!mcp/generated/.gitkeep" in text[section:], truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_patterns_compose_across_documents_without_duplicates(
         self,
         tmp_path: Path,
@@ -80,7 +81,46 @@ class TestsFlextInfraProjectGitignorePatterns:
         patterns = tm.ok(resolved).artifacts.Gitignore.patterns
         tm.that(sorted(patterns) == [".dcache/", ".serena/", "logs/"], truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_only_document_input_decodes_pattern_and_block_lists(
+        self, tmp_path: Path
+    ) -> None:
+        """Document decoding admits lists; strict Python validation rejects them."""
+        root = self._project(tmp_path / "project", {})
+        payload: t.JsonDict = {
+            "patterns": [".dcache/"],
+            "preserved_blocks": [
+                {
+                    "begin": "# BEGIN external projection",
+                    "end": "# END external projection",
+                }
+            ],
+        }
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / "config" / "tooling.yaml",
+                {"ManagedArtifacts": {"Gitignore": payload}},
+            )
+        )
+        gitignore = tm.ok(
+            u.Infra.load_project_managed_artifacts(root)
+        ).artifacts.Gitignore
+        tm.that(gitignore.patterns, eq=(".dcache/",))
+        tm.that(
+            gitignore.preserved_blocks,
+            eq=(
+                m.Infra.ProjectGitignorePreservedBlock(
+                    begin="# BEGIN external projection",
+                    end="# END external projection",
+                ),
+            ),
+        )
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError) as rejected:
+            _ = m.Infra.ProjectGitignoreConfig.model_validate(payload, strict=True)
+        for field in ("patterns", "preserved_blocks"):
+            tm.that(str(rejected.value), has=field)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_absent_declaration_adds_no_section(self, tmp_path: Path) -> None:
         """Test absent declaration adds no section."""
         root = self._project(
@@ -99,7 +139,7 @@ class TestsFlextInfraProjectGitignorePatterns:
             c.Infra.GITIGNORE_PROJECT_SECTION_NAME not in tm.ok(rendered), truth=True
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_empty_pattern_is_rejected(self, tmp_path: Path) -> None:
         """Test empty pattern is rejected."""
         root = self._project(
@@ -131,7 +171,7 @@ class TestsFlextInfraProjectGitignorePatterns:
             },
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_block_survives_render_with_original_bytes(
         self,
         tmp_path: Path,
@@ -182,7 +222,7 @@ class TestsFlextInfraProjectGitignorePatterns:
         )
         tm.that(second.encode() == first.encode(), truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_policy_survives_preserved_negation(self, tmp_path: Path) -> None:
         """Git enforces local-artifact policy after retaining an external whitelist."""
         root = self._external_project(tmp_path / "project")
@@ -243,8 +283,8 @@ class TestsFlextInfraProjectGitignorePatterns:
         )
         tm.that(repeated, eq=rendered)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "current",
         [
             "# BEGIN external projection\n/only-start\n",
@@ -279,7 +319,7 @@ class TestsFlextInfraProjectGitignorePatterns:
             truth=True,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_external_block_is_not_retained(self, tmp_path: Path) -> None:
         """Only the project's typed configuration delegates block ownership."""
         root = self._project(
@@ -302,7 +342,7 @@ class TestsFlextInfraProjectGitignorePatterns:
 
         tm.that("# BEGIN external projection" not in rendered, truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_overlapping_declared_blocks_fail(self, tmp_path: Path) -> None:
         """Nested ownership regions are ambiguous and cannot be composed."""
         root = self._project(
@@ -329,7 +369,7 @@ class TestsFlextInfraProjectGitignorePatterns:
 
         tm.that(result.failure, truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_distinct_prefix_markers_preserve_both_blocks(
         self,
         tmp_path: Path,
@@ -375,7 +415,7 @@ class TestsFlextInfraProjectGitignorePatterns:
         )
         tm.that(second == first, truth=True)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_comment_mentioning_marker_is_not_a_delimiter(
         self,
         tmp_path: Path,
@@ -405,7 +445,7 @@ class TestsFlextInfraProjectGitignorePatterns:
             truth=True,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_block_declaration_fails(self, tmp_path: Path) -> None:
         """Two project config documents cannot claim the same external marker."""
         root = self._project(

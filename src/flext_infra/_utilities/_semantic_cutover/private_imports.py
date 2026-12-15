@@ -10,8 +10,16 @@ import ast
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import _utilities, m, p, r, t
-from flext_infra._utilities import _rope
+from flext_infra import m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesImportLaw,
+    FlextInfraUtilitiesPrivateImportAncestry,
+    FlextInfraUtilitiesPrivateImportFacades,
+    FlextInfraUtilitiesPrivateImportValidation,
+    FlextInfraUtilitiesProjectDiscovery,
+)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverPrivateImportCst,
@@ -98,7 +106,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             Facades required outside a ``TYPE_CHECKING`` boundary.
 
         """
-        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
         runtime_aliases: set[str] = set()
         for node in ast.walk(tree):
             if not isinstance(node, ast.ImportFrom) or node.module is None:
@@ -124,7 +132,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             if not isinstance(statement, ast.ImportFrom) or statement.level:
                 continue
             if (
-                _utilities.FlextInfraUtilitiesPrivateImportFacades.private_owner(
+                FlextInfraUtilitiesPrivateImportFacades.private_owner(
                     statement.module or "",
                 )
                 is not None
@@ -165,28 +173,22 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         ] = ({}, {}, {})
         if not cross_owner_statements:
             return facades, bindings
-        discovery_sources = (
-            _utilities.FlextInfraUtilitiesPrivateImportFacades
-        ).reachable_sources(
-            _utilities.FlextInfraUtilitiesPrivateImportFacades.source_modules(sources),
+        discovery_sources = FlextInfraUtilitiesPrivateImportFacades.reachable_sources(
+            FlextInfraUtilitiesPrivateImportFacades.source_modules(sources),
             cross_owner_statements,
         )
         export_bindings, declared_exports = (
-            _utilities.FlextInfraUtilitiesPrivateImportFacades.declared_exports(
+            FlextInfraUtilitiesPrivateImportFacades.declared_exports(
                 discovery_sources,
                 project=project,
             )
         )
         return (
-            (_utilities.FlextInfraUtilitiesPrivateImportFacades).discover(
-                discovery_sources
-            ),
+            FlextInfraUtilitiesPrivateImportFacades.discover(discovery_sources),
             (
                 export_bindings,
                 declared_exports,
-                (_utilities.FlextInfraUtilitiesPrivateImportAncestry).class_bases(
-                    discovery_sources
-                ),
+                FlextInfraUtilitiesPrivateImportAncestry.class_bases(discovery_sources),
             ),
         )
 
@@ -212,10 +214,10 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
 
         """
         export_bindings, _declared_exports, class_bases = bindings
-        return _utilities.FlextInfraUtilitiesPrivateImportFacades.facade_alias_binding(
+        return FlextInfraUtilitiesPrivateImportFacades.facade_alias_binding(
             owners=facades.get(package, ()),
             alias=imported.asname,
-        ) or _utilities.FlextInfraUtilitiesPrivateImportFacades.public_reference(
+        ) or FlextInfraUtilitiesPrivateImportFacades.public_reference(
             owners=facades.get(package, ()),
             package=package,
             qualified=qualified,
@@ -242,7 +244,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             inside the same namespace.
 
         """
-        namespace = _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
             file_path.parent,
             project_root=root,
         )
@@ -257,13 +259,13 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             "",
         )
         family = (
-            _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
+            FlextInfraUtilitiesCodegenNamespace.facade_family_of_directory(
                 private_directory,
             )
             if private_directory
             else None
         )
-        consumer = _utilities.FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
+        consumer = FlextInfraUtilitiesCodegenNamespace.facade_family_of_file(
             file_path.name,
         )
         return family is not None and family == consumer
@@ -287,16 +289,16 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             modules of the same namespace.
 
         """
-        namespace = _utilities.FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
             file_path.parent,
             project_root=root,
         )
         if not namespace or not private_module.startswith(f"{namespace}."):
             return False
-        consumer = _utilities.FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+        consumer = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
             file_path, project_root=root
         )
-        role = _utilities.FlextInfraUtilitiesImportLaw.import_module_role
+        role = FlextInfraUtilitiesImportLaw.import_module_role
         return (
             role(consumer, namespace=namespace) == "layer0"
             and role(private_module, namespace=namespace) == "layer0"
@@ -360,7 +362,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             if not isinstance(statement, ast.ImportFrom) or statement.level:
                 continue
             private_module = statement.module or ""
-            package = _utilities.FlextInfraUtilitiesPrivateImportFacades.private_owner(
+            package = FlextInfraUtilitiesPrivateImportFacades.private_owner(
                 private_module,
             )
             if package is None:
@@ -375,11 +377,11 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                     raise ValueError(msg)
                 qualified = f"{private_module}.{imported.name}"
                 declared = (
-                    _utilities.FlextInfraUtilitiesPrivateImportFacades
-                ).declared_public_reference(
-                    qualified,
-                    export_bindings,
-                    declared_exports,
+                    FlextInfraUtilitiesPrivateImportFacades.declared_public_reference(
+                        qualified,
+                        export_bindings,
+                        declared_exports,
+                    )
                 )
                 if declared is not None:
                     direct_specs.setdefault(file_path, {})[qualified] = declared
@@ -553,9 +555,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
                 raise ValueError(msg)
             removals.setdefault(private_module, set()).add(symbol)
         for facade_alias, package in public_imports.items():
-            public_root_name = (
-                _utilities.FlextInfraUtilitiesPrivateImportFacades
-            ).public_root_name(
+            public_root_name = FlextInfraUtilitiesPrivateImportFacades.public_root_name(
                 owners=facades.get(package, ()),
                 facade_alias=facade_alias,
             )
@@ -586,7 +586,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
             for module in removals.keys() | obsolete_imports.keys()
         }
         for facade_alias, package in public_imports.items():
-            _utilities.FlextInfraUtilitiesPrivateImportFacades.require_unshadowed_alias(
+            FlextInfraUtilitiesPrivateImportFacades.require_unshadowed_alias(
                 tree,
                 package,
                 facade_alias,
@@ -601,9 +601,7 @@ class FlextInfraUtilitiesSemanticCutoverPrivateImports(
         for qualified in direct_specs:
             module, _, name = qualified.rpartition(".")
             all_removals.setdefault(module, set()).add(name)
-        (
-            _utilities.FlextInfraUtilitiesPrivateImportValidation
-        ).require_zero_private_import_residue(
+        FlextInfraUtilitiesPrivateImportValidation.require_zero_private_import_residue(
             rewritten,
             file_path=file_path,
             plan=plan,

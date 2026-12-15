@@ -12,10 +12,13 @@ from stat import S_IMODE
 from typing import TYPE_CHECKING
 
 from flext_cli import u
+from git import GitCommandError
 
 from flext_infra import c, p, r
-from flext_infra._utilities import _git
-from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeStatus
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitWorktreeIO,
+    FlextInfraUtilitiesGitWorktreeStatus,
+)
 
 if TYPE_CHECKING:
     from git import Repo
@@ -68,7 +71,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 str(worktree_root),
                 head_result.value,
             ])
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[str].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[str].fail(f"failed to add detached worktree: {exc}", exception=exc)
@@ -135,7 +138,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
         try:
             repo = cls._repo(source_root)
             untracked = repo.git.ls_files("--others", "--exclude-standard", "-z")
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[bool].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[bool].fail(f"failed to list untracked files: {exc}", exception=exc)
@@ -186,7 +189,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
                 excluded,
                 pathspecs,
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[bool].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[bool].fail(f"failed to copy worktree state: {exc}", exception=exc)
@@ -358,9 +361,7 @@ class FlextInfraUtilitiesGitWorktreeMaterialization(
             for patch_bytes, layer in zip(patches, ((), ("--cached",)), strict=True):
                 if not patch_bytes:
                     continue
-                with (_git.FlextInfraUtilitiesGitWorktreeIO).git_stdin(
-                    patch_bytes
-                ) as istream:
+                with FlextInfraUtilitiesGitWorktreeIO.git_stdin(patch_bytes) as istream:
                     worktree_repo.git.apply(
                         *layer,
                         *(("--check",) if check else ()),

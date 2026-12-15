@@ -250,8 +250,6 @@ class FlextInfraModelsCensus:
             description="Script references supporting this candidate",
         )
 
-        test_reference_sites: tuple[FlextInfraModelsCensus.ReferenceSite, ...] = ()
-
     class Violation(
         FlextInfraModelsMixins.ProjectNameMixin, FlextInfraModelsBase.FrozenArbitrary
     ):
@@ -404,6 +402,14 @@ class FlextInfraModelsCensus:
             FlextInfraModelsCensus.ReferenceSite,
             ...,
         ] = m.Field(default_factory=tuple, description="Reference sites using form")
+        file_path: Annotated[
+            Path | None,
+            m.Field(description="Declaring source file, when the row names one"),
+        ] = None
+        line: Annotated[
+            t.NonNegativeInt,
+            m.Field(description="Declaration line, zero when unknown"),
+        ] = 0
         fixable: Annotated[
             bool, m.Field(description="Whether the existing owner can cure it")
         ] = False

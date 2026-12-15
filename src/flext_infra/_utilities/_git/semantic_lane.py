@@ -12,7 +12,12 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 
 from flext_infra import c, m, r
-from flext_infra._utilities import _git
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitSemanticPaths,
+    FlextInfraUtilitiesGitSemanticPublish,
+    FlextInfraUtilitiesGitSemanticRefs,
+    FlextInfraUtilitiesGitWorktreeStatus,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,7 +37,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root = request.repo_root
-        status = _git.FlextInfraUtilitiesGitWorktreeStatus.git_status(
+        status = FlextInfraUtilitiesGitWorktreeStatus.git_status(
             m.Infra.GitStatusRequest(repo_root=root)
         )
         if status.failure:
@@ -42,7 +47,7 @@ class FlextInfraUtilitiesGitSemanticLane:
                 f"lane {request.branch} requires a clean checkout: {root}\n"
                 f"{status.value.porcelain}",
             )
-        current = _git.FlextInfraUtilitiesGitSemanticRefs.git_current_branch(
+        current = FlextInfraUtilitiesGitSemanticRefs.git_current_branch(
             m.Infra.GitRepoRequest(repo_root=root)
         )
         if current.failure:
@@ -172,7 +177,7 @@ class FlextInfraUtilitiesGitSemanticLane:
             ).map(lambda _: True)
         if switched.failure:
             return switched
-        merged = _git.FlextInfraUtilitiesGitSemanticPublish.git_merge_no_edit(
+        merged = FlextInfraUtilitiesGitSemanticPublish.git_merge_no_edit(
             m.Infra.GitCommitishRequest(repo_root=root, commitish=request.base),
         )
         if merged.success:
@@ -198,7 +203,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root = request.repo_root
-        listed = _git.FlextInfraUtilitiesGitSemanticPublish.git_conflicted_paths(
+        listed = FlextInfraUtilitiesGitSemanticPublish.git_conflicted_paths(
             m.Infra.GitRepoRequest(repo_root=root),
         )
         if listed.failure:
@@ -219,8 +224,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         ).map(lambda output: output.stdout.strip())
         if attributes.failure:
             return r[bool].from_failure(attributes)
-        fields = attributes.value.split("\0")
-        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=False))
+        fields = attributes.value.removesuffix("\0").split("\0")
+        if len(fields) % 3:
+            return r[bool].fail("incomplete git check-attr record")
+        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
         regenerated = {
             path
             for path in conflicted
@@ -237,12 +244,10 @@ class FlextInfraUtilitiesGitSemanticLane:
             )
         paths = m.Infra.GitPathsRequest(repo_root=root, paths=conflicted)
         return (
-            _git.FlextInfraUtilitiesGitSemanticPublish
+            FlextInfraUtilitiesGitSemanticPublish
             .git_checkout_theirs(paths)
             .flat_map(
-                lambda _taken: (
-                    _git.FlextInfraUtilitiesGitSemanticPublish
-                ).git_merge_conclude(
+                lambda _taken: FlextInfraUtilitiesGitSemanticPublish.git_merge_conclude(
                     paths,
                 ),
             )
@@ -258,7 +263,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
         """
         root = request.repo_root
-        status = _git.FlextInfraUtilitiesGitWorktreeStatus.git_status(
+        status = FlextInfraUtilitiesGitWorktreeStatus.git_status(
             m.Infra.GitStatusRequest(repo_root=root)
         )
         if status.failure:
@@ -272,12 +277,12 @@ class FlextInfraUtilitiesGitSemanticLane:
         )
         if not produced:
             return r[bool].ok(value=True)
-        staged = _git.FlextInfraUtilitiesGitSemanticPaths.git_add_paths(
+        staged = FlextInfraUtilitiesGitSemanticPaths.git_add_paths(
             m.Infra.GitPathsRequest(repo_root=root, paths=produced),
         )
         if staged.failure:
             return r[bool].from_failure(staged)
-        return _git.FlextInfraUtilitiesGitSemanticPaths.git_commit(
+        return FlextInfraUtilitiesGitSemanticPaths.git_commit(
             m.Infra.GitCommitRequest(repo_root=root, message=request.subject),
         ).map(lambda _report: True)
 
@@ -302,7 +307,7 @@ class FlextInfraUtilitiesGitSemanticLane:
                 f"pull request body {request.body_file} has {len(body.value)} "
                 f"characters; GitHub accepts {c.Infra.GH_PULL_REQUEST_BODY_MAX_CHARS}",
             )
-        pushed = _git.FlextInfraUtilitiesGitSemanticPublish.git_push_upstream(
+        pushed = FlextInfraUtilitiesGitSemanticPublish.git_push_upstream(
             m.Infra.GitPushRequest(repo_root=root, branch=branch),
         )
         if pushed.failure:

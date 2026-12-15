@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar
 
-from flext_infra import FlextInfraTestRunner, _utilities, c, p, t, u
+from flext_infra import c, p, t, u
 from flext_infra.validate._pytest_runner import FlextInfraPytestRunnerBase
 from flext_infra.workspace import FlextInfraWorkspaceEnvironmentProvenance
 
@@ -411,9 +411,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         if selection_plan is not None:
             manifest_args = (
                 "-p",
-                FlextInfraTestRunner.pytest_plugin_name(
-                    _utilities.FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-                ),
+                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 (
                     f"{c.Infra.PYTEST_SELECTED_COLLECTION_OPTION}="
                     f"{selection_plan.manifest_path}"
@@ -424,9 +422,7 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
         ):
             manifest_args = (
                 "-p",
-                FlextInfraTestRunner.pytest_plugin_name(
-                    _utilities.FlextInfraUtilitiesPytestPlugin.pytest_addoption.__module__
-                ),
+                u.Infra.pytest_plugin_name(u.Infra.pytest_addoption.__module__),
                 (
                     f"{c.Infra.PYTEST_COLLECTION_MANIFEST_OPTION}="
                     f"{report_dir / 'testmon-inventory.json'}"
@@ -488,11 +484,8 @@ class FlextInfraPytestRunnerCommand(FlextInfraPytestRunnerBase):
 
         """
         pytest = self.pytest_policy()
-        workers = (
-            c.ParserBooleanToken.ZERO
-            if serialize
-            else str(self.parallel_worker_budget(pytest))
-        )
+        budget = self.parallel_worker_budget(pytest)
+        workers = c.ParserBooleanToken.ZERO if serialize or budget == 1 else str(budget)
         return self._suite_argv(
             report_dir,
             limits=self._bounded_limits(

@@ -12,13 +12,13 @@ from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
 
-import flext_infra
 from flext_infra import (
     c,
     deps as dependency_services,
     m,
     p,
     r,
+    settings,
     u,
     workspace as workspace_services,
 )
@@ -898,8 +898,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             # superproject root for a submodule and the checkout's own root
             # otherwise.
             "environment_dir": u.Infra.runtime_environment_dir(
-                root,
-                runtime_root=(flext_infra.settings).fetch_global().Infra.runtime_root,
+                root, runtime_root=settings.fetch_global().Infra.runtime_root
             ),
             "planned_sources": {
                 plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
@@ -1206,10 +1205,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ).resolve_tooling_context(
             m.Infra.ToolingContextRequest(
                 environment_dir=u.Infra.runtime_environment_dir(
-                    root,
-                    runtime_root=(flext_infra.settings)
-                    .fetch_global()
-                    .Infra.runtime_root,
+                    root, runtime_root=settings.fetch_global().Infra.runtime_root
                 ),
                 planned_sources={},
                 project_name=target.repository.distribution,
@@ -1648,7 +1644,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             if (
                 profile not in entry.profiles
                 or (entry.requires_release_protocol and not target.publishes_release)
-                or not self._maintenance_enabled(render_inputs, entry)
                 or not u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             ):
                 if managed.policy != c.Infra.MANAGED_FILE_POLICY_FULL:
@@ -1681,18 +1676,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 u.Infra.codegen_raise_failure(path, rendered)
             planned.append(rendered.value)
         return self._artifact_dependency_plans(codegen, root, planned)
-
-    @staticmethod
-    def _maintenance_enabled(
-        render_inputs: p.Infra.CodegenRenderInputs,
-        entry: p.Infra.TemplateEntrySpec,
-    ) -> bool:
-        """Select the comment workflow only for distributions that opted in."""
-        return (
-            entry.destination != ".github/workflows/infra-maintenance.yml"
-            or render_inputs.target.repository.distribution
-            in render_inputs.codegen.ci_infra_maintenance
-        )
 
     @staticmethod
     def _managed_file_skipped(
@@ -1815,9 +1798,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         if (
             target.make_profile in entry.profiles
             and (not entry.requires_release_protocol or target.publishes_release)
-            and FlextInfraCodegenConformExistingPlan._maintenance_enabled(
-                render_inputs, entry
-            )
             and u.Infra.codegen_bootstrap_provider_available(
                 entry, render_inputs.workspace
             )

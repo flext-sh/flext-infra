@@ -15,21 +15,43 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import ClassVar
 
-import flext_infra
 from flext_cli import u
-from flext_infra import _typings, _utilities, c, m, p, r, t
-from flext_infra._utilities import _docs, _pyproject, _rope
+from packaging.utils import canonicalize_name
+
+from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeSource,
-    _analysis,
 )
-from packaging.utils import canonicalize_name
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisSourceScan,
+)
 
 
 class FlextInfraUtilitiesCodegenNamespace:
     """Canonical namespace helpers for codegen discovery, parsing, and fixes."""
+
+    @staticmethod
+    def project_package_names(project: Path) -> Sequence[str]:
+        """Top-level packages the project owns: its package, tiers, namespaces.
+
+        Returns:
+            The import package names an absolute import of the project uses.
+
+        """
+        return (
+            FlextInfraUtilitiesPyprojectConform.project_package_name(project),
+            *c.Infra.NON_PUBLIC_LAZY_ROOTS,
+            *FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(project),
+        )
 
     # Only syntax-derived values are shared; every lookup still consumes its
     # actual source snapshot before reusing an identical declaration.
@@ -53,7 +75,7 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         if project is None or sources is not None:
-            with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                 Path(project.root.real_path) if project is not None else pkg_dir.parent,
                 planned_sources=sources,
                 source_project=project,
@@ -123,17 +145,16 @@ class FlextInfraUtilitiesCodegenNamespace:
             msg = f"{c.Infra.PKG_CORE_UNDERSCORE} is not an importable package"
             raise ValueError(msg)
         core_dir = Path(next(iter(locations)))
-        module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            None, (core_dir / c.Infra.INIT_PY).read_text(encoding=c.DEFAULT_ENCODING)
+        targets, references = (
+            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
+                (core_dir / c.Infra.INIT_PY).read_text(encoding=c.DEFAULT_ENCODING)
+            )
         )
-        mappings = module.get_source_binding_index().string_mapping_arguments(
-            "install_lazy_exports", c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
-        )
-        if len(mappings) != 1 or mappings[0].entries is None:
-            msg = f"{core_dir}: expected one literal lazy export map"
+        if references:
+            msg = f"{core_dir}: lazy map is declared through {', '.join(references)}"
             raise ValueError(msg)
         return core_dir, MappingProxyType({
-            name: route[0] for name, route, _ in mappings[0].entries
+            name: module for module, names in targets for name in names
         })
 
     @staticmethod
@@ -155,7 +176,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         """
         core_dir, published = FlextInfraUtilitiesCodegenNamespace.core_package_exports()
         bound: MutableMapping[str, tuple[str, str]] = {}
-        for layer in flext_infra.config.Infra.tooling.lazy_init.import_layer_order:
+        for layer in config.Infra.tooling.lazy_init.import_layer_order:
             target = published.get(layer)
             if target is None or not target.startswith("."):
                 continue
@@ -163,18 +184,18 @@ class FlextInfraUtilitiesCodegenNamespace:
             source = core_dir / f"{module}{c.Infra.EXT_PYTHON}"
             if not source.is_file() or not (core_dir / f"_{module}").is_dir():
                 continue
-            text = source.read_text(encoding=c.DEFAULT_ENCODING)
-            parsed = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-                None, text
-            )
-            index = parsed.get_source_binding_index()
             facade = next(
                 (
-                    text[slice(*statement.value)]
-                    for statement in index.assignment_layouts(name=layer)
-                    if statement.kind == "Assign"
-                    and statement.value is not None
-                    and text[slice(*statement.value)].isidentifier()
+                    statement.value.id
+                    for statement in ast.parse(
+                        source.read_text(encoding=c.DEFAULT_ENCODING)
+                    ).body
+                    if isinstance(statement, ast.Assign)
+                    and isinstance(statement.value, ast.Name)
+                    and any(
+                        isinstance(target_name, ast.Name) and target_name.id == layer
+                        for target_name in statement.targets
+                    )
                 ),
                 None,
             )
@@ -394,9 +415,9 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         assignments: MutableMapping[str, ast.expr] = {}
-        for node in (
-            _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
-        ).export_declaration_body(tree):
+        for node in FlextInfraUtilitiesRopeAnalysisSourceScan.export_declaration_body(
+            tree
+        ):
             if isinstance(node, ast.Assign):
                 assignments.update(
                     (target.id, node.value)
@@ -430,7 +451,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         # A str sequence contract rejects a bare string, a set or a mapping and
         # every non-string item, so the literal is typed once at this boundary.
         try:
-            names = _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(literal)
+            names = t.Infra.STR_SEQ_ADAPTER.validate_python(literal)
         except m.ValidationError as exc:
             msg = f"{file_path}: __all__ must contain only strings"
             raise ValueError(msg) from exc
@@ -472,9 +493,9 @@ class FlextInfraUtilitiesCodegenNamespace:
                 filename=str(file_path),
             )
         result: Sequence[str] = ()
-        for node in (
-            _analysis.FlextInfraUtilitiesRopeAnalysisSourceScan
-        ).export_declaration_body(tree):
+        for node in FlextInfraUtilitiesRopeAnalysisSourceScan.export_declaration_body(
+            tree
+        ):
             match node:
                 case ast.Assign(targets=targets, value=value) if any(
                     isinstance(target, ast.Name) and target.id == c.Infra.DUNDER_ALL
@@ -514,7 +535,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         package_name = (
             project.package_name
             if project is not None and project.package_name
-            else _utilities.FlextInfraUtilitiesDiscovery.project_package_name(
+            else FlextInfraUtilitiesDiscovery.project_package_name(
                 resolved_root,
                 source_project=rope_project,
             )
@@ -531,13 +552,13 @@ class FlextInfraUtilitiesCodegenNamespace:
             )
         ):
             project_name = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).project_name_from_payload(
-                resolved_root,
-                _utilities.FlextInfraUtilitiesDiscovery.pyproject_payload(
-                    resolved_root / c.PYPROJECT_FILENAME,
-                    source_project=rope_project,
-                ),
+                FlextInfraUtilitiesPyprojectConform.project_name_from_payload(
+                    resolved_root,
+                    FlextInfraUtilitiesDiscovery.pyproject_payload(
+                        resolved_root / c.PYPROJECT_FILENAME,
+                        source_project=rope_project,
+                    ),
+                )
             )
         else:
             project_name = resolved_root.name
@@ -571,7 +592,7 @@ class FlextInfraUtilitiesCodegenNamespace:
                 package_dir, rope_project=rope_project
             ),
             repository_namespace_packages=tuple(
-                cls.repository_namespace_packages(
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
                     resolved_root, source_project=rope_project
                 )
             ),
@@ -612,7 +633,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         project_root = (
             project_layout.project_root
             if project_layout is not None
-            else _utilities.FlextInfraUtilitiesDiscovery.project_root(
+            else FlextInfraUtilitiesDiscovery.project_root(
                 file_path,
                 source_project=rope_project,
             )
@@ -717,7 +738,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         project_root = (
             project_layout.project_root
             if project_layout is not None
-            else _utilities.FlextInfraUtilitiesDiscovery.project_root(
+            else FlextInfraUtilitiesDiscovery.project_root(
                 file_path, source_project=source_project
             )
         )
@@ -739,25 +760,6 @@ class FlextInfraUtilitiesCodegenNamespace:
             else ""
         )
         return f"{surface_prefix}{class_stem}" if surface_prefix else class_stem
-
-    @staticmethod
-    def repository_namespace_packages(
-        project_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> Sequence[str]:
-        """Read independent repository packages from their typed declaration.
-
-        Returns:
-            Explicit namespace packages, never directories inferred from layout.
-
-        """
-        artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        declaration = artifacts.load_repository_declaration_inputs(
-            project_root, source_project=source_project
-        ).unwrap()
-        project = declaration.spec.project
-        return () if project is None else project.repository_namespace_packages
 
     @staticmethod
     def _policy_surface_name(package_parts: Sequence[str]) -> str:
@@ -901,9 +903,7 @@ class FlextInfraUtilitiesCodegenNamespace:
             The resulting ``m.Infra.NamespaceModulePolicy``.
 
         """
-        package_name = current_pkg or (
-            _utilities.FlextInfraUtilitiesDiscovery
-        ).package_name(
+        package_name = current_pkg or FlextInfraUtilitiesDiscovery.package_name(
             file_path,
         )
         resolved_rel_path = rel_path or Path(file_path.name)
@@ -911,7 +911,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         project_root = (
             project_layout.project_root
             if project_layout is not None
-            else _utilities.FlextInfraUtilitiesDiscovery.project_root(
+            else FlextInfraUtilitiesDiscovery.project_root(
                 file_path,
                 source_project=rope_project,
             )
@@ -1000,7 +1000,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         project_root = (
             project_layout.project_root
             if project_layout is not None
-            else _utilities.FlextInfraUtilitiesDiscovery.project_root(file_path)
+            else FlextInfraUtilitiesDiscovery.project_root(file_path)
         )
         # A stub is never a facade source (Rope loads only Python sources).
         if project_root is None or file_path.suffix != c.Infra.EXT_PYTHON:
@@ -1065,7 +1065,7 @@ class FlextInfraUtilitiesCodegenNamespace:
 
         """
         if projects is None:
-            projects_result = _docs.FlextInfraUtilitiesDocsScope.discover_projects(
+            projects_result = FlextInfraUtilitiesDocsScope.discover_projects(
                 repository_root,
                 source_project=source_project,
             )

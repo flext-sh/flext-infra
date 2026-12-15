@@ -10,7 +10,11 @@ import operator
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, c, m, p, r
+from flext_infra import c, m, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesGit,
+    FlextInfraUtilitiesProjectDiscovery,
+)
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopePolicy
 
 
@@ -84,7 +88,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
         root = FlextInfraUtilitiesDocsScopeProjects.absolute_lexical(
             repository_root,
         )
-        declared = _utilities.FlextInfraUtilitiesGit.git_submodule_declarations(
+        declared = FlextInfraUtilitiesGit.git_submodule_declarations(
             root, source_project=source_project
         )
         if declared.failure:
@@ -206,9 +210,7 @@ class FlextInfraUtilitiesDocsScopeProjects(
             repository_root,
             source_project=source_project,
         )
-        project_roots = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).discover_project_candidates(
+        project_roots = FlextInfraUtilitiesProjectDiscovery.discover_project_candidates(
             repository_root,
             source_project=source_project,
         )

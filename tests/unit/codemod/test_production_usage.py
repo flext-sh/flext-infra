@@ -8,16 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra import infra
 from flext_infra.services import FlextInfraCliModProgress
-from tests import c, m, tm, u
+from tests import m, tm, u
 
 
 class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
         (tmp_path / "pyproject.toml").write_text(
@@ -107,6 +108,12 @@ class TestSubject:
         result = service.old()
         assert result is False
 
+def test_negated_old():
+    assert not Service().old()
+
+def test_reversed_old():
+    assert False is Service().old()
+
 def test_live():
     assert Service().local() == 1
     assert Service().run() == 1
@@ -153,7 +160,7 @@ def test_live():
             tm.that(tests, has="Service().run()")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"
@@ -202,7 +209,9 @@ assert Different().homonym() == 9
 """,
             encoding="utf-8",
         )
-        consumer = "from sample_member.service import Service\nvalue = Service().answer()\n"
+        consumer = (
+            "from sample_member.service import Service\nvalue = Service().answer()\n"
+        )
         client.write_text(consumer, encoding="utf-8")
         fixtures = member / "tests" / "fixtures"
         fixtures.mkdir(parents=True, exist_ok=True)

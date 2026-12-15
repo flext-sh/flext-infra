@@ -9,12 +9,13 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import flext_infra
 from flext_infra.gates import FlextInfraGatesMarkdownFormat
 from flext_infra.release import FlextInfraReleaseRelease
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleaseHelpers:
@@ -24,7 +25,7 @@ class TestsFlextInfraReleaseHelpers:
         """Release-note behavior."""
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_writes_release_document(tmp_path: Path) -> None:
             """Generate notes containing projects and verification lines."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
@@ -46,7 +47,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(notes, has=c.Tests.RELEASE_NOTES_CHANGE_LINE)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_collapses_untrusted_whitespace(
             tmp_path: Path,
         ) -> None:
@@ -76,7 +77,7 @@ class TestsFlextInfraReleaseHelpers:
             )
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_lists_only_conventional_subjects(
             tmp_path: Path,
         ) -> None:
@@ -99,7 +100,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(notes, lacks="some-lane")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_is_formatter_stable(tmp_path: Path) -> None:
             """The canonical formatter leaves generated notes byte-identical."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
@@ -143,7 +144,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(len(checked.issues), eq=0)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_pull_request_body_summarizes_any_release_range(
             tmp_path: Path,
         ) -> None:
@@ -188,7 +189,7 @@ class TestsFlextInfraReleaseHelpers:
             )
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_notes_beyond_github_release_ceiling_fail_loud(
             tmp_path: Path,
         ) -> None:
@@ -210,7 +211,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.fail(u.Infra.release_body_admitted(notes_path))
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_failure_returns_result_error(tmp_path: Path) -> None:
             """Return a typed failure when the note path is a directory."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
@@ -227,7 +228,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(result.error or "", has="failed to write release notes")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_pull_request_body_failure_names_the_body(
             tmp_path: Path,
         ) -> None:
@@ -250,7 +251,7 @@ class TestsFlextInfraReleaseHelpers:
             )
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_escapes_subject_markdown(tmp_path: Path) -> None:
             """Escape inline punctuation so an untrusted subject stays literal."""
             notes_path = tmp_path / "release" / c.Infra.RELEASE_NOTES_FILENAME
@@ -269,7 +270,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(notes, has=r"\_underscore\_")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_wraps_within_the_markdown_ceiling(
             tmp_path: Path,
         ) -> None:
@@ -291,7 +292,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.ok(widest <= c.Infra.RELEASE_NOTES_LINE_LENGTH)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_generate_notes_is_deterministic(tmp_path: Path) -> None:
             """Re-stamping an unchanged subject set produces byte-identical notes."""
             first = tmp_path / "first" / c.Infra.RELEASE_NOTES_FILENAME
@@ -376,7 +377,7 @@ class TestsFlextInfraReleaseHelpers:
             return (docs_dir / "CHANGELOG.md").read_text(encoding="utf-8")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_update_changelog_creates_expected_files(tmp_path: Path) -> None:
             """Create changelog, latest and versioned release documents."""
             workspace = tmp_path / "workspace"
@@ -407,7 +408,7 @@ class TestsFlextInfraReleaseHelpers:
             )
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_update_changelog_is_idempotent(tmp_path: Path) -> None:
             """Keep one release heading across repeated public updates."""
             workspace = tmp_path / "workspace"
@@ -427,7 +428,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(changelog.count(f"## {c.Tests.RELEASE_VERSION_TARGET} - "), eq=1)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_update_changelog_normalizes_an_existing_trailing_blank_line(
             tmp_path: Path,
         ) -> None:
@@ -453,7 +454,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.fail(changelog.endswith("\n\n"))
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_update_changelog_adds_default_header(tmp_path: Path) -> None:
             """Add the canonical header when an existing file lacks it."""
             workspace = tmp_path / "workspace"
@@ -466,7 +467,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(changelog, starts=c.Tests.RELEASE_CHANGELOG_HEADER)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_update_changelog_missing_notes_returns_failure(tmp_path: Path) -> None:
             """Return a typed failure when source release notes are absent."""
             workspace = tmp_path / "workspace"
@@ -485,7 +486,7 @@ class TestsFlextInfraReleaseHelpers:
         """Successful artifact behavior."""
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_duplicate_project_selectors_build_once(tmp_path: Path) -> None:
             """Build each selected project once with strict modeled artifacts."""
             project_name = "flext-a"
@@ -532,7 +533,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(staged_metadata, lacks="[tool.uv")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_repository_namespace_package_builds_into_wheel_and_sdist(
             tmp_path: Path,
         ) -> None:
@@ -567,10 +568,12 @@ class TestsFlextInfraReleaseHelpers:
         """Release report model boundary behavior."""
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_artifact_rejects_relative_path() -> None:
             """Reject a relative artifact path at the public model boundary."""
-            with u.Tests.raises(c.ValidationError) as exc_info:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                c.ValidationError
+            ) as exc_info:
                 m.Infra.BuildArtifact(
                     path="dist/flext_a-1.0.0-py3-none-any.whl",
                     kind="wheel",
@@ -580,7 +583,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(exc_info.value.errors()[0]["loc"], eq=("path",))
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_build_record_accepts_negative_exit_and_rejects_string(
             tmp_path: Path,
         ) -> None:
@@ -594,7 +597,7 @@ class TestsFlextInfraReleaseHelpers:
             )
 
             tm.that(record.exit_code, eq=-9)
-            with u.Tests.raises(c.ValidationError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
                 m.Infra.BuildRecord.model_validate({
                     "project": "flext-a",
                     "path": str(tmp_path.resolve()),
@@ -608,7 +611,7 @@ class TestsFlextInfraReleaseHelpers:
         # Why (flext-oftik class): builds a real artifact twice (uv build); the
         # SSOT slow budget (flext_slow_timeout_seconds) owns its ceiling.
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_collision_preserves_complete_existing_set(tmp_path: Path) -> None:
             """Fail on immutable collision without partial or temporary output."""
             project_name = "flext-a"
@@ -641,7 +644,7 @@ class TestsFlextInfraReleaseHelpers:
             tm.that(build_log, has="immutable artifact collision")
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_unexpected_uv_output_is_rejected_without_artifacts(
             tmp_path: Path,
         ) -> None:
@@ -707,7 +710,7 @@ class TestsFlextInfraReleaseHelpers:
             return lock
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_reads_internal_git_versions_and_skips_the_rest(tmp_path: Path) -> None:
             """Internal git entries seed the map; other names and sources do not."""
             u.Tests.initialize_git_repo(tmp_path)
@@ -737,7 +740,7 @@ source = { registry = "https://pypi.org/simple" }
             tm.ok(result, eq={"flext-api": "0.12.0"})
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_missing_lock_fails_loud(tmp_path: Path) -> None:
             """Release pins require the lock owned by dependency resolution."""
             u.Tests.initialize_git_repo(tmp_path)
@@ -747,7 +750,7 @@ source = { registry = "https://pypi.org/simple" }
             tm.that(result.error or "", has=c.Infra.UV_LOCK_FILENAME)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_invalid_lock_fails_loud(tmp_path: Path) -> None:
             """A corrupt lock is a typed failure, never a silently empty map."""
             u.Tests.initialize_git_repo(tmp_path)
@@ -762,7 +765,7 @@ source = { registry = "https://pypi.org/simple" }
             tm.that(result.error or "", has=c.Infra.UV_LOCK_FILENAME)
 
         @staticmethod
-        @c.Tests.MARK.slow
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_invalid_package_preserves_validation_failure(tmp_path: Path) -> None:
             """A parseable lock with an invalid package is never partly consumed."""
             u.Tests.initialize_git_repo(tmp_path)
@@ -771,5 +774,5 @@ source = { registry = "https://pypi.org/simple" }
                 '[[package]]\nname = "flext-api"\nversion = 1\nsource = {git = "repo"}',
             )
 
-            with u.Tests.raises(c.ValidationError):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
                 FlextInfraReleaseRelease.internal_locked_versions(tmp_path)

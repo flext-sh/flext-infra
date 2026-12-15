@@ -11,8 +11,11 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import _utilities, c
-from flext_infra._utilities import FlextInfraUtilitiesRefactorNamespaceCommon
+from flext_infra import c
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDiscovery,
+    FlextInfraUtilitiesRefactorNamespaceCommon,
+)
 
 
 class FlextInfraUtilitiesRefactorNamespaceFlext(
@@ -30,9 +33,7 @@ class FlextInfraUtilitiesRefactorNamespaceFlext(
 
         """
         for file_path in py_files:
-            project_root = (_utilities.FlextInfraUtilitiesDiscovery).project_root(
-                file_path
-            )
+            project_root = FlextInfraUtilitiesDiscovery.project_root(file_path)
             resolved_file = file_path.resolve()
             if project_root is None or not resolved_file.is_relative_to(
                 project_root.resolve(),

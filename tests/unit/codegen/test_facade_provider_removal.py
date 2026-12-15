@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
+import flext_infra
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, p, tm, u
 
@@ -23,7 +24,7 @@ class TestsFlextInfraFacadeProviderRemoval:
     @staticmethod
     # Why (suite budget): the call regenerates a facade from a real Rope
     # project; a loaded host measured 1.57 s against the 2 s ordinary budget.
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_removed_provider_leaves_the_regenerated_facade(
         stale_facade_checkout: tuple[p.Infra.RopeProject, Path, Path],
     ) -> None:
@@ -48,7 +49,7 @@ class TestsFlextInfraFacadeProviderRemoval:
         tm.that(rendered, lacks="FlextSampleUtilitiesGone")
 
 
-@u.Tests.fixture
+@flext_infra.FlextInfraTestRunner.nodes.fixture
 def stale_facade_checkout(
     tmp_path: Path,
 ) -> Generator[tuple[p.Infra.RopeProject, Path, Path]]:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from flext_infra import FlextInfraCli, codemod
 from tests import c, m, p, t, tm, u
 
@@ -63,7 +64,7 @@ class TestsFlextInfraBatchReplacements:
         return report, consumer
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_admitted_report_publishes_the_real_consumer(mod_workspace: Path) -> None:
         """Reuse admitted bytes through the same public CAS publisher."""
         report, consumer = TestsFlextInfraBatchReplacements._scanned_consumer(
@@ -82,8 +83,10 @@ class TestsFlextInfraBatchReplacements:
         tm.that(consumer.read_bytes(), eq=published)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("mutation", ["source-change", "source-remove"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "mutation", ["source-change", "source-remove"]
+    )
     def test_admitted_report_rejects_changed_destination(
         mod_workspace: Path,
         mutation: str,
@@ -144,7 +147,55 @@ class TestsFlextInfraBatchReplacements:
             entries=(finding,),
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("first", "second", "expected"),
+        [
+            (b"abcdef", b"bcd", b'value = "left"\n'),
+            (b"ab", b"ef", b'value = "leftcdright"\n'),
+            (b"abcd", b"cdef", None),
+            (b"abc", b"abc", None),
+        ],
+    )
+    def test_native_replacements_preserve_nested_and_reject_conflicting_spans(
+        self,
+        tmp_path: Path,
+        first: bytes,
+        second: bytes,
+        expected: bytes | None,
+    ) -> None:
+        """Compose independent native rules without silently losing a conflict."""
+        root = u.Tests.git_repository(tmp_path)
+        path = root / "subject.py"
+        original = b'value = "abcdef"\n'
+        report = self._report(path, original, matched=first, replacement=b"left")
+        start = original.index(second)
+        offsets: t.JsonDict = {"start": start, "end": start + len(second)}
+        replacement_offsets = m.Infra.ModReplacementOffsets.model_validate(offsets)
+        other = report.entries[0].model_copy(
+            update={
+                "rule_id": "second-native-rule",
+                "text": second.decode(),
+                "replacement": "right",
+                "range": {"byteOffset": offsets},
+                "replacement_offsets": replacement_offsets,
+            }
+        )
+        report = report.model_copy(update={"entries": (*report.entries, other)})
+        composed = codemod.FlextInfraModReplacements.compose(root, report)
+        if expected is None:
+            tm.fail(composed, has="native replacement")
+            tm.fail(
+                codemod.FlextInfraModReplacements.publish(root, report),
+                has="native replacement",
+            )
+        else:
+            plans = tm.ok(composed)
+            tm.that(len(plans), eq=1)
+            tm.that(plans[0].desired_content, eq=expected)
+        tm.that(path.read_bytes(), eq=original)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_utf8_replacements_use_engine_byte_offsets(self, tmp_path: Path) -> None:
         """Test utf8 replacements use engine byte offsets."""
         root = u.Tests.git_repository(tmp_path)
@@ -154,7 +205,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=original.replace(b"before", b"after"))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_removed_references_leave_no_type_only_import_scaffold(
         self,
         tmp_path: Path,
@@ -189,7 +240,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_text(), has='value = "after"')
         tm.that(path.read_text(), has='__all__ = ("value",)')
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_existing_reexport_and_side_effect_import_survive_normalization(
         self,
         tmp_path: Path,
@@ -218,7 +269,7 @@ class TestsFlextInfraBatchReplacements:
         )
         tm.that(output.stdout, has="survives")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generator_findings_remain_visible_and_unmodified(
         self,
         tmp_path: Path,
@@ -235,8 +286,8 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_bytes(), eq=original)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("selected", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("selected", [False, True])
     def test_generator_evidence_never_blocks_authored_rewrites(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -339,8 +390,8 @@ class TestsFlextInfraBatchReplacements:
             generated.read_bytes(), eq=sources["generated"].encode(c.DEFAULT_ENCODING)
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
         [b'value = "before"\n\n', b'value = "third-party"\n'],
     )
@@ -363,7 +414,7 @@ class TestsFlextInfraBatchReplacements:
         tm.ok(codemod.FlextInfraModReplacements.publish(root, report))
         tm.that(path.read_bytes(), eq=changed)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_actionable_snapshot_is_rejected(self, tmp_path: Path) -> None:
         """Test missing actionable snapshot is rejected."""
         root = u.Tests.git_repository(tmp_path)
@@ -373,8 +424,8 @@ class TestsFlextInfraBatchReplacements:
         invalid = report.model_copy(update={"entries": (finding,)})
         tm.fail(codemod.FlextInfraModReplacements.publish(root, invalid))
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("original", "replacement", "accepted"),
         [
             (b"value = before\n", c.ParserBooleanToken.ONE, True),
@@ -411,7 +462,7 @@ class TestsFlextInfraBatchReplacements:
             tm.that(result.error, has="F821")
             tm.that(path.read_bytes(), eq=original)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_one_regressive_rule_rejects_the_whole_candidate(
         self, tmp_path: Path
     ) -> None:
@@ -436,7 +487,7 @@ class TestsFlextInfraBatchReplacements:
         tm.that(bad.read_bytes(), eq=bad_before)
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_emptied_statement_publishes_formatter_clean_file(
         tmp_path: Path,
     ) -> None:
@@ -487,14 +538,14 @@ class TestsFlextInfraBatchReplacements:
             eq=b'"""Demo."""\n\n\ndef t() -> None:\n    assert True\n',
         )
 
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("replacement", "accepted"),
         [
             (b"from pathlib import Path\nvalue = Path('after')", True),
             (b"value = Path('after')", False),
         ],
     )
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_owns_its_import_bindings(
         self, tmp_path: Path, replacement: bytes, *, accepted: bool
     ) -> None:
@@ -518,8 +569,8 @@ class TestsFlextInfraBatchReplacements:
         tm.that(path.read_bytes(), eq=published)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("seeded", [True, False])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("seeded", [True, False])
     def test_admit_judges_seed_created_module_against_seed_bytes(
         tmp_path: Path, *, seeded: bool
     ) -> None:

@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
-from flext_infra import FlextInfraUtilities, _typings, c, m, p, r, t, u
+from flext_infra import FlextInfraUtilities, c, m, p, r, t, u
 
 
 class FlextInfraWorkspaceEnvironmentProvenanceEditable(
@@ -214,7 +214,7 @@ class FlextInfraWorkspaceEnvironmentProvenanceEditable(
                 break
             wheel = child
         declared_paths = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             wheel.get("packages", ()),
             strict=True,
         )
@@ -285,7 +285,7 @@ class FlextInfraWorkspaceEnvironmentProvenanceEditable(
         packages: list[tuple[str, Path | None]] = []
         source_mapping = u.Cli.toml_mapping_child(wheel, "sources")
         if source_mapping is not None:
-            bindings = _typings.FlextInfraTypesAdapters.STR_MAPPING.validate_python(
+            bindings = t.Infra.STR_MAPPING_ADAPTER.validate_python(
                 source_mapping, strict=True
             )
             for source, destination in bindings.items():

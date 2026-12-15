@@ -10,7 +10,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import override
 
-from flext_infra import _typings, c, p, r, s, t, u
+from flext_infra import c, p, r, s, t, u
 from flext_infra.deps import FlextInfraDepsPyrefly
 
 
@@ -111,7 +111,7 @@ class FlextInfraConfigFixer(
         if not isinstance(tool_data, Mapping):
             return r[tuple[t.MutableJsonMapping | None, bool]].ok((None, False))
         typed_tool_data: p.Result[t.MutableJsonMapping] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING,
+            t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER,
             tool_data,
         )
         if typed_tool_data.failure:
@@ -123,7 +123,7 @@ class FlextInfraConfigFixer(
         if not isinstance(pyrefly_data, Mapping):
             return r[tuple[t.MutableJsonMapping | None, bool]].ok((None, False))
         validated_pyrefly: p.Result[t.MutableJsonMapping] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.MUTABLE_MAPPING,
+            t.Infra.MUTABLE_INFRA_MAPPING_ADAPTER,
             pyrefly_data,
         )
         if validated_pyrefly.failure:

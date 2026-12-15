@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar, Self
+from typing import Annotated, ClassVar, Literal, Self
 
-from flext_cli import m
-from flext_core import u
+from flext_cli import m, u
 from packaging.utils import canonicalize_name
 from typing_extensions import TypeForm
 
@@ -243,16 +242,12 @@ class FlextInfraModelsCodemod:
 
         id: Annotated[t.NonEmptyStr, m.Field(description="Exact rule receipt identity")]
         operation: Annotated[
-            c.Infra.FamilyFlattenOperation,
-            m.Field(
-                description="Supported semantic family transformation", strict=False
-            ),
+            t.DocumentInput[c.Infra.FamilyFlattenOperation],
+            m.Field(description="Supported semantic family transformation"),
         ]
         collision: Annotated[
-            c.Infra.FamilyCollisionPolicy,
-            m.Field(
-                description="Member-name collision resolution policy", strict=False
-            ),
+            t.DocumentInput[c.Infra.FamilyCollisionPolicy],
+            m.Field(description="Member-name collision resolution policy"),
         ]
 
     class RopeContractOrigin(m.ContractModel):
@@ -313,8 +308,8 @@ class FlextInfraModelsCodemod:
                 raise ValueError(msg)
             return self
 
-    class RopeContractRuleTarget(m.ContractModel):
-        """Identity, admission scope and native pattern of one Rope contract rule."""
+    class RopeCatalogDeclaration(m.ContractModel):
+        """Operational ownership shared by native catalog declarations."""
 
         owner_root: Path | None = m.Field(
             default=None,
@@ -355,6 +350,19 @@ class FlextInfraModelsCodemod:
                 message = "A Rope document cannot declare its operational owner root"
                 raise ValueError(message)
             return origin.owner_root
+
+    class RopeOwnedPathRule(RopeCatalogDeclaration):
+        """Unconditional path admission owned by the native source inventory."""
+
+        id: t.NonEmptyStr = m.Field(description="Stable owned-path rule identity")
+        suffix: Literal[".pyi"] = m.Field(description="Forbidden owned source suffix")
+        message: t.NonEmptyStr = m.Field(description="Owned-path admission diagnostic")
+        enforce: t.DocumentInput[t.Infra.EnforcementIds] = m.Field(
+            default=(), description="Enforcement laws claimed by this native owner"
+        )
+
+    class RopeContractRuleTarget(RopeCatalogDeclaration):
+        """Identity, admission scope and native pattern of one Rope contract rule."""
 
         id: Annotated[t.NonEmptyStr, m.Field(description="Stable rule identity")]
         operation: t.DocumentInput[c.Infra.RopeContractOperation] = m.Field(
@@ -467,6 +475,9 @@ class FlextInfraModelsCodemod:
     class RopeContractRule(RopeContractRuleShape):
         """Identity-constrained native Rope restructuring of a Python contract."""
 
+        enforce: t.DocumentInput[t.Infra.EnforcementIds] = m.Field(
+            default=(), description="Enforcement laws claimed by this native owner"
+        )
         receiver_methods: t.DocumentInput[tuple[str, ...]] = m.Field(
             default=(),
             description="Discarded-call interface required of a factory product",
@@ -564,7 +575,7 @@ class FlextInfraModelsCodemod:
                 or self.annotation_member_source is not None
                 or self.pattern in self.variants
             ):
-                msg = "variant patterns require a distinct, explicit restructure template"
+                msg = "variant patterns require a distinct restructure template"
                 raise ValueError(msg)
             self._validate_annotation_member_template()
             if (
@@ -616,6 +627,30 @@ class FlextInfraModelsCodemod:
                 raise ValueError(msg)
             return self
 
+    class RopeFixtureDirectory(m.ContractModel):
+        """One explicitly declared directory of native contract fixtures."""
+
+        test_dir: t.Infra.DocumentPath = m.Field(
+            validation_alias=m.AliasChoices("testDir", "test_dir"),
+            serialization_alias="testDir",
+            description="Fixture directory relative to its catalog",
+        )
+
+    class CodemodRuleFixture(m.ContractModel):
+        """Positive and negative source cases for one exact native rule identity."""
+
+        id: t.NonEmptyStr = m.Field(description="Exact contract rule identity")
+        file: t.Infra.DocumentPath = m.Field(
+            default=Path("src/fixture.py"),
+            description="Logical consumer path relative to the fixture repository",
+        )
+        valid: t.DocumentInput[tuple[str, ...]] = m.Field(
+            default=(), description="Sources the rule must leave unchanged"
+        )
+        invalid: t.DocumentInput[tuple[str, ...]] = m.Field(
+            default=(), description="Sources requiring a native contract edit"
+        )
+
     class RopeContractRules(m.ContractModel):
         """The packaged semantic contract policy, validated once on input."""
 
@@ -623,6 +658,9 @@ class FlextInfraModelsCodemod:
             Sequence[FlextInfraModelsCodemod.RopeContractRule],
             m.Field(description="Ordered, identity-constrained Rope contract rules"),
         ]
+        owned_paths: Sequence[FlextInfraModelsCodemod.RopeOwnedPathRule] = m.Field(
+            default=(), description="Declared unconditional owned-path admission rules"
+        )
         signature_additions: Sequence[FlextInfraModelsCodemod.RopeSignatureAddition] = (
             m.Field(default=(), description="Ordered native required keyword additions")
         )
@@ -631,6 +669,12 @@ class FlextInfraModelsCodemod:
         )
         signature_removals: Sequence[FlextInfraModelsCodemod.RopeSignatureRemoval] = (
             m.Field(default=(), description="Ordered native parameter retirements")
+        )
+        test_configs: Sequence[FlextInfraModelsCodemod.RopeFixtureDirectory] = m.Field(
+            default=(),
+            validation_alias=m.AliasChoices("testConfigs", "test_configs"),
+            serialization_alias="testConfigs",
+            description="Declared native fixture directories owned by this catalog",
         )
 
     class ModFixtureDirectories(FlextInfraModelsBase.FrozenArbitrary):

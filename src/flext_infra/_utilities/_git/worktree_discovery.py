@@ -10,8 +10,11 @@ from collections.abc import MutableSequence, Sequence
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flext_infra import _constants, _utilities, c, p, r
-from flext_infra._utilities import _git
+from git import GitCommandError
+
+from flext_infra import c, p, r
+from flext_infra._constants import FlextInfraConstantsCodegenProject
+from flext_infra._utilities import FlextInfraUtilitiesBase
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
@@ -45,7 +48,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
             else:
                 remote_path = value
         remote_path = remote_path.rstrip("/").removesuffix(
-            _constants.FlextInfraConstantsCodegenProject.GIT_URL_SUFFIX
+            FlextInfraConstantsCodegenProject.GIT_URL_SUFFIX
         )
         parts = [part for part in remote_path.split("/") if part]
         match parts:
@@ -84,11 +87,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
                 if not conflicted and (checkout / c.Infra.GITMODULES).is_file():
                     pending.append(prefix / relative_path)
         return r[Sequence[Path]].ok(
-            tuple(
-                sorted(
-                    paths, key=(_utilities.FlextInfraUtilitiesBase).path_depth_then_text
-                )
-            ),
+            tuple(sorted(paths, key=FlextInfraUtilitiesBase.path_depth_then_text)),
         )
 
     @classmethod
@@ -107,7 +106,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(repository)
             staged = repo.git.ls_files("--stage", "-z")
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return result.fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return result.fail(
@@ -135,7 +134,7 @@ class FlextInfraUtilitiesGitWorktreeDiscovery(FlextInfraUtilitiesGitRepo):
                     r"^submodule\..*\.path$",
                     with_exceptions=False,
                 )
-            except (_git.FlextInfraGitNative.git.GitCommandError, OSError) as exc:
+            except (GitCommandError, OSError) as exc:
                 return result.fail(str(exc), exception=exc)
         mapped = {
             entry.partition("\n")[2].strip() for entry in listing.split("\0") if entry

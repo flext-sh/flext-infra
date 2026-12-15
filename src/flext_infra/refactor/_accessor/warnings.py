@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import flext_infra
-from flext_infra import c, m, p, u
+from flext_infra import c, config, m, p, u
 
 
 class FlextInfraRefactorAccessorWarnings:
@@ -26,7 +25,7 @@ class FlextInfraRefactorAccessorWarnings:
         return u.type_adapter(Sequence[m.Infra.AccessorMigrationRule]).validate_python(
             u.Yaml.safe_load(
                 (
-                    flext_infra.config.ssot_config_dir().parent
+                    config.ssot_config_dir().parent
                     / c.Infra.CODEMOD_ROPE_ACCESSOR_MIGRATIONS_RELPATH
                 ).read_text(encoding=c.DEFAULT_ENCODING)
             ),

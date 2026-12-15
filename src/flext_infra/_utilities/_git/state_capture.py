@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from git import GitCommandError
+
 from flext_infra import m, p, r
-from flext_infra._utilities import _git
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStatePublication,
     FlextInfraUtilitiesGitStateTransition,
+    FlextInfraUtilitiesGitWorktreeRemoval,
 )
 
 
@@ -67,11 +69,7 @@ class FlextInfraUtilitiesGitStateCapture(
         """
         try:
             cls._state_apply(checkpoint, destination_root)
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return r[bool].fail(str(exc), exception=exc)
         return r[bool].ok(value=True)
 
@@ -100,7 +98,7 @@ class FlextInfraUtilitiesGitStateCapture(
                 cleanup=True,
             )
             if retirement is not None:
-                removal = _git.FlextInfraUtilitiesGitWorktreeRemoval
+                removal = FlextInfraUtilitiesGitWorktreeRemoval
                 preflight = removal.git_preflight_worktree_removal(
                     retirement.source_root,
                     snapshot.repo_root,
@@ -154,11 +152,7 @@ class FlextInfraUtilitiesGitStateCapture(
             return cls._state_cleanup(
                 checkpoint, destination_root, saved_commit, publication, retirement
             )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return r[bool].fail(str(exc), exception=exc)
 
 

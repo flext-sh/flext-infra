@@ -23,8 +23,7 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import c, p
+from flext_infra import c, p, settings
 
 
 class FlextInfraUtilitiesDerivationCache:
@@ -38,7 +37,7 @@ class FlextInfraUtilitiesDerivationCache:
             The cache directory below the Infra work directory.
 
         """
-        path = flext_infra.settings.work_dir / cache.value
+        path = settings.work_dir / cache.value
         u.Cli.ensure_dir(path).unwrap()
         return path
 

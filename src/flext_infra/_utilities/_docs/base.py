@@ -13,8 +13,7 @@ from urllib.parse import urlsplit
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import c, m
+from flext_infra import c, config, m
 from flext_infra._utilities import FlextInfraUtilitiesGit
 from flext_infra._utilities._docs import (
     FlextInfraUtilitiesDocsScope,
@@ -167,7 +166,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             path
             for path in search_root.rglob("*.md")
             if not any(
-                part in flext_infra.config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
+                part in config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
                 for part in path.relative_to(search_root).parts
             )
         )
@@ -212,7 +211,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             if path.suffix == ".md"
             and path.is_relative_to(search_root)
             and not any(
-                part in flext_infra.config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
+                part in config.Infra.codegen.docs_excluded_dirs or part.startswith(".")
                 for part in path.relative_to(search_root).parts
             )
         )
@@ -409,7 +408,7 @@ class FlextInfraUtilitiesDocsBase(FlextInfraUtilitiesDocsScopeBuild):
             created: list[p.Cli.AtomicDirectoryState] = []
             _ = u.Cli.atomic_create_directory_chain_guarded(
                 plan,
-                permission_mode=flext_infra.config.Infra.codegen.modes.directory_generated,
+                permission_mode=config.Infra.codegen.modes.directory_generated,
                 created=created,
                 durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()

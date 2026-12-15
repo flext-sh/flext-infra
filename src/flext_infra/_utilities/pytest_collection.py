@@ -25,7 +25,8 @@ from warnings import WarningMessage
 
 from flext_cli import u
 
-from flext_infra import FlextInfraTestRunner, _utilities, c, m, p, t
+from flext_infra import FlextInfraTestRunner, c, m, p, t
+from flext_infra._utilities import FlextInfraUtilitiesPytestSuiteStop
 
 
 class FlextInfraUtilitiesPytestCollection:
@@ -313,7 +314,7 @@ class FlextInfraUtilitiesPytestCollection:
         stop_at = config.getoption(c.Infra.PYTEST_SUITE_STOP_OPTION)
         if stop_at is not None and not hasattr(config, "workerinput"):
             config.pluginmanager.register(
-                _utilities.FlextInfraUtilitiesPytestSuiteStop.SuiteStop(
+                FlextInfraUtilitiesPytestSuiteStop.SuiteStop(
                     stop_at_monotonic=stop_at,
                 ),
             )

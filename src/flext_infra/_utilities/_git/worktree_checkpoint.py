@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import flext_infra
-from flext_infra import c, m, p, r
-from flext_infra._utilities import _git
+from git import GitCommandError
+
+from flext_infra import c, config, m, p, r
 from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeStatus
 
 
@@ -27,9 +27,7 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
         """
         return tuple(
             f":(exclude){name}"
-            for name in sorted(
-                flext_infra.config.Infra.codegen.worktree_transaction_excluded_dirs
-            )
+            for name in sorted(config.Infra.codegen.worktree_transaction_excluded_dirs)
         )
 
     @classmethod
@@ -85,7 +83,7 @@ class FlextInfraUtilitiesGitWorktreeCheckpoint(FlextInfraUtilitiesGitWorktreeSta
                 "--",
                 *exclusions,
             ).encode(c.DEFAULT_ENCODING)
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[p.Infra.RepositoryDelta].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.RepositoryDelta].fail(

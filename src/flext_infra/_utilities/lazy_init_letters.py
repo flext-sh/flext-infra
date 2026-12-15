@@ -17,8 +17,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, c, m, p, t
-from flext_infra._utilities import _pyproject, _rope
+from flext_infra import c, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesPythonModel,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraUtilitiesLazyInitLetters:
@@ -47,9 +53,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         """
         package = run.packages.get(project_root)
         if package is None:
-            package = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).project_package_name(
+            package = FlextInfraUtilitiesPyprojectConform.project_package_name(
                 project_root, source_project=run.model.source_project
             )
             run.packages[project_root] = package
@@ -74,7 +78,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         publisher. A transitive dependency does not establish publication.
         Local owners win; manifest facets require identical upstream bindings.
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         pkg_dir, current = context.pkg_dir, context.current_pkg
         entry = run.index.packages_by_dir.get(str(pkg_dir))
         project = entry.project_root if entry is not None else None
@@ -215,7 +219,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             msg = f"lazy-init public root has no repository owner: {context.pkg_dir}"
             raise ValueError(msg)
         declaration = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_repository_declaration_inputs(project, source_project=view)
             .unwrap()
             .spec.project
@@ -267,7 +271,7 @@ class FlextInfraUtilitiesLazyInitLetters:
                 or not view.source_query(child, "isfile")
             ):
                 continue
-            module = _utilities.FlextInfraUtilitiesPythonModel.python_model_module_at(
+            module = FlextInfraUtilitiesPythonModel.python_model_module_at(
                 run.model, child, f"{context.current_pkg}.{child.stem}"
             )
             for name, target in module.imports.items():
@@ -397,7 +401,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If an authored module publishes a name it never binds.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         module_name, attribute = target
         module = python.python_model_module_at(run.model, path, module_name)
         if python.python_model_defines(module, attribute):
@@ -499,12 +503,12 @@ class FlextInfraUtilitiesLazyInitLetters:
             attributes=(target[1],),
             qualified_base=f"{target[0]}.{target[1]}",
         )
-        binding = _rope.FlextInfraUtilitiesRopeRuntime.qualified_name(
+        binding = FlextInfraUtilitiesRopeRuntime.qualified_name(
             run.model.source_project,
             ".".join(reference.attributes),
             module_name=reference.target,
         )
-        _rope.FlextInfraUtilitiesRopeRuntime.require_class_object(
+        FlextInfraUtilitiesRopeRuntime.require_class_object(
             binding.get_object(), reference.qualified_base
         )
         return binding
@@ -577,7 +581,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If a declared base resolves to no package.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         seen.add(path)
         entry = run.index.modules_by_path.get(str(path))
         module = python.python_model_module_at(
@@ -667,7 +671,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             The declared letters.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         cached = run.declared.get(package)
         if cached is None:
             package_dir, indexed = cls._lazy_init_package_dir(run, package)
@@ -706,7 +710,7 @@ class FlextInfraUtilitiesLazyInitLetters:
             ValueError: If an installed parent is a module, not a package.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         package_dir, indexed = cls._lazy_init_package_dir(run, package)
         if package_dir is None:
             msg = (
@@ -729,7 +733,7 @@ class FlextInfraUtilitiesLazyInitLetters:
         if text is not None and not (
             indexed
             and generated
-            and _utilities.FlextInfraUtilitiesBase.first_merge_conflict_marker(text)
+            and FlextInfraUtilitiesBase.first_merge_conflict_marker(text)
         ):
             module = python.python_model_module_at(run.model, init_path, package)
             declared = python.python_model_exports(module)

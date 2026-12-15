@@ -16,27 +16,22 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import ClassVar
 
-import flext_infra
-from flext_infra import c, m, p, r
-from flext_infra._utilities import _git
+from git import (
+    Git,
+    GitCommandError,
+    GitCommandNotFound,
+    InvalidGitRepositoryError,
+    NoSuchPathError,
+    RefLogEntry,
+    Repo,
+)
+
+from flext_infra import c, m, p, r, settings
+from flext_infra._utilities._git import FlextInfraUtilitiesGitWorktreeIO
 
 
 class FlextInfraUtilitiesGitRepo:
     """Git repository opener with GitPython native OO API."""
-
-    @staticmethod
-    def git_command_failed(
-        error: BaseException | None, *, status: int | None = None
-    ) -> bool:
-        """Identify a native Git command failure, optionally by exit status.
-
-        Returns:
-            Whether the retained exception matches the requested Git outcome.
-
-        """
-        return isinstance(error, _git.FlextInfraGitNative.git.GitCommandError) and (
-            status is None or error.status == status
-        )
 
     _private_ref_exclusions: ClassVar[tuple[str, ...]] = (
         "--exclude=refs/bisect/*",
@@ -59,63 +54,39 @@ class FlextInfraUtilitiesGitRepo:
         return scope.index_file
 
     @staticmethod
-    def _reflog_commits(
-        repo: _git.FlextInfraGitNative.git.Repo, reference: str
-    ) -> set[str]:
-        return set(FlextInfraUtilitiesGitRepo._ordered_reflog(repo.git, reference))
-
-    @staticmethod
-    def git_reflog_commits(root: Path, reference: str) -> p.Result[tuple[str, ...]]:
-        """Read distinct old and new commits in file order.
+    def _reflog_commits(repo: Repo, reference: str) -> set[str]:
+        """Read both sides of each move from the storage Git elected for this ref.
 
         Returns:
-            Commit identifiers, or a failure for inaccessible records.
+            The resulting ``set[str]``.
+
+        Raises:
+            FileNotFoundError: If ``repo.git.reflog('show', '--format=%H', reference)``.
 
         """
-        try:
-            commits = FlextInfraUtilitiesGitRepo._ordered_reflog(
-                _git.FlextInfraGitNative.git.Git(root), reference
-            )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-            IndexError,
-        ) as exc:
-            return r[tuple[str, ...]].fail_op(f"read reflog {reference}", exc)
-        return r[tuple[str, ...]].ok(commits)
-
-    @staticmethod
-    def _ordered_reflog(
-        git: _git.FlextInfraGitNative.git.Git, reference: str
-    ) -> tuple[str, ...]:
         path = Path(
-            git.rev_parse("--path-format=absolute", "--git-path", f"logs/{reference}")
+            repo.git.rev_parse(
+                "--path-format=absolute", "--git-path", f"logs/{reference}"
+            )
         )
         try:
             with path.open("rb") as stream:
-                return tuple(
-                    dict.fromkeys(
-                        oid
-                        for entry in map(
-                            _git.FlextInfraGitNative.git.RefLogEntry.from_line, stream
-                        )
-                        for oid in (entry.oldhexsha, entry.newhexsha)
-                        if int(oid, 16)
-                    )
-                )
+                return {
+                    oid
+                    for entry in map(RefLogEntry.from_line, stream)
+                    for oid in (entry.oldhexsha, entry.newhexsha)
+                    if int(oid, 16)
+                }
         except FileNotFoundError:
-            if git.reflog("show", "--format=%H", reference):
+            if repo.git.reflog("show", "--format=%H", reference):
                 raise
-            return ()
+            return set()
 
     @classmethod
-    def _unretained_commits(
-        cls, repo: _git.FlextInfraGitNative.git.Repo, candidates: str
-    ) -> str:
+    def _unretained_commits(cls, repo: Repo, candidates: str) -> str:
         """Return a candidate unreachable from this surviving store's shared refs."""
         # --all would include detached HEAD and per-worktree refs that disappear.
-        with _git.FlextInfraUtilitiesGitWorktreeIO.git_stdin(
+        with FlextInfraUtilitiesGitWorktreeIO.git_stdin(
             candidates.encode(c.DEFAULT_ENCODING)
         ) as stream:
             return repo.git.rev_list(
@@ -187,7 +158,7 @@ class FlextInfraUtilitiesGitRepo:
     @classmethod
     def _worktree_registry(
         cls,
-        repo: _git.FlextInfraGitNative.git.Repo,
+        repo: Repo,
         porcelain: str,
     ) -> tuple[p.Infra.GitWorktreeEntry, ...]:
         """Bind a storage-only primary row to Git-proven checkout identity.
@@ -224,9 +195,9 @@ class FlextInfraUtilitiesGitRepo:
                     "--path",
                     "--get",
                     "core.worktree",
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip()
-            except _git.FlextInfraGitNative.git.GitCommandError as exc:
+            except GitCommandError as exc:
                 if exc.status != c.Infra.GIT_EXIT_NEGATIVE:
                     raise
                 msg = (
@@ -251,7 +222,7 @@ class FlextInfraUtilitiesGitRepo:
             c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
             "--git-dir",
             "--git-common-dir",
-            kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
         ).splitlines()
         checkout, primary_git_dir, primary_common_dir = (
             Path(line.strip()).resolve() for line in primary_paths
@@ -260,7 +231,7 @@ class FlextInfraUtilitiesGitRepo:
             repo.git.rev_parse(
                 "--resolve-git-dir",
                 str(checkout / c.Infra.GIT_DIR),
-                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip(),
         ).resolve()
         if cls._primary_storage_facts_disagree(
@@ -282,7 +253,7 @@ class FlextInfraUtilitiesGitRepo:
 
     @staticmethod
     def _primary_storage_facts_disagree(
-        primary_repo: _git.FlextInfraGitNative.git.Repo,
+        primary_repo: Repo,
         common_dir: Path,
         checkout: Path,
         primary_git_dir: Path,
@@ -304,9 +275,7 @@ class FlextInfraUtilitiesGitRepo:
         )
 
     @staticmethod
-    def _rev_parse_paths(
-        repo: _git.FlextInfraGitNative.git.Repo, *queries: str
-    ) -> tuple[Path, ...]:
+    def _rev_parse_paths(repo: Repo, *queries: str) -> tuple[Path, ...]:
         """Answer several path queries with one native ``git rev-parse``.
 
         Returns:
@@ -317,7 +286,7 @@ class FlextInfraUtilitiesGitRepo:
             Path(line.strip()).resolve()
             for line in repo.git.rev_parse(
                 *queries,
-                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).splitlines()
         )
 
@@ -357,16 +326,16 @@ class FlextInfraUtilitiesGitRepo:
             return r[bool].fail(f"git executable not found on PATH: {c.Infra.GIT}")
         # Refreshing runs `git version`; a binary GitPython already proved is
         # not spawned again on every repository open.
-        if resolved == _git.FlextInfraGitNative.git.Git.GIT_PYTHON_GIT_EXECUTABLE:
+        if resolved == Git.GIT_PYTHON_GIT_EXECUTABLE:
             return r[bool].ok(value=True)
         try:
-            _git.FlextInfraGitNative.git.Git.refresh(resolved)
+            Git.refresh(resolved)
         except (FileNotFoundError, OSError) as exc:
             return r[bool].fail(f"git binary refresh failed: {exc}", exception=exc)
         return r[bool].ok(value=True)
 
     @classmethod
-    def _open_repo(cls, repo_root: Path) -> p.Result[_git.FlextInfraGitNative.git.Repo]:
+    def _open_repo(cls, repo_root: Path) -> p.Result[Repo]:
         """Open the non-bare worktree repository containing ``repo_root``.
 
         The path may name the checkout root, a directory inside it, or a file
@@ -384,34 +353,28 @@ class FlextInfraUtilitiesGitRepo:
         try:
             refreshed = cls.refresh_binary()
             if refreshed.failure:
-                return r[_git.FlextInfraGitNative.git.Repo].from_failure(refreshed)
-            repo = _git.FlextInfraGitNative.git.Repo(
-                resolved, search_parent_directories=True
-            )
+                return r[Repo].from_failure(refreshed)
+            repo = Repo(resolved, search_parent_directories=True)
         except (
-            _git.FlextInfraGitNative.git.GitCommandNotFound,
+            GitCommandNotFound,
             ImportError,
-            _git.FlextInfraGitNative.git.InvalidGitRepositoryError,
-            _git.FlextInfraGitNative.git.NoSuchPathError,
+            InvalidGitRepositoryError,
+            NoSuchPathError,
             OSError,
             ValueError,
         ) as exc:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
-                f"cannot open git repository at {resolved}: {exc}"
-            )
+            return r[Repo].fail(f"cannot open git repository at {resolved}: {exc}")
         if repo.bare or repo.working_tree_dir is None:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
-                f"bare or worktree-less repository at {resolved}"
-            )
+            return r[Repo].fail(f"bare or worktree-less repository at {resolved}")
         scope = cls._publication_index.get()
         if scope is not None:
             repo.git.update_environment(GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO)
             if Path(repo.working_tree_dir).resolve() == scope.repo_root:
                 repo.git.update_environment(GIT_INDEX_FILE=str(scope.index_file))
-        return r[_git.FlextInfraGitNative.git.Repo].ok(repo)
+        return r[Repo].ok(repo)
 
     @classmethod
-    def _repo(cls, repo_root: Path) -> _git.FlextInfraGitNative.git.Repo:
+    def _repo(cls, repo_root: Path) -> Repo:
         """Open a repo and unwrap, raising on failure.
 
         This is the canonical helper for semantic methods that prefer
@@ -450,7 +413,7 @@ class FlextInfraUtilitiesGitRepo:
     @classmethod
     def _primary_from_registry(
         cls,
-        repo: _git.FlextInfraGitNative.git.Repo,
+        repo: Repo,
         common_dir: Path,
         repository_path: Path,
     ) -> p.Result[Path]:
@@ -465,13 +428,13 @@ class FlextInfraUtilitiesGitRepo:
                 repo.git.rev_parse(
                     c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
                     "--git-dir",
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
             caller_root = Path(
                 repo.git.rev_parse(
                     "--show-toplevel",
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
             entries = (
@@ -481,11 +444,11 @@ class FlextInfraUtilitiesGitRepo:
                     repo.git.worktree(
                         c.Action.LIST,
                         "--porcelain",
-                        kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                        kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                     ),
                 )
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[Path].fail(str(exc), exception=exc)
         # Git lists the main worktree first. Bare shared storage has no main
         # checkout, so each registered worktree is its own primary.
@@ -507,25 +470,30 @@ class FlextInfraUtilitiesGitRepo:
             f"current worktree is absent from Git's canonical registry: {caller_root}",
         )
 
-    @staticmethod
+    @classmethod
     def _validated_primary_root(
+        cls,
         primary_root: Path,
-        repo: _git.FlextInfraGitNative.git.Repo,
     ) -> p.Result[Path]:
-        """Validate the primary root using its already open Git handle.
+        """Prove the resolved primary root is a real Git checkout.
 
         Returns:
-            The exact root or the native validation failure.
+            The resulting ``p.Result[Path]``.
 
         """
+        primary_repo = cls._open_repo(primary_root)
+        if primary_repo.failure:
+            return r[Path].fail(
+                f"invalid primary worktree: {primary_root}: {primary_repo.error}",
+            )
         try:
             resolved_top = Path(
-                repo.git.rev_parse(
+                primary_repo.value.git.rev_parse(
                     "--show-toplevel",
-                    kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[Path].fail(
                 f"invalid primary worktree: {primary_root}: {exc}",
                 exception=exc,
@@ -537,25 +505,33 @@ class FlextInfraUtilitiesGitRepo:
         return r[Path].ok(primary_root)
 
     @classmethod
-    def _git_primary_worktree_root_path(
-        cls, repository_path: Path, repo: _git.FlextInfraGitNative.git.Repo
-    ) -> p.Result[Path]:
-        """Resolve primary topology on the caller's repository handle.
+    def _git_primary_worktree_root_path(cls, repository_path: Path) -> p.Result[Path]:
+        """Resolve the primary worktree from Git's shared storage topology.
 
         Returns:
-            The validated primary root or a Git failure.
+            The resulting ``p.Result[Path]``.
 
         """
+        opened = cls._open_repo(repository_path)
+        if opened.failure:
+            return r[Path].from_failure(opened)
+        repo = opened.value
         try:
-            common_dir = Path(repo.common_dir).resolve()
+            common_dir = Path(
+                repo.git.rev_parse(
+                    c.Infra.GIT_REV_PARSE_ABSOLUTE_PATHS,
+                    "--git-common-dir",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                ).strip(),
+            ).resolve()
             configured_output = repo.git.config(
                 "--path",
                 "--get",
                 "core.worktree",
                 with_exceptions=False,
-                kill_after_timeout=flext_infra.settings.Infra.git_command_timeout_seconds,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             ).strip()
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[Path].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[Path].fail(
@@ -569,17 +545,7 @@ class FlextInfraUtilitiesGitRepo:
             primary = r[Path].ok(common_dir.parent)
         else:
             primary = cls._primary_from_registry(repo, common_dir, repository_path)
-        if primary.failure:
-            return primary
-        if primary.value == Path(repo.working_dir).resolve():
-            return cls._validated_primary_root(primary.value, repo)
-        opened = cls._open_repo(primary.value)
-        if opened.failure:
-            return r[Path].fail(
-                f"invalid primary worktree: {primary.value}: {opened.error}",
-            )
-        with opened.value as other:
-            return cls._validated_primary_root(primary.value, other)
+        return primary.flat_map(cls._validated_primary_root)
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitRepo"]

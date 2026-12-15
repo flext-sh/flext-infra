@@ -258,8 +258,14 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             tuple[
                 FlextInfraModelsRope.SourceClassReference,
                 ...,
-            ],
-            m.Field(description="Ordered base references of the declaration"),
+            ]
+            | None,
+            m.Field(
+                description=(
+                    "Ordered base references, or None until the external "
+                    "declaration is requested"
+                ),
+            ),
         ]
         members: Annotated[
             Mapping[
@@ -295,6 +301,16 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 ge=1,
                 description="Index only bindings visible at this line when set",
+            ),
+        ] = None
+        required_base_line: Annotated[
+            int | None,
+            m.Field(
+                ge=1,
+                description=(
+                    "Materialize external bases at this declaration line without "
+                    "restricting completed namespace visibility"
+                ),
             ),
         ] = None
         allow_conditional: Annotated[
@@ -362,6 +378,16 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(
                 ge=1,
                 description="Index only bindings visible at this line when set",
+            ),
+        ] = None
+        required_base_line: Annotated[
+            int | None,
+            m.Field(
+                ge=1,
+                description=(
+                    "Materialize external bases at this declaration line without "
+                    "restricting completed namespace visibility"
+                ),
             ),
         ] = None
         allow_conditional: Annotated[

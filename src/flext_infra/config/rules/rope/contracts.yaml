@@ -1,6 +1,49 @@
 # Universal rules include the flext-core foundation required by flext-infra.
 # Other project identities belong to their owning repository's overlay.
+owned_paths:
+- id: ban-stub-file
+  suffix: .pyi
+  message: >-
+    First-party .pyi files are forbidden; retain source annotations and
+    consumer-owned Protocol declarations instead.
+  enforce: [ENFORCE-090]
 rules:
+- id: add-path-open-default-mode-encoding
+  enforce: [ENFORCE-029]
+  phase: contract-normalization
+  pattern: '${receiver}.open()'
+  goal: '${receiver}.open(encoding="utf-8")'
+  arguments:
+    receiver: calls=pathlib.Path
+- id: add-path-open-text-mode-encoding
+  enforce: [ENFORCE-029]
+  phase: contract-normalization
+  pattern: '${receiver}.open(${mode})'
+  goal: '${receiver}.open(${mode}, encoding="utf-8")'
+  arguments:
+    receiver: calls=pathlib.Path
+    mode: 'string_literal=(?=[rwaxt+]*[rwax])(?!.*([rwaxt+]).*\1)(?!.*[rwax].*[rwax])[rwaxt+]+'
+  variants:
+    '${receiver}.open(mode=${mode})': '${receiver}.open(mode=${mode}, encoding="utf-8")'
+- id: add-open-builtin-default-mode-encoding
+  enforce: [ENFORCE-029]
+  phase: contract-normalization
+  pattern: '${opener}(${path})'
+  goal: '${opener}(${path}, encoding="utf-8")'
+  arguments:
+    opener: name=__builtins__.open
+    path: scalar
+- id: add-open-builtin-text-mode-encoding
+  enforce: [ENFORCE-029]
+  phase: contract-normalization
+  pattern: '${opener}(${path}, ${mode})'
+  goal: '${opener}(${path}, ${mode}, encoding="utf-8")'
+  arguments:
+    opener: name=__builtins__.open
+    path: scalar
+    mode: 'string_literal=(?=[rwaxt+]*[rwax])(?!.*([rwaxt+]).*\1)(?!.*[rwax].*[rwax])[rwaxt+]+'
+  variants:
+    '${opener}(${path}, mode=${mode})': '${opener}(${path}, mode=${mode}, encoding="utf-8")'
 - id: result-failure-rebind
   phase: contract-normalization
   pattern: "${factory}[${contract}].fail(${result}.error or ${fallback})"

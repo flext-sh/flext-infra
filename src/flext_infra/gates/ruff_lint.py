@@ -10,8 +10,7 @@ from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, 
 from pathlib import Path
 from typing import ClassVar, override
 
-import flext_infra
-from flext_infra import c, m, p, u
+from flext_infra import c, config, m, p, u
 from flext_infra.gates import FlextInfraGates
 
 
@@ -57,7 +56,7 @@ class FlextInfraGatesRuffLint(FlextInfraGates):
         return self._lint_command(
             ctx,
             check_dirs,
-            flext_infra.config.Infra.codegen.make.ruff.lint_check,
+            config.Infra.codegen.make.ruff.lint_check,
         )
 
     @override
@@ -74,9 +73,7 @@ class FlextInfraGatesRuffLint(FlextInfraGates):
 
         """
         del project_dir
-        return self._lint_command(
-            ctx, targets, (flext_infra.config).Infra.codegen.make.ruff.lint_fix
-        )
+        return self._lint_command(ctx, targets, config.Infra.codegen.make.ruff.lint_fix)
 
     @override
     def fix(self, project_dir: Path, ctx: p.Infra.GateContext) -> p.Infra.GateExecution:
@@ -444,7 +441,7 @@ class FlextInfraGatesRuffLint(FlextInfraGates):
             The findings statuses declared for Ruff in the tooling config.
 
         """
-        return flext_infra.config.Infra.tooling.tools.ruff.findings_exit_codes
+        return config.Infra.tooling.tools.ruff.findings_exit_codes
 
 
 __all__: list[str] = ["FlextInfraGatesRuffLint"]

@@ -6,12 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Mapping, Sequence
 from difflib import unified_diff
 from os.path import commonpath
 from pathlib import Path
-
-from rope.base import libutils
 
 from flext_infra import c, m, p, r, t, u
 from flext_infra.codemod._rename import (
@@ -358,9 +357,7 @@ class FlextInfraApplyRenames:
             resource = project.get_resource(path.relative_to(root).as_posix())
             changed = u.Infra.content_change(resource, source, edits)
             if path in python_paths:
-                libutils.get_string_module(
-                    project, changed.new_contents, resource=resource, force_errors=True
-                )
+                ast.parse(changed.new_contents, filename=str(path))
             desired = changed.new_contents.encode(c.DEFAULT_ENCODING)
         plan = m.Infra.SemanticFilePlan.model_validate({
             "project": (

@@ -25,14 +25,16 @@ from libcst.metadata import (
 )
 
 from flext_infra import FlextInfraSyntaxTree, c, p, t
-from flext_infra._utilities import (
-    FlextInfraUtilitiesQualifiedNames,
-    _codemod,
-    _rope,
-    _semantic_cutover,
+from flext_infra._utilities import FlextInfraUtilitiesQualifiedNames
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverNestingModuleAliases,
+    FlextInfraUtilitiesTypesSemanticNesting,
 )
 
 
@@ -73,7 +75,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self.definitions = definitions
             self.sources = sources
             self.project, self.resource = native
-            self.original = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+            self.original = FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 self.project,
                 self.resource,
             )
@@ -91,10 +93,8 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 tuple[p.Infra.RopePyName, p.Infra.RopeSemanticModule, str]
             ] = []
             for module, bindings in bindings_by_module.items():
-                provider = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
-                ).require_semantic_module(
-                    _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                    FlextInfraUtilitiesRopeCore.resolve_pymodule(
                         self.project,
                         providers_by_module[module],
                     ),
@@ -110,7 +110,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         def _destination(
             self, module: str, prefix: str, scope: p.Infra.RopeScope
         ) -> str:
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             root, separator, suffix = prefix.partition(".")
             if module == self.original.get_name():
                 selected = prefix
@@ -145,9 +145,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             ):
                 msg = f"occupied native nesting destination: {selected}"
                 raise ValueError(msg)
-            return (
-                _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
-            ).checked_type_reference(
+            return FlextInfraUtilitiesTypesSemanticNesting.checked_type_reference(
                 scope,
                 selected,
             )
@@ -158,7 +156,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             expression: str,
             offset: int,
         ) -> str | None:
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             root = expression.partition(".")[0]
             actual = runtime.expression_name(scope, expression)
             matches = [
@@ -169,7 +167,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             root_binding = runtime.expression_name(scope, root)
             if not matches and not isinstance(root_binding, p.Infra.RopeAssignedName):
                 return None
-            proof = _codemod.FlextInfraUtilitiesCodemodBindingChain
+            proof = FlextInfraUtilitiesRopeStructure
             declarations = proof.single_reaching_declarations(
                 self.original,
                 scope,
@@ -178,9 +176,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             self._reject_ambiguous_alias(expression, declarations)
             if not matches:
                 return None
-            (
-                _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
-            ).require_nesting_binding(
+            FlextInfraUtilitiesTypesSemanticNesting.require_nesting_binding(
                 (self.project, self.original, scope),
                 expression,
                 offset,
@@ -203,7 +199,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             expression: str,
             declarations: Sequence[tuple[p.Infra.LogicalStatement, int]],
         ) -> None:
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             if len(declarations) > 1:
                 for row, _offset in declarations:
                     if row.category not in {
@@ -236,7 +232,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             actual: p.Infra.RopePyName | None,
             match: tuple[p.Infra.RopeSemanticModule, str],
         ) -> str:
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             origin, bound = match
             owner, member = bound.split(".", maxsplit=1)
             receiver, separator, _name = expression.rpartition(".")
@@ -246,15 +242,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 if receiver_name is None:
                     msg = f"unresolved native nesting receiver: {expression}"
                     raise ValueError(msg)
-                provider = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
-                ).require_semantic_module(
+                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
                     receiver_name.get_object(),
                 )
             elif isinstance(actual, p.Infra.RopeImportedName):
-                provider = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
-                ).require_semantic_module(
+                provider = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
                     actual.imported_module.get_object(),
                 )
             module, prefix = self.import_route(
@@ -372,7 +364,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     imported-name provenance, or is ambiguous.
 
             """
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             imported = runtime.build_string_module(
                 self.project,
                 cst.Module([]).code_for_node(node),
@@ -400,9 +392,9 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             match actual:
                 case p.Infra.RopeImportedName():
                     provider = (
-                        _rope.FlextInfraUtilitiesRopeRuntimeTypes
-                    ).require_semantic_module(
-                        actual.imported_module.get_object(),
+                        FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+                            actual.imported_module.get_object(),
+                        )
                     )
                 case _:
                     msg = (
@@ -581,7 +573,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             if expression is None:
                 return None
             position = self._span(original_node).start
-            runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+            runtime = FlextInfraUtilitiesRopeRuntimeModules
             offset = self.line_offsets[position.line - 1] + position.column
             scope = runtime.scope_at(
                 self.original,
@@ -827,9 +819,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 cls._nesting_import_route,
             ),
         )
-        edits = (
-            _semantic_cutover.FlextInfraUtilitiesTypesSemanticNesting
-        ).quoted_type_edits(
+        edits = FlextInfraUtilitiesTypesSemanticNesting.quoted_type_edits(
             native,
             source,
             transformer.type_reference,
@@ -842,7 +832,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
         if transformer.quoted:
             msg = f"unmatched native nesting quote ranges: {sorted(transformer.quoted)}"
             raise ValueError(msg)
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         original = runtime.module_imports_for_pymodule(native[0], transformer.original)
         elected = runtime.module_imports_for_pymodule(
             native[0],

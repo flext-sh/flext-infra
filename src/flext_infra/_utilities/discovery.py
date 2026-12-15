@@ -11,8 +11,7 @@ from importlib.machinery import PathFinder
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-import flext_infra
-from flext_infra import c, r, t
+from flext_infra import c, config, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesNamespaceConfig,
     FlextInfraUtilitiesProjectDiscovery,
@@ -304,7 +303,7 @@ class FlextInfraUtilitiesDiscovery(
         effective_skip = (
             skip_dirs
             if skip_dirs is not None
-            else frozenset(flext_infra.config.Infra.codegen.deps_discovery_excluded_dirs)
+            else frozenset(config.Infra.codegen.deps_discovery_excluded_dirs)
         )
         # Explicit project paths are a hard write-scope boundary. Without one,
         # discovery is strictly local to the repository supplied by the caller.

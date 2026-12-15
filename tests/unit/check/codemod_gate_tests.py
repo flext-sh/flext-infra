@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from re import escape
 
+import flext_infra
 from flext_infra import FlextInfraCli, FlextInfraConfig, config
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codemod import FlextInfraModGateEngine
@@ -18,7 +19,7 @@ from flext_infra.gates import FlextInfraGatesCodemod
 from tests import c, m, p, t, tm, u
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodemodGate:
     """Exercise the native scanner with a provisioned checkout per case."""
 
@@ -34,8 +35,10 @@ class TestsFlextInfraCodemodGate:
             tmp_path, installed_dependency_path, session_runtime, severity=severity
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("severity", ["error", "warning", "info", "hint"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "severity", ["error", "warning", "info", "hint"]
+    )
     def test_policy_findings_block_at_every_severity(
         self,
         tmp_path: Path,
@@ -71,7 +74,7 @@ class TestsFlextInfraCodemodGate:
         )
         tm.that(execution.raw_output, has="contract-second: 1")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_clean_native_scan_has_no_findings(
         self,
         tmp_path: Path,
@@ -107,7 +110,7 @@ class TestsFlextInfraCodemodGate:
             if issue.code == rule_id
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_flext_tests_import_is_banned_only_in_the_infra_package(
         self,
         tmp_path: Path,
@@ -131,7 +134,7 @@ class TestsFlextInfraCodemodGate:
             eq=["src/flext_infra/leak.py"],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_subprocess_is_banned_in_a_consumer(
         self,
         tmp_path: Path,
@@ -150,7 +153,7 @@ class TestsFlextInfraCodemodGate:
             eq=[consumer],
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_source_tree_is_inside_the_scan(
         self,
         tmp_path: Path,
@@ -180,7 +183,7 @@ class TestsFlextInfraCodemodGate:
             eq=True,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_owned_stub_paths_share_mod_and_check_admission(
         self,
         tmp_path: Path,
@@ -246,7 +249,7 @@ class TestsFlextInfraCodemodGate:
         for relative, content in owned.items():
             tm.that((project / relative).read_bytes(), eq=content)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_custom_analysis_exclusion_keeps_stub_and_python_scope_distinct(
         self,
         tmp_path: Path,
@@ -325,8 +328,10 @@ class TestsFlextInfraCodemodGate:
         finally:
             FlextInfraConfig.reset_for_testing()
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("target_scope", ["in_tree", "foreign", "broken"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "target_scope", ["in_tree", "foreign", "broken"]
+    )
     def test_stub_symlink_keeps_the_owned_path_name(
         self,
         tmp_path: Path,
@@ -357,9 +362,13 @@ class TestsFlextInfraCodemodGate:
             [issue.file for issue in gate.issues if issue.code == "ban-stub-file"],
             eq=[stub.relative_to(project).as_posix()],
         )
-        with u.Tests.raises(OSError, match=escape(str(stub))) as original_guard:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            OSError, match=escape(str(stub))
+        ) as original_guard:
             u.Cli.atomic_read_binary_file_state(stub, required=True).unwrap()
-        with u.Tests.raises(type(original_guard.value)) as mod_guard:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            type(original_guard.value)
+        ) as mod_guard:
             FlextInfraModGateEngine.scan(
                 project,
                 fix=False,
@@ -377,7 +386,7 @@ class TestsFlextInfraCodemodGate:
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((source_before,)))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_typing_contracts_are_not_stub_paths(
         self,
         tmp_path: Path,
@@ -412,7 +421,7 @@ class TestsFlextInfraCodemodGate:
         )
         tm.that(report.findings, eq=0)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unmanaged_git_submodule_does_not_hide_owned_sibling(
         self,
         tmp_path: Path,
@@ -455,7 +464,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(len(findings), eq=1)
         tm.ok(findings[0].file.endswith("src/vendor_owned.py"))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_files_uses_every_rule_and_only_requested_files(
         self,
         tmp_path: Path,
@@ -482,7 +491,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(len(policy_findings), eq=1, msg=execution.raw_output)
         tm.ok(policy_findings[0].file.endswith("src/selected.py"))
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_missing_requested_file_cannot_be_deselected(
         self,
         tmp_path: Path,
@@ -495,11 +504,11 @@ class TestsFlextInfraCodemodGate:
         gate = FlextInfraGatesCodemod(tmp_path)
         context = u.Tests.gate_context(tmp_path)
 
-        with u.Tests.raises(FileNotFoundError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             gate.check_files((missing,), project, context)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("finding", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("finding", [False, True])
     def test_public_file_check_reuses_elected_scanner_scope(
         self,
         tmp_path: Path,
@@ -544,8 +553,10 @@ class TestsFlextInfraCodemodGate:
         )
         tm.that((selected.read_bytes(), sibling.read_bytes()), eq=before)
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("severity", ["error", "warning", "info", "hint"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "severity", ["error", "warning", "info", "hint"]
+    )
     def test_workspace_pipeline_fails_the_project_on_policy_findings(
         self,
         tmp_path: Path,
@@ -597,7 +608,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(len(observed), eq=1)
         tm.that(observed[0].message, has="Observed second")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failed_prerequisite_ends_check_before_later_phases(
         self,
         tmp_path: Path,
@@ -621,7 +632,7 @@ class TestsFlextInfraCodemodGate:
         tm.fail(results[0].passed)
         tm.that(set(results[0].gates), eq={"lint"})
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_rule_is_a_native_failure(
         self,
         tmp_path: Path,
@@ -653,7 +664,7 @@ class TestsFlextInfraCodemodGate:
         tm.that(execution.raw_output, has=c.Infra.CODEMOD_NATIVE_RULE_BUNDLE_FILENAME)
         tm.that(execution.raw_output, has="contract-second")
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_traversal_error_cannot_be_hidden_by_a_policy_finding(
         self,
         tmp_path: Path,
@@ -670,10 +681,10 @@ class TestsFlextInfraCodemodGate:
         blocked = project / "src" / "unreadable"
         blocked.mkdir()
         hidden = u.Tests.write_beyond_path_max(blocked, "hidden.py", b"second(2)\n")
-        with u.Tests.raises(OSError) as listing:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(OSError) as listing:
             tuple(hidden.iterdir())
         tm.that(listing.value.errno, eq=errno.ENAMETOOLONG)
-        with u.Tests.raises(OSError) as walk:
+        with flext_infra.FlextInfraTestRunner.nodes.raises(OSError) as walk:
             u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)
         tm.that(walk.value.errno, eq=errno.ENAMETOOLONG)
 
@@ -682,16 +693,20 @@ class TestsFlextInfraCodemodNativeJson:
     """Validate native response decoding without provisioning a checkout."""
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("payload", ["", "[", "{}", "[{}]", "[null]"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "payload", ["", "[", "{}", "[{}]", "[null]"]
+    )
     def test_native_json_contract_rejects_malformed_output(payload: str) -> None:
         """An empty stream or malformed finding cannot be a clean native scan."""
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.AstGrepReport.model_validate_json(payload)
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("severity", c.Infra.NativeRuleSeverity)
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "severity", c.Infra.NativeRuleSeverity
+    )
     def test_native_severity_preserves_wire_literals(
         severity: c.Infra.NativeRuleSeverity,
     ) -> None:
@@ -709,7 +724,9 @@ class TestsFlextInfraCodemodNativeJson:
         tm.that(type(diagnostic.severity), eq=c.Infra.NativeRuleSeverity)
         tm.that(diagnostic.model_dump()["severity"] is severity, eq=True)
         tm.that(diagnostic.model_dump(mode="json")["severity"], eq=severity.value)
-        with u.Tests.raises(m.ValidationError, match="is_instance_of"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            m.ValidationError, match="is_instance_of"
+        ):
             m.Infra.AstGrepDiagnostic.model_validate(diagnostic.model_dump(mode="json"))
         tm.that(
             m.Infra.AstGrepDiagnostic.model_validate(diagnostic) is diagnostic,
@@ -721,11 +738,13 @@ class TestsFlextInfraCodemodNativeJson:
         )
 
     @staticmethod
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("severity", ["fatal", "ERROR", "", b"error"])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "severity", ["fatal", "ERROR", "", b"error"]
+    )
     def test_native_severity_rejects_non_wire_values(severity: str | bytes) -> None:
         """Unknown values and Python bytes retain literal rejection semantics."""
-        with u.Tests.raises(m.ValidationError):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.AstGrepDiagnostic.model_validate({
                 "file": "subject.py",
                 "ruleId": "native-wire",

@@ -8,11 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import _utilities, c, p, r, t
-from flext_infra._utilities import _docs
+from flext_infra import c, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
 from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
     FlextInfraUtilitiesDocsContract,
     FlextInfraUtilitiesDocsGeneratePlan,
+    FlextInfraUtilitiesDocsGuides,
+    FlextInfraUtilitiesDocsRender,
 )
 
 
@@ -24,6 +31,8 @@ class FlextInfraUtilitiesDocsGenerateProject(
     @staticmethod
     def _module_names(
         scope: p.Infra.DocScope,
+        *,
+        source_project: p.Infra.RopeProject,
     ) -> list[str]:
         """Return the public top-level modules of the scope's package.
 
@@ -38,9 +47,11 @@ class FlextInfraUtilitiesDocsGenerateProject(
         if not scope.package_name:
             return []
         package_dir = scope.path / c.Infra.DEFAULT_SRC_DIR / scope.package_name
+        if not source_project.source_query(package_dir, "isdir"):
+            return []
         return [
             f"{scope.package_name}.{module.stem}"
-            for module in sorted(package_dir.glob(c.Infra.EXT_PYTHON_GLOB))
+            for module in sorted(source_project.source_children(package_dir))
             if module.suffix == ".py" and not module.stem.startswith("_")
         ]
 
@@ -49,6 +60,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
         scope: p.Infra.DocScope,
         *,
         width: int,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> list[tuple[Path, str]]:
         """Render package API pages before their owning tree is pruned.
 
@@ -60,12 +72,36 @@ class FlextInfraUtilitiesDocsGenerateProject(
             The resulting ``list[tuple[Path, str]]``.
 
         """
-        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(scope)
+        if source_project is None:
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *scope.declared_files,
+                    *(
+                        (scope.metadata_projection,)
+                        if scope.metadata_projection is not None
+                        else ()
+                    ),
+                ),
+                ordered=True,
+            )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                scope.repository_root,
+                declared_files=declared,
+                project_roots=(scope.path,),
+            ) as candidate:
+                return (
+                    FlextInfraUtilitiesDocsGenerateProject.docs_project_api_artifacts(
+                        scope, width=width, source_project=candidate
+                    )
+                )
+        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(
+            scope, source_project=source_project
+        )
         api_root = scope.path / "docs/api-reference/generated"
         rendered = [
             (
                 api_root / "public-api.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_directive_page(
+                FlextInfraUtilitiesDocsRender.docs_directive_page(
                     f"{scope.name} "
                     f"{scope.documentation_text(c.Infra.DocumentationText.PUBLIC_API)}",
                     scope.package_name,
@@ -75,7 +111,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
             ),
             (
                 api_root / "modules/index.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_modules_index(
+                FlextInfraUtilitiesDocsRender.docs_modules_index(
                     scope, module_names, width=width
                 ),
             ),
@@ -87,7 +123,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
             )
             rendered.append((
                 api_root / "modules" / f"{relative}.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_directive_page(
+                FlextInfraUtilitiesDocsRender.docs_directive_page(
                     module_name, module_name, width=width
                 ),
             ))
@@ -98,6 +134,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
         scope: p.Infra.DocScope,
         *,
         repository_root: Path,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]:
         """Render the complete target inventory for one FLEXT project.
 
@@ -106,17 +143,37 @@ class FlextInfraUtilitiesDocsGenerateProject(
                 ``p.Result[tuple[t.Infra.DocsRenderedArtifactTuple, ...]]``.
 
         """
-        tooling = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_tooling_inputs(scope.path)
+        if source_project is None:
+            declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+                (
+                    *scope.declared_files,
+                    *(
+                        (scope.metadata_projection,)
+                        if scope.metadata_projection is not None
+                        else ()
+                    ),
+                ),
+                ordered=True,
+            )
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
+                repository_root,
+                declared_files=declared,
+                project_roots=(scope.path,),
+            ) as candidate:
+                return FlextInfraUtilitiesDocsGenerateProject.docs_project_artifacts(
+                    scope, repository_root=repository_root, source_project=candidate
+                )
+        tooling = FlextInfraUtilitiesProjectManagedArtifacts.load_tooling_inputs(
+            scope.path
+        )
         if tooling.failure:
             return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].from_failure(
                 tooling
             )
-        width = _docs.FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
+        width = FlextInfraUtilitiesDocsRender.docs_markdown_line_length(
             tooling.value.document
         )
-        guides = _docs.FlextInfraUtilitiesDocsGuides.docs_project_guides_artifacts(
+        guides = FlextInfraUtilitiesDocsGuides.docs_project_guides_artifacts(
             scope,
             repository_root=repository_root,
             width=width,
@@ -148,16 +205,19 @@ class FlextInfraUtilitiesDocsGenerateProject(
             if scope.documentation_language == "pt-BR"
             and (title := FlextInfraUtilitiesDocsContract.contract_title(content))
         }
-        analyzed_contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        analyzed_contract = FlextInfraUtilitiesDocsApi.public_contract(
             scope.path,
             scope.package_name,
+            rope_project=source_project,
         )
         contract = FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             scope.path,
             analyzed_contract,
-            metadata_projection=scope.metadata_projection,
+            source_project=source_project,
         )
-        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(scope)
+        module_names = FlextInfraUtilitiesDocsGenerateProject._module_names(
+            scope, source_project=source_project
+        )
         # The workspace root authors its guides index; member projects receive
         # the generated index. Rendering the root index would overwrite the
         # curated source that every member projection derives from.
@@ -167,7 +227,7 @@ class FlextInfraUtilitiesDocsGenerateProject(
             else [
                 (
                     scope.path / "docs/guides/README.md",
-                    _docs.FlextInfraUtilitiesDocsRender.docs_guides_index(
+                    FlextInfraUtilitiesDocsRender.docs_guides_index(
                         scope,
                         guide_paths=tuple(sorted(guide_paths)),
                         guide_titles=guide_titles,
@@ -179,20 +239,20 @@ class FlextInfraUtilitiesDocsGenerateProject(
         rendered: list[tuple[Path, str]] = [
             (
                 scope.path / "README.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_project_readme(
+                FlextInfraUtilitiesDocsRender.docs_project_readme(
                     scope, contract, width=width
                 ),
             ),
             (
                 scope.path / "docs/index.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_project_index(
+                FlextInfraUtilitiesDocsRender.docs_project_index(
                     scope, contract, width=width
                 ),
             ),
             *guides_index,
             (
                 scope.path / "docs/api-reference/README.md",
-                _docs.FlextInfraUtilitiesDocsRender.api_readme(
+                FlextInfraUtilitiesDocsRender.api_readme(
                     scope, contract, module_names, width=width
                 ),
             ),
@@ -203,14 +263,14 @@ class FlextInfraUtilitiesDocsGenerateProject(
                     # under the canonical repository identity: the per-project
                     # " Documentation" suffix belongs to member sites, never to
                     # the repository root (root title contract, c6db82fb2).
-                    _docs.FlextInfraUtilitiesDocsRender.docs_root_mkdocs(
+                    FlextInfraUtilitiesDocsRender.docs_root_mkdocs(
                         contract,
                         ("src",),
                         repository_root=scope.path,
                         documentation_language=scope.documentation_language,
                     )
                     if scope.path == repository_root
-                    else _docs.FlextInfraUtilitiesDocsRender.docs_project_mkdocs(
+                    else FlextInfraUtilitiesDocsRender.docs_project_mkdocs(
                         scope,
                         contract,
                     )
@@ -218,12 +278,12 @@ class FlextInfraUtilitiesDocsGenerateProject(
             ),
             (
                 scope.path / "docs/api-reference/generated/overview.md",
-                _docs.FlextInfraUtilitiesDocsRender.docs_overview_page(
+                FlextInfraUtilitiesDocsRender.docs_overview_page(
                     scope, contract, module_names, width=width
                 ),
             ),
             *FlextInfraUtilitiesDocsGenerateProject.docs_project_api_artifacts(
-                scope, width=width
+                scope, width=width, source_project=source_project
             ),
         ]
         pruned = FlextInfraUtilitiesDocsGenerateProject._prune_generated_tree_artifacts(

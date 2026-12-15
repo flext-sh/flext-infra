@@ -11,8 +11,12 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import _typings, c, r, t
-from flext_infra._utilities import _docs
+from flext_infra import c, r, t
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsScope,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -104,11 +108,9 @@ class FlextInfraUtilitiesDocsValidate:
 
         """
         try:
-            validated: Sequence[str] = (
-                _typings.FlextInfraTypesAdapters.STR_SEQ.validate_python(
-                    raw,
-                    strict=True,
-                )
+            validated: Sequence[str] = t.Infra.STR_SEQ_ADAPTER.validate_python(
+                raw,
+                strict=True,
             )
         except c.ValidationError as exc:
             return r[Sequence[str]].fail(
@@ -139,7 +141,7 @@ class FlextInfraUtilitiesDocsValidate:
                 "mkdocs.yml",
             ]
         else:
-            required = list(_docs.FlextInfraUtilitiesDocsScope.required_project_files())
+            required = list(FlextInfraUtilitiesDocsScope.required_project_files())
         if not scope.package_name:
             # The api-reference generated surface is the mkdocstrings product
             # over an importable package; a package-less scope (a workspace
@@ -174,7 +176,7 @@ class FlextInfraUtilitiesDocsValidate:
                 f"{init_path.relative_to(scope.path).as_posix()}",
             )
             return messages
-        contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        contract = FlextInfraUtilitiesDocsApi.public_contract(
             scope.path,
             scope.package_name,
         )
@@ -214,11 +216,11 @@ class FlextInfraUtilitiesDocsValidate:
         report: p.Infra.DocsPhaseReport,
     ) -> None:
         """Persist the standard validate summary and markdown report."""
-        _ = _docs.FlextInfraUtilitiesDocsBase.write_json_report(
+        _ = FlextInfraUtilitiesDocsBase.write_json_report(
             scope.report_dir / c.Infra.DOCS_VALIDATE_SUMMARY_FILENAME,
             {c.Infra.RK_SUMMARY: report.model_dump(mode="json")},
         ).unwrap()
-        _ = _docs.FlextInfraUtilitiesDocsBase.write_markdown(
+        _ = FlextInfraUtilitiesDocsBase.write_markdown(
             scope.report_dir / c.Infra.DOCS_VALIDATE_REPORT_FILENAME,
             [
                 "# Docs Validate Report",

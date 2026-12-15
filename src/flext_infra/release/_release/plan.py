@@ -11,8 +11,7 @@ from itertools import batched
 from pathlib import Path
 from typing import ClassVar
 
-import flext_infra
-from flext_infra import c, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra.release._release import FlextInfraReleaseReleasePublish
 
 
@@ -123,10 +122,19 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         )
         if document.failure:
             return result_type.from_failure(document)
-        return u.validate_value(
-            m.Infra.ReleasePolicySpec,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "release")),
-        )
+        try:
+            return result_type.ok(
+                u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(
+                        u.Cli.json_walk_path(
+                            document.value.values, ("Infra", "release")
+                        )
+                    ),
+                    m.Infra.ReleasePolicySpec,
+                )
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
 
     @classmethod
     def _derive_plan(cls, root: Path, current: str) -> p.Result[p.Infra.ReleasePlan]:
@@ -425,9 +433,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         """
         return u.Infra.resolve_integration_branch(
             root,
-            policy_branch=(
-                flext_infra.config
-            ).Infra.codegen.branch_policy.integration_branch,
+            policy_branch=config.Infra.codegen.branch_policy.integration_branch,
         )
 
     @classmethod

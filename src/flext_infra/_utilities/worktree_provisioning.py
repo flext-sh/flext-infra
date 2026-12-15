@@ -12,8 +12,15 @@ from typing import TYPE_CHECKING
 
 from flext_cli import u
 
-from flext_infra import _utilities, c, m, r
-from flext_infra._utilities import _git
+from flext_infra import c, m, r
+from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitSemanticIdentity,
+    FlextInfraUtilitiesGitSemanticIndex,
+    FlextInfraUtilitiesGitSemanticSubmodule,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
+    FlextInfraUtilitiesGitWorktreeRoots,
+)
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -33,7 +40,7 @@ class FlextInfraWorktreeProvisioning:
             )
         if git_marker.exists():
             return r[bool].ok(value=True)
-        initialized = _git.FlextInfraUtilitiesGitSemanticSubmodule.git_submodule_init(
+        initialized = FlextInfraUtilitiesGitSemanticSubmodule.git_submodule_init(
             m.Infra.GitRefRequest(repo_root=lane, reference=reference),
         )
         if initialized.failure:
@@ -49,7 +56,7 @@ class FlextInfraWorktreeProvisioning:
     ) -> p.Result[bool]:
 
         reference = member_path.as_posix()
-        identity = _git.FlextInfraUtilitiesGitSemanticIdentity.git_identity(
+        identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
             m.Infra.GitRepoRequest(repo_root=lane / member_path),
         )
         if identity.failure:
@@ -57,7 +64,7 @@ class FlextInfraWorktreeProvisioning:
         if identity.value.dirty:
             return r[bool].fail(f"governed gitlink is dirty: {reference}")
         origin = identity.value.origin_remote
-        discovery = _git.FlextInfraUtilitiesGitWorktreeDiscovery
+        discovery = FlextInfraUtilitiesGitWorktreeDiscovery
         if origin is None or discovery.git_remote_identity(
             origin,
         ) != discovery.git_remote_identity(declared_url):
@@ -76,12 +83,12 @@ class FlextInfraWorktreeProvisioning:
     ) -> p.Result[bool]:
 
         reference = member_path.as_posix()
-        contract = _git.FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declaration(
+        contract = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declaration(
             m.Infra.GitSubmoduleContractRequest(repo_root=lane, member_path=reference),
         )
         if contract.failure:
             return r[bool].from_failure(contract)
-        recorded = _git.FlextInfraUtilitiesGitSemanticIndex.git_staged_gitlink_oid(
+        recorded = FlextInfraUtilitiesGitSemanticIndex.git_staged_gitlink_oid(
             m.Infra.GitRefRequest(repo_root=lane, reference=reference),
         )
         if recorded.failure:
@@ -98,9 +105,7 @@ class FlextInfraWorktreeProvisioning:
 
     @classmethod
     def _prepare_governed_gitlinks(cls, lane: Path) -> p.Result[bool]:
-        declared = (
-            _git.FlextInfraUtilitiesGitWorktreeRoots
-        ).git_submodule_declarations(lane)
+        declared = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(lane)
         if declared.failure:
             return r[bool].from_failure(declared)
         for declaration in declared.value:
@@ -120,9 +125,7 @@ class FlextInfraWorktreeProvisioning:
             return gitlinks
         if not (lane / c.PYPROJECT_FILENAME).is_file():
             return r[bool].ok(value=True)
-        lane_venv = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).runtime_environment_dir(lane)
+        lane_venv = FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(lane)
         if lane_venv.is_symlink():
             return r[bool].fail(
                 f"lane environment must be physical, not a symlink: {lane_venv}",
@@ -137,9 +140,7 @@ class FlextInfraWorktreeProvisioning:
         )
         if setup.failure:
             return r[bool].from_failure(setup)
-        interpreter = (_utilities.FlextInfraUtilitiesProjectDiscovery).runtime_python(
-            lane
-        )
+        interpreter = FlextInfraUtilitiesProjectDiscovery.runtime_python(lane)
         if not interpreter.is_file() or not os.access(interpreter, os.X_OK):
             return r[bool].fail(
                 f"lane setup did not create an interpreter: {interpreter}",

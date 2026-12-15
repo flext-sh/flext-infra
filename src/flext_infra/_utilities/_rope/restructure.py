@@ -16,7 +16,7 @@ from rope.refactor.wildcards import DefaultWildcard
 from typing_extensions import TypeForm
 
 from flext_infra import p, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 
 
 class FlextInfraRopeRestructure(Restructure):
@@ -97,7 +97,7 @@ class FlextInfraRopeRestructure(Restructure):
             TypeError: The module is not a native source module.
 
         """
-        if not _rope.FlextInfraUtilitiesRopeRuntime.source_module(pymodule):
+        if not FlextInfraUtilitiesRopeRuntime.source_module(pymodule):
             message = "Rope restructuring requires a native source module"
             raise TypeError(message)
         occurrence = u.type_adapter(
@@ -124,7 +124,7 @@ class FlextInfraRopeRestructure(Restructure):
         if not isinstance(self.import_policy, Mapping):
             return imports
         names = (
-            _rope.FlextInfraUtilitiesRopeRuntime
+            FlextInfraUtilitiesRopeRuntime
             .require_parsed_module(self.project.get_pymodule(resource))
             .get_scope()
             .get_defined_names()

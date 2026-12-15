@@ -12,7 +12,8 @@ from collections.abc import MutableSequence
 from pathlib import Path
 
 from flext_infra import c
-from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser, _rope
+from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 from flext_infra.protocols_bootstrap import annotation_reference_only
 
 
@@ -687,7 +688,7 @@ class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderP
             Ids of class-body annotations a model resolves at runtime.
 
         """
-        parents = _rope.FlextInfraUtilitiesRopeAnalysis.ast_parent_map(module)
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(module)
         runtime_ids: set[int] = set()
         for node in ast.walk(module):
             if not isinstance(node, ast.AnnAssign):

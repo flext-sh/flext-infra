@@ -32,9 +32,20 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-import flext_infra
-from flext_infra import FlextInfraSyntaxTree, _utilities, c, e, m, p, r, t
-from flext_infra._utilities import _rope
+from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesImportLaw,
+    FlextInfraUtilitiesPrivateImportFacades,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesRuntime,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
 )
@@ -245,7 +256,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                     bases.append(inherited)
             cache[current] = (
                 current,
-                *_rope.FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
+                *FlextInfraUtilitiesRopeSourceBasesRuntime.merge_class_lineages(
                     (
                         *(linearize(base, visiting | {current}) for base in bases),
                         tuple(bases),
@@ -428,9 +439,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 raise ValueError(msg)
             contextual[module] = (source, path.name == c.Infra.INIT_PY)
             declared_at[module] = path
-        modules = (_utilities.FlextInfraUtilitiesPrivateImportFacades).source_modules(
-            sources
-        )
+        modules = FlextInfraUtilitiesPrivateImportFacades.source_modules(sources)
         modules.update(contextual)
         return modules
 
@@ -645,9 +654,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             Exact imported identities for each permitted behavior rewrite.
 
         """
-        namespace = (_utilities.FlextInfraUtilitiesImportLaw).import_namespace(
-            project, path
-        )
+        namespace = FlextInfraUtilitiesImportLaw.import_namespace(project, path)
         if namespace is None:
             return frozenset(), frozenset()
         imports = frozenset(
@@ -663,10 +670,8 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             for node in ast.parse(source, filename=str(path)).body
         ):
             imports |= {(namespace[0].name, c.Infra.FacadeFamily.U)}
-        order = tuple(flext_infra.config.Infra.tooling.lazy_init.import_layer_order)
-        layer = (_utilities.FlextInfraUtilitiesImportLaw).module_import_layer(
-            namespace[1]
-        )
+        order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        layer = FlextInfraUtilitiesImportLaw.module_import_layer(namespace[1])
         if layer in {
             order.index(c.Infra.FacadeFamily.U),
             order.index(c.Infra.FacadeFamily.M),
@@ -741,7 +746,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         edits: list[p.Infra.SemanticMigrationEdit] = []
         for project_root, owner_sources in owners.items():
             modules = cls.behavior_source_modules({**production, **owner_sources})
-            with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                 Path(source_project.root.real_path),
                 planned_sources={**production, **owner_sources},
                 project_roots=project_roots,
@@ -749,9 +754,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             ) as (_bound_project, _captured):
                 ownership = cls.behavior_utility_owners(
                     modules,
-                    (_utilities.FlextInfraUtilitiesCodegenNamespace)
-                    .facade_family_declared_by(c.Infra.UTILITIES_PY)
-                    .directory,
+                    FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(
+                        c.Infra.UTILITIES_PY
+                    ).directory,
                 )
 
             def rewrite(
@@ -1035,21 +1040,17 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             Whether the source is declared in the configured model import layer.
 
         """
-        project_root = (
-            _utilities.FlextInfraUtilitiesProjectDiscovery
-        ).nearest_project_root(
+        project_root = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             Path(source_project.root.real_path), path, source_project=source_project
         )
         located = (
-            _utilities.FlextInfraUtilitiesImportLaw.import_namespace(project_root, path)
+            FlextInfraUtilitiesImportLaw.import_namespace(project_root, path)
             if project_root is not None
             else None
         )
         return located is not None and (
-            _utilities.FlextInfraUtilitiesImportLaw.module_import_layer(located[1])
-            == tuple(
-                flext_infra.config.Infra.tooling.lazy_init.import_layer_order
-            ).index("m")
+            FlextInfraUtilitiesImportLaw.module_import_layer(located[1])
+            == tuple(config.Infra.tooling.lazy_init.import_layer_order).index("m")
         )
 
     @classmethod
@@ -1066,11 +1067,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             The native behavior ancestry belonging to the typing identity.
 
         """
-        directory = (
-            (_utilities.FlextInfraUtilitiesCodegenNamespace)
-            .facade_family_declared_by(c.Infra.TYPINGS_PY)
-            .directory
-        )
+        directory = FlextInfraUtilitiesCodegenNamespace.facade_family_declared_by(
+            c.Infra.TYPINGS_PY
+        ).directory
         return cls._typing_behavior_lineage(
             modules, *identity, directory, project=project
         )
@@ -1091,7 +1090,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         if native_project is None:
             msg = "model utility cutover requires its authenticated Rope project"
             raise ValueError(msg)
-        return _utilities.FlextInfraUtilitiesImportLaw.model_utility_target(
+        return FlextInfraUtilitiesImportLaw.model_utility_target(
             native_project, qualified
         )
 
@@ -1155,7 +1154,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         )
         if not remaining:
             return source, changes
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = runtime.build_string_module(
             project,
             source,
@@ -1187,12 +1186,12 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             Whether the imported class is used exclusively for composition.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         imported_module, imported_name, local = identity
         qualified = f"{imported_module}.{imported_name}"
         binding = runtime.qualified_name(project, qualified)
         receiver = binding.get_object()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(receiver) or not (
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(receiver) or not (
             runtime.same_name(
                 binding,
                 runtime.resolve_symbol(
@@ -1201,7 +1200,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             )
         ):
             return False
-        references = _rope.FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
+        references = FlextInfraUtilitiesRopeRuntimeRefactors.semantic_regions(
             module, f"${{{local}}}", arguments={local: f"name={qualified},exact"}
         )
         bases: set[tuple[int, int]] = set()
@@ -1212,7 +1211,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             owner = scope.pyobject
             if (
                 scope.get_kind() != c.Infra.RopeScopeKind.CLASS
-                or not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner)
+                or not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner)
                 or receiver not in owner.get_superclasses()
             ):
                 continue

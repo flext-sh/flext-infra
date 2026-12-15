@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import c, m, tm, u
 
 
@@ -16,7 +17,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
     """Drive the public rule plan against target repositories."""
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unprovisioned_target_fails_loud_with_its_environment(
         tmp_path: Path,
     ) -> None:
@@ -55,7 +56,7 @@ class TestsFlextInfraRulePlanTargetEnvironment:
         tm.that(observed.stdout, has="target repository environment is not provisioned")
 
     @staticmethod
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_target_elects_from_its_own_environment() -> None:
         """The provisioned workspace target composes its plan from its own venv."""
         root = u.Infra.runtime_owner_root(Path(__file__).resolve().parent).unwrap()

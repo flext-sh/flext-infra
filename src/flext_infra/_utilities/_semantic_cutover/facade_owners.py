@@ -20,10 +20,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NoReturn
 
+from rope.base import exceptions as rope_exceptions
 
 from flext_infra import c, e
-from flext_infra import _utilities
-from flext_infra._utilities import _rope
+from flext_infra._utilities import FlextInfraUtilitiesPrivateImportFacades
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeCore,
@@ -66,9 +66,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeOwners:
             for root in FlextInfraUtilitiesRopeCore.import_project_roots(source_root)
             for path in (root / c.Infra.DEFAULT_SRC_DIR / package).rglob("*.py")
         }
-        modules = (_utilities.FlextInfraUtilitiesPrivateImportFacades).source_modules(
-            sources
-        )
+        modules = FlextInfraUtilitiesPrivateImportFacades.source_modules(sources)
         indexed = modules.get(package)
         if indexed is None:
             msg = f"facade package is not indexed for derivation: {package}"
@@ -218,7 +216,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeOwners:
                     declaring = types.require_declared_source_module(
                         self._project, name
                     )
-                except (_rope.FlextInfraRopeNativeProject.errors.ModuleNotFoundError, ValueError) as error:
+                except (rope_exceptions.ModuleNotFoundError, ValueError) as error:
                     raise KeyError(name) from error
                 resource = types.require_file_resource(declaring.get_resource(), name)
                 self._seen[name] = (

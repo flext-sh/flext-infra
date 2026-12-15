@@ -14,8 +14,15 @@ from pathlib import Path
 from types import MappingProxyType
 
 from flext_infra import c, m, p, t
-from flext_infra._utilities import _rope
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeModules
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCorePyModule,
+    FlextInfraUtilitiesRopeRuntimeBase,
+    FlextInfraUtilitiesRopeRuntimeModuleQueries,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeSourceBasesAliases,
+    FlextInfraUtilitiesRopeSourceBasesInventory,
+)
 from flext_infra.protocols_bootstrap import merge_class_lineages
 
 
@@ -285,7 +292,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 str,
                 Mapping[str, p.Infra.SourceClassReference | None],
             ] = {}
-            self._providers: MutableMapping[str, t.Infra.RopePyModule] = {}
+            self._providers: MutableMapping[str, t.Infra.RopeSourceModule] = {}
             self._provider_names: dict[int, tuple[t.Infra.RopeSemanticModule, str]] = {}
             self._namespaces: set[str] = set()
             self._module_aliases: MutableMapping[str, p.Infra.SourceClassReference] = {}
@@ -295,9 +302,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             self._active: set[str] = set()
             self._resolved_memo: MutableMapping[str, str] = {}
             self._ordering_ready = False
-            self._native_module_type = (
-                _rope.FlextInfraUtilitiesRopeRuntimeBase
-            ).runtime_type(
+            self._native_module_type = FlextInfraUtilitiesRopeRuntimeBase.runtime_type(
                 "rope.base.builtins",
                 "BuiltinModule",
             )
@@ -415,9 +420,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             self._prepare_ordering()
-            typing_module = (
-                _rope.FlextInfraUtilitiesRopeRuntimeBase
-            ).require_semantic_module(self._project.get_module("typing"))
+            typing_module = FlextInfraUtilitiesRopeRuntimeBase.require_semantic_module(
+                self._project.get_module("typing")
+            )
             protocol = self._resolve(
                 m.Infra.SourceClassReference(target="typing", attributes=("Protocol",))
             )
@@ -538,13 +543,11 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 relative = alias_path.relative_to(root).as_posix()
                 if self._project.root.has_child(relative):
                     resource = self._project.get_resource(relative)
-                    _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                    FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                         resource, alias_path
                     ).read()
                 for alias, binding in (
-                    (
-                        _rope.FlextInfraUtilitiesRopeSourceBasesAliases
-                    ).lazy_export_bindings(
+                    FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
                         alias_module,
                         alias_path,
                         alias_source,
@@ -602,9 +605,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 required_line=required_line,
                 allow_conditional=allow_conditional,
             )
-            provider = (
-                _rope.FlextInfraUtilitiesRopeSourceBasesInventory
-            ).source_provider(request, provider=provider)
+            provider = FlextInfraUtilitiesRopeSourceBasesInventory.source_provider(
+                request, provider=provider
+            )
             previous = self._providers.get(module)
             if previous is not None and (
                 previous.get_resource() != provider.get_resource()
@@ -612,7 +615,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             ):
                 message = f"Ambiguous source provider: {module}"
                 raise ValueError(message)
-            bindings = _rope.FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+            bindings = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
                 request,
                 self._definitions,
                 # The elected provider above may be a string-built module the
@@ -633,10 +636,10 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             function_identity = self._function_object_identity(value)
             if function_identity is not None:
                 return function_identity
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
                 message = "Rope did not resolve a required base to a class"
                 raise TypeError(message)
-            if _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
                 return self._pyclass_identity(value)
             return self._deduplicated_external_identity(value)
 
@@ -654,7 +657,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 The constructed class identity, or None for other objects.
 
             """
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_function(value):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_function(value):
                 return None
             if value.get_name() not in {"TypedDict", "NamedTuple"}:
                 return None
@@ -677,7 +680,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             scope = value.get_scope()
             resource = module.get_resource()
             if (
-                not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
+                not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module)
                 or resource is None
             ):
                 message = (
@@ -829,7 +832,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             if imported.resource is not None:
-                return _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                return FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                     self._project,
                     imported.resource,
                 )
@@ -849,9 +852,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 )
             else:
                 module = self._project.get_module(imported.module_name, folder)
-            return (_rope.FlextInfraUtilitiesRopeRuntimeBase).require_semantic_module(
-                module
-            )
+            return FlextInfraUtilitiesRopeRuntimeBase.require_semantic_module(module)
 
         @staticmethod
         def _provider_attribute_binding(
@@ -868,7 +869,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             try:
                 return module.get_attribute(name)
             except (
-                _rope.FlextInfraUtilitiesRopeRuntimeBase.rope_unresolved_error_types()
+                FlextInfraUtilitiesRopeRuntimeBase.rope_unresolved_error_types()
             ) as exc:
                 resource = module.get_resource()
                 exc.add_note(
@@ -976,7 +977,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             module_name = self._provider_name(module)
             target = f"{module_name}.{attributes[0]}"
             provider = module.get_module()
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
                 if owned:
                     message = f"Project-owned provider is not source: {target}"
                     raise TypeError(message)
@@ -992,9 +993,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             bindings = self._provider_source_bindings(module_name, provider, resource)
             # A lexical collector may shadow an initializer export with None;
             # the installer literal remains the declaration SSOT for that name.
-            reference = bindings.get(attributes[0]) or self._lazy_declared_reference(
-                module_name, resource, attributes[0]
-            )
+            reference = bindings.get(attributes[0]) or self._provider_lazy_bindings(
+                self._providers[module_name]
+            ).get(attributes[0])
             if reference is None:
                 return self._unresolved_declared_reference(
                     provider,
@@ -1073,31 +1074,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 self._modules[module_name] = bindings
             return bindings
 
-        def _lazy_declared_reference(
-            self,
-            module_name: str,
-            resource: p.Infra.RopeResource,
-            name: str,
-        ) -> p.Infra.SourceClassReference | None:
-            """Read the core installer's declared route when inventory shadows it.
-
-            The literal ``install_lazy_exports`` mapping is the declaration
-            SSOT for initializers; a lexical collector that shadows an exported
-            name with ``None`` must not erase the publisher route.
-
-            Returns:
-                The declared reference, or None when nothing is declared.
-
-            """
-            captured = self._sources.get(module_name)
-            if captured is not None:
-                source_path = captured[0]
-            else:
-                source_path = Path(resource.real_path)
-                if resource.is_folder():
-                    source_path /= c.Infra.INIT_PY
-            return self._initializer_declarations(module_name, source_path).get(name)
-
         def _initializer_declarations(
             self, module_name: str, source_path: Path
         ) -> Mapping[str, p.Infra.SourceClassReference | None]:
@@ -1117,7 +1093,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     required_line=None,
                     allow_conditional=False,
                 )
-                declared = _rope.FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+                declared = FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
                     request, self._definitions, provider=None
                 )
                 self._lazy_declarations[module_name] = declared
@@ -1196,7 +1172,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             """
             binding = module.get_attributes().get(name)
             return (
-                _rope.FlextInfraUtilitiesRopeRuntimeTypes.imported_name(binding)
+                FlextInfraUtilitiesRopeRuntimeTypes.imported_name(binding)
                 and binding.imported_module.module_name == c.Infra.FUTURE_MODULE
             )
 
@@ -1588,7 +1564,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             declaring = module.get_module()
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
                 return None
             resource = declaring.get_resource()
             if resource is None:
@@ -1630,9 +1606,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             value = binding.get_object()
-            if remaining and (
-                _rope.FlextInfraUtilitiesRopeRuntimeTypes
-            ).instance_object(value):
+            if remaining and FlextInfraUtilitiesRopeRuntimeTypes.instance_object(value):
                 # Attribute access on a facade instance (``meltano.Tap``)
                 # reaches the class attribute through the instance's type.
                 value = value.get_type()
@@ -1657,22 +1631,20 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             declaring = module.get_module()
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
                 outer = module.get_resource()
                 if outer is None:
                     return {}
-                declaring = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                declaring = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                     self._project, outer
                 )
-                if not (_rope.FlextInfraUtilitiesRopeRuntimeTypes).source_module(
-                    declaring
-                ):
+                if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(declaring):
                     message = "Source-backed provider has no native source module"
                     raise TypeError(message)
             resource = declaring.get_resource()
             if resource is None:
                 return {}
-            return _rope.FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
+            return FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
                 self._provider_name(module),
                 Path(resource.real_path),
                 declaring.source_code,
@@ -1707,7 +1679,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             resource = module.get_resource()
             if resource is None or name.startswith("_"):
                 return None
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.pymodule(module):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.pymodule(module):
                 message = "Rope source provider has no parsed module"
                 raise TypeError(message)
             tree = module.get_ast()
@@ -1728,9 +1700,9 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     "." * node.level + (node.module or ""),
                     package,
                 )
-                provider = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeBase
-                ).require_semantic_module(self._project.get_module(target))
+                provider = FlextInfraUtilitiesRopeRuntimeBase.require_semantic_module(
+                    self._project.get_module(target)
+                )
                 if name in provider.get_attributes():
                     return provider
             return None
@@ -1828,7 +1800,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             if not self._project.source_query(source_path, "isfile"):
                 return None
             source = self._project.source_text(source_path)
-            provider = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            provider = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 self._project,
                 self._project.get_file(
                     source_path.relative_to(
@@ -1840,9 +1812,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     self._project, source_path
                 ),
             )
-            declared = (
-                _rope.FlextInfraUtilitiesRopeSourceBasesAliases
-            ).lazy_export_bindings(
+            declared = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
                 module_name,
                 source_path,
                 source,
@@ -1889,15 +1859,13 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 module,
                 self._native_module_type,
             ):
-                module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                     self._project,
                     resource,
                 )
             try:
                 return self._provider_reference(
-                    (_rope.FlextInfraUtilitiesRopeRuntimeBase).require_semantic_module(
-                        module
-                    ),
+                    FlextInfraUtilitiesRopeRuntimeBase.require_semantic_module(module),
                     attributes,
                     visiting,
                     depth,
@@ -2274,12 +2242,51 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 return (self._object_id,)
             if identity in self._definitions:
                 declared = self._definitions[identity].bases
+                if declared is None:
+                    declared = self._declared_source_bases(identity)
                 return (
                     tuple(self._resolve(base) for base in declared)
                     if declared
                     else (self._object_id,)
                 )
             return self._external_bases(identity)
+
+        def _declared_source_bases(
+            self, identity: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Materialize the requested declaration through the existing collector.
+
+            Returns:
+                Base references from the declaration's original lexical bindings.
+
+            Raises:
+                ValueError: The native provider cannot identify the declaration.
+
+            """
+            module_name, _class_name, line = identity.rsplit(":", 2)
+            provider = self._providers[module_name]
+            resource = provider.get_resource()
+            if resource is None:
+                message = f"Source class has no declared resource: {identity}"
+                raise ValueError(message)
+            request = m.Infra.SourceBindingInventoryRequest(
+                project=self._project,
+                module=module_name,
+                path=Path(resource.real_path),
+                source=provider.source_code,
+                required_base_line=int(line),
+                allow_conditional=True,
+            )
+            FlextInfraUtilitiesRopeSourceBasesInventory.inventory(
+                request,
+                self._definitions,
+                provider=provider,
+            )
+            declared = self._definitions[identity].bases
+            if declared is None:
+                message = f"Requested source bases were not declared: {identity}"
+                raise ValueError(message)
+            return declared
 
         def _external_bases(self, identity: str) -> t.StrTuple:
             """Return the native base identities of one external builtin class.
@@ -2298,7 +2305,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                     f"{identity}"
                 )
                 raise TypeError(message)
-            builtin_class = _rope.FlextInfraUtilitiesRopeRuntimeBase.runtime_callable(
+            builtin_class = FlextInfraUtilitiesRopeRuntimeBase.runtime_callable(
                 "rope.base.builtins",
                 "BuiltinClass",
             )
@@ -2322,7 +2329,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 TypeError: If the constructed base is not a Rope class object.
 
             """
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
                 message = "Rope builtin base did not resolve to a class object"
                 raise TypeError(message)
             return value
@@ -2402,9 +2409,7 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
                 value = self._external[identity]
                 if isinstance(value, p.Infra.RopeBuiltinClass):
                     return self._external_identity(
-                        (
-                            _rope.FlextInfraUtilitiesRopeRuntimeModuleQueries
-                        ).native_class_primary_base(
+                        FlextInfraUtilitiesRopeRuntimeModuleQueries.native_class_primary_base(
                             value.builtin,
                         ),
                     )

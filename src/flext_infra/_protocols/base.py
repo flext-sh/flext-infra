@@ -388,7 +388,13 @@ class FlextInfraProtocolsBase:
 
     @runtime_checkable
     class ModLoopPhase(Protocol):
-        """Plan repairs against the shared candidate for atomic publication by the loop."""
+        """One repair owner with pure planning and standalone publication ports.
+
+        A phase receives the loop's current scan state and the shared Rope
+        workspace, applies its own repairs, and returns whether it changed
+        sources — the loop then refreshes Rope, rescans, and continues toward
+        the joint fixed point.
+        """
 
         name: str
 
@@ -402,6 +408,13 @@ class FlextInfraProtocolsBase:
         ) -> p.Result[
             tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
         ]: ...
+
+        def apply(
+            self,
+            root: Path,
+            preflight: FlextInfraProtocolsScan.ModScanReport,
+            rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+        ) -> p.Result[bool]: ...
 
     @runtime_checkable
     class OutputStream(Protocol):
@@ -469,6 +482,9 @@ class FlextInfraProtocolsBase:
             declared_files: tuple[
                 FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
             ] = (),
+            source_project: (
+                FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
+            ) = None,
         ) -> p.Result[FlextInfraProtocolsDocsGeneration.DocsGenerationBundle]:
             """Freeze one configured inventory and its consumed inputs."""
             ...

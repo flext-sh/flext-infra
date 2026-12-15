@@ -12,9 +12,21 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import _codemod, _rope, _semantic_cutover
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCompatibilityAliasValidation,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
 from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverAliasCst,
     FlextInfraUtilitiesSemanticCutoverEdits,
 )
@@ -72,7 +84,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         candidates: MutableMapping[Path, ast.ClassDef] = {}
-        with _utilities.FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=sources,
             source_project=workspace.rope_project,
@@ -84,11 +96,9 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     or path.parent / c.Infra.INIT_PY not in sources
                 ):
                     continue
-                module = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeTypes
-                ).require_source_module(
+                module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
                     source_project.get_pymodule(
-                        _rope.FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                        FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
                             source_project, path
                         ),
                         force_errors=True,
@@ -114,7 +124,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     target_bindings=frozenset(),
                 ),
             )
-        project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+        project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
             workspace.rope_project,
             ancestry_sources,
         )
@@ -125,7 +135,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 message = "service alias retirement requires the upstream kernel source"
                 raise ValueError(message)
             kernel = (
-                _rope.FlextInfraUtilitiesRopeCore
+                FlextInfraUtilitiesRopeCore
                 .resolve_pymodule(
                     project,
                     resource,
@@ -133,7 +143,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 .get_attribute("s")
                 .get_object()
             )
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(kernel):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(kernel):
                 message = "upstream service alias has no native class declaration"
                 raise ValueError(message)
             for path, declaration in candidates.items():
@@ -142,9 +152,9 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                     value, kernel, declaration
                 ):
                     selected[path] = {"s": declaration.name}
-            graph, _modules = (
-                _codemod.FlextInfraUtilitiesCodemodProject
-            ).snapshot_import_graph(project)
+            graph, _modules = FlextInfraUtilitiesCodemodProject.snapshot_import_graph(
+                project
+            )
         finally:
             project.close()
         return selected, graph
@@ -163,9 +173,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         tree = ast.parse(source)
-        exports = (_rope.FlextInfraUtilitiesRopeAnalysis).public_export_names_source(
-            module
-        )
+        exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(module)
         declarations = {
             node.name: node for node in tree.body if isinstance(node, ast.ClassDef)
         }
@@ -223,14 +231,14 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             ValueError: If the local declaration or its public export differs.
 
         """
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(
                 path.relative_to(Path(project.root.real_path)).as_posix(),
             ),
         )
         value = module.get_attribute(declaration.name).get_object()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
             return None
         provider, scope = value.get_module(), value.get_scope()
         origin = provider.get_resource()
@@ -243,7 +251,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             raise ValueError(message)
         namespace = project.find_module(path.parent.name)
         if namespace is None or (
-            _rope.FlextInfraUtilitiesRopeCore
+            FlextInfraUtilitiesRopeCore
             .resolve_pymodule(project, namespace)
             .get_attribute(declaration.name)
             .get_object()
@@ -271,12 +279,12 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         """
         scope = (
             value.get_scope().parent
-            if _rope.FlextInfraUtilitiesRopeRuntimeTypes.py_class(value)
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(value)
             else None
         )
         for base in declaration.bases:
             symbol = (
-                _rope.FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
+                FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
                     scope, base.value if isinstance(base, ast.Subscript) else base
                 )
                 if scope is not None
@@ -284,11 +292,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             )
             if symbol is not None and symbol.get_object() == kernel:
                 return True
-        pending = deque(
-            (_semantic_cutover.FlextInfraUtilitiesDeclarationPayload).direct_bases(
-                value
-            )
-        )
+        pending = deque(FlextInfraUtilitiesDeclarationPayload.direct_bases(value))
         visited: list[p.Infra.RopePyObject] = []
         while pending:
             ancestor = pending.popleft()
@@ -297,11 +301,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             if ancestor in visited:
                 continue
             visited.append(ancestor)
-            pending.extend(
-                (_semantic_cutover.FlextInfraUtilitiesDeclarationPayload).direct_bases(
-                    ancestor
-                )
-            )
+            pending.extend(FlextInfraUtilitiesDeclarationPayload.direct_bases(ancestor))
         return False
 
     @staticmethod
@@ -477,9 +477,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         ] = {}
         consumer_projects: dict[Path, Path | None] = {}
         for path, source in editable:
-            consumer_project = (
-                _utilities.FlextInfraUtilitiesProjectDiscovery
-            ).nearest_project_root(
+            consumer_project = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
                 root,
                 path,
                 source_project=source_project,
@@ -545,9 +543,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 if normalized.failure:
                     return r[t.Infra.TransformResult].from_failure(normalized)
                 rewritten = normalized.value
-            (
-                _utilities.FlextInfraUtilitiesCompatibilityAliasValidation
-            ).require_zero_compatibility_alias_residue(
+            FlextInfraUtilitiesCompatibilityAliasValidation.require_zero_compatibility_alias_residue(
                 rewritten,
                 path,
                 qualified_aliases=plan.qualified_aliases,
@@ -624,9 +620,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 )
         if not qualified_aliases:
             return None
-        (
-            _utilities.FlextInfraUtilitiesCompatibilityAliasValidation
-        ).require_static_compatibility_alias_exports(
+        FlextInfraUtilitiesCompatibilityAliasValidation.require_static_compatibility_alias_exports(
             context.source, context.path, frozenset(context.local_aliases)
         )
         upstream_aliases, preserved_reads = cls._upstream_alias_reads(

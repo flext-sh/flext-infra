@@ -13,40 +13,16 @@ from typing import Literal
 
 from flext_cli import t
 
-from flext_infra import _typings, c
+from flext_infra import c
 from flext_infra._protocols import (
     FlextInfraProtocolsRefactorAstGrep,
     FlextInfraProtocolsRopeRuntime,
 )
+from flext_infra._typings import FlextInfraTypesRopeNative
 
 
-class FlextInfraTypesRope:
+class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     """Rope type aliases — accessed via t.Infra.*."""
-
-    type RopeNativeCore = _typings.FlextInfraTypesRopeNative.pycore.PyCore
-    type RopeNativeObject = _typings.FlextInfraTypesRopeNative.pyobjects.PyObject
-    type RopeNativeProject = _typings.FlextInfraTypesRopeNative.project.Project
-    type RopeNativeImportStyle = _typings.FlextInfraTypesRopeNative.prefs.ImportStyle
-    type RopeNativeImportPrefs = _typings.FlextInfraTypesRopeNative.prefs.ImportPrefs
-    type RopeNativeSourceModule = _typings.FlextInfraTypesRopeNative.pyobjectsdef.PyModule
-    type RopeNativeParsedModule = (
-        _typings.FlextInfraTypesRopeNative.pyobjectsdef.PyModule
-        | _typings.FlextInfraTypesRopeNative.pyobjectsdef.PyPackage
-    )
-    type RopeNativeSemanticModule = (
-        _typings.FlextInfraTypesRopeNative.builtins.BuiltinModule | RopeNativeParsedModule
-    )
-    type RopeNativeResource = _typings.FlextInfraTypesRopeNative.resources.Resource
-    type RopeNativeMatch = (
-        _typings.FlextInfraTypesRopeNative.similarfinder.ExpressionMatch
-        | _typings.FlextInfraTypesRopeNative.similarfinder.StatementMatch
-    )
-    type RopeNativeBindingIndex = (
-        _typings.FlextInfraTypesRopeNative.sourcebindings.SourceBindingIndex
-    )
-    type RopeNativeStringMapping = (
-        _typings.FlextInfraTypesRopeNative.sourcebindings.SourceStringMapping
-    )
 
     type RopeSourceMemberResolverFactory = Callable[
         [], FlextInfraProtocolsRopeRuntime.RopeSourceMemberResolver
@@ -117,7 +93,7 @@ class FlextInfraTypesRope:
     type RopeSourceModule = FlextInfraProtocolsRopeRuntime.RopeSourceModule
     type RopePublicationContext = tuple[
         RopeSourceModule,
-        RopeNativeBindingIndex,
+        FlextInfraTypesRopeNative.RopeNativeBindingIndex,
         Sequence[RopeProject],
     ]
     type RopePyName = FlextInfraProtocolsRopeRuntime.RopePyName

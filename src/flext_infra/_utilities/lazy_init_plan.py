@@ -20,15 +20,22 @@ from typing import cast
 
 from flext_cli import r, t, u
 
-import flext_infra
-from flext_infra import _utilities, c, m, p
+from flext_infra import c, config, m, p
 from flext_infra._models._codegen import (
     FlextInfraModelsCodegenLazyInit,
     FlextInfraModelsCodegenTransaction,
 )
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenLazyInit
-from flext_infra._utilities import FlextInfraUtilitiesLazyInitLetters
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesLazyInitLetters,
+    FlextInfraUtilitiesLazyInitRender,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesPythonModel,
+)
 
 
 class FlextInfraUtilitiesLazyInitPlan:
@@ -58,7 +65,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             "scoped": scoped,
             "index": index,
             "providers": dict(providers or {}),
-            "model": _utilities.FlextInfraUtilitiesPythonModel.python_model_run(
+            "model": FlextInfraUtilitiesPythonModel.python_model_run(
                 source_project,
                 {
                     entry.module_name: entry.file_path
@@ -143,26 +150,31 @@ class FlextInfraUtilitiesLazyInitPlan:
         # Deepest first: a root inherits letters from its planned facade parents.
         package_dirs = sorted(
             (entry.package_dir for entry in entries),
-            key=_utilities.FlextInfraUtilitiesBase.path_depth,
+            key=FlextInfraUtilitiesBase.path_depth,
             reverse=True,
         )
         if target is not None and target not in package_dirs:
             return result_type.fail(
                 f"lazy-init target belongs to retired support: {target}"
             )
-        namespaces, excluded = cls._lazy_init_scope(run, entries)
-        eligible = [
-            directory for directory in package_dirs if directory not in excluded
-        ]
-        retired = [
-            cls._lazy_init_empty_plan(context, c.Infra.LazyInitAction.REMOVE)
-            for directory in package_dirs
-            if directory in excluded
-            and target in {None, directory}
-            and (context := cls.lazy_init_context(run, directory)).generated_init
-        ]
+        # A directory its project declares a repository namespace (PEP 420)
+        # ships without an initializer; each project's declaration loads once.
+        namespaces = frozenset(
+            project / name
+            for project in {
+                entry.project_root
+                for entry in entries
+                if entry.project_root is not None
+                and entry.package_dir.parent == entry.project_root
+            }
+            for name in (
+                FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages(
+                    project, source_project=run.model.source_project
+                )
+            )
+        )
         selected: list[Path] = []
-        for package_dir in cls._lazy_init_plan_order(run, eligible, target):
+        for package_dir in cls._lazy_init_plan_order(run, package_dirs, target):
             candidate = r[
                 FlextInfraModelsCodegenLazyInit.LazyInitPlan
             ].create_from_callable(
@@ -183,61 +195,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                 "lazy-init public export ownership is ambiguous: "
                 f"{len(run.collisions)} collision(s)",
             )
-        return result_type.ok((
-            *retired,
-            *(run.plans[directory] for directory in selected),
-        ))
-
-    @staticmethod
-    def _lazy_init_scope(
-        run: m.Infra.LazyInitRun,
-        entries: Sequence[FlextInfraProtocolsCodegenLazyInit.RopePackageIndexEntry],
-    ) -> tuple[set[Path], set[Path]]:
-        """Keep repository data in Rope without publishing it as Python packages.
-
-        Returns:
-            Implicit namespace directories and out-of-scope package directories.
-
-        """
-        namespaces: set[Path] = set()
-        roots: dict[Path, tuple[Path, ...]] = {}
-        for project in {
-            entry.project_root
-            for entry in entries
-            if entry.project_root is not None
-            and entry.package_dir.parent == entry.project_root
-        }:
-            declaration = (
-                _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-                .load_repository_declaration_inputs(
-                    project, source_project=run.model.source_project
-                )
-                .unwrap()
-                .spec.project
-            )
-            if declaration is None:
-                continue
-            implicit = declaration.repository_namespace_packages
-            namespaces.update(project / name for name in implicit)
-            if declaration.namespace_scan_dirs:
-                roots[project] = tuple(
-                    project / name
-                    for name in (
-                        *flext_infra.config.Infra.source_scan.roots,
-                        *declaration.namespace_scan_dirs,
-                        *implicit,
-                    )
-                )
-        return namespaces, {
-            entry.package_dir
-            for entry in entries
-            if entry.project_root is not None
-            and entry.project_root in roots
-            and not any(
-                entry.package_dir.is_relative_to(root)
-                for root in roots[entry.project_root]
-            )
-        }
+        return result_type.ok(tuple(run.plans[package_dir] for package_dir in selected))
 
     @staticmethod
     def _lazy_init_plan_order(
@@ -306,7 +264,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                     "lazy-init package has no physical project owner: "
                     f"{plan.context.pkg_dir}",
                 )
-            owner = _utilities.FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
+            owner = FlextInfraUtilitiesLazyInitRender.lazy_init_project_root(
                 run.model, plan.context.pkg_dir
             )
             for path, desired in cls._lazy_init_effects(run, plan, first_party[owner]):
@@ -316,7 +274,7 @@ class FlextInfraUtilitiesLazyInitPlan:
                     before=view.source_state(path, required=False),
                     desired_content=desired,
                     desired_mode=(
-                        flext_infra.config.Infra.codegen.modes.file_default
+                        config.Infra.codegen.modes.file_default
                         if desired is not None
                         else None
                     ),
@@ -338,7 +296,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             ``(path, desired)`` pairs; ``None`` removes a generated file.
 
         """
-        render = _utilities.FlextInfraUtilitiesLazyInitRender.lazy_init_render
+        render = FlextInfraUtilitiesLazyInitRender.lazy_init_render
         view = run.model.source_project
         effects: list[tuple[Path, bytes | None]] = []
         if plan.action == c.Infra.LazyInitAction.WRITE:
@@ -350,10 +308,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             ))
         elif plan.action == c.Infra.LazyInitAction.REMOVE:
             effects.append((plan.context.init_path, None))
-            # Retired data roots have no package plan or generated children.
-            if plan.context.pkg_dir not in run.plans:
-                return effects
-        names = frozenset(flext_infra.config.Infra.codegen.generated_sources)
+        names = frozenset(config.Infra.codegen.generated_sources)
         for tree in sorted(
             child
             for child in view.source_children(plan.context.pkg_dir)
@@ -367,16 +322,15 @@ class FlextInfraUtilitiesLazyInitPlan:
             init_path = tree / c.Infra.INIT_PY
             text = FlextInfraUtilitiesLazyInitLetters.lazy_init_text(run, init_path)
             if (
-                _utilities.FlextInfraUtilitiesCodegenFilePlan
-            ).codegen_initializer_is_authored(
-                None if text is None else text.encode(c.DEFAULT_ENCODING),
-            ) and not (
-                _utilities.FlextInfraUtilitiesPythonModel
-            ).python_model_module_at(
-                run.model,
-                init_path,
-                f"{plan.context.current_pkg}.{tree.name}",
-            ).declaration_only:
+                FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+                    None if text is None else text.encode(c.DEFAULT_ENCODING),
+                )
+                and not FlextInfraUtilitiesPythonModel.python_model_module_at(
+                    run.model,
+                    init_path,
+                    f"{plan.context.current_pkg}.{tree.name}",
+                ).declaration_only
+            ):
                 continue
             generated = text is not None and text.startswith(c.Infra.AUTOGEN_MARKER)
             if any(
@@ -457,16 +411,17 @@ class FlextInfraUtilitiesLazyInitPlan:
             The package plan.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         context = cls.lazy_init_context(run, pkg_dir)
         init = FlextInfraUtilitiesLazyInitLetters.lazy_init_text(run, context.init_path)
         if (
-            _utilities.FlextInfraUtilitiesCodegenFilePlan
-        ).codegen_initializer_is_authored(
-            None if init is None else init.encode(c.DEFAULT_ENCODING),
-        ) and not python.python_model_module_at(
-            run.model, context.init_path, context.current_pkg
-        ).declaration_only:
+            FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+                None if init is None else init.encode(c.DEFAULT_ENCODING),
+            )
+            and not python.python_model_module_at(
+                run.model, context.init_path, context.current_pkg
+            ).declaration_only
+        ):
             exports = (
                 python.python_model_exports(
                     python.python_model_module_at(
@@ -622,7 +577,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             ValueError: If a declaring module is shadowed by a same-named package.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         lazy_map: t.MutableLazyAliasMap = {}
         entry = run.index.packages_by_dir.get(str(context.pkg_dir))
         modules = sorted(
@@ -830,7 +785,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             The elected target, or ``None`` when the publication is ambiguous.
 
         """
-        python = _utilities.FlextInfraUtilitiesPythonModel
+        python = FlextInfraUtilitiesPythonModel
         modules = tuple(
             python.python_model_module(run.model, module_name)
             for module_name, _attr in (a, b)
@@ -914,7 +869,7 @@ class FlextInfraUtilitiesLazyInitPlan:
             The ``(alias, family)`` pair, each ``None`` when undeclared.
 
         """
-        namespace = _utilities.FlextInfraUtilitiesCodegenNamespace
+        namespace = FlextInfraUtilitiesCodegenNamespace
         uppercase = tuple(export for export in exports if export[:1].isupper())
         letter = namespace.facade_family_of_directory(path.parent.name)
         family = (
@@ -925,7 +880,7 @@ class FlextInfraUtilitiesLazyInitPlan:
         entry = run.index.modules_by_path.get(str(path))
         project = entry.project_root if entry is not None else None
         owner = (
-            _utilities.FlextInfraUtilitiesPythonModel.python_model_facade_owner(module)
+            FlextInfraUtilitiesPythonModel.python_model_facade_owner(module)
             if project is not None
             and (
                 path.parent.parent == project
@@ -955,12 +910,10 @@ class FlextInfraUtilitiesLazyInitPlan:
         path = run.model.module_files.get(module_name)
         if path is None:
             return 0
-        module = _utilities.FlextInfraUtilitiesPythonModel.python_model_module_at(
+        module = FlextInfraUtilitiesPythonModel.python_model_module_at(
             run.model, path, module_name
         )
-        exports = (_utilities.FlextInfraUtilitiesPythonModel).python_model_exports(
-            module
-        ) or ()
+        exports = FlextInfraUtilitiesPythonModel.python_model_exports(module) or ()
         alias, family = cls._lazy_init_route_identity(
             run,
             path,

@@ -21,13 +21,16 @@ from pathlib import Path
 from typing import ClassVar
 from weakref import WeakKeyDictionary
 
+from rope.base import exceptions as rope_exceptions
 
-import flext_infra
-from flext_infra import c, p, t
-from flext_infra import _utilities
-from flext_infra._utilities import _rope, FlextInfraUtilitiesProjectDiscovery
-from flext_infra._utilities import _codemod
-from flext_infra._utilities import _pyproject
+from flext_infra import c, config, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesImportLaw,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesWorkspaceSnapshot,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -35,8 +38,13 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeSourceBasesRuntime,
 )
-from flext_infra._utilities._rope import _analysis
-from flext_infra._utilities import _semantic_cutover
+from flext_infra._utilities._rope._analysis import (
+    FlextInfraUtilitiesRopeAnalysisExports,
+    FlextInfraUtilitiesRopeAnalysisImportState,
+)
+from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesDeclarationPayload,
+)
 
 
 class FlextInfraUtilitiesFacadeMembers:
@@ -143,7 +151,7 @@ class FlextInfraUtilitiesFacadeMembers:
             )
             raise ValueError(message)
         kind = c.Infra.FacadeMemberKind
-        policy = flext_infra.config.Infra.tooling.facade_members
+        policy = config.Infra.tooling.facade_members
         module = origin.get_module()
         module_name = "" if module is None else module.get_name()
         if types.abstract_class(origin):
@@ -528,9 +536,7 @@ class FlextInfraUtilitiesFacadeMembers:
             # A typing form (pydantic's ConfigDict and siblings) is not a
             # class: it has no C3 ancestry to linearize and publishes as TYPE.
             return c.Infra.FacadeMemberKind.TYPE
-        direct = (_semantic_cutover.FlextInfraUtilitiesDeclarationPayload).direct_bases(
-            origin
-        )
+        direct = FlextInfraUtilitiesDeclarationPayload.direct_bases(origin)
         typed_dict = any(
             runtime.qualified_name(source_project, identity).get_object() in direct
             for identity in (
@@ -542,9 +548,7 @@ class FlextInfraUtilitiesFacadeMembers:
             # TypedDict subclasses are typing forms by declaration; rope
             # cannot linearize their synthetic MRO and none is needed.
             return c.Infra.FacadeMemberKind.TYPE
-        ancestry = (
-            _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
-        ).class_ancestry(origin)
+        ancestry = FlextInfraUtilitiesDeclarationPayload.class_ancestry(origin)
         return FlextInfraUtilitiesFacadeMembers._class_kind_classified(
             origin,
             ancestry,
@@ -582,9 +586,7 @@ class FlextInfraUtilitiesFacadeMembers:
         )
         if enum_marker:
             return kind.ENUM
-        direct = (_semantic_cutover.FlextInfraUtilitiesDeclarationPayload).direct_bases(
-            origin
-        )
+        direct = FlextInfraUtilitiesDeclarationPayload.direct_bases(origin)
         protocol_marker = any(
             runtime.qualified_name(source_project, identity).get_object() in direct
             for identity in ("typing.Protocol", "typing_extensions.Protocol")
@@ -610,7 +612,7 @@ class FlextInfraUtilitiesFacadeMembers:
             if "__class_getitem__" not in own
             and module is not None
             and module.get_name()
-            in flext_infra.config.Infra.tooling.facade_members.model_declaration_modules
+            in config.Infra.tooling.facade_members.model_declaration_modules
             else kind.TYPE
         )
 
@@ -685,7 +687,7 @@ class FlextInfraUtilitiesFacadeMembers:
             provider = FlextInfraUtilitiesRopeCore.resolve_pymodule(
                 source_project, resource
             )
-            resolved = _utilities.FlextInfraUtilitiesImportLaw.resolve_declared_binding(
+            resolved = FlextInfraUtilitiesImportLaw.resolve_declared_binding(
                 source_project,
                 (provider.get_name(), binding.imported_name),
                 Path(source_project.root.real_path),
@@ -730,7 +732,7 @@ class FlextInfraUtilitiesFacadeMembers:
             The owner letter declared for the member's kind.
 
         """
-        return flext_infra.config.Infra.tooling.facade_members.owners[
+        return config.Infra.tooling.facade_members.owners[
             cls.facade_member_kind(
                 value,
                 resolver_factory=resolver_factory,
@@ -759,9 +761,9 @@ class FlextInfraUtilitiesFacadeMembers:
         resolver_factory = (
             FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
                 source_project,
-                sources=(
-                    _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-                ).project_captured_sources(source_project),
+                sources=FlextInfraUtilitiesWorkspaceSnapshot.project_captured_sources(
+                    source_project
+                ),
             )
         )
         module = FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
@@ -867,9 +869,7 @@ class FlextInfraUtilitiesFacadeMembers:
             pymodule=parsed,
         )
         exports = frozenset(
-            (
-                _analysis.FlextInfraUtilitiesRopeAnalysisExports
-            ).public_export_names_source(parsed)
+            FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(parsed)
         )
         facades: dict[str, p.Infra.RopeClassObject] = {}
         view = (source_project, package, module, parsed, routes, exports)
@@ -917,7 +917,7 @@ class FlextInfraUtilitiesFacadeMembers:
                 if route is not None
                 else module.get_attributes().get(letter)
             )
-        except _rope.FlextInfraRopeNativeProject.errors.AttributeNotFoundError:
+        except rope_exceptions.AttributeNotFoundError:
             # A rota aponta para um destino stageado cuja publicação ainda
             # não existe na fonte: a letra segue não publicada nesta vista.
             return None
@@ -928,7 +928,7 @@ class FlextInfraUtilitiesFacadeMembers:
             return None
         owner = target.get_module()
         observed_owner = (
-            _analysis.FlextInfraUtilitiesRopeAnalysisImportState.published_facade_owner(
+            FlextInfraUtilitiesRopeAnalysisImportState.published_facade_owner(
                 source_project,
                 FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                     None if owner is None else owner.get_resource(),
@@ -1066,7 +1066,7 @@ class FlextInfraUtilitiesFacadeMembers:
         except ValueError as failure:
             failure.add_note(f"Facade census reference: {package}.{letter}.{member}")
             raise
-        owner = flext_infra.config.Infra.tooling.facade_members.owners[kind]
+        owner = config.Infra.tooling.facade_members.owners[kind]
         members: Mapping[str, p.Infra.RopePyName] = bindings.get(owner, {})
         bound = member in members
         if owner != letter and bound and cls._same_binding(members[member], value):
@@ -1080,7 +1080,7 @@ class FlextInfraUtilitiesFacadeMembers:
             else c.Infra.FacadeMemberKind.TYPE
         )
         declared_owner = (
-            flext_infra.config.Infra.tooling.facade_members.owners[alias_kind]
+            config.Infra.tooling.facade_members.owners[alias_kind]
             if FlextInfraUtilitiesRopeRuntimeModules.annotation_alias_definition(value)
             is not None
             else owner
@@ -1155,15 +1155,13 @@ class FlextInfraUtilitiesFacadeMembers:
             The exact ``letter.member`` pairs and the full dotted paths.
 
         """
-        letters = frozenset(flext_infra.config.Infra.tooling.facade_members.owners.values())
-        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
-            project
-        )
+        letters = frozenset(config.Infra.tooling.facade_members.owners.values())
+        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
         paths: set[str] = set()
-        for path in (
-            _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-        ).workspace_python_files(snapshot, project.absolute()):
-            source = _utilities.FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(
+        for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
+            snapshot, project.absolute()
+        ):
+            source = FlextInfraUtilitiesWorkspaceSnapshot.workspace_source(
                 snapshot, path
             )
             tree = ast.parse(source.text)
@@ -1207,9 +1205,7 @@ class FlextInfraUtilitiesFacadeMembers:
         )
         if root != package and referenced == frozenset():
             for facade in facades.values():
-                (
-                    _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
-                ).class_ancestry(facade)
+                FlextInfraUtilitiesDeclarationPayload.class_ancestry(facade)
             return {}
         return facades
 
@@ -1254,10 +1250,8 @@ class FlextInfraUtilitiesFacadeMembers:
             project's duplicate names by declaring letter.
 
         """
-        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
-            project
-        )
-        letters = sorted(set(flext_infra.config.Infra.tooling.facade_members.owners.values()))
+        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
+        letters = sorted(set(config.Infra.tooling.facade_members.owners.values()))
         cache = {} if cache is None else cache
         lineage = cls.facade_member_lineage(
             package, letters, source_project=source_project
@@ -1347,18 +1341,16 @@ class FlextInfraUtilitiesFacadeMembers:
         for facade in cls.facade_source_classes(
             package, letters, source_project=source_project
         ).values():
-            ancestry = (
-                _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
-            ).class_ancestry(facade)
+            ancestry = FlextInfraUtilitiesDeclarationPayload.class_ancestry(facade)
             for ancestor in ancestry:
                 module = ancestor.get_module()
                 if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
                     continue
-                exports = _analysis.FlextInfraUtilitiesRopeAnalysisExports
+                exports = FlextInfraUtilitiesRopeAnalysisExports
                 exported = exports.public_export_names_source(module)
                 if not frozenset(letters).intersection(exported):
                     continue
-                state = _analysis.FlextInfraUtilitiesRopeAnalysisImportState
+                state = FlextInfraUtilitiesRopeAnalysisImportState
                 published = state.published_facade_owner(
                     source_project,
                     FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
@@ -1392,9 +1384,9 @@ class FlextInfraUtilitiesFacadeMembers:
             root, workspace_excluded_top_dirs=frozenset()
         ):
             relative = path.relative_to(root)
-            letter = (
-                _utilities.FlextInfraUtilitiesCodegenNamespace
-            ).facade_family_of_source(relative)
+            letter = FlextInfraUtilitiesCodegenNamespace.facade_family_of_source(
+                relative
+            )
             if letter is not None:
                 families.setdefault(letter, []).append(f"**/{relative.as_posix()}")
         return {letter: tuple(sorted(found)) for letter, found in families.items()}
@@ -1545,9 +1537,7 @@ class FlextInfraUtilitiesFacadeMembers:
 
         """
         root = cls.facade_census_root(census, snapshot, project)
-        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
-            root
-        )
+        package = FlextInfraUtilitiesPyprojectConform.project_package_name(root)
         exposed, missing = census.exposed, census.missing
         families = cls.facade_member_family_files(root)
         separator = c.Infra.CODEMOD_GENERATED_ID_SEPARATOR
@@ -1655,7 +1645,7 @@ class FlextInfraUtilitiesFacadeMembers:
             package that declares no facade receivers.
 
         """
-        letters = sorted(set(flext_infra.config.Infra.tooling.facade_members.owners.values()))
+        letters = sorted(set(config.Infra.tooling.facade_members.owners.values()))
         if cache is None:
             cache = {}
         facades = cls.facade_source_classes(
@@ -1710,14 +1700,10 @@ class FlextInfraUtilitiesFacadeMembers:
         lineage, references = census.lineage, census.references
         if not references:
             return {}
-        package = (_pyproject.FlextInfraUtilitiesPyprojectConform).project_package_name(
-            project
-        )
+        package = FlextInfraUtilitiesPyprojectConform.project_package_name(project)
         sources = sorted({
             *lineage,
-            *(_codemod.FlextInfraUtilitiesCodemodNative).codemod_own_package_names(
-                project
-            ),
+            *FlextInfraUtilitiesCodegenNamespace.project_package_names(project),
         })
         rule_id = (
             f"{c.Infra.FACADE_MEMBER_RELOCATE_SHAPE}"
@@ -2025,9 +2011,7 @@ class FlextInfraUtilitiesFacadeMembers:
 
         """
         declared: dict[str, list[p.Infra.RopePyObject]] = {}
-        for ancestor in (
-            _semantic_cutover.FlextInfraUtilitiesDeclarationPayload
-        ).class_ancestry(facade):
+        for ancestor in FlextInfraUtilitiesDeclarationPayload.class_ancestry(facade):
             members = (
                 ancestor.get_scope().get_defined_names()
                 if FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor)

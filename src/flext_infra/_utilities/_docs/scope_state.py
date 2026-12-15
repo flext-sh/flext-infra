@@ -11,9 +11,10 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import _pyproject
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesDependencies
 from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopePaths
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
@@ -89,9 +90,9 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
                 raise ValueError(msg) from exc
             # The live text is read with managed merge conflicts resolved (the
             # same owner the metadata and overlay readers use).
-            recovered = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).recover_live_pyproject_text(source)
+            recovered = FlextInfraUtilitiesPyprojectConform.recover_live_pyproject_text(
+                source
+            )
             parsed: p.Result[t.JsonMapping] = (
                 r[t.JsonMapping].from_failure(recovered)
                 if recovered.failure
@@ -118,13 +119,9 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
                     exception=error,
                 )
             payload = parsed.unwrap()
-        docs_meta = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).docs_meta_from_payload(payload)
+        docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
         dependency_names = tuple(
-            (
-                _utilities.FlextInfraUtilitiesDependencies
-            ).declared_dependency_names_from_payload(
+            FlextInfraUtilitiesDependencies.declared_dependency_names_from_payload(
                 payload,
             ),
         )
@@ -144,14 +141,12 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
             payload=payload,
             docs_meta=docs_meta,
             project_name=(
-                (
-                    _pyproject.FlextInfraUtilitiesPyprojectConform
-                ).project_name_from_payload(root, payload)
+                FlextInfraUtilitiesPyprojectConform.project_name_from_payload(
+                    root, payload
+                )
             ),
             package_name=(
-                (
-                    _pyproject.FlextInfraUtilitiesPyprojectConform
-                ).package_name_from_payload(
+                FlextInfraUtilitiesPyprojectConform.package_name_from_payload(
                     root,
                     payload,
                     docs_meta,

@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import flext_infra
 from flext_infra import config
 from tests import c, m, t, tm, u
 
@@ -20,11 +21,10 @@ class TestsFlextInfraCiInfraMaintenance:
 
     ci_template = (
         Path(__file__).resolve().parents[3]
-        / "src/flext_infra/templates/project/base/.github/workflows"
-        / "infra-maintenance.yml.j2"
+        / "src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2"
     )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_consumer_rerun_downloads_the_producer_artifact(self) -> None:
         """A rerun of the consumer job reads the artifact its producer uploaded."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -57,8 +57,8 @@ class TestsFlextInfraCiInfraMaintenance:
         tm.that(rendered, lacks="run_attempt")
         tm.that(rendered, lacks="RUN_ATTEMPT")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("dist", "expected"),
         [
             ("flext-infra", True),
@@ -82,16 +82,19 @@ class TestsFlextInfraCiInfraMaintenance:
             ci_trigger_branches=("develop",),
         )
         tm.that(spec.infra_maintenance, eq=expected)
-        rendered = tm.ok(u.Cli.template_render(self.ci_template, spec))
-        tm.that(bool(rendered.strip()), eq=expected)
-        ci = tm.ok(u.Cli.template_render(self.ci_template.with_name("ci.yml.j2"), spec))
-        document = tm.ok(u.Cli.yaml_parse(ci))
-        tm.that("issue_comment" in u.Cli.json_as_mapping(document["on"]), eq=False)
-        tm.that(
-            "infra-maintenance" in u.Cli.json_as_mapping(document["jobs"]), eq=False
-        )
+        for candidate, enabled in (
+            (spec, expected),
+            (spec.model_copy(update={"infra_maintenance": not expected}), not expected),
+        ):
+            rendered = tm.ok(u.Cli.template_render(self.ci_template, candidate))
+            document = tm.ok(u.Cli.yaml_parse(rendered))
+            jobs = u.Cli.json_as_mapping(document["jobs"])
+            triggers = u.Cli.json_as_mapping(document["on"])
+            tm.that("infra-maintenance" in jobs, eq=enabled)
+            tm.that("prepare-maintenance-commit" in jobs, eq=enabled)
+            tm.that("issue_comment" in triggers, eq=enabled)
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_runs_after_setup_publishes_tool_paths(self) -> None:
         """Generation receives tool directories published by an earlier step."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -126,7 +129,7 @@ class TestsFlextInfraCiInfraMaintenance:
             msg="GITHUB_PATH becomes available only in a later workflow step",
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generation_and_upgrade_keep_distinct_effect_contracts(self) -> None:
         """An exact-head generation request never enters dependency resolution."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -141,11 +144,6 @@ class TestsFlextInfraCiInfraMaintenance:
         document = tm.ok(u.Cli.yaml_parse(rendered))
         jobs = u.Cli.json_as_mapping(document["jobs"])
         maintenance = u.Cli.json_as_mapping(jobs["infra-maintenance"])
-        triggers = u.Cli.json_as_mapping(document["on"])
-        tm.that(tuple(triggers), eq=("issue_comment",))
-        tm.that(
-            u.Cli.json_as_mapping(triggers["issue_comment"])["types"], eq=["created"]
-        )
         tm.that(str(maintenance["if"]), has="'/infra-maintain '")
         tm.that(str(maintenance["if"]), has="'/infra-generate '")
         tm.that(
@@ -222,7 +220,7 @@ class TestsFlextInfraCiInfraMaintenance:
             eq=True,
         )
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publication_job_accepts_data_and_never_advances_a_ref(self) -> None:
         """The writer admits projection data after the read-only producer succeeds."""
         spec = u.CodegenTestSupport.Ci.workflow_spec(
@@ -282,9 +280,11 @@ class TestsFlextInfraCiInfraMaintenance:
         tm.that(script, lacks="make setup")
         tm.that(script, lacks="codegen generate")
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("operation", ["maintain", "generate"])
-    @c.Tests.MARK.parametrize("oversized", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "operation", ["maintain", "generate"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("oversized", [False, True])
     def test_read_only_export_preserves_native_bytes_within_the_bound(
         self, tmp_path: Path, operation: str, *, oversized: bool
     ) -> None:

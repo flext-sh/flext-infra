@@ -18,9 +18,12 @@ from urllib.parse import urlsplit
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import FlextInfraConfig, _utilities, c, m, p, t
-from flext_infra._utilities import _docs
+from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesProjectManagedArtifacts,
+    FlextInfraUtilitiesRepository,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
 
 
 class FlextInfraUtilitiesDocsRender:
@@ -100,7 +103,7 @@ class FlextInfraUtilitiesDocsRender:
 
         """
         codegen = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_inputs(repository_root)
             .unwrap()
             .spec
@@ -137,9 +140,9 @@ class FlextInfraUtilitiesDocsRender:
             ValueError: If MD013 line_length must be a positive integer.
 
         """
-        rule = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).configuration_pairs(tool_config.tools.markdown.rules)["MD013"]
+        rule = FlextInfraUtilitiesProjectManagedArtifacts.configuration_pairs(
+            tool_config.tools.markdown.rules
+        )["MD013"]
         if not isinstance(rule, dict):
             msg = "MD013 must declare the generated prose line length"
             raise TypeError(msg)
@@ -239,13 +242,13 @@ class FlextInfraUtilitiesDocsRender:
             ValueError: If documentation repository owner must resolve exactly once.
 
         """
-        if _docs.FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(prefix):
+        if FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(prefix):
             kind = "tree" if is_dir else "blob"
             if governance_source is None:
                 msg = "governance link has no captured source and ref"
                 raise ValueError(msg)
             normalized = (
-                _utilities.FlextInfraUtilitiesRepository
+                FlextInfraUtilitiesRepository
                 .validate_git_remote_url(governance_source.url)
                 .unwrap()
                 .rstrip("/")
@@ -555,7 +558,7 @@ class FlextInfraUtilitiesDocsRender:
                 preview_limits=(
                     cast(
                         Mapping[str, int],
-                        flext_infra.config.Infra.codegen.make.docs.overview_preview_limits.model_dump(),
+                        config.Infra.codegen.make.docs.overview_preview_limits.model_dump(),
                     )
                 ),
                 module_count=len(modules),

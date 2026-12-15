@@ -44,7 +44,11 @@ from typing import TYPE_CHECKING
 
 from flext_core import FlextConfig
 
-from flext_infra import FlextInfraConfig, FlextInfraTestRunner, _utilities, c, p, t
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner, c, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesPytestCollection,
+)
 
 if TYPE_CHECKING:
     from testmon.testmon_core import TestmonData
@@ -140,7 +144,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
 
             """
             root = self.receipts.parent
-            layout = _utilities.FlextInfraUtilitiesCodegenNamespace.layout(root)
+            layout = FlextInfraUtilitiesCodegenNamespace.layout(root)
             package_dir = None if layout is None else layout.package_dir
             for directory in (root, *(() if package_dir is None else (package_dir,))):
                 for source in sorted((directory / c.CONFIG_DIR_NAME).glob("*.yaml")):
@@ -199,7 +203,7 @@ class FlextInfraUtilitiesPytestConfigDependencies:
                 if name.startswith(prefix):
                     del cache[name]
             testmon_data.determine_stable()
-            name = _utilities.FlextInfraUtilitiesPytestCollection.testmon_select_plugin
+            name = FlextInfraUtilitiesPytestCollection.testmon_select_plugin
             if config.pluginmanager.get_plugin(name) is None:
                 msg = f"Testmon holds data but registered no {name} plugin"
                 raise RuntimeError(msg)

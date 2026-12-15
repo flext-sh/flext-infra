@@ -16,9 +16,9 @@ from pathlib import Path
 from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
-import flext_infra
-from flext_infra import FlextInfraConfig, _typings, c, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling, _project
+from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
+from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
 
 class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeTooling):
@@ -36,9 +36,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
 
         """
         return entry.bootstrap_distribution is None or any(
-            _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
-                repository.distribution
-            )
+            t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(repository.distribution)
             == entry.bootstrap_distribution
             for repository in (workspace.repository, *workspace.subprojects)
         )
@@ -82,7 +80,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         if loaded.failure:
             return result_type.from_failure(loaded)
         spec, kind = loaded.value
-        ceiling = flext_infra.config.Infra.execution_budget.max_parallel
+        ceiling = config.Infra.execution_budget.max_parallel
         admission = spec.make.admission
         workers = {
             "max_processes": admission.max_processes,
@@ -155,9 +153,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         project = project_root.resolve()
         # Containment must not parse the obsolete policy a migration replaces.
-        kind = (
-            _project.FlextInfraUtilitiesProjectDiscoveryShape
-        ).detected_project_kind(project)
+        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(project)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
             msg = f"third-party fork is never a FLEXT write target: {project}"
             raise ValueError(msg)
@@ -204,20 +200,20 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if document.failure:
             return result_type.from_failure(document)
-        section = u.validate_value(
-            m.Infra.ToolConfigDocument,
-            u.Cli.json_walk_path(document.value.values, ("Infra", "tooling")),
-        )
-        if section.failure:
-            return result_type.from_failure(section)
-        admitted_paths = cls.native_tool_search_path_admission(
-            section.value, repository_root
-        )
+        raw = u.Cli.json_walk_path(document.value.values, ("Infra", "tooling"))
+        try:
+            section = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(raw),
+                m.Infra.ToolConfigDocument,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        admitted_paths = cls.native_tool_search_path_admission(section, repository_root)
         if admitted_paths.failure:
             return result_type.from_failure(admitted_paths)
         return result_type.ok(
             m.Infra.ToolingInputs(
-                document=section.value,
+                document=section,
                 sources=document.value.sources,
             ),
         )
@@ -273,19 +269,23 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         repository = section.value.get("repository", {})
         detected = r[c.Infra.ProjectKind].create_from_callable(
             partial(
-                _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
+                FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind,
                 repository_root,
                 source_project=source_project,
             )
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        loaded = u.validate_value(m.Infra.RepositoryDeltaSpec, repository)
-        if loaded.failure:
-            return result_type.from_failure(loaded)
+        try:
+            loaded = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(repository),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
         return result_type.ok(
             m.Infra.RepositoryDeclarationInputs(
-                spec=loaded.value,
+                spec=loaded,
                 kind=detected.value,
                 sources=document.value.sources,
             ),
@@ -409,13 +409,22 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             return r[p.Infra.RefactorCsvCampaignsSpec].from_failure(document)
         if catalogue_inputs is not None:
             catalogue_inputs.extend(document.value.sources)
-        return u.validate_value(
-            m.Infra.RefactorCsvCampaignsSpec,
-            u.Cli.json_walk_path(
-                document.value.values,
-                ("Infra", "refactor_csv_campaigns"),
-            ),
-        )
+        try:
+            campaigns = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(
+                    u.Cli.json_walk_path(
+                        document.value.values,
+                        ("Infra", "refactor_csv_campaigns"),
+                    ),
+                ),
+                m.Infra.RefactorCsvCampaignsSpec,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.RefactorCsvCampaignsSpec].fail_op(
+                f"validate refactor campaigns for {repository_root}",
+                exc,
+            )
+        return r[p.Infra.RefactorCsvCampaignsSpec].ok(campaigns)
 
     @classmethod
     def project_codegen_inputs(
@@ -556,7 +565,7 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         spec = FlextInfraUtilitiesProjectManagedArtifacts._validated_codegen_policy(
             document, repository_root
         )
-        kind = _project.FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
+        kind = FlextInfraUtilitiesProjectDiscoveryShape.detected_project_kind(
             repository_root,
             source_project=source_project,
         )
@@ -578,7 +587,10 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         """
         codegen = u.Cli.json_walk_path(document, ("Infra", "codegen"))
         try:
-            return m.Infra.CodegenConfigSpec.model_validate(codegen)
+            return u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen),
+                m.Infra.CodegenConfigSpec,
+            )
         except m.ValidationError as error:
             # Config-authoring failures surface as the service contract's own
             # error type, never as a raw third-party validation exception.
@@ -1104,10 +1116,18 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
             return r[p.Infra.ProjectManagedArtifactsFragment].ok(
                 m.Infra.ProjectManagedArtifactsFragment(),
             )
-        return u.validate_value(
-            m.Infra.ProjectConfigDocument,
-            {"ManagedArtifacts": managed},
-        ).map(lambda document: document.ManagedArtifacts)
+        try:
+            document = u.Cli.config_decode(
+                {"ManagedArtifacts": managed},
+                m.Infra.ProjectConfigDocument,
+                source_path=source,
+            )
+        except m.ValidationError as exc:
+            return r[p.Infra.ProjectManagedArtifactsFragment].fail_op(
+                f"validate project config source {source}",
+                exc,
+            )
+        return r[p.Infra.ProjectManagedArtifactsFragment].ok(document.ManagedArtifacts)
 
     @staticmethod
     def _merge_unique_keys[V](

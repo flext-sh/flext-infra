@@ -12,9 +12,17 @@ from html import unescape
 from typing import TYPE_CHECKING
 
 from flext_cli import u
+from markdown import Markdown
+from markdown.extensions.toc import slugify
+from pymdownx.superfences import SuperFencesCodeExtension
 
-from flext_infra import _typings, _utilities, c, m, p, r, t
-from flext_infra._utilities import _docs, _pyproject
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScope
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -151,7 +159,7 @@ class FlextInfraUtilitiesDocsContract:
             The resulting ``str``.
 
         """
-        return _docs.FlextInfraDocsNative.toc.slugify(text, "-")
+        return slugify(text, "-")
 
     @staticmethod
     def _contract_headings(content: str, depth: str) -> p.Infra.DocsRenderedToc:
@@ -161,12 +169,12 @@ class FlextInfraUtilitiesDocsContract:
             The typed rendered heading inventory.
 
         """
-        renderer = _docs.FlextInfraDocsNative.markdown.Markdown(
+        renderer = Markdown(
             extensions=[
                 "attr_list",
                 "md_in_html",
                 "toc",
-                _docs.FlextInfraDocsNative.superfences.SuperFencesCodeExtension(),
+                SuperFencesCodeExtension(),
             ],
             extension_configs={"toc": {"toc_depth": depth}},
         )
@@ -246,6 +254,8 @@ class FlextInfraUtilitiesDocsContract:
     @staticmethod
     def docs_workspace_contract(
         repository_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Return the root docs contract using root ``pyproject.toml`` metadata.
 
@@ -255,7 +265,8 @@ class FlextInfraUtilitiesDocsContract:
         """
         return FlextInfraUtilitiesDocsContract.docs_current_project_contract(
             repository_root,
-            _typings.FlextInfraTypesAdapters.MAPPING.validate_python({}),
+            t.Infra.INFRA_MAPPING_ADAPTER.validate_python({}),
+            source_project=source_project,
         )
 
     @staticmethod
@@ -264,6 +275,7 @@ class FlextInfraUtilitiesDocsContract:
         rendered_contract: t.JsonMapping,
         *,
         metadata_projection: p.Infra.CodegenFilePlan | None = None,
+        source_project: p.Infra.RopeProject | None = None,
     ) -> t.JsonMapping:
         """Bind rendered API analysis to the pyproject bytes the run publishes.
 
@@ -278,29 +290,27 @@ class FlextInfraUtilitiesDocsContract:
             TypeError: If docs project metadata is missing.
 
         """
-        payload = _docs.FlextInfraUtilitiesDocsScope.project_state(
-            project_root, metadata_projection=metadata_projection
+        payload = FlextInfraUtilitiesDocsScope.project_state(
+            project_root,
+            metadata_projection=metadata_projection,
+            source_project=source_project,
         ).payload
         project_value = payload.get(c.Infra.PROJECT)
         if not isinstance(project_value, Mapping):
             msg = f"docs project metadata is missing: {project_root}"
             raise TypeError(msg)
-        project = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(
-            project_value
-        )
+        project = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(project_value)
         urls_value = project.get("urls")
         urls = (
-            _typings.FlextInfraTypesAdapters.MAPPING.validate_python(urls_value)
+            t.Infra.INFRA_MAPPING_ADAPTER.validate_python(urls_value)
             if isinstance(urls_value, Mapping)
-            else _typings.FlextInfraTypesAdapters.MAPPING.validate_python({})
+            else t.Infra.INFRA_MAPPING_ADAPTER.validate_python({})
         )
-        docs_meta = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).docs_meta_from_payload(payload)
+        docs_meta = FlextInfraUtilitiesPyprojectConform.docs_meta_from_payload(payload)
         project_name = str(project.get("name", "")).strip()
         classifiers_value = project.get("classifiers")
         codegen = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
+            FlextInfraUtilitiesProjectManagedArtifacts
             .load_codegen_inputs(project_root)
             .unwrap()
             .spec
@@ -322,7 +332,7 @@ class FlextInfraUtilitiesDocsContract:
             ).strip(),
             "exclude_docs": list(codegen.docs_publish_patterns),
         })
-        validated = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(updated)
+        validated = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(updated)
         return dict(validated)
 
     @staticmethod
@@ -354,9 +364,7 @@ class FlextInfraUtilitiesDocsContract:
             return r[p.Infra.CodegenFilePlan].fail(
                 f"docs desired bytes and mode differ: {path}",
             )
-        before = (
-            _utilities.FlextInfraUtilitiesCodegenFilePlan
-        ).codegen_target_snapshot(path)
+        before = FlextInfraUtilitiesCodegenFilePlan.codegen_target_snapshot(path)
         if before.failure:
             return r[p.Infra.CodegenFilePlan].from_failure(before)
         return r[p.Infra.CodegenFilePlan].ok(

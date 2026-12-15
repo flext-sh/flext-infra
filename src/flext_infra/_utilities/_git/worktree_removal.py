@@ -6,56 +6,18 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from hashlib import file_digest
 from pathlib import Path
 
+from git import GitCommandError, Repo
+
 from flext_infra import c, m, p, r
-from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     """Own worktree removal operations."""
-
-    @staticmethod
-    def git_remove_preserved_worktree(
-        worktree_root: Path, *, timeout: int
-    ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
-        """Remove a linked checkout after the caller authorized forced retirement.
-
-        Returns:
-            No ignored-path receipts for this explicit preservation path.
-
-        """
-        receipts = tuple[p.Infra.GitIgnoredRetirementReceipt, ...]
-        try:
-            root = worktree_root.resolve(strict=True)
-            common = _git.FlextInfraGitNative.git.Git(root).rev_parse(
-                "--path-format=absolute", "--git-common-dir", kill_after_timeout=timeout
-            )
-            source = Path(common).resolve(strict=True)
-            FlextInfraUtilitiesGitWorktreeRemoval._leave_checkout(root, source)
-            _git.FlextInfraGitNative.git.Git(source).worktree(
-                "remove", "--force", "--", str(root), kill_after_timeout=timeout
-            )
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
-            return r[receipts].fail_op("git worktree remove", exc)
-        return r[receipts].ok(())
-
-    @staticmethod
-    def _leave_checkout(root: Path, source: Path) -> None:
-        try:
-            inside = Path.cwd().resolve().is_relative_to(root)
-        except FileNotFoundError:
-            inside = True
-        if inside:
-            os.chdir(source)
 
     @staticmethod
     def _retained_ignored(
@@ -116,7 +78,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     @classmethod
     def _ignored_receipt(
         cls,
-        repo: _git.FlextInfraGitNative.git.Repo,
+        repo: Repo,
         root: Path,
         *,
         reference: Path | None = None,
@@ -186,7 +148,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         )
 
     @classmethod
-    def _unretained_head(cls, repo: _git.FlextInfraGitNative.git.Repo) -> str:
+    def _unretained_head(cls, repo: Repo) -> str:
         """Check the lane's HEAD, its moves and Git's worktree-private refs.
 
         Returns:
@@ -208,7 +170,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
     @classmethod
     def _unretained_submodule(
         cls,
-        repo: _git.FlextInfraGitNative.git.Repo,
+        repo: Repo,
         peer_root: Path,
         removed_roots: tuple[Path, ...],
     ) -> str:
@@ -254,7 +216,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         cls,
         source_root: Path,
         worktree_root: Path,
-    ) -> p.Result[_git.FlextInfraGitNative.git.Repo]:
+    ) -> p.Result[Repo]:
         try:
             repo = cls._repo(source_root)
             entries = cls._registered_worktree_entries(
@@ -264,23 +226,19 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 (item for item in entries if item.path == worktree_root.resolve()),
                 None,
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(str(exc), exception=exc)
+        except GitCommandError as exc:
+            return r[Repo].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
+            return r[Repo].fail(
                 f"failed to inspect clean worktree: {exc}",
                 exception=exc,
             )
         if entry is None or entry.locked:
             reason = "unregistered" if entry is None else "locked"
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
-                f"{reason} worktree: {worktree_root}"
-            )
+            return r[Repo].fail(f"{reason} worktree: {worktree_root}")
         if entries and entry.path == entries[0].path:
-            return r[_git.FlextInfraGitNative.git.Repo].fail(
-                f"not a linked worktree: {worktree_root}"
-            )
-        return r[_git.FlextInfraGitNative.git.Repo].ok(repo)
+            return r[Repo].fail(f"not a linked worktree: {worktree_root}")
+        return r[Repo].ok(repo)
 
     @classmethod
     def _verify_worktree_retirement(
@@ -426,7 +384,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 declared_ignored=declared_ignored,
                 allow_dirty_root=allow_dirty_root,
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return receipts.fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return receipts.fail(
@@ -476,7 +434,7 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
                 *(("--force",) if (worktree_root / ".gitmodules").is_file() else ()),
                 str(worktree_root),
             )
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return receipts.fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return receipts.fail(

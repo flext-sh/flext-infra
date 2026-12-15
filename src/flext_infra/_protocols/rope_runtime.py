@@ -130,10 +130,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
 
-        def get_consistent_mro(
-            self,
-        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject] | None: ...
-
         def get_superclasses(
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
@@ -385,9 +381,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def role(self) -> str: ...
 
         @property
-        def annotation_owner(self) -> object | None: ...
-
-        @property
         def access(self) -> Literal["read", "write", "delete"] | None: ...
 
     @runtime_checkable
@@ -483,9 +476,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def region(self) -> tuple[int, int]: ...
 
         @property
-        def attribute_docstring(self) -> tuple[int, int] | None: ...
-
-        @property
         def targets(self) -> tuple[tuple[str, tuple[int, int]], ...]: ...
 
         @property
@@ -556,22 +546,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeSourceBindingIndex(Protocol):
         """Native source binding index, including PEP 695 type parameters."""
 
-        def direct_definition_names(self) -> frozenset[str]: ...
-
-        def quoted_annotation_lines(self) -> tuple[int, ...]: ...
-
-        def import_guard_edits(
-            self, exceptions: tuple[type[BaseException], ...]
-        ) -> tuple[tuple[int, int, tuple[str, ...]], ...]: ...
-
-        def import_contexts(self) -> tuple[
-            tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, bool, bool], ...
-        ]: ...
-
-        def quoted_annotation_references(
-            self, name: str
-        ) -> Sequence[object]: ...
-
         def assignment_string_sequence(
             self,
             name: str,
@@ -580,35 +554,13 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             class_metadata: bool = False,
         ) -> tuple[str, ...] | None: ...
 
-        def runtime_generic_alias_edits(self) -> tuple[tuple[int, int, str], ...]: ...
-
-        def runtime_alias_import_edits(
-            self, route: Callable[[str, str, str], str | None]
-        ) -> tuple[tuple[int, int, str], ...]: ...
-
-        def accessed_names(self) -> frozenset[str]: ...
-
-        def group_attribute_receivers(self, lines: Sequence[int]) -> str: ...
-
         def import_dependencies(
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
-        def name_references(
-            self,
-            name: str,
-            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
-        ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceFragment, ...]: ...
-
         def import_layouts(
-            self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
+            self,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]: ...
-
-        def import_bindings(
-            self, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
-        ) -> dict[
-            str, tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]
-        ]: ...
 
         def absolute_import_roots(self) -> frozenset[str]: ...
 
@@ -631,10 +583,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             name: str | None = None,
             resolve_values: bool = False,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceAssignmentLayout, ...]: ...
-
-        def context_for_node(
-            self, node: FlextInfraProtocolsRopeRuntime.RopeAstNode
-        ) -> FlextInfraProtocolsRopeRuntime.RopeSourceBindingContext | None: ...
 
         def context_at(
             self, offset: int
@@ -741,8 +689,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         # coordinates directly instead of rediscovering references textually.
         resource: FlextInfraProtocolsRopeRuntime.RopeResource | None
         offset: int
-        unsure: bool
-        region: tuple[int, int]
         lineno: int
 
     @runtime_checkable
@@ -943,8 +889,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> None: ...
 
         def remove_duplicates(self) -> None: ...
-
-        def filter_names(self, can_select: Callable[[str], bool]) -> None: ...
 
         def remove_unused_imports(self) -> None: ...
 

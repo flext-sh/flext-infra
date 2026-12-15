@@ -17,12 +17,12 @@ from pathlib import Path
 from flext_cli import cli
 
 from flext_infra import c, config, m, p, r, t, u
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import FlextInfraCodemodRename
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
-from flext_infra.transformers import _semantic
+from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
@@ -528,7 +528,7 @@ class FlextInfraCodemodSemanticApply(
         with u.Infra.open_project(
             view_root,
             project_roots=u.Infra.import_project_roots(root),
-            fscommands=_rope.FlextInfraRopeProject.OverlayFiles(()),
+            fscommands=FlextInfraRopeProject.OverlayFiles(()),
         ) as live:
             python_folders = workspace.rope_project.get_python_path_folders()
             election = cls._planning_election(
@@ -1371,10 +1371,19 @@ class FlextInfraCodemodSemanticApply(
             return outcome.fail(
                 "consumer roots must be existing absolute checkout roots"
             )
+        workspace, *members = u.Infra.import_project_roots(root)
+        # An attached member elects its declared siblings as consumers; a
+        # workspace-root or standalone invocation keeps its own scope.
+        siblings = (
+            tuple(members)
+            if workspace.resolve() != root.resolve()
+            and any(root.resolve().is_relative_to(m.resolve()) for m in members)
+            else ()
+        )
         scopes = tuple(
             dict.fromkeys(
                 u.Infra.rope_repository_root(path).resolve()
-                for path in (root, *consumer_roots)
+                for path in (root, *siblings, *consumer_roots)
             )
         )
         if any(
@@ -1734,7 +1743,7 @@ class FlextInfraCodemodSemanticApply(
                 u.Infra.open_project(
                     candidate.workspace,
                     project_roots=projects,
-                    fscommands=_rope.FlextInfraRopeProject.OverlayFiles(()),
+                    fscommands=FlextInfraRopeProject.OverlayFiles(()),
                 )
             )
             project = stack.enter_context(
@@ -2044,8 +2053,9 @@ class FlextInfraCodemodSemanticApply(
         ):
             if len(original_records) != len(current_records):
                 differences.append(f"candidate.{name}.length")
+                continue
             for index, (old, new) in enumerate(
-                zip(original_records, current_records, strict=False)
+                zip(original_records, current_records, strict=True)
             ):
                 old_fields = old.model_dump(mode="python")
                 new_fields = new.model_dump(mode="python")
@@ -2130,21 +2140,21 @@ class FlextInfraCodemodSemanticApply(
             for path, source in updates.items()
         )
         return (
-            _semantic.FlextInfraTransformersSemanticPublication
-        ).publish_semantic_artifact_plans(
-            plans,
-            repository_root=u.Infra.import_project_roots(root)[0].resolve(),
-            options=m.Infra.SemanticPublicationOptions(
-                inputs=artifact.candidate.inputs,
-                validator=validator,
-                projection_roots=tuple(
-                    sorted({
-                        root,
-                        *(u.Infra.project_root(path) or root for path in updates),
-                    })
+            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
+                plans,
+                repository_root=u.Infra.import_project_roots(root)[0].resolve(),
+                options=m.Infra.SemanticPublicationOptions(
+                    inputs=artifact.candidate.inputs,
+                    validator=validator,
+                    projection_roots=tuple(
+                        sorted({
+                            root,
+                            *(u.Infra.project_root(path) or root for path in updates),
+                        })
+                    ),
                 ),
-            ),
-            publish=publish,
+                publish=publish,
+            )
         )
 
     @classmethod
@@ -3012,8 +3022,7 @@ class FlextInfraCodemodSemanticApply(
                 )
             )
         return (
-            (_semantic.FlextInfraTransformersSemanticPublication)
-            .publish_semantic_artifact_plans(
+            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
                 plans,
                 repository_root=root,
                 options=m.Infra.SemanticPublicationOptions(
@@ -3025,8 +3034,7 @@ class FlextInfraCodemodSemanticApply(
                     ),
                     validator=validator,
                 ),
-            )
-            .map(lambda _: True)
+            ).map(lambda _: True)
         )
 
     @staticmethod

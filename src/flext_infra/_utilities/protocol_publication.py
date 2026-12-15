@@ -17,7 +17,7 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import m, p
-from flext_infra._utilities import _git
+from flext_infra._utilities._git import FlextInfraUtilitiesGitPhysicalScope
 from flext_infra.protocols_bootstrap import (
     declared_protocol_package,
     normalize_protocol_source,
@@ -128,7 +128,7 @@ class FlextInfraUtilitiesProtocolPublication:
 
         """
         root = root.resolve(strict=True)
-        lock_path = _git.FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
+        lock_path = FlextInfraUtilitiesGitPhysicalScope.lock_path(root)
         with u.Cli.file_changes_lock(lock_path):
             manifest = root / "pyproject.toml"
             states: dict[Path, p.Cli.AtomicFileState] = {

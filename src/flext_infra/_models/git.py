@@ -30,32 +30,6 @@ class FlextInfraModelsGit(
     Composed via FLEXT with FlextInfraModelsGitIdentity (GitIdentityReport).
     """
 
-    class GateSigningIdentity(m.ContractModel):
-        """Native Git SSH signing identity of one repository."""
-
-        repo_root: Annotated[Path, m.Field(description="Inspected repository root.")]
-        signing_key: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "Native user.signingkey: a key file path or an inline "
-                    "key:: / ssh- public key literal."
-                ),
-            ),
-        ]
-        inline_public_key: Annotated[
-            bool,
-            m.Field(description="Whether signing_key is an inline public key."),
-        ]
-        allowed_signers_path: Annotated[
-            Path,
-            m.Field(description="Native gpg.ssh.allowedSignersFile trust file."),
-        ]
-        email: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Native user.email principal of the signer."),
-        ]
-
     class GitRepoRequest(m.ContractModel):
         """One repository path for a monomorphic Git query."""
 

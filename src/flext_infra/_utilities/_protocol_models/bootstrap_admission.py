@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import c, m, p, r, t
+from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities._protocol_models import (
     FlextInfraUtilitiesModelsProtocolBootstrapPackage,
 )
@@ -132,7 +131,7 @@ class FlextInfraUtilitiesModelsProtocolBootstrapAdmission(
                 desired_content=(target / path.relative_to(root)).read_bytes(),
                 desired_mode=before.mode
                 if before.mode is not None
-                else flext_infra.config.Infra.codegen.modes.file_default,
+                else config.Infra.codegen.modes.file_default,
                 inputs=tuple(inputs.values()),
             )
             for path, before in originals.items()

@@ -12,8 +12,10 @@ from pathlib import Path
 from flext_cli import u
 
 from flext_infra import p, r, t
-from flext_infra._utilities import _docs
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsGenerateSources
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsContract,
+    FlextInfraUtilitiesDocsGenerateSources,
+)
 
 
 class FlextInfraUtilitiesDocsGeneratePlan(
@@ -76,7 +78,7 @@ class FlextInfraUtilitiesDocsGeneratePlan(
                 for state in (declaration.before, *declaration.inputs)
             )
             for artifact in scoped.artifacts:
-                planned = _docs.FlextInfraUtilitiesDocsContract.docs_file_plan(
+                planned = FlextInfraUtilitiesDocsContract.docs_file_plan(
                     scoped.scope.path,
                     scoped.scope.path / artifact.relative_path,
                     artifact.desired_content,

@@ -11,13 +11,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from flext_infra import c, p
-from flext_infra._utilities import _semantic_cutover
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeStructure,
+)
+from flext_infra._utilities._semantic_cutover import (
+    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -542,9 +544,9 @@ class FlextInfraUtilitiesDeclarationPayload(
             Whether every semicolon-delimited statement remains declaration data.
 
         """
-        regions = (
-            _semantic_cutover.FlextInfraUtilitiesSemanticFamilyTypeReferences
-        ).expression_segments(source, 0, len(source), ";")
+        regions = FlextInfraUtilitiesSemanticFamilyTypeReferences.expression_segments(
+            source, 0, len(source), ";"
+        )
         return bool(regions) and all(
             statement.category
             in {

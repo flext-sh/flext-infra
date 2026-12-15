@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from git import Repo
+from git.repo.fun import is_git_dir
+
 from flext_infra import c
-from flext_infra._utilities import _git
 
 
 class FlextInfraUtilitiesGitPhysicalScope:
@@ -33,9 +35,7 @@ class FlextInfraUtilitiesGitPhysicalScope:
         for candidate in (resolved, *resolved.parents):
             marker = candidate / c.Infra.GIT_DIR
             if marker.exists() or marker.is_symlink():
-                with _git.FlextInfraGitNative.git.Repo(
-                    candidate, search_parent_directories=False
-                ) as repo:
+                with Repo(candidate, search_parent_directories=False) as repo:
                     if (
                         repo.bare
                         or repo.working_tree_dir is None
@@ -47,7 +47,7 @@ class FlextInfraUtilitiesGitPhysicalScope:
                         )
                         raise ValueError(message)
                     return resolved, Path(repo.git_dir).resolve()
-            if _git.FlextInfraGitNative.fun.is_git_dir(candidate):
+            if is_git_dir(candidate):
                 message = (
                     "mutation scope belongs to Git storage rather than a "
                     f"worktree: {root}"

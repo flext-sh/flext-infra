@@ -14,8 +14,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, override
 
-import flext_infra
-from flext_infra import c, m, p, u
+from flext_infra import c, config, m, p, u
 from flext_infra.gates import FlextInfraGates
 
 
@@ -44,7 +43,7 @@ class FlextInfraGatesLocCap(FlextInfraGates):
 
         """
         _ = project_dir, ctx
-        generated = flext_infra.config.Infra.codegen.generated_sources
+        generated = config.Infra.codegen.generated_sources
         return [
             c.Infra.SCC_BINARY,
             "--format",
@@ -84,7 +83,7 @@ class FlextInfraGatesLocCap(FlextInfraGates):
             )
         issues = self._files_over_cap(
             result.stdout,
-            flext_infra.config.Infra.codegen.loc_cap.max_lines,
+            config.Infra.codegen.loc_cap.max_lines,
             project_dir,
         )
         return len(issues) == 0, issues

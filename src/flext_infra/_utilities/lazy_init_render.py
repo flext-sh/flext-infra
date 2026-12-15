@@ -17,9 +17,15 @@ from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import FlextInfraConfig, _utilities, c, m, p, t
-from flext_infra._utilities import _docs
+from flext_infra import FlextInfraConfig, c, config, m, p, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesLintRecipes,
+    FlextInfraUtilitiesNativeTooling,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._docs import FlextInfraUtilitiesDocsScopeState
 
 
 class FlextInfraUtilitiesLazyInitRender:
@@ -33,8 +39,8 @@ class FlextInfraUtilitiesLazyInitRender:
             The configured line length.
 
         """
-        return _utilities.FlextInfraUtilitiesNativeTooling.native_tool_setting(
-            flext_infra.config.Infra.tooling, "ruff", "line-length", int
+        return FlextInfraUtilitiesNativeTooling.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
         )
 
     @staticmethod
@@ -48,7 +54,7 @@ class FlextInfraUtilitiesLazyInitRender:
             ValueError: If the initializer has no declared owner.
 
         """
-        owner = _utilities.FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
+        owner = FlextInfraUtilitiesProjectDiscovery.nearest_project_root(
             Path(run.source_project.root.real_path),
             pkg_dir,
             source_project=run.source_project,
@@ -127,8 +133,8 @@ class FlextInfraUtilitiesLazyInitRender:
         known = model.project_notices.get(project_root)
         if known is None:
             view = model.source_project
-            artifacts = _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-            scope_state = _docs.FlextInfraUtilitiesDocsScopeState
+            artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+            scope_state = FlextInfraUtilitiesDocsScopeState
             declaration = artifacts.load_repository_declaration_inputs(
                 project_root, source_project=view
             ).unwrap()
@@ -143,7 +149,7 @@ class FlextInfraUtilitiesLazyInitRender:
             )
             known = (
                 language,
-                _utilities.FlextInfraUtilitiesLintRecipes.copyright_notice(
+                FlextInfraUtilitiesLintRecipes.copyright_notice(
                     project_root,
                     source_project=view,
                     declaration_inputs=declaration,
@@ -188,7 +194,7 @@ class FlextInfraUtilitiesLazyInitRender:
 
         """
         export, imported = item
-        return _utilities.FlextInfraUtilitiesCodegenNamespace.isort_member_key(
+        return FlextInfraUtilitiesCodegenNamespace.isort_member_key(
             imported or export
         ), export != imported
 
@@ -407,9 +413,11 @@ class FlextInfraUtilitiesLazyInitRender:
         if module.split(".", 1)[0] == root:
             current_parts, module_parts = current.split("."), module.split(".")
             common = 0
-            for left, right in zip(current_parts, module_parts, strict=False):
-                if left != right:
-                    break
+            while (
+                common < len(current_parts)
+                and common < len(module_parts)
+                and current_parts[common] == module_parts[common]
+            ):
                 common += 1
             return "." * (len(current_parts) - common + 1) + ".".join(
                 module_parts[common:]

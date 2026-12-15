@@ -9,8 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, c, m, p
-from flext_infra._utilities import _rope
+from flext_infra import c, m, p
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCorePyModule,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticHelperReferences,
 )
@@ -48,7 +53,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         changes: MutableMapping[Path, list[str]] = {}
         for path in candidates:
             while True:
-                project = _rope.FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+                project = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                     workspace.rope_project,
                     working,
                 )
@@ -75,24 +80,22 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     for edit in planned:
                         working[edit.file_path] = edit.updated_source
                         changes.setdefault(edit.file_path, []).extend(edit.changes)
-                    with (
-                        _utilities.FlextInfraUtilitiesWorkspaceSnapshot
-                    ).facade_source_project(
+                    with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
                         workspace.repository_root,
                         planned_sources=working,
                         source_project=project,
                     ) as (native, _captured):
-                        module = (
-                            _rope.FlextInfraUtilitiesRopeCorePyModule
-                        ).resolve_pymodule(
+                        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                             native,
-                            (
-                                _rope.FlextInfraUtilitiesRopeRuntimeModules
-                            ).file_resource_at(native, path),
+                            FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                                native, path
+                            ),
                         )
                         working[path] = (
-                            _rope.FlextInfraUtilitiesRopeModulePatch
-                        ).remove_runtime_alias_export(module, alias=move.class_name)
+                            FlextInfraUtilitiesRopeModulePatch.remove_runtime_alias_export(
+                                module, alias=move.class_name
+                            )
+                        )
                 finally:
                     project.close()
         return tuple(
@@ -126,7 +129,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             project.get_resource(item.relative_to(root).as_posix())
             for item in sorted(editable)
         )
-        module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, project.get_file(path.relative_to(root).as_posix())
         )
         fixture = cls._fixture_move(project, path, module, sources)
@@ -174,9 +177,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             ):
                 continue
             offset = (
-                (
-                    _rope.FlextInfraUtilitiesRopeCorePyModule
-                ).find_identifier_offset_in_lines
+                FlextInfraUtilitiesRopeCorePyModule.find_identifier_offset_in_lines
             )(
                 sources[path].splitlines(keepends=True),
                 line=declaration.get_start(),
@@ -185,9 +186,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             if offset is None:
                 msg = f"shared helper declaration has no identifier: {path}:{name}"
                 raise ValueError(msg)
-            references = (
-                _rope.FlextInfraUtilitiesRopeRuntimeModules
-            ).runtime_find_occurrences(
+            references = FlextInfraUtilitiesRopeRuntimeModules.runtime_find_occurrences(
                 project,
                 project.get_resource(
                     path.relative_to(Path(project.root.real_path)).as_posix()
@@ -233,7 +232,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
         resource = project.get_resource(path.relative_to(root).as_posix())
         target = cls._test_utilities_owner(workspace, path, sources, letter=letter)
         target_resource = project.get_resource(target.relative_to(root).as_posix())
-        target_module = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        target_module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, target_resource
         )
         if name in target_module.get_attributes() and not (
@@ -269,7 +268,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             ValueError: If a fixture decorator has no declaration owner.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         declarations = tuple(module.get_scope().get_scopes())
         functions = tuple(
             scope for scope in declarations if scope.get_kind() == "Function"
@@ -321,7 +320,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             target_resource = project.get_resource(
                 target.relative_to(Path(project.root.real_path)).as_posix()
             )
-            destination = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+            destination = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project, target_resource
             )
             if name in destination.get_attributes():
@@ -371,8 +370,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
             or bound.imported_name != name
         ):
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
-        expected = _rope.FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        expected = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
             project, source
         ).get_attribute(name)
         return runtime.same_name(expected, bound) and (

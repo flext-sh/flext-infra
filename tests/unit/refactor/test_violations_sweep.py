@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import flext_infra
 from flext_infra.codemod import FlextInfraModGateEngine
 from tests import c, m, tm, u
 from tests.unit.refactor.violations_sweep_support import (
@@ -20,13 +21,13 @@ from tests.unit.refactor.violations_sweep_support import (
 )
 
 
-@c.Tests.MARK.slow
+@flext_infra.FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorViolationsSweep(
     TestsFlextInfraRefactorViolationsSweepSupport,
 ):
     """Behavior contract for the ``refactor violations-sweep`` verb: publication."""
 
-    @c.Tests.MARK.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_lint_failure_keeps_independent_scan_evidence(
         self,
         mod_workspace: Path,
@@ -65,8 +66,10 @@ class TestsFlextInfraRefactorViolationsSweep(
             eq=True,
         )
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize("counts", [(2, 0), (2, 1), (1, 2), (0, 0)])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "counts", [(2, 0), (2, 1), (1, 2), (0, 0)]
+    )
     def test_public_utility_deltas_preserve_native_scan_indexes_and_multiplicity(
         self, mod_workspace: Path, counts: tuple[int, ...]
     ) -> None:
@@ -87,7 +90,9 @@ class TestsFlextInfraRefactorViolationsSweep(
                     entry.classification == classification for entry in after.entries
                 ),
             )
-        with u.Tests.raises(ValueError, match="deferred differs"):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            ValueError, match="deferred differs"
+        ):
             m.Infra.ModScanEvidence.model_validate({
                 **evidence.model_dump(mode="python", exclude_computed_fields=True),
                 "totals_by_class": {

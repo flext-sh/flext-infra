@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flext_cli.help_projection import FlextCliHelpProjection
 
-from flext_infra import FlextInfraCli, c
+import flext_infra
 
 
 def main() -> None:
@@ -23,22 +23,25 @@ def main() -> None:
         RuntimeError: If the native dispatcher rejects a declared command.
 
     """
-    paths = [()]
-    for group in c.Infra.CLI_GROUP_DESCRIPTIONS:
+    paths: list[tuple[str, ...]] = [()]
+    for group in flext_infra.c.Infra.CLI_GROUP_DESCRIPTIONS:
         paths.append((group,))
-        if group != c.Infra.CLI_GROUP_RUN:
-            paths.extend((group, route.name) for route in FlextInfraCli.route_table_for(group))
+        if group != flext_infra.c.Infra.CLI_GROUP_RUN:
+            paths.extend(
+                (group, route.name)
+                for route in flext_infra.FlextInfraCli.route_table_for(group)
+            )
     pages: dict[str, str] = {}
     for path in paths:
         args = [*path, "--help"]
         with redirect_stdout(StringIO()) as output:
-            status = FlextInfraCli().main(args)
+            status = flext_infra.FlextInfraCli().main(args)
         if status:
             msg = f"Native help failed for {args} with exit {status}"
             raise RuntimeError(msg)
         pages[" ".join(args)] = output.getvalue()
-        if path in {(), (c.Infra.CLI_GROUP_RUN,)}:
-            for flag in FlextInfraCli.help_flags:
+        if path in {(), (flext_infra.c.Infra.CLI_GROUP_RUN,)}:
+            for flag in flext_infra.FlextInfraCli.help_flags:
                 pages[" ".join((*path, flag))] = output.getvalue()
     FlextCliHelpProjection.publish(
         Path(__file__).resolve().parents[1] / "src" / "flext_infra" / "cli-help.json",

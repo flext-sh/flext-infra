@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, MutableSequence
 from typing import TYPE_CHECKING
 
-from flext_infra import _typings, c, m, p, t, u
+from flext_infra import c, m, p, t, u
 from flext_infra.refactor import FlextInfraRefactorProject
 
 if TYPE_CHECKING:
@@ -75,7 +75,7 @@ class FlextInfraProjectClassifier(
         if data_result.failure:
             return ("", empty_dependencies)
         return self._project_metadata_from_payload(
-            _typings.FlextInfraTypesAdapters.MAPPING.validate_python(data_result.value),
+            t.Infra.INFRA_MAPPING_ADAPTER.validate_python(data_result.value),
         )
 
     def _project_metadata_from_payload(

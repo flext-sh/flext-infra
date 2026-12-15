@@ -10,7 +10,14 @@ from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence
 from pathlib import Path
 
 from flext_infra import c, e, p, t
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+    FlextInfraUtilitiesRopeStructure,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
 )
@@ -35,13 +42,13 @@ class FlextInfraUtilitiesSemanticConstantSources:
             TypeError: The declaration has no native source module.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         binding = cls._constant_terminal(project, candidate, "enum member")
         module, line = binding.get_definition_location()
         if module is None or line is None:
             return False
         module = module.get_module()
-        if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
             message = "Constant declarations require a native source module"
             raise TypeError(message)
         owner = runtime.scope_at(module, module.lines.get_line_start(line)).pyobject
@@ -77,7 +84,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
         for reference, candidate in public.items():
             binding = cls._constant_terminal(project, candidate, reference)
             if (
-                not _rope.FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
+                not FlextInfraUtilitiesRopeRuntimeTypes.assigned_name(binding)
                 or len(binding.assignments) != 1
             ):
                 continue
@@ -85,7 +92,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             if module is None or line is None:
                 continue
             module = module.get_module()
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(module):
                 message = "Constant bindings require a native source module"
                 raise TypeError(message)
             resource = module.get_resource()
@@ -111,8 +118,8 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Whether the statement declares the selected native binding.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
-        structure = _rope.FlextInfraUtilitiesRopeStructure
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        structure = FlextInfraUtilitiesRopeStructure
         if (
             statement.line != line
             or statement.enclosing_kind != c.Infra.RopeScopeKind.CLASS
@@ -146,8 +153,8 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Literal source expressions and their unique public references.
 
         """
-        refactors = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
-        structure = _rope.FlextInfraUtilitiesRopeStructure
+        refactors = FlextInfraUtilitiesRopeRuntimeRefactors
+        structure = FlextInfraUtilitiesRopeStructure
         found: list[tuple[str, str]] = []
         arguments = dict[str, str]()
         if frozen:
@@ -222,7 +229,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             ValueError: Import provenance is cyclic, ambiguous or unresolved.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         visited: set[tuple[Path, str]] = set()
         while isinstance(binding, p.Infra.RopeImportedName):
             resource = runtime.imported_module_resource(project, binding)
@@ -290,7 +297,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             message = f"generated initializer has no source: {qualified}"
             raise ValueError(message)
         targets, _references = (
-            _rope.FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
+            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
                 initializer.source_code
             )
         )
@@ -338,9 +345,9 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 message = f"constant import has no package declarations: {qualified}"
                 raise ValueError(message)
             resource = resource.get_child(c.Infra.INIT_PY)
-        return _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        return FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
-            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, qualified
             ),
         )
@@ -424,7 +431,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Public reference paths bound to their native declaration identities.
 
         """
-        module = _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+        module = FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
             project.get_module(f"{package}.{Path(c.Infra.CONSTANTS_PY).stem}")
         )
         facade = module.get_attributes().get("c")
@@ -438,7 +445,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             prefix, owner, ancestors = pending.pop()
             if owner in ancestors:
                 continue
-            if not _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(owner):
+            if not FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(owner):
                 continue
             if not isinstance(owner, p.Infra.RopeClassObject):
                 continue
@@ -446,7 +453,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 prefix, owner
             ):
                 found[reference] = binding
-                if _rope.FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
+                if FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(value):
                     pending.append((reference, value, (*ancestors, owner)))
         return found
 
@@ -483,12 +490,8 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Whether publication directly names or inherits the native owner.
 
         """
-        return (_rope.FlextInfraUtilitiesRopeRuntimeModules).same_name(
-            candidate, binding
-        ) or (
-            (_rope.FlextInfraUtilitiesRopeRuntimeTypes).abstract_class(
-                binding.get_object()
-            )
+        return FlextInfraUtilitiesRopeRuntimeModules.same_name(candidate, binding) or (
+            FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(binding.get_object())
             and binding.get_object()
             in FlextInfraUtilitiesDeclarationPayload.class_ancestry(
                 candidate.get_object()

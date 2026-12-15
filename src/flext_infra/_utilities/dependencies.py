@@ -7,7 +7,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from json import dumps
 from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import quote
@@ -16,12 +15,13 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-from flext_infra import _utilities, c, m, p, r, t
+from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesDependency,
     FlextInfraUtilitiesDependencyRequirements,
-    _git,
+    FlextInfraUtilitiesManagedConflicts,
 )
+from flext_infra._utilities._git import FlextInfraUtilitiesGitMutationScope
 
 
 class FlextInfraUtilitiesDependencies(
@@ -131,7 +131,9 @@ class FlextInfraUtilitiesDependencies(
         )
         if lock_payload is None:
             return result_type.fail(f"invalid dependency lock: {inputs.lock.path}")
-        locked = m.Infra.LockedEnvironment.model_validate_json(dumps(lock_payload))
+        locked = u.Cli.config_decode(
+            lock_payload, m.Infra.LockedEnvironment, source_path=inputs.lock.path
+        )
         document = u.Cli.toml_mapping_from_text(
             scan.settings.content.decode(c.DEFAULT_ENCODING),
         )
@@ -291,7 +293,7 @@ class FlextInfraUtilitiesDependencies(
                 "runtime import requires one authored, installed, locked supplier: "
                 + ", ".join(plan.unresolved_modules),
             )
-        lease = _git.FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
+        lease = FlextInfraUtilitiesGitMutationScope.mutation_lock_path(
             plan.before.path.parent
         )
         if lease.failure:
@@ -749,12 +751,8 @@ class FlextInfraUtilitiesDependencies(
                 raise ValueError(msg)
             content = plan.desired_content
         recovered = (
-            (_utilities.FlextInfraUtilitiesManagedConflicts)
-            .pyproject_managed_file()
-            .flat_map(
-                lambda spec: (
-                    _utilities.FlextInfraUtilitiesManagedConflicts
-                ).recover_managed_toml(
+            FlextInfraUtilitiesManagedConflicts.pyproject_managed_file().flat_map(
+                lambda spec: FlextInfraUtilitiesManagedConflicts.recover_managed_toml(
                     content.decode(c.DEFAULT_ENCODING),
                     conflict_sections=spec.conflict_sections,
                 )

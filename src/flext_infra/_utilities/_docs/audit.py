@@ -12,12 +12,14 @@ from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import c, m, p
-from flext_infra._utilities import _docs
+from flext_infra import c, config, m, p
 from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
     FlextInfraUtilitiesDocsAuditDetectors,
+    FlextInfraUtilitiesDocsBase,
     FlextInfraUtilitiesDocsCommandContract,
+    FlextInfraUtilitiesDocsGithubLinks,
+    FlextInfraUtilitiesDocsScope,
 )
 
 
@@ -48,7 +50,7 @@ class FlextInfraUtilitiesDocsAudit(
             Whether the target should be ignored as prose, not a path.
 
         """
-        if _docs.FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(target):
+        if FlextInfraUtilitiesDocsBase.docs_is_secure_web_url(target):
             return False
         looks_like_prose = ".md" not in raw and "/" not in raw
         return looks_like_prose and ("," in raw or " " in raw)
@@ -66,8 +68,11 @@ class FlextInfraUtilitiesDocsAudit(
         # scope IS its own repository root, and only a genuine member-project
         # scope carries a `repository_root_override` set at scope build time.
 
-        payload = _docs.FlextInfraUtilitiesDocsScope.load_config(scope.repository_root)
-        return m.Infra.DocsAuditPolicySpec.model_validate(payload.get("audit", {}))
+        payload = FlextInfraUtilitiesDocsScope.load_config(scope.repository_root)
+        return u.Cli.config_decode(
+            u.json_mapping_adapter().validate_python(payload.get("audit", {})),
+            m.Infra.DocsAuditPolicySpec,
+        )
 
     @staticmethod
     def generated_api_reference_path(relative_docs_path: str) -> bool:
@@ -91,7 +96,7 @@ class FlextInfraUtilitiesDocsAudit(
         """
         if not scope.package_name:
             return set()
-        contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        contract = FlextInfraUtilitiesDocsApi.public_contract(
             scope.path,
             scope.package_name,
         )
@@ -117,7 +122,7 @@ class FlextInfraUtilitiesDocsAudit(
         number = link.line
         target = FlextInfraUtilitiesDocsAudit.docs_normalize_link(raw)
         if re.match(
-            flext_infra.config.Infra.codegen.make.docs.cross_project_relative_link_pattern,
+            config.Infra.codegen.make.docs.cross_project_relative_link_pattern,
             target,
         ):
             issues.append(
@@ -134,9 +139,9 @@ class FlextInfraUtilitiesDocsAudit(
             return
         if not target or target.startswith("#"):
             return
-        if _docs.FlextInfraUtilitiesDocsBase.docs_is_external(target):
+        if FlextInfraUtilitiesDocsBase.docs_is_external(target):
             issues.extend(
-                _docs.FlextInfraUtilitiesDocsGithubLinks.docs_github_link_issues_in(
+                FlextInfraUtilitiesDocsGithubLinks.docs_github_link_issues_in(
                     file=rel,
                     line_number=number,
                     raw=raw,
@@ -188,9 +193,7 @@ class FlextInfraUtilitiesDocsAudit(
         """
         issues: MutableSequence[p.Infra.AuditIssue] = []
         repositories: Sequence[p.Infra.DocsGithubRepoSpec] | None = None
-        for md_file in (_docs.FlextInfraUtilitiesDocsBase).iter_scope_markdown_files(
-            scope
-        ):
+        for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             rel = md_file.relative_to(scope.path).as_posix()
             content = md_file.read_text(
                 encoding=c.DEFAULT_ENCODING,
@@ -200,9 +203,9 @@ class FlextInfraUtilitiesDocsAudit(
                 # The governed declaration set is a scope fact, not a link
                 # fact: deriving it per GitHub URL re-runs Git and codegen
                 # policy resolution for every link on every page.
-                repositories = (
-                    _docs.FlextInfraUtilitiesDocsGithubLinks
-                ).docs_github_repos(scope.path)
+                repositories = FlextInfraUtilitiesDocsGithubLinks.docs_github_repos(
+                    scope.path
+                )
             FlextInfraUtilitiesDocsAudit._scan_broken_links(
                 content,
                 md_file,
@@ -231,9 +234,7 @@ class FlextInfraUtilitiesDocsAudit(
         live_public_symbols = (
             FlextInfraUtilitiesDocsAudit.docs_live_public_symbol_names(scope)
         )
-        for md_file in (_docs.FlextInfraUtilitiesDocsBase).iter_scope_markdown_files(
-            scope
-        ):
+        for md_file in FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope):
             rel = md_file.relative_to(scope.path / c.Infra.DIR_DOCS).as_posix()
             if rel in exempt_paths:
                 continue
@@ -284,7 +285,7 @@ class FlextInfraUtilitiesDocsAudit(
             f"Scope: {scope.name}",
             (
                 f"Files scanned: "
-                f"{len((_docs.FlextInfraUtilitiesDocsBase).iter_scope_markdown_files(scope))}"
+                f"{len(FlextInfraUtilitiesDocsBase.iter_scope_markdown_files(scope))}"
             ),
             f"Issues: {len(issues)}",
             *metric_lines,

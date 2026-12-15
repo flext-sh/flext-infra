@@ -26,8 +26,7 @@ from types import (
 )
 from typing import Annotated, Literal
 
-import flext_cli
-from flext_cli import t
+from flext_cli import m, p, t
 from jinja2.environment import (
     Environment as _JinjaEnvironment,
     Template as _JinjaTemplate,
@@ -39,6 +38,28 @@ from flext_infra import c
 class FlextInfraTypesBase:
     """Base typings for flext-infra project."""
 
+    @staticmethod
+    def document_path(
+        value: t.ValidationInput[p.BaseModel], info: p.ValidationInfo
+    ) -> t.ValidationInput[p.BaseModel]:
+        """Decode a path token only for a declared configuration document.
+
+        Returns:
+            The document path or the unchanged input for strict validation.
+
+        """
+        context = info.context
+        if (
+            isinstance(value, str)
+            and isinstance(context, Mapping)
+            and context.get("kind") is c.ValidationInputKind.DOCUMENT
+        ):
+            return pathlib.Path(value)
+        return value
+
+    type DocumentPath = Annotated[
+        pathlib.Path, m.BeforeValidator(FlextInfraTypesBase.document_path)
+    ]
     type DocumentationLanguage = t.DocumentationLanguage
     "Supported project-local documentation presentation languages."
     type SignalHandler = Callable[[int, FrameType | None], object] | int | None
@@ -47,7 +68,7 @@ class FlextInfraTypesBase:
     "One config node's receipts per leaf field, and all receipts under it."
     type ConfigLeafValue = (
         t.JsonValue
-        | flext_cli.p.BaseModel
+        | p.BaseModel
         | Mapping[str, t.JsonValue]
         | Sequence[t.JsonValue]
         | frozenset[str]
@@ -121,11 +142,11 @@ class FlextInfraTypesBase:
                     ],
                     t.JsonValue,
                 ],
-                flext_cli.m.BeforeValidator(_freeze_settings_container),
+                m.BeforeValidator(_freeze_settings_container),
             ],
             ...,
         ],
-        flext_cli.m.BeforeValidator(_freeze_settings_container),
+        m.BeforeValidator(_freeze_settings_container),
     ]
     "Ordered JSON-compatible option pairs with last-declaration precedence."
 
@@ -191,11 +212,9 @@ class FlextInfraTypesBase:
         | WrapperDescriptorType
     )
     "Exact interpreter descriptor identities accepted by native observation."
-    type NativeOperand = (
-        flext_cli.p.AttributeProbe | type[flext_cli.p.AttributeProbe] | UnionType | None
-    )
+    type NativeOperand = p.AttributeProbe | type[p.AttributeProbe] | UnionType | None
     "A passively observed value, including native class identities and nulls."
-    type NativeType = type[flext_cli.p.AttributeProbe | UnionType]
+    type NativeType = type[p.AttributeProbe | UnionType]
     "Exact native type owners, including the interpreter's union type."
     type NativeClassDeclarations = Mapping[str, tuple[tuple[int, frozenset[str]], ...]]
     "Immutable compiler facts: class qualified names, source lines and stores."
@@ -217,18 +236,18 @@ class FlextInfraTypesBase:
     type ChangeCallback = Callable[[str], None] | None
     "Optional callback invoked on transformer changes."
     type PipelineHandler = Callable[
-        [flext_cli.p.Cli.PipelineStageContext],
-        flext_cli.p.Result[flext_cli.p.Cli.PipelineStageResult],
+        [p.Cli.PipelineStageContext],
+        p.Result[p.Cli.PipelineStageResult],
     ]
     "Stage handler contract for the flext-infra check/codegen DAG pipelines."
     type PipelineHandlerMap = Mapping[str, PipelineHandler]
     "Stage-id to handler mapping used to build DAG pipeline stage specs."
-    type ModOperation = Callable[[], flext_cli.p.Result[t.Cli.ResultValue]]
+    type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
     "One bound mod operation after the owning catalogue has been selected."
     type ModPreparation[RequestT] = tuple[
         RequestT,
         pathlib.Path,
-        tuple[tuple[str | None, pathlib.Path, flext_cli.p.Result[ModOperation]], ...],
+        tuple[tuple[str | None, pathlib.Path, p.Result[ModOperation]], ...],
     ]
     "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
@@ -248,7 +267,7 @@ class FlextInfraTypesBase:
     "Read-only validated infra payload sequence."
     type RuleSelection[KindT] = tuple[KindT, t.JsonMapping]
     "One matched rule kind paired with its validated declarative payload."
-    type DomainResult = flext_cli.m.BaseModel | InfraValue
+    type DomainResult = m.BaseModel | InfraValue
     "Typed service result payload: model or validated JSON value."
     type DomainResultSequence = Sequence[DomainResult]
     "Read-only sequence of typed service result payloads."
@@ -290,8 +309,8 @@ class FlextInfraTypesBase:
         Path,
         Mapping[Path, str],
         Mapping[Path, str],
-        Mapping[Path, flext_cli.p.Cli.AtomicFileState],
-        Mapping[Path, flext_cli.p.Cli.AtomicFileState],
+        Mapping[Path, p.Cli.AtomicFileState],
+        Mapping[Path, p.Cli.AtomicFileState],
         Sequence[tuple[str, str, tuple[str, ...]]],
     ]
     "One declared package's prepared bootstrap protocol sources and originals."
@@ -301,7 +320,7 @@ class FlextInfraTypesBase:
     type RuffRule = Annotated[
         str,
         t.StringConstraints(min_length=1),
-        flext_cli.m.AfterValidator(_reject_blanket_mask),
+        m.AfterValidator(_reject_blanket_mask),
     ]
     """One native Ruff rule name used by repair and checking ownership.
 
@@ -315,7 +334,7 @@ class FlextInfraTypesBase:
         t.StringConstraints(pattern=r"^ENFORCE-\d{3}$"),
     ]
     "Stable identity of one enforcement law (ENFORCE-NNN)."
-    type EnforcementIds = Sequence[EnforcementId]
+    type EnforcementIds = tuple[EnforcementId, ...]
     """Law ids one owner declaration claims, in declared order.
 
     Order and repetition are kept so the derived catalog can reject a claim

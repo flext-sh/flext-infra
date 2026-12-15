@@ -353,7 +353,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@a27e405b2be23c850dc86867a378fc76e40f36ab
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@553940f9dc5903b679f5557386d3e20c1d0db001
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -482,10 +482,11 @@ Infra:
       # in the project toolchain every `git push` under make (release-tag,
       # wip save) fails at "No version is set for shim: bd".
       - name: beads
-        selector: github:marlon-costa-dc/beads
-        # Exact: our -dc fork is exempt from the cooldown (operator
-        # 2026-11-13) and must match the schema the shared ledgers run (v74).
-        version: 1.3.4-dc.1
+        # Upstream beads, paired with the host bd that ai-hub provisions
+        # (Corte C, ai-hub aihub-2ozpq: forks exterminated). Exact: it must
+        # match the schema the shared ledgers run (v74, no migration).
+        selector: github:gastownhall/beads
+        version: 1.4.0-rc.4
         form: table
         bin: bd
         version_probe:
@@ -2294,12 +2295,6 @@ Infra:
             policy: full
         .github/workflows/ci.yml:
           source: base/.github/workflows/ci.yml.j2
-          profiles: [ workspace, standalone ]
-          ownership:
-            owner: codegen
-            policy: full
-        .github/workflows/infra-maintenance.yml:
-          source: base/.github/workflows/infra-maintenance.yml.j2
           profiles: [ workspace, standalone ]
           ownership:
             owner: codegen

@@ -14,10 +14,13 @@ from pathlib import Path
 
 from flext_cli import u
 
-import flext_infra
-from flext_infra import c, m, p
-from flext_infra._utilities import _docs, _rope
-from flext_infra._utilities._docs import FlextInfraUtilitiesDocsBase
+from flext_infra import c, config, m, p
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsApi,
+    FlextInfraUtilitiesDocsBase,
+    FlextInfraUtilitiesDocsScope,
+)
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeCore
 
 
 class FlextInfraUtilitiesDocsAuditDetectors:
@@ -182,7 +185,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         if scope.name != c.Infra.RK_ROOT:
             return []
         issues: MutableSequence[p.Infra.AuditIssue] = []
-        excluded = sorted(_docs.FlextInfraUtilitiesDocsScope.excluded_roots(scope.path))
+        excluded = sorted(FlextInfraUtilitiesDocsScope.excluded_roots(scope.path))
         patterns = [
             re.compile(rf"(^|[^A-Za-z0-9_]){re.escape(token)}[/\\]", re.IGNORECASE)
             for token in excluded
@@ -224,7 +227,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         relative_paths = tuple(
             path.relative_to(scope.path / c.Infra.DIR_DOCS) for path in candidates
         )
-        excluded = _docs.FlextInfraUtilitiesDocsScope.excluded_doc_paths(
+        excluded = FlextInfraUtilitiesDocsScope.excluded_doc_paths(
             scope.path,
             relative_paths,
         )
@@ -258,13 +261,13 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         """
         if scope.name == c.Infra.RK_ROOT or not scope.package_name:
             return []
-        with _rope.FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
-            contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        with FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
+            contract = FlextInfraUtilitiesDocsApi.public_contract(
                 scope.path,
                 scope.package_name,
                 rope_project=rope_project,
             )
-            return _docs.FlextInfraUtilitiesDocsApi.docstring_issues(
+            return FlextInfraUtilitiesDocsApi.docstring_issues(
                 scope.path, contract, rope_project=rope_project
             )
 
@@ -280,13 +283,13 @@ class FlextInfraUtilitiesDocsAuditDetectors:
         """
         if scope.name == c.Infra.RK_ROOT or not scope.package_name:
             return None
-        with _rope.FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
-            contract = _docs.FlextInfraUtilitiesDocsApi.public_contract(
+        with FlextInfraUtilitiesRopeCore.open_project(scope.path) as rope_project:
+            contract = FlextInfraUtilitiesDocsApi.public_contract(
                 scope.path,
                 scope.package_name,
                 rope_project=rope_project,
             )
-            return _docs.FlextInfraUtilitiesDocsApi.docstring_coverage(
+            return FlextInfraUtilitiesDocsApi.docstring_coverage(
                 scope.path, contract, rope_project=rope_project
             )
 
@@ -399,7 +402,7 @@ class FlextInfraUtilitiesDocsAuditDetectors:
                 "-m",
                 c.Infra.RUFF,
                 c.Infra.VERB_CHECK,
-                *flext_infra.config.Infra.codegen.make.ruff.lint_check,
+                *config.Infra.codegen.make.ruff.lint_check,
                 "--extend-ignore",
                 ",".join(c.Infra.PYTHON_FENCE_RUFF_EXTEND_IGNORE),
                 "--no-cache",

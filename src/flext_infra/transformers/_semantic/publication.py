@@ -11,8 +11,7 @@ from contextlib import closing
 from os.path import commonpath
 from pathlib import Path
 
-import flext_infra
-from flext_infra import c, m, p, r, u
+from flext_infra import c, config, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraStagedPackage
 
 
@@ -162,7 +161,7 @@ class FlextInfraTransformersSemanticPublication:
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         files: list[p.Infra.CodegenFilePlan] = []
         template_sources = u.Infra.codegen_template_sources(
-            flext_infra.config.Infra.codegen if codegen is None else codegen,
+            config.Infra.codegen if codegen is None else codegen,
         )
         for plan in plans:
             if plan.desired_content is None:
@@ -226,7 +225,7 @@ class FlextInfraTransformersSemanticPublication:
                     if edit.retire_file
                     else before.value.mode
                     if before.value.content is not None
-                    else flext_infra.config.Infra.codegen.modes.file_default,
+                    else config.Infra.codegen.modes.file_default,
                     owner=owner,
                 )
             )

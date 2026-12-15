@@ -10,7 +10,12 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 
 from flext_infra import m, p
-from flext_infra._utilities import _rope
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeClassMove,
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeTypes,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesTypesSemanticNesting,
 )
@@ -40,12 +45,12 @@ class FlextInfraUtilitiesSemanticHelperReferences(
             ValueError: If quoted helper import changed its elected binding.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         root = Path(project.root.real_path)
         resource = project.get_resource(path.relative_to(root).as_posix())
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
-            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, resource.path
             ),
         )
@@ -78,12 +83,12 @@ class FlextInfraUtilitiesSemanticHelperReferences(
 
         project = request.rope_project
         root = Path(project.root.real_path)
-        origin = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        origin = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(request.source_file.relative_to(root).as_posix()),
         )
         expected = origin.get_attribute(request.class_name)
-        target = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        target = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
             project.get_resource(request.target_file.relative_to(root).as_posix()),
         )
@@ -133,7 +138,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
             ValueError: If moved helper import changed its quoted binding.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         request = move.request
         root = Path(request.rope_project.root.real_path)
         snapshot = runtime.snapshot_project(request.rope_project, prepared)
@@ -150,7 +155,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
                     origin, request.class_name
                 ).get_start()
             )
-            moved = _rope.FlextInfraUtilitiesRopeClassMove.plan_class_move(
+            moved = FlextInfraUtilitiesRopeClassMove.plan_class_move(
                 m.Infra.ClassMoveRequest(
                     rope_project=snapshot,
                     source_file=request.source_file,
@@ -208,19 +213,17 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         Inspect native import records against the original snapshot identity,
         never against a surviving line's spelling or a post-move declaration.
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         request = move.request
         root = Path(snapshot.root.real_path)
-        origin = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        origin = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             snapshot,
             snapshot.get_resource(request.source_file.relative_to(root).as_posix()),
         )
         expected = origin.get_attribute(request.class_name)
         for path, source in prepared.items():
             resource = snapshot.get_resource(path.relative_to(root).as_posix())
-            original = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
-                snapshot, resource
-            )
+            original = FlextInfraUtilitiesRopeCore.resolve_pymodule(snapshot, resource)
             module = runtime.build_string_module(snapshot, source, resource=resource)
             imports = runtime.module_imports_for_pymodule(snapshot, module)
             names = original.get_scope().get_names()
@@ -267,7 +270,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
             The resulting ``str``.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = runtime.build_string_module(project, source, resource=resource)
         declared = {
             name
@@ -333,12 +336,12 @@ class FlextInfraUtilitiesSemanticHelperReferences(
         protected: tuple[int, int] | None,
     ) -> tuple[str, str | None]:
 
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         request = move.request
         project = request.rope_project
-        module = _rope.FlextInfraUtilitiesRopeCore.resolve_pymodule(
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
             project,
-            _rope.FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
                 resource, resource.path
             ),
         )
@@ -385,7 +388,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
             The resulting ``str``.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         project = move.request.rope_project
         origin = move.origin_module
         module = runtime.build_string_module(project, source, resource=resource)
@@ -434,7 +437,7 @@ class FlextInfraUtilitiesSemanticHelperReferences(
                 Sequence[tuple[str, str | None]]]``.
 
         """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         kept: list[tuple[str, str | None]] = []
         moved: list[tuple[str, str | None]] = []
         for imported, alias in info.names_and_aliases:

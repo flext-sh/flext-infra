@@ -11,8 +11,12 @@ import operator
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_infra import _utilities, c, m
-from flext_infra._utilities import _rope
+from flext_infra import c, m
+from flext_infra._utilities import FlextInfraUtilitiesDiscovery
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeCore,
+    FlextInfraUtilitiesRopeRuntime,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,18 +67,16 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
         """
         result: list[str] = []
-        pymodule = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
-            rope_project, resource
-        )
+        pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
         attributes = pymodule.get_attributes()
         if class_name not in attributes:
             return result
         obj = attributes[class_name].get_object()
-        if not _rope.FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
+        if not FlextInfraUtilitiesRopeRuntime.abstract_class(obj):
             return result
         for name, pyname in obj.get_attributes().items():
             child = pyname.get_object()
-            if _rope.FlextInfraUtilitiesRopeRuntime.abstract_class(child):
+            if FlextInfraUtilitiesRopeRuntime.abstract_class(child):
                 result.append(name)
         return result
 
@@ -90,9 +92,7 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
         """
         result: MutableSequence[p.Infra.SymbolInfo] = []
-        pymodule = (_rope.FlextInfraUtilitiesRopeCore).resolve_pymodule(
-            rope_project, resource
-        )
+        pymodule = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
         tree = pymodule.get_ast()
         for node in tree.body:
             result.extend(
@@ -209,14 +209,10 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
         """
         result: MutableMapping[str, MutableSequence[tuple[str, str, str]]] = {}
-        project_root = (_utilities.FlextInfraUtilitiesDiscovery).project_root(
-            package_dir / "foo.py"
-        )
+        project_root = FlextInfraUtilitiesDiscovery.project_root(package_dir / "foo.py")
         if project_root is None:
             return result
-        with (_rope.FlextInfraUtilitiesRopeCore).open_project(
-            project_root.parent
-        ) as rope_proj:
+        with FlextInfraUtilitiesRopeCore.open_project(project_root.parent) as rope_proj:
             for py_file in sorted(package_dir.glob(c.Infra.EXT_PYTHON_GLOB)):
                 if py_file.name == c.Infra.INIT_PY:
                     continue

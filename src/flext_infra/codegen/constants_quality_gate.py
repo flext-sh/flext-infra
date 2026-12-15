@@ -14,7 +14,7 @@ from concurrent.futures import Future
 from pathlib import Path
 from typing import override
 
-from flext_infra import _typings, c, m, p, r, s, t, u
+from flext_infra import c, m, p, r, s, t, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from flext_infra.refactor import FlextInfraRefactorCensus
 
@@ -97,19 +97,18 @@ class FlextInfraGatesCodegenQuality(s[bool]):
             "generated_at": u.now().isoformat(),
             "verdict": verdict,
             "checks": [
-                _typings.FlextInfraTypesAdapters.MAPPING.validate_python(check)
-                for check in checks
+                t.Infra.INFRA_MAPPING_ADAPTER.validate_python(check) for check in checks
             ],
             "after": after_metrics,
             "duplicate_constant_groups": [
                 group.model_dump(mode="json") for group in census_report.duplicates
             ],
             "projects": [
-                _typings.FlextInfraTypesAdapters.MAPPING.validate_python(project)
+                t.Infra.INFRA_MAPPING_ADAPTER.validate_python(project)
                 for project in self.project_findings(census_report)
             ],
         }
-        report = _typings.FlextInfraTypesAdapters.MAPPING.validate_python(report_data)
+        report = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(report_data)
         artifacts = self.write_artifacts(
             repository_root=self.repository_root,
             report=report,
@@ -119,7 +118,7 @@ class FlextInfraGatesCodegenQuality(s[bool]):
             return r[t.JsonMapping].from_failure(artifacts)
         report_data["artifacts"] = artifacts.value
         return r[t.JsonMapping].ok(
-            _typings.FlextInfraTypesAdapters.MAPPING.validate_python(report_data),
+            t.Infra.INFRA_MAPPING_ADAPTER.validate_python(report_data),
         )
 
     @staticmethod
@@ -411,9 +410,7 @@ class FlextInfraGatesCodegenQuality(s[bool]):
         report_txt = report_dir / "latest.txt"
         json_write = u.Cli.atomic_write_text_file(
             report_json,
-            _typings.FlextInfraTypesAdapters.MAPPING.dump_json(
-                report, by_alias=True
-            ).decode(
+            t.Infra.INFRA_MAPPING_ADAPTER.dump_json(report, by_alias=True).decode(
                 c.DEFAULT_ENCODING,
             ),
         )
@@ -472,7 +469,7 @@ class FlextInfraGatesCodegenQuality(s[bool]):
             # The report carries JSON-mode payloads; JSON re-enters the strict
             # model through its JSON validator, where arrays are sequences.
             parsed_group = m.Infra.DuplicateGroup.model_validate_json(
-                _typings.FlextInfraTypesAdapters.MAPPING.dump_json(group),
+                t.Infra.INFRA_MAPPING_ADAPTER.dump_json(group),
             )
             projects = sorted({
                 definition.project for definition in parsed_group.definitions

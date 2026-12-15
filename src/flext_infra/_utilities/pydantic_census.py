@@ -14,7 +14,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from flext_infra import _utilities, c, m, p
+from flext_infra import c, m, p
+from flext_infra._utilities import FlextInfraUtilitiesModelsProtocol
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopePydantic
 
 
@@ -152,14 +153,14 @@ class FlextInfraUtilitiesPydanticCensus:
         """
         root = workspace.repository_root
         rows: list[m.Infra.PydanticParityCensus] = []
-        packages = (
-            _utilities.FlextInfraUtilitiesModelsProtocol
-        ).protocol_model_package_names(root, workspace.rope_project)
+        packages = FlextInfraUtilitiesModelsProtocol.protocol_model_package_names(
+            root, workspace.rope_project
+        )
         for package in packages:
             rendered = (
-                _utilities.FlextInfraUtilitiesModelsProtocol
-            ).protocol_model_sources_from_source(
-                root, workspace.rope_project, package_name=package
+                FlextInfraUtilitiesModelsProtocol.protocol_model_sources_from_source(
+                    root, workspace.rope_project, package_name=package
+                )
             )
             if rendered.failure:
                 raise ValueError(rendered.error)

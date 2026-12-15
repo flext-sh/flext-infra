@@ -19,10 +19,21 @@ from flext_cli import u
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import _git, _pyproject
-from flext_infra._utilities._git import FlextInfraUtilitiesGitRequirementSource
+from flext_infra import c, m, p, r, settings, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesDependencies,
+    FlextInfraUtilitiesGit,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._git import (
+    FlextInfraUtilitiesGitRequirementSource,
+    FlextInfraUtilitiesGitSemanticPublish,
+    FlextInfraUtilitiesGitSemanticRefs,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
+    FlextInfraUtilitiesGitWorktreeRoots,
+)
+from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
 class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
@@ -39,12 +50,10 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The declared or derived runtime root, or the discovery failure.
 
         """
-        declared = flext_infra.settings.fetch_global().Infra.runtime_root
+        declared = settings.fetch_global().Infra.runtime_root
         if declared is not None:
             return r[Path].ok(declared)
-        return (_utilities.FlextInfraUtilitiesProjectDiscovery).runtime_owner_root(
-            project_root
-        )
+        return FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(project_root)
 
     @classmethod
     def rewrite_git_requirement_reference(
@@ -380,7 +389,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 f"infrastructure source must be the {distribution} repository: {url}",
             )
         organization, separator, _ = (
-            _git.FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+            FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
                 url,
             ).partition("/")
         )
@@ -468,14 +477,12 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The resulting ``p.Result[tuple[str, str]]``.
 
         """
-        metadata = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).read_project_metadata_result(
+        metadata = FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
             repository_root,
         )
         if metadata.success and metadata.value.project.name == distribution:
             return cls._checkout_origin_source(repository_root, policy_branch)
-        configured_runtime = flext_infra.settings.Infra.runtime_root
+        configured_runtime = settings.Infra.runtime_root
         candidates = [repository_root / c.PYPROJECT_FILENAME]
         # The declared runtime root only speaks for a checkout it contains;
         # an ambient runtime of another checkout is never this line's source.
@@ -549,7 +556,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The validated origin URL and integration branch.
 
         """
-        origin = _git.FlextInfraUtilitiesGitSemanticPublish.git_remote_url(
+        origin = FlextInfraUtilitiesGitSemanticPublish.git_remote_url(
             m.Infra.GitRemoteUrlRequest(
                 repo_root=repository_root,
                 remote=c.Infra.GIT_DEFAULT_REMOTE,
@@ -588,9 +595,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The repository's explicit dependency source, when declared.
 
         """
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             repository_root,
         )
         if loaded.failure:
@@ -740,9 +745,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The exact distribution's source, or its declared workspace source.
 
         """
-        payload = (
-            _pyproject.FlextInfraUtilitiesPyprojectConform
-        ).declared_dependency_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.declared_dependency_payload(
             pyproject_path,
             regenerate_managed_tools=True,
             source_only=True,
@@ -789,12 +792,12 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         if isinstance(project, dict):
             for key in (c.Infra.DEPENDENCIES, c.Infra.OPTIONAL_DEPENDENCIES):
                 requirements.extend(
-                    _utilities.FlextInfraUtilitiesDependencies.raw_requirement_values(
+                    FlextInfraUtilitiesDependencies.raw_requirement_values(
                         project.get(key),
                     ),
                 )
         requirements.extend(
-            _utilities.FlextInfraUtilitiesDependencies.raw_requirement_values(
+            FlextInfraUtilitiesDependencies.raw_requirement_values(
                 payload.get(c.Infra.DEPENDENCY_GROUPS),
             ),
         )
@@ -812,7 +815,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The declared repository URL and ref, or the empty pair for a non-line.
 
         """
-        name = _utilities.FlextInfraUtilitiesDependencies.dep_name(requirement)
+        name = FlextInfraUtilitiesDependencies.dep_name(requirement)
         if name is not None:
             name = canonicalize_name(name)
         if name is None or not name.startswith(prefix):
@@ -849,9 +852,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
 
         """
         result_type = r[str]
-        declarations = (
-            _git.FlextInfraUtilitiesGitWorktreeRoots
-        ).git_submodule_declarations(
+        declarations = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
             repository_root,
         )
         if declarations.failure:
@@ -873,9 +874,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 return result_type.fail(str(error), exception=error)
             if not (member_root / c.PYPROJECT_FILENAME).is_file():
                 continue
-            metadata = (
-                _pyproject.FlextInfraUtilitiesPyprojectConform
-            ).read_project_metadata_result(
+            metadata = FlextInfraUtilitiesPyprojectConform.read_project_metadata_result(
                 member_root,
             )
             if metadata.failure:
@@ -901,7 +900,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         """
         url = repository.url.strip()
         organization, separator, _ = (
-            _git.FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+            FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
                 url,
             ).partition("/")
         )
@@ -937,7 +936,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         if provider.failure:
             return r[str].from_failure(provider)
         owner, separator, name = (
-            _git.FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
+            FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity(
                 repository.url,
             ).partition("/")
         )
@@ -960,9 +959,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         """
         result_type = r[tuple[p.Infra.RepositoryDeltaSpec, t.JsonValue]]
         captured = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_config_document_inputs(
-            repository_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
+            FlextInfraUtilitiesProjectManagedArtifacts.load_config_document_inputs(
+                repository_root, filename=c.Infra.CODEGEN_CONFIG_FILENAME
+            )
         )
         if captured.failure:
             return result_type.from_failure(captured)
@@ -972,12 +971,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return result_type.fail(
                 f"{repository_root}: expected an Infra.codegen mapping"
             )
-        repository = u.validate_value(
-            m.Infra.RepositoryDeltaSpec, codegen.get("repository", {})
-        )
-        if repository.failure:
-            return result_type.from_failure(repository)
-        return result_type.ok((repository.value, codegen.get("branch_policy")))
+        try:
+            repository = u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(codegen.get("repository", {})),
+                m.Infra.RepositoryDeltaSpec,
+            )
+        except m.ValidationError as exc:
+            return result_type.fail(str(exc))
+        return result_type.ok((repository, codegen.get("branch_policy")))
 
     @classmethod
     def _submodule_integration_branch(
@@ -1006,7 +1007,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 f"submodule identity escapes its superproject: {member_root}",
             )
             return r[str].fail(str(error), exception=error)
-        contract = _utilities.FlextInfraUtilitiesGit.git_submodule_declaration(
+        contract = FlextInfraUtilitiesGit.git_submodule_declaration(
             m.Infra.GitSubmoduleContractRequest(
                 repo_root=superproject_root,
                 member_path=member_root.relative_to(superproject_root).as_posix(),
@@ -1045,10 +1046,16 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
 
         """
         if policy_branch is None:
-            policy = u.validate_value(m.Infra.BranchPolicySpec, policy_section)
-            if policy.failure:
-                return r[str].from_failure(policy)
-            policy_branch = policy.value.integration_branch
+            try:
+                policy = u.Cli.config_decode(
+                    u.json_mapping_adapter().validate_python(policy_section),
+                    m.Infra.BranchPolicySpec,
+                )
+            except m.ValidationError as exc:
+                return r[str].fail_op(
+                    f"validate branch policy for {repository_root}", exc
+                )
+            policy_branch = policy.integration_branch
         baseline = cls.repository_baseline_branch(
             repository_root,
             declared_branch=policy_branch,
@@ -1095,7 +1102,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             return r[str].ok(repository.integration.branch)
         if declared and declared.strip():
             return r[str].ok(declared.strip())
-        identity = _utilities.FlextInfraUtilitiesGit.git_identity(
+        identity = FlextInfraUtilitiesGit.git_identity(
             m.Infra.GitRepoRequest(repo_root=repository_root),
             include_status=False,
         )
@@ -1154,7 +1161,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The declared integration line the repository publishes.
 
         """
-        branch_probe = _git.FlextInfraUtilitiesGitSemanticRefs.git_ref_exists(
+        branch_probe = FlextInfraUtilitiesGitSemanticRefs.git_ref_exists(
             m.Infra.GitRefRequest(
                 repo_root=repository_root,
                 reference=f"refs/remotes/origin/{declared_branch}",
@@ -1162,7 +1169,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         )
         if branch_probe.failure:
             return r[str].from_failure(branch_probe)
-        tag_probe = _git.FlextInfraUtilitiesGitSemanticRefs.git_ref_exists(
+        tag_probe = FlextInfraUtilitiesGitSemanticRefs.git_ref_exists(
             m.Infra.GitRefRequest(
                 repo_root=repository_root,
                 reference=f"refs/tags/{declared_branch}",

@@ -13,8 +13,18 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import _utilities, c, m, p, r, t
-from flext_infra._utilities import _docs
+from flext_infra import c, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
+    FlextInfraUtilitiesProjectDiscovery,
+    FlextInfraUtilitiesProjectManagedArtifacts,
+)
+from flext_infra._utilities._docs import (
+    FlextInfraUtilitiesDocsCommandContract,
+    FlextInfraUtilitiesDocsContract,
+    FlextInfraUtilitiesDocsGeneratePlan,
+    FlextInfraUtilitiesDocsRender,
+)
 
 
 class FlextInfraUtilitiesDocsGuides:
@@ -90,24 +100,22 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         result = r[tuple[m.Infra.CodegenFilePlan, ...]]
-        owner = (_utilities.FlextInfraUtilitiesProjectDiscovery).runtime_owner_root(
-            repository_root
-        )
+        owner = FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(repository_root)
         if owner.failure:
             return result.from_failure(owner)
         repository_root = owner.value
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(repository_root)
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
+            repository_root
+        )
         if loaded.failure:
             return result.from_failure(loaded)
         make = loaded.value.spec.make
         if make.docs.contract_guide is None:
             return result.ok(())
         path = repository_root / make.docs.contract_guide
-        declared = (
-            _utilities.FlextInfraUtilitiesCodegenFilePlan
-        ).codegen_compose_file_plans(declared_files)
+        declared = FlextInfraUtilitiesCodegenFilePlan.codegen_compose_file_plans(
+            declared_files
+        )
         previous = next((plan for plan in declared if plan.path == path), None)
         captured = (
             r[p.Cli.AtomicFileState].ok(previous.before)
@@ -122,7 +130,7 @@ class FlextInfraUtilitiesDocsGuides:
         if content is None:
             return result.fail(f"declared Make contract guide is absent: {path}")
         source = content.decode(c.DEFAULT_ENCODING)
-        return _docs.FlextInfraUtilitiesDocsRender.docs_make_contract(make).map(
+        return FlextInfraUtilitiesDocsRender.docs_make_contract(make).map(
             lambda rendered: (
                 m.Infra.CodegenFilePlan(
                     project=repository_root,
@@ -188,7 +196,7 @@ class FlextInfraUtilitiesDocsGuides:
             f"on:\n\n[{title}]({guide_url})\n",
             width,
         )
-        return _docs.FlextInfraUtilitiesDocsContract.contract_update_toc(
+        return FlextInfraUtilitiesDocsContract.contract_update_toc(
             f"{c.Infra.DOCS_PROJECTION_MARKER}\n"
             f"<!-- Source of truth: `<workspace-root>/docs/guides/{guide_name}`; "
             "adjust that workspace source, never this member projection. -->\n\n"
@@ -375,9 +383,7 @@ class FlextInfraUtilitiesDocsGuides:
 
         """
         owned = cls._owned_destinations(destinations)
-        loaded = (
-            _utilities.FlextInfraUtilitiesProjectManagedArtifacts
-        ).load_codegen_inputs(
+        loaded = FlextInfraUtilitiesProjectManagedArtifacts.load_codegen_inputs(
             workspace_root,
         )
         if loaded.failure:
@@ -400,7 +406,7 @@ class FlextInfraUtilitiesDocsGuides:
                     f"{destination}",
                 )
             relative_path = source_path.relative_to(workspace_root).as_posix()
-            contract_mixin = _docs.FlextInfraUtilitiesDocsCommandContract
+            contract_mixin = FlextInfraUtilitiesDocsCommandContract
             issues = contract_mixin.docs_command_contract_content_issues(
                 source,
                 relative_path=relative_path,
@@ -414,7 +420,7 @@ class FlextInfraUtilitiesDocsGuides:
                 source,
                 scope.name,
                 source_path.name,
-                _docs.FlextInfraUtilitiesDocsRender.docs_governance_link(
+                FlextInfraUtilitiesDocsRender.docs_governance_link(
                     c.Infra.GITHUB_REPO_URL,
                     f"{c.Infra.DIR_DOCS}/guides/{source_path.name}",
                     governance_source=scope.governance_source,
@@ -460,7 +466,7 @@ class FlextInfraUtilitiesDocsGuides:
             return r[tuple[t.Infra.DocsRenderedArtifactTuple, ...]].fail(
                 f"docs guide scope escapes repository {repository_root}: {scope.path}",
             )
-        workspace = _utilities.FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
+        workspace = FlextInfraUtilitiesProjectDiscovery.runtime_owner_root(
             repository_root,
         )
         if workspace.failure:
@@ -484,7 +490,7 @@ class FlextInfraUtilitiesDocsGuides:
             width,
         )
         return artifacts.flat_map(
-            _docs.FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
+            FlextInfraUtilitiesDocsGeneratePlan.docs_normalize_artifacts
         )
 
 

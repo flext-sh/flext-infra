@@ -6,8 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from git import GitCommandError, Repo
+
 from flext_infra import m, p, r
-from flext_infra._utilities import _git
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
@@ -28,7 +29,7 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
         try:
             repo = cls._repo(request.repo_root)
             text = cls._git_add_worktree_args(repo, request)
-        except _git.FlextInfraGitNative.git.GitCommandError as exc:
+        except GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitTextReport].fail(
@@ -39,7 +40,7 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
 
     @staticmethod
     def _git_add_worktree_args(
-        repo: _git.FlextInfraGitNative.git.Repo,
+        repo: Repo,
         request: p.Infra.GitWorktreeAddRequest,
     ) -> str:
         """Select and execute the correct ``git worktree add`` variant.
@@ -90,11 +91,7 @@ class FlextInfraUtilitiesGitSemanticWorktree(FlextInfraUtilitiesGitRepo):
         """
         try:
             cls._force_attach_branch_at_head(request)
-        except (
-            _git.FlextInfraGitNative.git.GitCommandError,
-            OSError,
-            ValueError,
-        ) as exc:
+        except (GitCommandError, OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"failed to attach {request.branch} at HEAD: {exc}",
                 exception=exc,

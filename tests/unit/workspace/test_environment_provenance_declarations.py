@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
+import flext_infra
 from flext_infra import config
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
@@ -17,14 +16,14 @@ from flext_infra.workspace import (
 )
 from tests import c, m, t, tm, u
 
-pytestmark = c.Tests.MARK.slow
+pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
     """Prove declaration, alias and descriptor identity against physical sources."""
 
-    @c.Tests.MARK.slow
-    @c.Tests.MARK.parametrize(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "layout", ["package", "namespace", "multiple", "hatch-sources"]
     )
     def test_editable_path_must_expose_declared_package_sources(
@@ -79,7 +78,9 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
         direct_url = installed[0].read_text(c.Infra.DISTRIBUTION_DIRECT_URL_FILE)
         tm.ok(direct_url is not None)
         if direct_url is None:
-            pytest.fail("native editable installation has no PEP 610 receipt")
+            flext_infra.FlextInfraTestRunner.nodes.fail(
+                "native editable installation has no PEP 610 receipt"
+            )
         receipt = m.Infra.DirectUrlReceipt.model_validate_json(direct_url, strict=True)
         tm.ok(
             FlextInfraWorkspaceEnvironmentProvenance.validate_editable_installation(
@@ -92,7 +93,9 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceDeclarations:
         inventory = installed[0].files
         tm.ok(inventory is not None)
         if inventory is None:
-            pytest.fail("installed editable has no file inventory")
+            flext_infra.FlextInfraTestRunner.nodes.fail(
+                "installed editable has no file inventory"
+            )
         pth_files = tuple(
             Path(str(installed[0].locate_file(item)))
             for item in inventory

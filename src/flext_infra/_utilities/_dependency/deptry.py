@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 
 from flext_cli import u
 
-from flext_infra import _typings, c, m, p, r, t
+from flext_infra import c, m, p, r, t
 
 
 class FlextInfraUtilitiesDependencyDeptry:
@@ -180,21 +180,21 @@ class FlextInfraUtilitiesDependencyDeptry:
         if wheel.failure:
             return result_type.from_failure(wheel)
         shipped: p.Result[Sequence[str]] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             wheel.value.get("only-include", ()),
             strict=True,
         )
         if shipped.failure:
             return result_type.from_failure(shipped)
         sources: p.Result[Mapping[str, str]] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_MAPPING,
+            t.Infra.STR_MAPPING_ADAPTER,
             wheel.value.get("sources", dict[str, str]()),
             strict=True,
         )
         if sources.failure:
             return result_type.from_failure(sources)
         packages: p.Result[Sequence[str]] = u.validate_value(
-            _typings.FlextInfraTypesAdapters.STR_SEQ,
+            t.Infra.STR_SEQ_ADAPTER,
             wheel.value.get("packages", ()),
             strict=True,
         )

@@ -12,11 +12,9 @@ from keyword import iskeyword
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self
 
-import flext_cli
-from flext_cli import m
-from flext_core import u
+from flext_cli import m, u
 
-from flext_infra import _typings, c, p, t
+from flext_infra import c, p, t
 from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigScaffold,
@@ -45,7 +43,7 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = None
         relative_runtime_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "Settings whose runtime token binds to a raw relative path "
@@ -62,7 +60,7 @@ class FlextInfraModelsConfigTemplates:
         )
 
         stripped_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(
                 description=(
                     "VS Code keys actively stripped from the settings projection "
@@ -73,7 +71,7 @@ class FlextInfraModelsConfigTemplates:
         ] = ()
 
         stripped_map_keys: Annotated[
-            Mapping[str, tuple[str, ...]],
+            Mapping[str, t.DocumentInput[tuple[str, ...]]],
             m.Field(description="Retired keys inside language-specific setting maps"),
         ] = m.Field(
             default_factory=u.empty(Mapping[str, tuple[str, ...]]),
@@ -177,15 +175,15 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = 0o644
         conflict_sections: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Dotted sections rendered by the canonical owner"),
         ] = ()
         preserve_project_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Authored PEP 621 project keys retained on merge"),
         ] = ()
         overwrite_project_keys: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="PEP 621 project keys replaced by generation"),
         ] = ()
 
@@ -234,7 +232,7 @@ class FlextInfraModelsConfigTemplates:
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid")
 
         source: Annotated[
-            Path | None,
+            t.Infra.DocumentPath | None,
             m.Field(
                 description="Source relative to the selected template or package root",
             ),
@@ -254,11 +252,11 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = None
         source_closure: Annotated[
-            tuple[Path, ...],
+            t.DocumentInput[tuple[t.Infra.DocumentPath, ...]],
             m.Field(description="Complete package-relative resource source closure"),
         ] = ()
         enforce: Annotated[
-            t.Infra.EnforcementIds,
+            t.DocumentInput[t.Infra.EnforcementIds],
             m.Field(
                 description=(
                     "Enforcement law ids the generated projection itself enforces"
@@ -266,11 +264,11 @@ class FlextInfraModelsConfigTemplates:
             ),
         ] = ()
         requires_artifacts: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Catalog destination keys required by this artifact"),
         ] = ()
         profiles: Annotated[
-            tuple[c.Infra.MakeProfile, ...],
+            t.DocumentInput[tuple[t.DocumentInput[c.Infra.MakeProfile], ...]],
             m.Field(min_length=1, description="Profiles that consume the artifact"),
         ]
         ownership: Annotated[
@@ -326,9 +324,7 @@ class FlextInfraModelsConfigTemplates:
             return (
                 None
                 if value is None
-                else _typings.FlextInfraTypesAdapters.DISTRIBUTION.validate_python(
-                    value
-                )
+                else t.Infra.DISTRIBUTION_NAME_ADAPTER.validate_python(value)
             )
 
         @m.field_validator("source_package")
@@ -449,7 +445,9 @@ class FlextInfraModelsConfigTemplates:
             validate_by_name=False,
         )
 
-        root: Annotated[Path, m.Field(description="Package-relative template root")]
+        root: Annotated[
+            t.Infra.DocumentPath, m.Field(description="Package-relative template root")
+        ]
         catalog: Mapping[
             t.NonEmptyStr,
             FlextInfraModelsConfigTemplates.TemplateDeclarationSpec,
@@ -493,7 +491,7 @@ class FlextInfraModelsConfigTemplates:
                 ValueError: If the declared dependencies form a cycle.
 
             """
-            ordered = flext_cli.u.Cli.dag_order(self.artifact_requirements)
+            ordered = u.Cli.dag_order(self.artifact_requirements)
             if ordered.failure:
                 msg = f"artifact dependencies are invalid: {ordered.error}"
                 raise ValueError(msg)
@@ -507,9 +505,7 @@ class FlextInfraModelsConfigTemplates:
 
             """
             _ = self.artifact_order
-            return flext_cli.u.Cli.dag_closure(
-                self.artifact_requirements, destinations
-            ).unwrap()
+            return u.Cli.dag_closure(self.artifact_requirements, destinations).unwrap()
 
         @property
         def bootstrap_entry(self) -> p.Infra.TemplateEntrySpec:
@@ -585,7 +581,9 @@ class FlextInfraModelsConfigTemplates:
     class ManagedFileSpec(ManagedFileOwnership):
         """One declared file governed by generation and tracking policy."""
 
-        path: Annotated[Path, m.Field(description="Repository-relative file path")]
+        path: Annotated[
+            t.Infra.DocumentPath, m.Field(description="Repository-relative file path")
+        ]
 
         @m.model_validator(mode="after")
         def _validate_runtime_tracking(self) -> Self:
