@@ -104,7 +104,7 @@ class TestsFlextInfraDerivationCache:
     @staticmethod
     def test_store_then_unreadable_entry_is_a_miss() -> None:
         """A stored entry is served; an undecodable one is a miss."""
-        cache = c.Infra.DerivationCache.AST_GREP_SCAN
+        cache = c.Infra.DerivationCache.NATIVE_SCAN
         suffix = c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX
         key = "derivation-cache-owner-probe"
         stored = tm.ok(u.Infra.derivation_cache_store(cache, key, suffix, "{}\n"))

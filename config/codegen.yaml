@@ -26,7 +26,3 @@ Infra:
       publishes_release: true
     branch_policy:
       integration_branch: 0.12.0-dev
-    sonarcloud:
-      # Native test corpus declared by this provider's sgconfig.yml testConfigs.
-      additional_test_directories:
-      - src/flext_infra/config/rules/ast-grep/tests
