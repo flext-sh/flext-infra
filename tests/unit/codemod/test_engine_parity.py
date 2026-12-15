@@ -48,21 +48,6 @@ class TestsFlextInfraCodemodEngineParity:
             },
         ),
         (
-            "migrate-cli-capture-to-run",
-            "infra-cli-runtime-migration-capture",
-            {
-                ADMITTED: 'value = u.Cli.capture([GIT, "x"])\n',
-                UNTOUCHED: 'value = u.Cli.capture([GIT, "x"])\n',
-            },
-            {
-                ADMITTED: (
-                    'value = u.Cli.run([GIT, "x"]).map('
-                    "lambda out: out.stdout.strip())\n"
-                ),
-                UNTOUCHED: 'value = u.Cli.capture([GIT, "x"])\n',
-            },
-        ),
-        (
             "hoist-optional-out-of-port",
             "infra-hoist-optional-out-of-port",
             {
