@@ -35,44 +35,6 @@ class FlextInfraUtilitiesQualifiedNames:
             node = node.value
         return node
 
-    @classmethod
-    def _prove_import_root(
-        cls,
-        names: tuple[tuple[str, str], ...],
-        roots: tuple[tuple[str, str], ...],
-    ) -> tuple[tuple[str, str], ...]:
-        """Keep imported identities that agree with the lexical root bindings.
-
-        Returns:
-            Identities compatible with the lexical root, excluding shadowed imports.
-
-        Raises:
-            ValueError: If an imported identity has unresolved or competing roots.
-
-        """
-        import_source = cls._NativeQualifiedNames.IMPORT
-        proven: list[tuple[str, str]] = []
-        for name, source in names:
-            if source != import_source:
-                proven.append((name, source))
-                continue
-            if not roots:
-                msg = "unresolved qualified alias lexical root"
-                raise ValueError(msg)
-            compatible = [
-                root
-                for root, root_source in roots
-                if root_source == import_source
-                and (name == root or name.startswith(f"{root}."))
-            ]
-            if not compatible:
-                continue
-            if len(compatible) != len(roots):
-                msg = "ambiguous qualified alias lexical root"
-                raise ValueError(msg)
-            proven.append((name, source))
-        return tuple(proven)
-
     @staticmethod
     def prove_import_root(
         names: tuple[QualifiedName, ...],
@@ -85,7 +47,8 @@ class FlextInfraUtilitiesQualifiedNames:
 
         """
         by_identity = {(name.name, name.source.name): name for name in names}
-        proven = FlextInfraUtilitiesQualifiedNames._prove_import_root(
+        native = FlextInfraUtilitiesQualifiedNames.NativeQualifiedNames
+        proven = native.prove_import_root(
             tuple((name.name, name.source.name) for name in names),
             tuple((root.name, root.source.name) for root in roots),
         )
@@ -223,21 +186,21 @@ class FlextInfraUtilitiesQualifiedNames:
             Candidate qualified names referenced by Python source.
 
         """
-        resolver = cls._NativeQualifiedNames(ast.parse(source))
+        resolver = cls.NativeQualifiedNames(ast.parse(source))
         residue: set[str] = set()
         for node in ast.walk(resolver.tree):
             if not isinstance(node, ast.Attribute):
                 continue
             names = resolver.names(node)
             if any(name in candidates for name, _source in names):
-                names = cls._prove_import_root(
+                names = cls.NativeQualifiedNames.prove_import_root(
                     names,
                     resolver.names(resolver.root(node)),
                 )
             residue.update(name for name, _source in names if name in candidates)
         return frozenset(residue)
 
-    class _NativeQualifiedNames:
+    class NativeQualifiedNames:
         """Every possible qualified identity of a node, from scopes alone.
 
         Equivalent to libcst's ``QualifiedNameProvider`` for the identities this
@@ -247,6 +210,72 @@ class FlextInfraUtilitiesQualifiedNames:
         """
 
         IMPORT = "IMPORT"
+
+        @classmethod
+        def prove_import_root(
+            cls,
+            names: tuple[tuple[str, str], ...],
+            roots: tuple[tuple[str, str], ...],
+        ) -> tuple[tuple[str, str], ...]:
+            """Keep imported identities that agree with the lexical root bindings.
+
+            Returns:
+                Identities compatible with the lexical root, excluding shadowed imports.
+
+            Raises:
+                ValueError: If an imported identity has unresolved or competing roots.
+
+            """
+            proven: list[tuple[str, str]] = []
+            for name, source in names:
+                if source != cls.IMPORT:
+                    proven.append((name, source))
+                    continue
+                if not roots:
+                    msg = "unresolved qualified alias lexical root"
+                    raise ValueError(msg)
+                compatible = [
+                    root
+                    for root, root_source in roots
+                    if root_source == cls.IMPORT
+                    and (name == root or name.startswith(f"{root}."))
+                ]
+                if not compatible:
+                    continue
+                if len(compatible) != len(roots):
+                    msg = "ambiguous qualified alias lexical root"
+                    raise ValueError(msg)
+                proven.append((name, source))
+            return tuple(proven)
+
+        def parent_of(self, node: ast.AST) -> ast.AST | None:
+            """Return the syntactic parent of one node.
+
+            Returns:
+                The parent node, or None for the root.
+
+            """
+            return self._parents.get(id(node))
+
+        def scope_bindings(
+            self,
+            node: ast.AST,
+            name: str,
+        ) -> tuple[tuple[str, str], ...]:
+            """Return the bindings of ``name`` visible from one node's scope.
+
+            Returns:
+                The nearest scope's bindings of the name, or nothing.
+
+            """
+            scope = self._scope_of.get(id(node))
+            while scope is not None:
+                entries = self._bindings.get(id(scope), {}).get(name)
+                if entries:
+                    return tuple(entries)
+                scope = self._scope_parent.get(id(scope))
+            return ()
+
         LOCAL = "LOCAL"
         BUILTIN = "BUILTIN"
 
