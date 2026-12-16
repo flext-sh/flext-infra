@@ -84,7 +84,7 @@ class FlextInfraModelsConfigMake(
             bool, m.Field(description="Include this check in quick runtime integrity")
         ] = False
         stage: Annotated[
-            FlextInfraConstantsConfig.GateStage,
+            t.DocumentInput[FlextInfraConstantsConfig.GateStage],
             m.Field(
                 description=(
                     "Earliest approval stage the check's cost admits; a "
