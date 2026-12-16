@@ -509,28 +509,26 @@ class TestsFlextInfraCodegenMakeUpgrade:
             eq=previous_packages,
         )
 
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
+    @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_package_upgrade_requires_the_committed_toolchain(
-        tmp_path: Path,
-        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        cls, tmp_path: Path
     ) -> None:
         """A package selector cannot silently resolve an unrelated toolchain."""
-        profile = c.Infra.MakeProfile.STANDALONE
-        root = u.Tests.resolved_make_checkout(
-            resolved_make_templates[profile], tmp_path / "package-upgrade", profile
+        root, _, environment = cls._provision_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
         )
         lock = root / c.Infra.MISE_LOCK_FILENAME
-        lock.unlink()
+        lock.unlink(missing_ok=True)
         upgraded = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "upg", "UPG_PACKAGES=flext-infra"],
                 cwd=root,
+                env=environment,
             )
         )
         tm.fail(u.Cli.process_succeeded(upgraded.outcome))
-        tm.that(upgraded.stderr, has="make upg")
+        tm.that(upgraded.stderr, has="targeted upgrade requires")
         tm.fail(lock.exists())
 
     @staticmethod

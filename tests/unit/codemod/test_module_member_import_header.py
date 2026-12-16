@@ -316,7 +316,7 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             "from __future__ import annotations\n\n\n"
             "@c.Tests.MARK.parametrize('value', [1])\n"
             "def test_value(value: int) -> None:\n"
-            "    with u.Tests.raises(ValueError):\n"
+            "    with pytest.raises(ValueError):\n"
             "        raise ValueError(value)\n"
         )
         module.write_text(source, encoding=c.DEFAULT_ENCODING)
