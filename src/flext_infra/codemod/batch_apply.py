@@ -50,7 +50,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         default=(),
         description="Typed declared CSV campaigns",
     )
-    phase_callbacks: tuple[t.Port[p.Infra.ModLoopPhase], ...] = m.Field(
+    phase_callbacks: tuple[t.Port[p.Infra.ModLoopPlanner], ...] = m.Field(
         exclude=True,
         default=(),
         description=(
@@ -199,9 +199,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             The resulting ``p.Result[t.Cli.ResultValue]``.
 
         """
-        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
-            self.consumer_roots
-        )
+        validated = u.Infra.validate_consumer_roots(self.consumer_roots)
         if validated.failure:
             return r[t.Cli.ResultValue].from_failure(validated)
         with u.Infra.codemod_workspace_snapshot(self.repository_root) as snapshot:
@@ -1843,7 +1841,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         candidate: p.Infra.SemanticSourcePlan,
         graph: p.Infra.RopeWorkspaceDsl,
         *,
-        callbacks: Sequence[p.Infra.ModLoopPhase] | None = None,
+        callbacks: Sequence[p.Infra.ModLoopPlanner] | None = None,
     ) -> p.Result[p.Infra.SemanticSourcePlan]:
         """Compose callback effects in order over the staged view.
 

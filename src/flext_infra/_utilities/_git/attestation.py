@@ -964,7 +964,11 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
     ) -> p.Result[p.Infra.GateCommandEvidence]:
         if oid is None:
             resolved = cls._git_output(
-                root, "--no-replace-objects", "rev-parse", "--verify", f"refs/tags/{tag}"
+                root,
+                "--no-replace-objects",
+                "rev-parse",
+                "--verify",
+                f"refs/tags/{tag}",
             )
             if resolved.failure:
                 return r[p.Infra.GateCommandEvidence].from_failure(resolved)
