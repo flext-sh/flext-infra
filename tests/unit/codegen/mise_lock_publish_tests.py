@@ -19,7 +19,7 @@ pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMiseLockPublish:
-    """Identical manifests receive the root lock; others resolve natively."""
+    """Only a published lock may serve another identical manifest."""
 
     class PublishRenderContext(m.Value):
         """Declared inputs of the publication stage."""
@@ -148,6 +148,24 @@ class TestsFlextInfraMiseLockPublish:
         tm.that(differing, lacks=self.PRIOR_LOCK.strip())
         staged = tmp_path.rglob(f".{c.Infra.MISE_LOCK_FILENAME}.publish.*")
         tm.that(list(staged), empty=True)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_tool_free_members_without_prior_locks(self, tmp_path: Path) -> None:
+        """Native Mise can succeed without producing a lock for an empty tool set."""
+        members = dict.fromkeys(("first", "second"), self.DIFFERING_MANIFEST)
+        self._workspace(tmp_path, members)
+        for member in members:
+            (tmp_path / member / c.Infra.MISE_LOCK_FILENAME).unlink()
+        upgrade = tm.ok(
+            u.Tests.run_isolated_make(
+                ["upg"], cwd=tmp_path, env=self.environment(tmp_path)
+            )
+        )
+        tm.that(
+            u.Cli.process_succeeded(upgrade.outcome),
+            eq=True,
+            msg=upgrade.stdout + upgrade.stderr,
+        )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_publication_honors_git_boolean_without_touching_excluded_lock(

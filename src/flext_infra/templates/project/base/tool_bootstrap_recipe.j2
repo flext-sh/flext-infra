@@ -238,6 +238,7 @@ set -f; \
 		[ -f "$$member/{{ mise_config_filename }}" ] || continue; \
 		owner=; \
 		for candidate in $$resolved; do \
+			[ -f "{{ project_root }}/$$candidate/{{ mise_lock_filename }}" ] || continue; \
 			if cmp -s "{{ project_root }}/$$candidate/{{ mise_config_filename }}" "$$member/{{ mise_config_filename }}"; then owner="$$candidate"; break; fi; \
 		done; \
 		if [ -n "$$owner" ]; then \
