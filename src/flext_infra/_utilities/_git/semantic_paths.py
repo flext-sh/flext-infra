@@ -24,6 +24,65 @@ from flext_infra._utilities._git import (
 class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
     """Own semantic paths operations."""
 
+    @staticmethod
+    def git_command_interrupted(error: BaseException | None, signum: int) -> bool:
+        """Return whether Git was terminated by the specified signal."""
+        return isinstance(error, GitCommandError) and error.status == -signum
+
+    @staticmethod
+    def git_tracked_inventory(
+        root: Path,
+    ) -> p.Result[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]:
+        """Read tracked entries and classify text in the same checkout scope.
+
+        Returns:
+            Stage-zero entries and nonempty text paths relative to the caller.
+
+        """
+        result = r[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]
+        request = m.Cli.RunRequest(
+            cwd=root,
+            check=False,
+            timeout=settings.Infra.git_command_timeout_seconds,
+            remove_env_keys=c.Infra.GIT_REPOSITORY_ENV_KEYS,
+        )
+        listing = u.Cli.run([c.Infra.GIT, "ls-files", "--stage", "-z"], request)
+        if listing.failure:
+            return result.from_failure(listing)
+        index = listing.value
+        if not u.Cli.process_succeeded(index.outcome) or index.stderr.strip():
+            return result.fail(
+                f"git ls-files inventory failed (exit {index.outcome.raw_return_code}): "
+                f"{index.stderr.strip() or index.stdout.strip()}"
+            )
+        try:
+            entries = FlextInfraUtilitiesGitStateSnapshot.state_index_entries(
+                index.stdout
+            )
+        except ValueError as exc:
+            return result.fail(str(exc), exception=exc)
+        if not entries:
+            return result.ok((entries, frozenset()))
+        classified = u.Cli.run(
+            [c.Infra.GIT, "grep", "--threads=1", "-I", "-l", "-z", "-e", "", "--"],
+            request,
+        )
+        if classified.failure:
+            return result.from_failure(classified)
+        grep = classified.value
+        outcome = grep.outcome
+        if (
+            outcome.timed_out
+            or outcome.forwarded_signal is not None
+            or outcome.raw_return_code not in {0, 1}
+            or grep.stderr.strip()
+        ):
+            return result.fail(
+                f"git grep text classification failed (exit {outcome.raw_return_code}): "
+                f"{grep.stderr.strip() or grep.stdout.strip()}"
+            )
+        return result.ok((entries, frozenset(grep.stdout.split("\0")) - {""}))
+
     @classmethod
     def git_capture_index_file(
         cls,
