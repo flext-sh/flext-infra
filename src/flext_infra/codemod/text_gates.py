@@ -838,7 +838,9 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                _rope.FlextInfraRopeNativeProject.validate_python_candidate(path, updated)
+                _rope.FlextInfraRopeNativeProject.validate_python_candidate(
+                    path, updated
+                )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
