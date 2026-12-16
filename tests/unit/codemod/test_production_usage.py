@@ -114,6 +114,9 @@ def test_negated_old():
 def test_reversed_old():
     assert False is Service().old()
 
+def test_local_only():
+    assert Service().local() == 1
+
 def test_live():
     assert Service().local() == 1
     assert Service().run() == 1
@@ -156,6 +159,9 @@ def test_live():
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
+            tm.that(
+                tests, has="def test_local_only():\n    assert Service()._local() == 1"
+            )
             tm.that(tests, has="Service()._local()")
             tm.that(tests, has="Service().run()")
 

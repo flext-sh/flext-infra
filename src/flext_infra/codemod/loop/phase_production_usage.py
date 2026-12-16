@@ -597,6 +597,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 for consumer in self._imports.get(key, ()):
                     self._retired_imports[consumer].add(name)
                     self._exports[consumer].add(name)
+                for file, first, last in self._tests.get(key, ()):
+                    self._retire(file, first, last)
                 removed += 1
             elif (
                 key in self._locals
@@ -604,10 +606,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 and self._rename(path, name, self._locals[key] + self._test_hits[key])
             ):
                 renamed += 1
-            else:
-                continue
-            for file, first, last in self._tests.get(key, ()):
-                self._retire(file, first, last)
         for path, line in sorted(self._unknown):
             u.Cli.info(f"production-usage unresolved {path}:{line}")
         u.Cli.info(
