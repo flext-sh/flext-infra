@@ -640,7 +640,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         resource = self._workspace.resource(path)
         if resource is None:
             return ()
-        resources: list[p.Infra.RopeResource] = []
+        resources: list[p.Infra.RopeFile] = []
         for file in self._index.get(name, ()):
             if file not in self._sources:
                 return ()
