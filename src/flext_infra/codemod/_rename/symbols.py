@@ -978,17 +978,19 @@ class FlextInfraCodemodRenameSymbols:
                 msg = f"expected a Rope file resource: {path}"
                 raise TypeError(msg)
             observed = resource.read()
-            if observed != sources[path]:
+            authenticated = sources[path]
+            # Rope reads text with universal newlines; authenticate the same
+            # representation so a CRLF checkout is not a false mismatch
+            # (newline_equivalent below reports exactly that difference).
+            normalized = authenticated.replace("\r\n", "\n").replace("\r", "\n")
+            if observed != normalized:
                 msg = (
                     f"Rope input changed after authentication: {path}; "
                     f"authenticated_sha256={
-                        sha256(sources[path].encode()).hexdigest()
+                        sha256(authenticated.encode()).hexdigest()
                     }; "
                     f"native_sha256={sha256(observed.encode()).hexdigest()}; "
-                    f"newline_equivalent={
-                        observed
-                        == sources[path].replace('\r\n', '\n').replace('\r', '\n')
-                    }"
+                    f"newline_equivalent={observed == normalized}"
                 )
                 raise ValueError(msg)
             resources[path] = resource
