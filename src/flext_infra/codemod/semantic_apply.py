@@ -1356,7 +1356,15 @@ class FlextInfraCodemodSemanticApply(
         return bool(owners)
 
     @staticmethod
+    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
+        """Require existing absolute checkouts before resolving production reads."""
+        if any(not root.is_absolute() or not root.is_dir() for root in roots):
+            return r[bool].fail("consumer roots must be existing absolute checkout roots")
+        return r[bool].ok(value=True)
+
+    @classmethod
     def _source_scopes(
+        cls,
         root: Path,
         consumer_roots: tuple[Path, ...],
     ) -> p.Result[tuple[Path, ...]]:
@@ -1367,10 +1375,9 @@ class FlextInfraCodemodSemanticApply(
 
         """
         outcome = r[tuple[Path, ...]]
-        if any(not path.is_absolute() or not path.is_dir() for path in consumer_roots):
-            return outcome.fail(
-                "consumer roots must be existing absolute checkout roots"
-            )
+        validated = cls.validate_consumer_roots(consumer_roots)
+        if validated.failure:
+            return outcome.from_failure(validated)
         workspace, *members = u.Infra.import_project_roots(root)
         # An attached member elects its declared siblings as consumers; a
         # workspace-root or standalone invocation keeps its own scope.

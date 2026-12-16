@@ -793,6 +793,11 @@ class FlextInfraModHandlers:
         if selector is None:
             message = "selected-rule execution requires a rule identity"
             raise ValueError(message)
+        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
+            request.consumer_roots
+        )
+        if validated.failure:
+            return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         inputs: list[p.Cli.AtomicFileState] = []
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
