@@ -25,6 +25,35 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
+    def test_worktree_counts_distinguish_unknown_from_zero(real_git_repo: Path) -> None:
+        """Only a proven baseline permits zero unpublished commits."""
+        counts = u.Infra.git_worktree_counts
+        tm.that(counts(real_git_repo.parent), eq=(None, None))
+        tm.that(counts(real_git_repo), eq=(0, None))
+        u.Tests.git_run(real_git_repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        tm.that(counts(real_git_repo), eq=(0, 0))
+        u.Tests.git_run(real_git_repo, "commit", "--allow-empty", "-m", "Local")
+        (real_git_repo / "dirty file").touch()
+        tm.that(counts(real_git_repo), eq=(1, 1))
+        u.Tests.git_run(real_git_repo, "branch", "baseline")
+        u.Tests.git_run(real_git_repo, "branch", "--set-upstream-to=baseline")
+        tm.that(counts(real_git_repo), eq=(1, 0))
+
+    @staticmethod
+    def test_ignore_respects_tracked_content(real_git_repo: Path) -> None:
+        """An ignore pattern cannot grant permission to overwrite a tracked file."""
+        request = m.Infra.GitRelativePathRequest(
+            repo_root=real_git_repo, relative_path="managed"
+        )
+        tm.that(tm.ok(u.Infra.git_is_ignored(request)).value, eq=False)
+        (real_git_repo / ".gitignore").write_text("managed\n", encoding="utf-8")
+        tm.that(tm.ok(u.Infra.git_is_ignored(request)).value, eq=True)
+        (real_git_repo / "managed").touch()
+        u.Tests.git_run(real_git_repo, "add", "-f", "--", "managed")
+        tm.that(tm.ok(u.Infra.git_is_tracked(request)).value, eq=True)
+        tm.that(tm.ok(u.Infra.git_is_ignored(request)).value, eq=False)
+
+    @staticmethod
     def test_repository_head_and_status_and_service(real_git_repo: Path) -> None:
         """Head, porcelain status, and FlextInfraGitService share one typed path."""
         head = u.Infra.git_repository_head(
