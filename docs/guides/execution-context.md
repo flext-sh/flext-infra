@@ -5546,6 +5546,11 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
+Pass `FLEXT_ATTEST_HEAD=<full commit SHA>` to the required Make gates to sign
+their original clean receipts locally during capture. The producer checks both
+observations of the commit and tree before signing. WIP verifies the tags and
+publishes the status for the same repository and PR head.
+
 The SSH gate-attestation owner publishes a clean original producer receipt as a v4
 tag (see above). It does not invoke Make. The tag points at the exact receipt blob
 stored in the repository, never at a commit. An unborn repository has no tree and

@@ -915,6 +915,27 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
             eq="attest/gates/v4/T/check/d",
         )
 
+    def test_capture_signs_only_the_requested_head_locally(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The producer signs its original receipt without pushing a remote tag."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt, bare = self._attestable_lane(tmp_path, allowed)
+        evidence = m.Infra.GateCommandEvidence.model_validate_json(receipt.read_bytes())
+        head = tm.not_none(evidence.commit_sha)
+        tm.that(self._tags(tmp_path), eq=[])
+        with u.Tests.env_vars_context({c.Infra.GATE_ATTESTATION_HEAD_ENV: head}):
+            signed = self._make_check_receipt(tmp_path)
+        tag = u.Infra.gate_attestation_tag(
+            self._tree(tmp_path),
+            c.Infra.VERB_CHECK,
+            u.Cli.sha256_bytes(signed.read_bytes()),
+        )
+        tm.that(self._tags(tmp_path), eq=[tag])
+        tm.that(self._tags(tmp_path, bare), eq=[])
+
     def test_publish_then_verify_proves_the_tree_without_local_reports(
         self,
         tmp_path: Path,

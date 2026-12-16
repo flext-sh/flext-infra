@@ -52,6 +52,8 @@ class FlextInfraConstantsGit:
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
 
+    GATE_ATTESTATION_HEAD_ENV: ClassVar[str] = "FLEXT_ATTEST_HEAD"
+    "Exact commit selected for local signing during original gate capture."
     GATE_ATTESTATION_TAG_ROOT: ClassVar[str] = "attest/gates/v4"
     "Root of the signed per-tree gate attestation tags."
     GATE_ATTESTATION_REQUIRED_GATES: ClassVar[t.StrTuple] = ("check",)

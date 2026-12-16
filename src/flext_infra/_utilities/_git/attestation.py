@@ -599,10 +599,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
                 issue = captured.error
             else:
                 receipt = request.report_root / c.Infra.GATE_ORIGINAL_RECEIPT_FILENAME
-                u.Cli.atomic_write_text_file(
-                    receipt,
-                    captured.value.model_dump_json(round_trip=True) + "\n",
-                ).unwrap()
+                saved = cls._save_gate_receipt(root, receipt, captured.value)
+                if saved.failure:
+                    return r[p.Infra.GateCaptureReport].from_failure(saved)
         result = m.Infra.GateCaptureReport.model_validate({
             "process": (request.process),
             "receipt": (receipt),
@@ -725,6 +724,31 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             evidence.model_copy(update={"native_outcome": classified.value}),
         )
 
+    @classmethod
+    def _save_gate_receipt(
+        cls, root: Path, receipt: Path, evidence: p.Infra.GateCommandEvidence
+    ) -> p.Result[str]:
+        """Bind any requested signature to the bytes produced by this run.
+
+        Returns:
+            The receipt path, the signed tag or the original failure.
+
+        """
+        content = evidence.model_dump_json(round_trip=True) + "\n"
+        written = u.Cli.atomic_write_text_file(receipt, content)
+        if written.failure:
+            return r[str].from_failure(written)
+        head = os.environ.get(c.Infra.GATE_ATTESTATION_HEAD_ENV)
+        if not head or evidence.native_outcome != c.Infra.ToolOutcome.CLEAN:
+            return r[str].ok(str(receipt))
+        if not (
+            evidence.commit_sha == head == evidence.after_commit_sha
+            and evidence.repository == evidence.after_repository
+            and evidence.tree_sha
+        ):
+            return r[str].fail("gate capture does not match the requested commit")
+        return cls._sign_gate_content(root, receipt, evidence.tree_sha, content.encode())
+
     @staticmethod
     def gate_attestation_tree_prefix(tree: str) -> str:
         """Return the tag prefix holding every gate attestation of one tree.
@@ -781,17 +805,29 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             content = receipt.read_bytes()
         except OSError as exc:
             return r[str].fail(f"gate receipt unreadable: {receipt}", exception=exc)
+        signed = cls._sign_gate_content(root, receipt, tree, content)
+        if signed.failure:
+            return signed
+        ref = f"refs/tags/{signed.value}"
+        pushed = cls._git_output(root, "push", "--quiet", remote, f"{ref}:{ref}")
+        return pushed.map(lambda _: signed.value)
+
+    @classmethod
+    def _sign_gate_content(
+        cls, root: Path, receipt: Path, tree: str, content: bytes
+    ) -> p.Result[str]:
+        """Sign only the blob matching the validated bytes.
+
+        Returns:
+            The local tag or the validation or signing failure.
+
+        """
         accepted = cls._tree_receipt(content, tree)
         if accepted.failure:
             return r[str].from_failure(accepted)
         digest = u.Cli.sha256_bytes(content)
         tag = cls.gate_attestation_tag(tree, accepted.value.gate, digest)
-        ref = f"refs/tags/{tag}"
-        signed = cls._signed_receipt_tag(root, receipt, tree, tag, digest)
-        if signed.failure:
-            return signed
-        pushed = cls._git_output(root, "push", "--quiet", remote, f"{ref}:{ref}")
-        return pushed.map(lambda _: tag)
+        return cls._signed_receipt_tag(root, receipt, tree, tag, digest)
 
     @classmethod
     def _receipt_blob(
