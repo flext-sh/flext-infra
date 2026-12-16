@@ -271,6 +271,20 @@ print(json.dumps({
     "Canonical single-file receipt for the latest fleet-gaps report."
     FLEET_GAPS_REPORT_SCHEMA_VERSION: ClassVar[Literal[1]] = 1
     "Exact structured fleet-gaps report schema version."
+    FLEET_GAPS_FAIL_ON_OPEN_PRS: ClassVar[str] = "open-prs"
+    "Fail-on selector for any open pull request in the fleet."
+    FLEET_GAPS_FAIL_ON_UNMERGED_BRANCHES: ClassVar[str] = "unmerged-branches"
+    "Fail-on selector for any local branch outside the integration line."
+    FLEET_GAPS_FAIL_ON_WIP_PRS: ClassVar[str] = "wip-prs"
+    "Fail-on selector for open pull requests whose title declares WIP."
+    FLEET_GAPS_FAIL_ON_SELECTORS: ClassVar[frozenset[str]] = frozenset({
+        FLEET_GAPS_FAIL_ON_OPEN_PRS,
+        FLEET_GAPS_FAIL_ON_UNMERGED_BRANCHES,
+        FLEET_GAPS_FAIL_ON_WIP_PRS,
+    })
+    "Every admitted fail-on selector of the fleet-gaps policy."
+    FLEET_GAPS_WIP_TITLE_MARKER: ClassVar[str] = "wip"
+    "Case-folded title marker that classifies an open pull request as WIP."
     AGENTS_DOC_FILENAME: ClassVar[str] = "AGENTS.md"
     "Repository-local governance law file every governed checkout declares."
     SKILLS_STAMP_RELPATH: ClassVar[Path] = (

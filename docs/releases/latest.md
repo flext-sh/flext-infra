@@ -1,8 +1,8 @@
-# Release v0.12.9
+# Release v0.12.10
 
 ## Scope
 
-- Release version: 0.12.9
+- Release version: 0.12.10
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(release): v0.12.9 (#3277)
 - chore(wip): flext-2s5zu work-in-progress save (#3284)
 - chore(wip): flext-ymn7k work-in-progress save (#3282)
 - refactor(models): one line-scope base for the binding inventory requests (flext-we0yy)

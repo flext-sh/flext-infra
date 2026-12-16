@@ -216,11 +216,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
         for _run in range(pass_ceiling):
             executed = u.Cli.run(
                 (str(binary), *command[1:]),
-                m.Cli.RunRequest(
-                check=False,
-                cwd=preview,
-                timeout=c.Infra.NATIVE_CASCADE_RUN_TIMEOUT,
-            ),
+                m.Cli.RunRequest(check=False, cwd=preview),
             ).unwrap()
             if not u.Cli.process_succeeded(executed.outcome):
                 msg = (
@@ -271,11 +267,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
         )
         executed = u.Cli.run(
             (str(binary), *command[1:]),
-            m.Cli.RunRequest(
-                check=False,
-                cwd=preview,
-                timeout=c.Infra.NATIVE_CASCADE_RUN_TIMEOUT,
-            ),
+            m.Cli.RunRequest(check=False, cwd=preview),
         ).unwrap()
         return frozenset(
             str(u.Cli.json_as_mapping(u.Cli.json_loads(line).unwrap())["ruleId"])

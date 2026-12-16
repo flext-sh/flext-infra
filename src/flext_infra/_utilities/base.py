@@ -354,8 +354,6 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
         selected_rule_ids = (
             tuple(rule_ids)
             if rule_ids
-            else ()
-            if rule_path.name == c.Infra.CODEMOD_CONFIG_FILENAME
             else tuple(
                 sorted(FlextInfraUtilitiesBase.ast_grep_rule_contract(rule_path)[0])
             )
@@ -363,14 +361,13 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
         if any(not rule_id or "|" in rule_id for rule_id in selected_rule_ids):
             msg = "ast-grep rule IDs must be nonempty literal IDs"
             raise ValueError(msg)
-        if selected_rule_ids:
-            rule_pattern = "|".join(
-                re.escape(rule_id) for rule_id in sorted(selected_rule_ids)
-            )
-            command.extend([
-                c.Infra.SG_FILTER_FLAG,
-                f"^(?:{rule_pattern})$",
-            ])
+        rule_pattern = "|".join(
+            re.escape(rule_id) for rule_id in sorted(selected_rule_ids)
+        )
+        command.extend([
+            c.Infra.SG_FILTER_FLAG,
+            f"^(?:{rule_pattern})$",
+        ])
         command.extend(flags)
         command.extend(targets)
         return tuple(command)
