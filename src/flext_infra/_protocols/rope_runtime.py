@@ -126,6 +126,10 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
 
+        def get_consistent_mro(
+            self,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject] | None: ...
+
         def get_mro(
             self,
         ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopePyObject]: ...
@@ -378,6 +382,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def structural_scope(self) -> FlextInfraProtocolsRopeRuntime.RopeScope: ...
 
         @property
+        def annotation_owner(self) -> ast.AST | None: ...
+
+        @property
         def role(self) -> str: ...
 
         @property
@@ -559,7 +566,7 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> tuple[frozenset[str], frozenset[str]]: ...
 
         def import_layouts(
-            self,
+            self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]: ...
 
         def absolute_import_roots(self) -> frozenset[str]: ...
@@ -572,6 +579,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, scope: FlextInfraProtocolsRopeRuntime.RopeScope
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopePyName | None, ...]: ...
 
+        def string_argument_candidates(self) -> tuple[tuple[int, str], ...]: ...
+
         def string_mapping_arguments(
             self, callee: str, position: int
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceStringMapping, ...]: ...
@@ -583,6 +592,16 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             name: str | None = None,
             resolve_values: bool = False,
         ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceAssignmentLayout, ...]: ...
+
+        def direct_definition_names(self) -> frozenset[str]: ...
+
+        def accessed_names(self) -> frozenset[str]: ...
+
+        def import_bindings(
+            self, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
+        ) -> dict[
+            str, tuple[FlextInfraProtocolsRopeRuntime.RopeSourceImportLayout, ...]
+        ]: ...
 
         def context_at(
             self, offset: int
@@ -676,6 +695,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     class RopeSourceModule(RopePyModule, Protocol):
         """Source-module capability retaining its native semantic graph."""
 
+        def get_occurrence_names(self) -> frozenset[str]: ...
+
         def get_module(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule: ...
 
         @property
@@ -684,6 +705,9 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
     @runtime_checkable
     class RopeLocation(Protocol):
         """Rope occurrence location shape."""
+
+        unsure: bool
+        region: tuple[int, int]
 
         # flext-j47u (codex): detectors consume Rope's semantic occurrence
         # coordinates directly instead of rediscovering references textually.
@@ -889,6 +913,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> None: ...
 
         def remove_duplicates(self) -> None: ...
+
+        def filter_names(self, can_select: Callable[[str], bool]) -> None: ...
 
         def remove_unused_imports(self) -> None: ...
 

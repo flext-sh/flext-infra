@@ -85,8 +85,14 @@ class Service:
     def dynamic(self):
         return 2
 
+    def indirect(self):
+        return 3
+
 def main():
-    return Service().run() + getattr(Service(), "dynamic")()
+    name = "indirect"
+    alias = name
+    result = Service().run() + getattr(Service(), "dynamic")()
+    return result + getattr(Service(), alias)()
 
 main()
 """,
@@ -113,6 +119,9 @@ def test_negated_old():
 
 def test_reversed_old():
     assert False is Service().old()
+
+def test_local_only():
+    assert Service().local() == 1
 
 def test_live():
     assert Service().local() == 1
@@ -150,12 +159,16 @@ def test_live():
                 "def _local(",
                 "self._local()",
                 "def dynamic(",
+                "def indirect(",
                 "self._local_computation()",
                 "def protocol(",
                 "def run(",
             ):
                 tm.that(result, has=name)
             tm.that(tests, has="test_live")
+            tm.that(
+                tests, has="def test_local_only():\n    assert Service()._local() == 1"
+            )
             tm.that(tests, has="Service()._local()")
             tm.that(tests, has="Service().run()")
 
@@ -175,6 +188,7 @@ def test_live():
         external.write_text(
             """from sample_member.service import Service
 value = Service().external_only()
+assert getattr(Service(), "dynamic_only")() == 42
 
 class Different:
     def homonym(self):
@@ -200,6 +214,9 @@ assert Different().homonym() == 9
 
     def external_only(self):
         return self.answer()
+
+    def dynamic_only(self):
+        return 42
 
     def homonym(self):
         return 123
@@ -247,6 +264,7 @@ assert Different().homonym() == 9
             tm.that(orphan.exists(), eq=False)
             tm.that(used.is_file(), eq=True)
             tm.that(source, has="def external_only(")
+            tm.that(source, has="def dynamic_only(")
             tm.that(source, has="self._compute_answer()")
             tm.that(source, has="def answer(")
             tm.that(client.read_text(encoding="utf-8"), eq=consumer)

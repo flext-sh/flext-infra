@@ -11,12 +11,54 @@ from pathlib import Path
 
 from git import GitCommandError, Repo
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     """Own worktree status operations."""
+
+    @classmethod
+    def git_worktree_counts(
+        cls,
+        repo_root: Path,
+        integration_branch: str = c.Infra.GIT_MAIN,
+    ) -> tuple[int | None, int | None]:
+        """Read worktree changes and upstream divergence without refreshing the index.
+
+        Returns:
+            Dirty entries and commits ahead. Unknown counts never imply zero.
+
+        """
+        dirty = None
+        try:
+            with cls._repo(repo_root) as repo, repo.git.custom_environment(
+                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+            ):
+                timeout = settings.Infra.git_command_timeout_seconds
+                status = repo.git.status(
+                    "--porcelain=v2", "--branch", "--ahead-behind",
+                    kill_after_timeout=timeout,
+                )
+                dirty = 0
+                ahead = None
+                for line in status.splitlines():
+                    if line.startswith("# branch.ab +"):
+                        ahead = int(line.split()[2])
+                    elif line and not line.startswith("# "):
+                        dirty += 1
+                if ahead is None:
+                    ahead = int(
+                        repo.git.rev_list(
+                            "--count",
+                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                            "--",
+                            kill_after_timeout=timeout,
+                        )
+                    )
+        except (GitCommandError, OSError, ValueError):
+            return dirty, None
+        return dirty, ahead
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:

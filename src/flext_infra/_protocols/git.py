@@ -330,6 +330,11 @@ class FlextInfraProtocolsGit(
         """Structural data contract projected from the owning model."""
 
         @property
+        def no_verify(self) -> bool:
+            """Skip pre-push."""
+            ...
+
+        @property
         def remote(self) -> t.NonEmptyStr:
             """Remote name."""
             ...
@@ -582,6 +587,11 @@ class FlextInfraProtocolsGit(
     @runtime_checkable
     class GitCommitRequest(GitRepoRequest, Protocol):
         """Structural data contract projected from the owning model."""
+
+        @property
+        def no_verify(self) -> bool:
+            """Skip commit hooks."""
+            ...
 
         @property
         def message(self) -> t.NonEmptyStr:
