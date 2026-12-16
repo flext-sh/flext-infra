@@ -276,10 +276,10 @@ upg-bounds --repository-root <root>` writes each upg-owned floor (`floors =
 bound is always inside the window, and the locks record it without upgrading.
 Current generated `make upg` converges the root Mise lock before this Python
 lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
-JSON preview is not `[]`. A governed member whose Mise manifest is
-byte-identical to the root's receives that exact lock, published by atomic
-rename; a member whose manifest differs resolves natively in its own checkout,
-and its failure fails `make upg` with the member's committed lock left in place.
+JSON preview is not `[]`. The root and the first governed checkout for each
+distinct Mise manifest resolve natively. Later byte-identical members
+receive the corresponding lock by atomic rename. A resolution failure stops
+`make upg` with the member's committed lock left in place.
 No final `deps repair-mise-platforms` pass runs. That public route remains for
 direct callers: it admits each governed root's own manifest, lock and installed
 reader, runs `mise lock --upgrade` without `--bump`, and requires `mise lock
@@ -515,8 +515,8 @@ toolchain nor a corrupt lock stops it:
 3. The current generator resolves the root once with `mise lock --upgrade`,
    then runs `mise lock --bump` only when its native JSON preview differs from
    `[]`. A governed member with a byte-identical manifest receives that exact
-   lock, published by atomic rename; a different manifest resolves natively in
-   its own checkout, and a failed member resolution fails the upgrade with that
+   lock from the first matching checkout by atomic rename. Each new manifest
+   resolves in its own checkout. A failed resolution fails the upgrade with that
    member's committed lock unchanged. Regenerating an invalid or absent lock has
    no native shortcut: Mise locks every declared tool again and verifies each
    provenance artifact for every declared platform.

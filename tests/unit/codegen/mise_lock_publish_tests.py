@@ -118,7 +118,11 @@ class TestsFlextInfraMiseLockPublish:
         """One root resolution serves identical members; others lock natively."""
         self._workspace(
             tmp_path,
-            {"identical": self.ROOT_MANIFEST, "differing": self.DIFFERING_MANIFEST},
+            {
+                "identical": self.ROOT_MANIFEST,
+                "differing": self.DIFFERING_MANIFEST,
+                "duplicate": self.DIFFERING_MANIFEST,
+            },
         )
         upgrade = tm.ok(
             u.Tests.run_isolated_make(
@@ -136,8 +140,10 @@ class TestsFlextInfraMiseLockPublish:
             encoding=c.DEFAULT_ENCODING
         )
         tm.that(identical, eq=root_lock)
-        tm.that(upgrade.stdout, has="published the root Mise lock")
-        tm.that(upgrade.stdout, has="manifest differs from the root")
+        tm.that(upgrade.stdout, has="published Mise lock from . ")
+        tm.that(upgrade.stdout.count("resolving distinct Mise manifest"), eq=1)
+        duplicate = tmp_path / "duplicate" / c.Infra.MISE_LOCK_FILENAME
+        tm.that(duplicate.read_text(encoding=c.DEFAULT_ENCODING), eq=differing)
         tm.that(differing, has="lockfile_version")
         tm.that(differing, lacks=self.PRIOR_LOCK.strip())
         staged = tmp_path.rglob(f".{c.Infra.MISE_LOCK_FILENAME}.publish.*")
@@ -175,7 +181,7 @@ class TestsFlextInfraMiseLockPublish:
             msg=upgrade.stdout + upgrade.stderr,
         )
         lock = c.Infra.MISE_LOCK_FILENAME
-        tm.that(upgrade.stdout, has="published the root Mise lock")
+        tm.that(upgrade.stdout, has="published Mise lock from . ")
         tm.that(
             (tmp_path / "included" / lock).read_bytes(),
             eq=(tmp_path / lock).read_bytes(),
