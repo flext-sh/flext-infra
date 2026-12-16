@@ -688,27 +688,65 @@ class FlextInfra(
         if resolved_context.failure:
             return r[int].from_failure(resolved_context)
         context = resolved_context.value
-        if (
-            bool(request.tests)
-            or request.scope == c.Infra.CodegenConformScope.SELF
-            or fixture is not None
-        ):
+        if request.scope == c.Infra.CodegenConformScope.SELF or fixture is not None:
             return FlextInfra._workspace_tests_project(
                 request, context, execution_mode, started_at_monotonic, fixture
             )
         members = FlextInfra._workspace_test_members(context)
         if members.failure:
             return r[int].from_failure(members)
+        selections = (
+            FlextInfra._workspace_tests_selections(
+                request.tests,
+                members.value,
+                workspace_root=context.runtime.runtime_root,
+            )
+            if request.tests
+            else r[Mapping[str, tuple[str, ...]]].ok({})
+        )
+        if selections.failure:
+            return r[int].from_failure(selections)
+        return FlextInfra._workspace_tests_members(
+            request,
+            members.value,
+            selections.value,
+            execution_mode,
+        )
+
+    @staticmethod
+    def _workspace_tests_members(
+        request: p.Infra.WorkspaceTestsRequest,
+        members: Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]],
+        selections: Mapping[str, tuple[str, ...]],
+        execution_mode: c.Infra.PytestExecutionMode,
+    ) -> p.Result[int]:
+        """Run the selected members and retain the first ordinary failure.
+
+        A declared selection runs only its owning members, each entry included
+        regardless of its slow marker; without one every member runs.
+
+        Returns:
+            The first failing native test status, or zero after every success.
+
+        """
         # A member owning no harness gate is an empty harness scope; the run
         # still fails when no member executed a harness item.
         harness = execution_mode == c.Infra.PytestExecutionMode.HARNESS
         status, executed = 0, not harness
-        for distribution, selected, project in members.value:
+        for distribution, selected, project in members:
+            entries = selections.get(distribution, ())
+            if request.tests and not entries:
+                continue
             u.Cli.info(f"tests: repository {distribution} root={selected}")
             outcome = FlextInfraPytestRunner.execute_project_context(
                 project,
                 started_at_monotonic=monotonic(),
-                execution_mode=execution_mode,
+                execution_mode=(
+                    c.Infra.PytestExecutionMode.FULL
+                    if request.tests
+                    else execution_mode
+                ),
+                target_selection=entries,
                 harness_marker=request.marker,
             )
             u.Cli.info(f"tests: repository {distribution} exit={outcome}")
@@ -756,6 +794,48 @@ class FlextInfra(
                 harness_marker=request.marker,
             )
         )
+
+    @staticmethod
+    def _workspace_tests_selections(
+        tests: Sequence[str],
+        members: Sequence[tuple[str, Path, p.Infra.WorkspaceProjectContext]],
+        *,
+        workspace_root: Path,
+    ) -> p.Result[Mapping[str, tuple[str, ...]]]:
+        """Attribute every declared selection entry to its one owning member.
+
+        An entry is a workspace-relative path (``<member>/tests/...`` or the
+        submitted repository's own ``tests/...``) with an optional pytest node
+        id. Each member receives the entry relative to its own repository root,
+        so its native runner validates a path that exists inside its test root.
+
+        Returns:
+            The entries per distribution, or the first unattributable entry.
+
+        """
+        outcome = r[Mapping[str, tuple[str, ...]]]
+        owned: dict[str, list[str]] = {}
+        for entry in tests:
+            declared, separator, node = entry.partition("::")
+            candidate = workspace_root / Path(declared)
+            elected = max(
+                (
+                    (len(project.identity.repo_root.parts), distribution, project)
+                    for distribution, _root, project in members
+                    if candidate.is_relative_to(project.identity.repo_root)
+                ),
+                default=None,
+            )
+            if elected is None or not candidate.exists():
+                return outcome.fail(
+                    f"test selection must name a governed member's test path: {entry}",
+                )
+            _depth, distribution, project = elected
+            relative = candidate.relative_to(project.identity.repo_root).as_posix()
+            owned.setdefault(distribution, []).append(
+                f"{relative}::{node}" if separator else relative
+            )
+        return outcome.ok({name: tuple(entries) for name, entries in owned.items()})
 
     @staticmethod
     def _workspace_test_members(
