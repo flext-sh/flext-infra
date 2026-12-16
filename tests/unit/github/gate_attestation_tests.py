@@ -941,6 +941,15 @@ class TestsFlextInfraGithubTagAttestation(FlextInfraGitAttestationLane):
         shutil.rmtree(receipt.parent)
 
         tm.that(tm.ok(u.Infra.git_verify_tree_attestation(tree, tmp_path)), eq=(tag,))
+        tm.fail(
+            u.Infra.git_verify_tree_attestation(
+                tree,
+                tmp_path,
+                allowed_signers=allowed,
+                target=("other/repository", "0" * 40),
+            ),
+            has="different repository or commit",
+        )
 
     def test_a_different_tree_has_no_proof(
         self,
