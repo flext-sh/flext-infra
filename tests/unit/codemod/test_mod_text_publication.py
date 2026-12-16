@@ -195,7 +195,8 @@ class TestsFlextInfraModTextPublication:
                     "    include: ['src/mod_workspace/second.py']\n"
                     "    find: 'value = \"before\"'\n"
                     "    replace: |2-\n"
-                    "      value = (\n"
+                    "      label = 'ação'\n"
+                    "      razão = (\n"
                 ),
             ),
         )
