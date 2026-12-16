@@ -25,6 +25,21 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
+    def test_tracked_inventory_preserves_names_and_attributes(real_git_repo: Path) -> None:
+        """Index membership and Git's text classification are distinct facts."""
+        name = "tab\tand\nnewline.txt"
+        (real_git_repo / name).write_text("text", encoding="utf-8")
+        (real_git_repo / "file.bin").write_text("text", encoding="utf-8")
+        (real_git_repo / ".gitattributes").write_text("*.bin -diff\n", encoding="utf-8")
+        u.Tests.git_run(real_git_repo, "add", "--", name, "file.bin", ".gitattributes")
+        (real_git_repo / "untracked").touch()
+        entries, texts = tm.ok(u.Infra.git_tracked_inventory(real_git_repo))
+        paths = {entry.path.as_posix() for entry in entries}
+        tm.that(name in paths and name in texts, truth=True)
+        tm.that("file.bin" in paths and "file.bin" not in texts, truth=True)
+        tm.that("untracked" not in paths, truth=True)
+
+    @staticmethod
     def test_worktree_counts_distinguish_unknown_from_zero(real_git_repo: Path) -> None:
         """Only a proven baseline permits zero unpublished commits."""
         counts = u.Infra.git_worktree_counts
