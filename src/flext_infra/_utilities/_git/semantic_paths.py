@@ -415,14 +415,14 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         cls,
         request: p.Infra.GitCommitRequest,
     ) -> p.Result[p.Infra.GitOidReport]:
-        """Create a commit with the staged tree, gated by the repository hooks.
+        """Commit the staged tree with the requested Git hook policy.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitOidReport]``.
 
         """
         try:
-            return cls._commit_with_hooks(cls._repo(request.repo_root), request.message)
+            return cls._commit_staged(cls._repo(request.repo_root), request)
         except GitCommandError as exc:
             return r[p.Infra.GitOidReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -432,10 +432,10 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             )
 
     @classmethod
-    def _commit_with_hooks(
-        cls, repo: Repo, message: str
+    def _commit_staged(
+        cls, repo: Repo, request: p.Infra.GitCommitRequest
     ) -> p.Result[p.Infra.GitOidReport]:
-        """Commit with native hooks and verify the returned commit identity.
+        """Commit through Git and verify the returned commit identity.
 
         Returns:
             The committed object identity or an explicit verification failure.
@@ -450,7 +450,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             "--allow-empty",
             "--cleanup=verbatim",
             "-m",
-            message,
+            request.message,
+            no_verify=request.no_verify,
             env={
                 "LC_ALL": os.environ.get("LC_ALL", ""),
                 "LANGUAGE": os.environ.get("LANGUAGE", ""),
