@@ -1225,20 +1225,28 @@ _upg_toolchain: _builtin_require_workspace
 	$(call MISE_LOCK_CONVERGE,$$mise_reader,"$(PROJECT_ROOT)") \
 	set -f; \
 	$(GOVERNED_CHECKOUTS); \
+	resolved=.; \
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		member="$$root/$$checkout"; \
 		[ -f "$$member/.mise.toml" ] || continue; \
-		if cmp -s "$(PROJECT_ROOT)/.mise.toml" "$$member/.mise.toml"; then \
-			if cmp -s "$(PROJECT_ROOT)/mise.lock" "$$member/mise.lock" 2>/dev/null; then :; else \
+		owner=; \
+		for candidate in $$resolved; do \
+			[ -f "$(PROJECT_ROOT)/$$candidate/mise.lock" ] || continue; \
+			if cmp -s "$(PROJECT_ROOT)/$$candidate/.mise.toml" "$$member/.mise.toml"; then owner="$$candidate"; break; fi; \
+		done; \
+		if [ -n "$$owner" ]; then \
+			lock_source="$(PROJECT_ROOT)/$$owner/mise.lock"; \
+			if ! cmp -s "$$lock_source" "$$member/mise.lock"; then \
 				publish="$$member/.mise.lock.publish.$$$$"; \
-				cp "$(PROJECT_ROOT)/mise.lock" "$$publish"; \
+				cp "$$lock_source" "$$publish"; \
 				mv -f "$$publish" "$$member/mise.lock"; \
-				printf 'upg: %s: published the root Mise lock (identical manifest)\n' "$$member"; \
+				printf 'upg: %s: published Mise lock from %s (identical manifest)\n' "$$member" "$$owner"; \
 			fi; \
 		else \
-			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
+			printf 'upg: %s: resolving distinct Mise manifest\n' "$$member"; \
 			$(call MISE_LOCK_CONVERGE,$$mise_reader,"$$member") \
+			resolved="$$resolved $$checkout"; \
 		fi; \
 	done; \
 	set +f; \
