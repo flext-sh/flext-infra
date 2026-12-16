@@ -109,6 +109,11 @@ class FlextInfraProtocolsConfigRefactorCampaigns:
             """Callback."""
             ...
 
+        @property
+        def max_passes(self) -> int:
+            """Publication rounds before checking convergence."""
+            ...
+
     @runtime_checkable
     class RefactorCsvCampaignsSpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol

@@ -13,7 +13,7 @@ from flext_cli import u
 from git import GitCommandError, InvalidGitRepositoryError, Repo
 from gitdb.util import LockedFD
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateFiles,
     FlextInfraUtilitiesGitStateSnapshot,
@@ -315,8 +315,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            listed = repo.git.ls_files("-z", "--", request.relative_path)
+            with cls._repo(request.repo_root) as repo:
+                listed = repo.git.ls_files(
+                    "-z", "--", request.relative_path,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
         except (GitCommandError, OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"failed to check tracked status: {exc}",
@@ -325,6 +328,33 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         return r[p.Infra.GitBoolReport].ok(
             m.Infra.GitBoolReport(value=bool(listed.strip())),
         )
+
+    @classmethod
+    def git_is_ignored(
+        cls,
+        request: p.Infra.GitRelativePathRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Check ignore rules against the current index, including linked worktrees.
+
+        Returns:
+            A negative answer only for exit one. Fatal probes propagate.
+
+        """
+        try:
+            with cls._repo(request.repo_root) as repo:
+                status, _, error = repo.git.check_ignore(
+                    "-q", "--", request.relative_path,
+                    with_extended_output=True,
+                    with_exceptions=False,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+        if status not in {0, 1}:
+            return r[p.Infra.GitBoolReport].fail(
+                f"git check-ignore exited {status}: {error}"
+            )
+        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=status == 0))
 
     @classmethod
     def git_path_has_history(
@@ -415,14 +445,14 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         cls,
         request: p.Infra.GitCommitRequest,
     ) -> p.Result[p.Infra.GitOidReport]:
-        """Create a commit with the staged tree, gated by the repository hooks.
+        """Commit the staged tree with the requested Git hook policy.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitOidReport]``.
 
         """
         try:
-            return cls._commit_with_hooks(cls._repo(request.repo_root), request.message)
+            return cls._commit_staged(cls._repo(request.repo_root), request)
         except GitCommandError as exc:
             return r[p.Infra.GitOidReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -432,10 +462,10 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             )
 
     @classmethod
-    def _commit_with_hooks(
-        cls, repo: Repo, message: str
+    def _commit_staged(
+        cls, repo: Repo, request: p.Infra.GitCommitRequest
     ) -> p.Result[p.Infra.GitOidReport]:
-        """Commit with native hooks and verify the returned commit identity.
+        """Commit through Git and verify the returned commit identity.
 
         Returns:
             The committed object identity or an explicit verification failure.
@@ -450,7 +480,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             "--allow-empty",
             "--cleanup=verbatim",
             "-m",
-            message,
+            request.message,
+            no_verify=request.no_verify,
             env={
                 "LC_ALL": os.environ.get("LC_ALL", ""),
                 "LANGUAGE": os.environ.get("LANGUAGE", ""),
