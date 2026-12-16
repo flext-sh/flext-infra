@@ -130,6 +130,26 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         )
         tm.that(selected.read_text(encoding="utf-8"), eq='value = "scope_after"\n')
         tm.that(sentinel.read_text(encoding="utf-8"), eq=original)
+        receiver = tmp_path / "receiver"
+        receiver.mkdir()
+        rejected = tm.ok(
+            u.Tests.run_isolated_make(
+                [
+                    "-f",
+                    str((member / c.Infra.MAKEFILE_FILENAME).relative_to(root)),
+                    "mod",
+                    "RULES=callback:production-usage",
+                    f"CONSUMER_ROOTS={receiver} {tmp_path / 'absent-receiver'}",
+                ],
+                cwd=root,
+            )
+        )
+        tm.that(u.Cli.process_succeeded(rejected.outcome), eq=False)
+        tm.that(
+            rejected.stdout + rejected.stderr,
+            has="consumer roots must be existing absolute checkout roots",
+        )
+        tm.that(sentinel.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

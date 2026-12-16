@@ -199,12 +199,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             The resulting ``p.Result[t.Cli.ResultValue]``.
 
         """
-        if any(
-            not root.is_absolute() or not root.is_dir() for root in self.consumer_roots
-        ):
-            return r[t.Cli.ResultValue].fail(
-                "consumer roots must be existing absolute checkout roots"
-            )
+        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
+            self.consumer_roots
+        )
+        if validated.failure:
+            return r[t.Cli.ResultValue].from_failure(validated)
         with u.Infra.codemod_workspace_snapshot(self.repository_root) as snapshot:
             selection = self._selection(snapshot)
             if self.laws is not None:

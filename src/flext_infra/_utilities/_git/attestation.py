@@ -29,6 +29,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitAttestationEvidence,
     FlextInfraUtilitiesGitSemanticIdentity,
+    FlextInfraUtilitiesGitWorktreeDiscovery,
 )
 
 
@@ -873,6 +874,9 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         tree: str,
         lane: Path | None = None,
         gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
+        *,
+        allowed_signers: Path | None = None,
+        target: tuple[str, str] | None = None,
     ) -> p.Result[tuple[str, ...]]:
         """Prove one tree from the signed local ``attest/gates/v4/<tree>/`` tags.
 
@@ -886,30 +890,46 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
 
         """
         root = (lane or Path.cwd()).expanduser().resolve()
-        configured = cls._git_output(
-            root, "config", "--get", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS
-        )
-        if configured.failure or not configured.value.strip():
-            return r[tuple[str, ...]].fail(
-                "gate attestation verification requires native Git setting "
-                f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
+        if allowed_signers is None:
+            configured = cls._git_output(
+                root, "config", "--get", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS
             )
+            if configured.failure or not configured.value.strip():
+                return r[tuple[str, ...]].fail(
+                    "gate attestation verification requires native Git setting "
+                    f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
+                )
+            allowed_signers = Path(configured.value.rstrip("\n"))
+        prefix = cls.gate_attestation_tree_prefix(tree)
         listed = cls._git_output(
             root,
+            "--no-replace-objects",
             "for-each-ref",
-            "--format=%(refname:strip=2)",
-            f"refs/tags/{cls.gate_attestation_tree_prefix(tree).rstrip('/')}",
+            "--format=%(objectname) %(refname:strip=2)",
+            f"refs/tags/{prefix.rstrip('/')}",
         )
         if listed.failure:
             return r[tuple[str, ...]].from_failure(listed)
         proven: dict[str, str] = {}
         rejected: list[str] = []
-        for tag in listed.value.splitlines():
-            checked = cls._verified_tag_receipt(root, tree, tag)
+        pending = set(gates)
+        for entry in listed.value.splitlines():
+            oid, _, tag = entry.partition(" ")
+            if tag.removeprefix(prefix).partition("/")[0] not in pending:
+                continue
+            checked = cls._verified_tag_receipt(
+                root, tree, tag, oid=oid, allowed_signers=allowed_signers
+            )
             if checked.failure:
                 rejected.append(f"{tag}: {checked.error}")
                 continue
-            proven.setdefault(checked.value.gate, tag)
+            if target is not None and not cls._matches_target(checked.value, target):
+                rejected.append(f"{tag}: different repository or commit")
+                continue
+            proven[checked.value.gate] = tag
+            pending.remove(checked.value.gate)
+            if not pending:
+                break
         missing = [gate for gate in gates if gate not in proven]
         if missing:
             detail = f"; rejected {'; '.join(rejected)}" if rejected else ""
@@ -919,24 +939,53 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             )
         return r[tuple[str, ...]].ok(tuple(proven[gate] for gate in gates))
 
+    @staticmethod
+    def _matches_target(
+        proof: p.Infra.GateCommandEvidence, target: tuple[str, str]
+    ) -> bool:
+        repository, head = target
+        if not repository or not head or proof.commit_sha != head:
+            return False
+        normalize = FlextInfraUtilitiesGitWorktreeDiscovery.git_remote_identity
+        return proof.after_commit_sha == head and all(
+            remote is not None and normalize(remote).casefold() == repository.casefold()
+            for remote in (proof.repository, proof.after_repository)
+        )
+
     @classmethod
     def _verified_tag_receipt(
         cls,
         root: Path,
         tree: str,
         tag: str,
+        *,
+        oid: str | None = None,
+        allowed_signers: Path | None = None,
     ) -> p.Result[p.Infra.GateCommandEvidence]:
-        ref = f"refs/tags/{tag}"
+        if oid is None:
+            resolved = cls._git_output(
+                root, "--no-replace-objects", "rev-parse", "--verify", f"refs/tags/{tag}"
+            )
+            if resolved.failure:
+                return r[p.Infra.GateCommandEvidence].from_failure(resolved)
+            oid = resolved.value.strip()
+        trust = (
+            ("-c", f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}={allowed_signers}")
+            if allowed_signers is not None
+            else ()
+        )
         signature = cls._git_output(
             root,
+            "--no-replace-objects",
             "-c",
             cls._SIGNING_FORMAT_OPTION,
+            *trust,
             "verify-tag",
-            ref,
+            oid,
         )
         if signature.failure:
             return r[p.Infra.GateCommandEvidence].from_failure(signature)
-        content = cls._git_output(root, "cat-file", "blob", ref)
+        content = cls._git_output(root, "--no-replace-objects", "cat-file", "blob", oid)
         if content.failure:
             return r[p.Infra.GateCommandEvidence].from_failure(content)
         raw = content.value.encode()

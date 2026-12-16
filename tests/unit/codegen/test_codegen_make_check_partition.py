@@ -286,6 +286,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
 
         active = m.Infra.MakeSpec.model_validate(payload)
 
+        tm.that(active.project_check_gates[0].stage is stage, eq=True)
         tm.that(active.check_gates_default, has="fixture-project-gate")
         tm.that(active.check_gates_local, has="fixture-project-gate")
         tm.that(

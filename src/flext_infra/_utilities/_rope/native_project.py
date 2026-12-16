@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Self, cast, overload, override
 
 from rope.base.builtins import BuiltinModule
-from rope.base.project import NoProject, Project
+from rope.base.exceptions import ModuleSyntaxError
+from rope.base.libutils import get_string_module
+from rope.base.project import NoProject, Project, get_no_project
 from rope.base.resources import File, Folder, Resource
 
 from flext_infra import c, p, t
@@ -43,6 +45,25 @@ class FlextInfraRopeNativeProject(Project):
     _frozen_scope_inventories: dict[Path, tuple[Path, ...]] | None = None
     _snapshot_python_path_folders: list[File | Folder] | None = None
     _custom_source_folders: list[File | Folder]
+
+    @staticmethod
+    def validate_python_candidate(path: Path, source: str) -> None:
+        """Parse the proposed text without reading the destination.
+
+        Raises:
+            SyntaxError: The original diagnostic with its source and offsets.
+            ModuleSyntaxError: Rope rejected the module without a syntax diagnostic.
+
+        """
+        project = get_no_project()
+        try:
+            get_string_module(
+                project, source, File(project, str(path)), force_errors=True
+            )
+        except ModuleSyntaxError as error:
+            if isinstance(error.__context__, SyntaxError):
+                raise error.__context__ from None
+            raise
 
     @property
     @override

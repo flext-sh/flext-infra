@@ -773,12 +773,7 @@ class FlextInfraUtilitiesGateAdmission:
                 mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live.values(), kind)
-                hot = (
-                    None
-                    if u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
-                    == c.Infra.SETUP_PRE_COMMIT_STAGE
-                    else cls.gate_admission_hot(root)
-                )
+                capacity = cls._class_capacity(kind)
                 # Workspace conflicts read every holder, whatever its class.
                 admitted = tuple(
                     record for record in live.values() if record.admitted_at
@@ -791,12 +786,20 @@ class FlextInfraUtilitiesGateAdmission:
                     ),
                     None,
                 )
-                if (
-                    hot is None
-                    and len(holders) < cls._class_capacity(kind)
+                eligible = (
+                    len(holders) < capacity
                     and blocked is None
                     and cls._may_pass_blocked_waiters(mine, waiting, admitted)
-                ):
+                )
+                # Sample pressure only when this ticket could take a slot.
+                hot = (
+                    cls.gate_admission_hot(root)
+                    if eligible
+                    and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    != c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else None
+                )
+                if eligible and hot is None:
                     if reported:
                         u.Cli.emit_raw(
                             f"gate admission: {mine.gate} admitted\n", error=True
@@ -805,7 +808,7 @@ class FlextInfraUtilitiesGateAdmission:
                 position = [record.sequence for record in waiting].index(mine.sequence)
             state = (
                 f"gate admission: {mine.gate} waiting, position {position + 1} "
-                f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
+                f"in the {kind} class, capacity {capacity}, "
                 "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
                 + ("" if hot is None else f"; {hot} above the admission ceiling")

@@ -1,10 +1,7 @@
 """Declarative sed-by-list text rules for the ``make mod`` cascade.
 
-Capability imported from the flext-infra ``0.20.0-dev`` line and namespaced
-into this makemod cascade beside the ast-grep fixed point: every rule is one
-list entry in ``config/rules/mod/sed.yaml``, one rewrite is a list-driven regex
-replacement with an exact expected-count receipt, and the phase reaches a
-verified rewrite fixed point before the canonical validate gate runs.
+Each rule in ``config/rules/mod/sed.yaml`` declares a rewrite and its expected
+count. Rope validates changed Python sources before the batch is published.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,7 +9,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import functools
 import re
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
@@ -20,6 +16,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t, u
+from flext_infra._utilities import _rope
 
 
 class FlextInfraModTextGateEngine:
@@ -841,7 +838,9 @@ class FlextInfraModTextGateEngine:
                     error_code=c.Infra.ToolOutcome.ERROR.value,
                 )
             if path.suffix == c.Infra.EXT_PYTHON:
-                ast.parse(updated, filename=str(path))
+                _rope.FlextInfraRopeNativeProject.validate_python_candidate(
+                    path, updated
+                )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,
