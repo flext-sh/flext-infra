@@ -151,7 +151,16 @@ class FlextInfraUtilitiesRefactorCensus:
             return ""
         if len(body) > 1:
             return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
-        statement = body[0]
+        return FlextInfraUtilitiesRefactorCensus._direct_test_target(body[0])
+
+    @staticmethod
+    def _direct_test_target(statement: ast.stmt) -> str:
+        """Inspect a single test expression.
+
+        Returns:
+            The operation under test, or an empty name for ambiguous expressions.
+
+        """
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
@@ -188,7 +197,9 @@ class FlextInfraUtilitiesRefactorCensus:
         if not isinstance(result, ast.Assign) or len(result.targets) != 1:
             return ""
         target = result.targets[0]
-        call = result.value.value if isinstance(result.value, ast.Await) else result.value
+        call = (
+            result.value.value if isinstance(result.value, ast.Await) else result.value
+        )
         if not isinstance(target, ast.Name) or not isinstance(call, ast.Call):
             return ""
         if not all(
@@ -212,13 +223,16 @@ class FlextInfraUtilitiesRefactorCensus:
             expression = statement.test
         elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
             call = statement.value
+            if not isinstance(call.func, ast.Attribute):
+                return False
             if (
-                not isinstance(call.func, ast.Attribute)
-                or not isinstance(call.func.value, ast.Name)
+                not isinstance(call.func.value, ast.Name)
                 or call.func.value.id != "tm"
                 or call.func.attr not in {"ok", "fail", "that"}
                 or len(call.args) != 1
-                or any(not isinstance(item.value, ast.Constant) for item in call.keywords)
+                or any(
+                    not isinstance(item.value, ast.Constant) for item in call.keywords
+                )
             ):
                 return False
             expression = call.args[0]

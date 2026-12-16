@@ -138,7 +138,9 @@ class FlextInfraModelsConfigRefactorCampaigns:
         phase: str | None = m.Field(default=None, description="Phase.")
         callback: str | None = m.Field(default=None, description="Callback.")
         max_passes: int = m.Field(
-            default=1, ge=1, description="Publication rounds before checking convergence."
+            default=1,
+            ge=1,
+            description="Publication rounds before checking convergence.",
         )
 
         @m.model_validator(mode="after")
