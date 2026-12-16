@@ -33,6 +33,13 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             "Omitted gates are unknown; duplicate repo/gate selections fail."
         ),
     )
+    fail_on: str = m.Field(
+        default="",
+        description=(
+            "Comma-separated gap classes that fail the command after the report is "
+            "published (open-prs|unmerged-branches|wip-prs)."
+        ),
+    )
 
     @override
     def execute(self) -> p.Result[p.Infra.FleetGapsReport]:
@@ -79,6 +86,46 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
         )
         if published.failure:
             return r[p.Infra.FleetGapsReport].from_failure(published)
+        return self._policy_verdict(report)
+
+    def _policy_verdict(
+        self,
+        report: p.Infra.FleetGapsReport,
+    ) -> p.Result[p.Infra.FleetGapsReport]:
+        """Fail the command for every selected gap class the report observes.
+
+        Returns:
+            The resulting ``p.Result[p.Infra.FleetGapsReport]``.
+
+        """
+        selected = frozenset(u.Infra.normalize_cli_values(self.fail_on))
+        if not selected:
+            return r[p.Infra.FleetGapsReport].ok(report)
+        unknown = selected.difference(c.Infra.FLEET_GAPS_FAIL_ON_SELECTORS)
+        if unknown:
+            return r[p.Infra.FleetGapsReport].fail(
+                f"Unknown fail-on selectors: {', '.join(sorted(unknown))}"
+            )
+        if c.Infra.FLEET_GAPS_FAIL_ON_OPEN_PRS in selected and any(
+            repo.open_pull_requests for repo in report.repos
+        ):
+            return r[p.Infra.FleetGapsReport].fail(
+                "Fleet gaps policy: open pull requests remain"
+            )
+        if c.Infra.FLEET_GAPS_FAIL_ON_UNMERGED_BRANCHES in selected and any(
+            repo.unmerged_branches for repo in report.repos
+        ):
+            return r[p.Infra.FleetGapsReport].fail(
+                "Fleet gaps policy: unmerged branches remain"
+            )
+        if c.Infra.FLEET_GAPS_FAIL_ON_WIP_PRS in selected and any(
+            c.Infra.FLEET_GAPS_WIP_TITLE_MARKER in pull_request.title.casefold()
+            for repo in report.repos
+            for pull_request in repo.open_pull_requests
+        ):
+            return r[p.Infra.FleetGapsReport].fail(
+                "Fleet gaps policy: WIP pull requests remain"
+            )
         return r[p.Infra.FleetGapsReport].ok(report)
 
     def _member_row(

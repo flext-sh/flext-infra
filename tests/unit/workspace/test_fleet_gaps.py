@@ -123,7 +123,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             yield log
 
     @staticmethod
-    def _fleet_gaps(root: Path, *receipts: Path) -> int:
+    def _fleet_gaps(root: Path, *receipts: Path, fail_on: str = "") -> int:
         """Run the public fleet-gaps CLI once.
 
         Returns:
@@ -140,6 +140,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
                 if receipts
                 else ()
             ),
+            *(("--fail-on", fail_on) if fail_on else ()),
         ])
 
     @staticmethod
@@ -230,6 +231,41 @@ class TestsFlextInfraWorkspaceFleetGaps:
             tm.that(self._fleet_gaps(root), eq=0)
 
         tm.that(receipt_path.read_bytes(), eq=first)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_fail_on_policy_fails_only_selected_observed_classes(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The policy fails selected classes, keeps its receipt, rejects unknowns."""
+        root = tmp_path / "workspace"
+        member = u.Tests.WorktreeFixture.governed_workspace_with_member(
+            root,
+            member=self.MEMBER,
+        )
+        self._member_facts(member)
+        with self._gh_on_path(
+            tmp_path,
+            'printf "%s\\n" "$*" >> "{log}"\nprintf "[]"\n',
+        ):
+            tm.that(
+                self._fleet_gaps(
+                    root,
+                    fail_on=c.Infra.FLEET_GAPS_FAIL_ON_UNMERGED_BRANCHES,
+                ),
+                ne=0,
+            )
+            tm.that(
+                self._fleet_gaps(root, fail_on=c.Infra.FLEET_GAPS_FAIL_ON_OPEN_PRS),
+                eq=0,
+            )
+            tm.that(self._fleet_gaps(root, fail_on="unknown-class"), ne=0)
+
+        member_row = next(
+            row for row in self._receipt(root).repos if row.name == self.MEMBER
+        )
+        tm.that(member_row.unmerged_branches, eq=1)
+        tm.that(member_row.open_pull_requests, eq=())
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_failing_gh_fails_the_verb_without_a_receipt(
