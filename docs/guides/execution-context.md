@@ -4163,6 +4163,15 @@ real native child without extracting the host's stored token.
 
 ## Evidence and checkpoints
 
+Worktree retirement verifies ignored files through the same read-only inventory
+in `u.Infra.git_preflight_worktree_removal` and `u.Infra.git_remove_clean_worktree`.
+For `accept_retained_ignored`, `True` selects the primary checkout. A tuple
+selects the exact local retention roots, including the primary when intended.
+Each regular file must match a surviving peer at the same relative path by
+size and SHA-256. The removal repeats the proof, so a stale or missing copy
+blocks retirement. Retained private files count as `retained_elsewhere` and
+stay out of published artifacts.
+
 ### Publication Receipts and Pytest Profiles
 
 Each piece of evidence identifies command, directory, observed revision, exit code, and

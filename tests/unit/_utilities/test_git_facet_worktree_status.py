@@ -714,6 +714,54 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
         )
 
     @staticmethod
+    def test_retirement_rechecks_private_copies_before_removal(tmp_path: Path) -> None:
+        """Only a surviving byte-identical peer can protect an ignored file."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / ".git" / "info" / "exclude").write_text(
+            "session.dat\n", encoding="utf-8"
+        )
+        lane = u.Tests.git_linked_lane(tmp_path, repository, "session-lane")
+        original = lane / "session.dat"
+        original.write_bytes(b"private")
+        primary = repository / original.name
+        primary.write_bytes(b"primary")
+        archive = tmp_path / "archive"
+        archive.mkdir()
+        copy = archive / original.name
+        roots = (repository, lane, archive)
+        tm.fail(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        copy.write_bytes(original.read_bytes())
+        (receipt,) = tm.ok(
+            u.Infra.git_preflight_worktree_removal(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(receipt.retained_elsewhere, eq=1)
+        copy.write_bytes(b"changed")
+        tm.fail(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            ),
+            has=original.name,
+        )
+        tm.that(original.read_bytes(), eq=b"private")
+        copy.write_bytes(original.read_bytes())
+        (removed,) = tm.ok(
+            u.Infra.git_remove_clean_worktree(
+                repository, lane, accept_retained_ignored=roots
+            )
+        )
+        tm.that(removed.retained_elsewhere, eq=1)
+        tm.that(primary.read_bytes(), eq=b"primary")
+        tm.that(copy.read_bytes(), eq=b"private")
+        tm.that(lane.exists(), eq=False)
+
+    @staticmethod
     def test_retirement_classifies_the_intact_checkout_before_any_removal(
         tmp_path: Path,
     ) -> None:
