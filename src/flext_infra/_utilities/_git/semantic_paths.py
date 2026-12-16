@@ -13,7 +13,7 @@ from flext_cli import u
 from git import GitCommandError, InvalidGitRepositoryError, Repo
 from gitdb.util import LockedFD
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitStateFiles,
     FlextInfraUtilitiesGitStateSnapshot,
@@ -315,8 +315,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
 
         """
         try:
-            repo = cls._repo(request.repo_root)
-            listed = repo.git.ls_files("-z", "--", request.relative_path)
+            with cls._repo(request.repo_root) as repo:
+                listed = repo.git.ls_files(
+                    "-z", "--", request.relative_path,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
         except (GitCommandError, OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(
                 f"failed to check tracked status: {exc}",
@@ -325,6 +328,33 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         return r[p.Infra.GitBoolReport].ok(
             m.Infra.GitBoolReport(value=bool(listed.strip())),
         )
+
+    @classmethod
+    def git_is_ignored(
+        cls,
+        request: p.Infra.GitRelativePathRequest,
+    ) -> p.Result[p.Infra.GitBoolReport]:
+        """Check ignore rules against the current index, including linked worktrees.
+
+        Returns:
+            A negative answer only for exit one. Fatal probes propagate.
+
+        """
+        try:
+            with cls._repo(request.repo_root) as repo:
+                status, _, error = repo.git.check_ignore(
+                    "-q", "--", request.relative_path,
+                    with_extended_output=True,
+                    with_exceptions=False,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+        except (GitCommandError, OSError, ValueError) as exc:
+            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
+        if status not in {0, 1}:
+            return r[p.Infra.GitBoolReport].fail(
+                f"git check-ignore exited {status}: {error}"
+            )
+        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=status == 0))
 
     @classmethod
     def git_path_has_history(

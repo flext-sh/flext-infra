@@ -63,6 +63,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         self._workspace = rope_workspace
         self._sources = sources
         self._registrations: set[str] = set()
+        self._dispatch: dict[str, set[tuple[Path, int]]] = defaultdict(set)
         self._contracts: set[str] = set()
         self._entrypoints: set[Path] = set()
         for member in rope_workspace.snapshot.members:
@@ -131,14 +132,20 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             )
         )
 
-    @staticmethod
+    @classmethod
     @cache
-    def _external_names(source: str) -> frozenset[str]:
+    def _external_names(
+        cls, source: str
+    ) -> tuple[frozenset[str], frozenset[str]]:
         """Index immutable consumer text once across all selected producers."""
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             None, source
         )
-        return module.get_occurrence_names()
+        index = module.get_source_binding_index()
+        contracts = cls._contract_names(module.get_ast()).union(
+            value for _, value in index.string_argument_candidates()
+        )
+        return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
         """Collect possible production reads outside the writable workspace."""
@@ -160,7 +167,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                     message = f"Missing consumer source: {path}"
                     raise ValueError(message)
                 source = state.content.decode(c.DEFAULT_ENCODING)
-                for name in names.intersection(self._external_names(source)):
+                occurrences, contracts = self._external_names(source)
+                self._registrations.update(names.intersection(contracts))
+                for name in names.intersection(occurrences):
                     reads[name].append(source)
         return reads
 
@@ -300,30 +309,31 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             self._contracts.update(methods.intersection(inherited))
         return not (owner.keywords or owner.decorator_list)
 
-    def _register_contracts(self, tree: ast.Module) -> None:
-        """Protect structural interfaces and dynamic dispatch keys."""
+    @staticmethod
+    def _contract_names(tree: ast.Module) -> frozenset[str]:
+        """Collect structural interface and dynamic dispatch names in a Rope module."""
+        contracts: set[str] = set()
         for part in ast.walk(tree):
             if isinstance(part, ast.ClassDef) and part.bases and part not in tree.body:
-                self._contracts.update(
+                contracts.update(
                     child.name
                     for child in part.body
                     if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
                 )
             elif isinstance(part, ast.Constant) and isinstance(part.value, str):
                 if "-" in part.value and part.value.replace("-", "_").isidentifier():
-                    self._registrations.add(part.value.replace("-", "_"))
-            elif isinstance(part, ast.Call):
-                self._registrations.update(
-                    arg.value
-                    for arg in part.args
-                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
-                )
+                    contracts.add(part.value.replace("-", "_"))
+        return frozenset(contracts)
 
     def _collect_production(self, path: Path) -> None:
         """Keep hooks, inheritance, registration and definition-time effects."""
         module = self._module(path)
         tree = module.get_ast()
-        self._register_contracts(tree)
+        self._registrations.update(self._contract_names(tree))
+        index = module.get_source_binding_index()
+        for offset, value in index.string_argument_candidates():
+            if value.isidentifier():
+                self._dispatch[value].add((path, offset))
         if path in self._entrypoints:
             return
         self._suites[path] = [
@@ -475,6 +485,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if self._external_reference(path, name, offset):
             self._unknown.add(key)
             return
+        for caller, position in self._dispatch.get(name, ()):
+            self._public.add(key)
+            self._link(key, caller, position)
         module = self._module(path)
         owner = module.get_scope().get_inner_scope_for_offset(offset).parent
         local: list[p.Infra.RopeLocation] = []
@@ -494,7 +507,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 else:
                     self._mixed.add(key)
             else:
-                self._link(key, file, hit)
+                self._link(key, file, hit.offset)
                 if (
                     file != path
                     or owner is None
@@ -520,14 +533,14 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             self._locals[key] = hits
 
     def _link(
-        self, key: tuple[Path, int], file: Path, hit: p.Infra.RopeLocation
+        self, key: tuple[Path, int], file: Path, offset: int
     ) -> None:
         """Only a production root can make a dependency cycle live."""
         if file not in self._sources:
             self._unknown.add(key)
             return
         module = self._module(file)
-        context = module.get_source_binding_index().context_at(hit.offset)
+        context = module.get_source_binding_index().context_at(offset)
         scope = context.structural_scope
         # Closures disappear with their enclosing declaration. A call in
         # a nested helper is an edge from that declaration, not a new root.
@@ -537,8 +550,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         ):
             scope = scope.parent
         caller = (file, scope.get_start())
-        if (file, hit.lineno) in self._assignments:
-            caller = (file, hit.lineno)
+        site = (file, module.lines.get_line_number(offset))
+        if site in self._assignments:
+            caller = site
         elif scope.get_kind() != "Function" or caller not in self._definitions:
             if context.annotation_owner is None:
                 self._live.add(key)
