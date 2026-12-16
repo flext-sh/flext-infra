@@ -1226,7 +1226,9 @@ class FlextInfraUtilitiesCodemodRules(
                 return r[p.Infra.CodemodRulePlan].from_failure(ruleset)
             rulesets.extend(ruleset.value)
         if not selected:
-            return r[p.Infra.CodemodRulePlan].fail("no ast-grep rules discovered")
+            return r[p.Infra.CodemodRulePlan].fail(
+                "no provider rules discovered", error_code=c.ErrorCode.NOT_FOUND
+            )
         return r[p.Infra.CodemodRulePlan].ok(
             m.Infra.CodemodRulePlan.model_validate({
                 "provider_order": (tuple(provider_order)),
