@@ -1,16 +1,8 @@
-# Release v0.12.12
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.13
 
 ## Scope
 
-- Release version: 0.12.12
+- Release version: 0.12.13
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,10 @@
 
 ## Pull requests since last release
 
+- fix(codemod): complete TH1 protocol construction migration and consumer roots
+  (flext-brr3y.5) (#3301)
+- chore(deps): converge shared dependency pins for the integration tip (#3305)
+- chore(release): v0.12.12 (#3304)
 - chore(deps): align locks with released flext-core and flext-infra (#3303)
 - chore(release): v0.12.11 (#3302)
 - fix(infra): recover checks and complete targeted upgrade lock validation (#3298)
