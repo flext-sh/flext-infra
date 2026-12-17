@@ -33,7 +33,7 @@ import os
 import signal
 import threading
 import time
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -763,19 +763,61 @@ class FlextInfraUtilitiesGateAdmission:
                 cls._verify_lease(ticket, *lease)
                 live = cls._sweep(root, own=ticket)
                 mine = live[ticket]
-                sample = cls._admission_sample(root, mine, live)
-                if sample.eligible and sample.hot is None:
+                kind = cls.gate_admission_ticket_class(mine.gate)
+                holders, waiting = cls._class_queue(live.values(), kind)
+                capacity = cls._class_capacity(kind)
+                # Workspace conflicts read every holder, whatever its class.
+                blocked = next(
+                    (
+                        record
+                        for record in cls._admitted_records(tuple(live.values()))
+                        if cls._workspace_conflict(mine, record)
+                    ),
+                    None,
+                )
+                eligible = (
+                    len(holders) < capacity
+                    and blocked is None
+                    and cls._may_pass_blocked_waiters(
+                        mine,
+                        waiting,
+                        cls._admitted_records(tuple(live.values())),
+                    )
+                )
+                # Sample pressure only when this ticket could take a slot.
+                hot = (
+                    cls.gate_admission_hot(root)
+                    if eligible
+                    and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                    != c.Infra.SETUP_PRE_COMMIT_STAGE
+                    else None
+                )
+                if eligible and hot is None:
                     if reported:
                         u.Cli.emit_raw(
                             f"gate admission: {mine.gate} admitted\n", error=True
                         )
                     return cls._grant(ticket, mine)
-            state = sample.state
+                position = [record.sequence for record in waiting].index(mine.sequence)
+            state = (
+                f"gate admission: {mine.gate} waiting, position {position + 1} "
+                f"in the {kind} class, capacity {capacity}, "
+                "holders: "
+                + ", ".join(cls._holder_label(record) for record in holders)
+                + ("" if hot is None else f"; {hot} above the admission ceiling")
+                + (
+                    ""
+                    if blocked is None
+                    else f"; workspace conflict with {cls._holder_label(blocked)}"
+                )
+            )
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
             if time.monotonic() >= deadline:
-                raise TimeoutError(cls._expiry_message(state, mine, live, wait_seconds))
+                raise TimeoutError(
+                    cls._expiry_message(state, mine, holders, wait_seconds)
+                )
             time.sleep(config.Infra.gate_admission.poll_seconds)
 
     @staticmethod
@@ -795,55 +837,17 @@ class FlextInfraUtilitiesGateAdmission:
             msg = f"gate admission ticket {ticket.name} was reclaimed"
             raise RuntimeError(msg)
 
-    @classmethod
-    def _admission_sample(
-        cls,
-        root: Path,
-        mine: m.Infra.GateTicket,
-        live: Mapping[Path, m.Infra.GateTicket],
-    ) -> m.Infra.GateWaitSample:
-        """Decide one ticket's slot and describe the queue while it waits.
+    @staticmethod
+    def _admitted_records(
+        records: Iterable[m.Infra.GateTicket],
+    ) -> tuple[m.Infra.GateTicket, ...]:
+        """Select the records already admitted in the scanned queue.
 
         Returns:
-            The eligibility, pressure sample and rendered waiting state.
+            The admitted tickets, in scan order.
 
         """
-        kind = cls.gate_admission_ticket_class(mine.gate)
-        holders, waiting = cls._class_queue(live.values(), kind)
-        capacity = cls._class_capacity(kind)
-        # Workspace conflicts read every holder, whatever its class.
-        admitted = tuple(record for record in live.values() if record.admitted_at)
-        blocked = next(
-            (record for record in admitted if cls._workspace_conflict(mine, record)),
-            None,
-        )
-        eligible = (
-            len(holders) < capacity
-            and blocked is None
-            and cls._may_pass_blocked_waiters(mine, waiting, admitted)
-        )
-        # Sample pressure only when this ticket could take a slot.
-        hot = (
-            cls.gate_admission_hot(root)
-            if eligible
-            and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
-            != c.Infra.SETUP_PRE_COMMIT_STAGE
-            else None
-        )
-        position = [record.sequence for record in waiting].index(mine.sequence)
-        state = (
-            f"gate admission: {mine.gate} waiting, position {position + 1} "
-            f"in the {kind} class, capacity {capacity}, "
-            "holders: "
-            + ", ".join(cls._holder_label(record) for record in holders)
-            + ("" if hot is None else f"; {hot} above the admission ceiling")
-            + (
-                ""
-                if blocked is None
-                else f"; workspace conflict with {cls._holder_label(blocked)}"
-            )
-        )
-        return m.Infra.GateWaitSample(eligible=eligible, hot=hot, state=state)
+        return tuple(record for record in records if record.admitted_at)
 
     @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:
@@ -938,7 +942,7 @@ class FlextInfraUtilitiesGateAdmission:
         cls,
         state: str,
         mine: m.Infra.GateTicket,
-        live: Mapping[Path, m.Infra.GateTicket],
+        holders: Sequence[m.Infra.GateTicket],
         wait_seconds: float,
     ) -> str:
         """Describe an expired wait by its route and every holder's age.
@@ -949,9 +953,6 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         now = datetime.now(UTC)
-        holders, _waiting = cls._class_queue(
-            live.values(), cls.gate_admission_ticket_class(mine.gate)
-        )
         ages = ", ".join(
             f"{cls._holder_label(record)} age {int((now - started).total_seconds())}s"
             for record in holders

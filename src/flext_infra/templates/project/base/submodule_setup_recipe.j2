@@ -114,7 +114,7 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 	kept=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
-		if [ "$$(git -C "$${root}" rev-parse --git-common-dir)" != "$$(git -C "$${root}" rev-parse --git-dir)" ]; then \
+		if [ -f "$${root}/.git" ]; then \
 			printf 'note: linked lane keeps its member WIP; not advancing it: %s\n' "$${path}" >&2; \
 			continue; \
 		fi; \
