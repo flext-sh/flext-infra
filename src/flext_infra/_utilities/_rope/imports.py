@@ -251,8 +251,7 @@ class FlextInfraUtilitiesRopeImports:
         offset: int,
         *,
         resources: Sequence[t.Infra.RopeResource] | None = None,
-        in_hierarchy: bool = False,
-        unsure: bool = False,
+        options: p.Infra.RopeOccurrenceOptions | None = None,
     ) -> Sequence[t.Infra.RopeLocation]:
         """Find all occurrences of the symbol at offset across the project.
 
@@ -263,6 +262,7 @@ class FlextInfraUtilitiesRopeImports:
             RuntimeError: If rope find_occurrences failed for.
 
         """
+        policy = options or m.Infra.RopeOccurrenceOptions()
         runtime_errors: tuple[type[BaseException], ...] = (
             *FlextInfraUtilitiesRopeRuntime.runtime_errors(),
             TypeError,
@@ -274,8 +274,7 @@ class FlextInfraUtilitiesRopeImports:
                 resource,
                 offset,
                 resources=resources,
-                in_hierarchy=in_hierarchy,
-                unsure=unsure,
+                options=policy,
             )
         except runtime_errors as exc:
             msg = (

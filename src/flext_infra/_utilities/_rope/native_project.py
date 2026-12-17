@@ -51,7 +51,6 @@ class FlextInfraRopeNativeProject(Project):
         """Parse the proposed text without reading the destination.
 
         Raises:
-            SyntaxError: The original diagnostic with its source and offsets.
             ModuleSyntaxError: Rope rejected the module without a syntax diagnostic.
 
         """

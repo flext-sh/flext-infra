@@ -624,6 +624,24 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Shared rope workspace/session owning the resource"),
         ]
 
+    class RopeOccurrenceOptions(m.ContractModel):
+        """Occurrence search policy shared by the native Rope query owners."""
+
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Search the definition's class hierarchy too.",
+            ),
+        ] = False
+        unsure: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Include the occurrences Rope reports as unsure.",
+            ),
+        ] = False
+
     class RopeWorkspaceSession(m.ContractModel):
         """Public Rope workspace snapshot used by the service DSL."""
 

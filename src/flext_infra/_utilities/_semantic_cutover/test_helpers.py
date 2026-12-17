@@ -193,7 +193,6 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                 ),
                 offset,
                 resources=resources,
-                in_hierarchy=False,
             )
             if not any(
                 reference.resource is not None

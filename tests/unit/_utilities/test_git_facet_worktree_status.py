@@ -25,7 +25,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
-    def test_tracked_inventory_preserves_names_and_attributes(real_git_repo: Path) -> None:
+    def test_tracked_inventory_preserves_names_and_attributes(
+        real_git_repo: Path,
+    ) -> None:
         """Index membership and Git's text classification are distinct facts."""
         name = "tab\tand\nnewline.txt"
         (real_git_repo / name).write_text("text", encoding="utf-8")
@@ -219,6 +221,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
             u.Infra.git_status(m.Infra.GitStatusRequest(repo_root=repository)),
         )
         tm.that(stale.dirty, eq=True)
+
+
+class TestsFlextInfraGitFacetWorktreeStatusFailures:
+    """Prove the worktree facet fails closed and retires only clean lanes."""
 
     @staticmethod
     def test_missing_git_binary_fails_closed(tmp_path: Path) -> None:

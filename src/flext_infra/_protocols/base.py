@@ -409,13 +409,6 @@ class FlextInfraProtocolsBase:
             tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
         ]: ...
 
-        def apply(
-            self,
-            root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
-            rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
-        ) -> p.Result[bool]: ...
-
     @runtime_checkable
     class OutputStream(Protocol):
         """Minimal text stream contract used by infrastructure output backends."""

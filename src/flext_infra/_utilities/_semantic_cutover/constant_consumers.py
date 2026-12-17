@@ -1032,7 +1032,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             message = "constant consumer module has no source resource"
             raise ValueError(message)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, name, binding, imports=False, in_hierarchy=False
+            project, name, binding, imports=False
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
