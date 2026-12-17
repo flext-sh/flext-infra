@@ -33,10 +33,10 @@ class TestsFlextInfraGateAcceptance:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_attestation_bootstrap_uses_workspace_v4_contract() -> None:
-        """The imported owner publishes and verifies only the v4 tag root."""
+    def test_attestation_bootstrap_uses_the_receipt_signature_contract() -> None:
+        """The imported owner signs receipts in the gate-receipt namespace."""
         tm.ok(callable(u.Infra.git_capture_gate))
-        tm.that(c.Infra.GATE_ATTESTATION_TAG_ROOT, eq="attest/gates/v4")
+        tm.that(c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE, eq="flext-gate-receipt")
         required = m.Infra.GateCommandEvidence.model_json_schema()["required"]
         for field in (
             "scope",

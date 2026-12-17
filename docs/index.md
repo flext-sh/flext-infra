@@ -12,7 +12,7 @@
 
 <!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
-- Version: `0.12.13`
+- Version: `0.12.15`
 - Project class: `infra`
 - Package: `flext_infra`
 - Description: FLEXT Infrastructure Tooling - Build automation, code generation, and
