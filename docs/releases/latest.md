@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix: make the unit suite green at its owners (#3317)
 - fix(codegen): restore declared namespace roots for lazy-init and first-party (#3316)
 - chore(release): v0.12.15 (#3315)
 - feat(attestation): SSH-signed gate receipts replace attestation tags (#3314)
