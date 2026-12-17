@@ -1,8 +1,8 @@
-# Release v0.12.11
+# Release v0.12.12
 
 ## Scope
 
-- Release version: 0.12.11
+- Release version: 0.12.12
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- chore(deps): align locks with released flext-core and flext-infra (#3303)
+- chore(release): v0.12.11 (#3302)
 - fix(infra): recover checks and complete targeted upgrade lock validation (#3298)
 - perf(upg): keep the locked toolchain for targeted Python updates (flext-sm3nn) (#3297)
 - fix(infra): integrate shared Git inventory and workspace updates (flext-70ihl) (#3296)
