@@ -32,33 +32,44 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         """
         dirty = None
         try:
-            with cls._repo(repo_root) as repo, repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+            with (
+                cls._repo(repo_root) as repo,
+                repo.git.custom_environment(
+                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                ),
             ):
-                timeout = settings.Infra.git_command_timeout_seconds
                 status = repo.git.status(
-                    "--porcelain=v2", "--branch", "--ahead-behind",
-                    kill_after_timeout=timeout,
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
-                dirty = 0
-                ahead = None
-                for line in status.splitlines():
-                    if line.startswith("# branch.ab +"):
-                        ahead = int(line.split()[2])
-                    elif line and not line.startswith("# "):
-                        dirty += 1
-                if ahead is None:
-                    ahead = int(
-                        repo.git.rev_list(
-                            "--count",
-                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                            "--",
-                            kill_after_timeout=timeout,
-                        )
-                    )
+                lines = status.splitlines()
+                dirty = sum(1 for line in lines if line and not line.startswith("# "))
+                ahead = cls._ahead_count(repo, lines, integration_branch)
         except (GitCommandError, OSError, ValueError):
             return dirty, None
         return dirty, ahead
+
+    @staticmethod
+    def _ahead_count(repo: Repo, lines: list[str], integration_branch: str) -> int:
+        """Use upstream divergence when reported by Git.
+
+        Returns:
+            Commits ahead of upstream or the configured integration branch.
+
+        """
+        for line in lines:
+            if line.startswith("# branch.ab +"):
+                return int(line.split()[2])
+        return int(
+            repo.git.rev_list(
+                "--count",
+                f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                "--",
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+            )
+        )
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:

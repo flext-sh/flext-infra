@@ -413,11 +413,10 @@ class FlextInfraModHandlers:
     def _converge_selected(
         plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         owner: str,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        max_passes: int = 1,
+        max_passes: int,
     ) -> p.Result[t.Cli.ResultValue]:
         """Publish and replan one selected owner through the existing lifecycle.
 
@@ -426,41 +425,37 @@ class FlextInfraModHandlers:
 
         """
         outcome = r[t.Cli.ResultValue]
-        planned = plan()
-        if planned.failure:
-            return outcome.from_failure(planned)
-        if not planned.value:
-            return outcome.ok(value=True)
-        if not apply:
-            return outcome.fail(
-                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
-            )
-        for _ in range(max_passes):
+        attempt = 0
+        while True:
+            planned = plan()
+            if planned.failure:
+                return outcome.from_failure(planned)
+            if not planned.value:
+                return outcome.ok(value=True)
+            if attempt >= max_passes:
+                verb = "retains" if max_passes else "proposes"
+                return outcome.fail(
+                    f"mod: selected {owner} {verb} {len(planned.value)} file change(s)"
+                )
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(
-                    file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
+                    file.model_copy(
+                        update={"inputs": (*file.inputs, *catalogue_inputs)}
+                    )
                     for file in planned.value
                 ),
             )
             if published.failure:
                 return outcome.from_failure(published)
             rope.refresh()
-            planned = plan()
-            if planned.failure:
-                return outcome.from_failure(planned)
-            if not planned.value:
-                return outcome.ok(value=True)
-        return outcome.fail(
-            f"mod: selected {owner} retains {len(planned.value)} file change(s)"
-        )
+            attempt += 1
 
     @staticmethod
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
         max_passes: int,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
         artifact_planner: Callable[
@@ -501,7 +496,6 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
             rope=rope,
             owner=f"callback {callback.name}",
             max_passes=max_passes,
@@ -578,7 +572,7 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
+            max_passes=int(apply),
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
             catalogue_inputs=catalogue_inputs,
@@ -695,8 +689,7 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
-                max_passes=owner.max_passes,
-                apply=request.apply,
+                max_passes=owner.max_passes if request.apply else 0,
                 rope=rope,
                 catalogue_inputs=catalogue_inputs,
                 artifact_planner=partial(
@@ -793,9 +786,7 @@ class FlextInfraModHandlers:
         if selector is None:
             message = "selected-rule execution requires a rule identity"
             raise ValueError(message)
-        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
-            request.consumer_roots
-        )
+        validated = u.Infra.validate_consumer_roots(request.consumer_roots)
         if validated.failure:
             return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
@@ -1025,7 +1016,9 @@ class FlextInfraModHandlers:
                 phase_callbacks=(
                     (
                         FlextInfraCodemodLoopPhaseImportNormalization(),
-                        FlextInfraCodemodLoopPhaseProductionUsage(request.consumer_roots),
+                        FlextInfraCodemodLoopPhaseProductionUsage(
+                            request.consumer_roots
+                        ),
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),

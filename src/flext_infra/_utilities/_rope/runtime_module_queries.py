@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
+from typing import Unpack
 
 from flext_cli import u
 from typing_extensions import TypeForm
@@ -517,8 +518,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         offset: int,
         *,
         resources: Sequence[t.Infra.RopeResource] | None,
-        in_hierarchy: bool,
-        unsure: bool = False,
+        **options: Unpack[t.Infra.RopeOccurrenceOptions],
     ) -> Sequence[t.Infra.RopeLocation]:
         finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
         raw_locations = finder(
@@ -526,8 +526,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
             resource,
             offset,
             resources=resources,
-            in_hierarchy=in_hierarchy,
-            unsure=unsure,
+            **options,
         )
         if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
             msg = "rope find_occurrences returned non-sequence locations"
