@@ -114,6 +114,10 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 	kept=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
+		if [ "$$(git -C "$${root}" rev-parse --git-common-dir)" != "$$(git -C "$${root}" rev-parse --git-dir)" ]; then \
+			printf 'note: linked lane keeps its member WIP; not advancing it: %s\n' "$${path}" >&2; \
+			continue; \
+		fi; \
 		if git -C "$${member}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then \
 			printf 'note: governed member keeps an in-progress merge; not advancing it: %s\n' "$${path}" >&2; \
 			continue; \
