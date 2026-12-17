@@ -941,8 +941,10 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             project,
             removal.parameter,
             target.get_parameters()[removal.parameter],
-            imports=False,
-            in_hierarchy=False,
+            options=m.Infra.OccurrenceFinderOptions(
+                imports=False,
+                in_hierarchy=False,
+            ),
         )
         scope_start, scope_end = target.get_scope().get_region()
         index = target.get_module().get_source_binding_index()
@@ -1021,7 +1023,13 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         definitions = tuple(
             occurrence.get_word_range()[0]
             for occurrence in cls.create_occurrence_finder(
-                project, target.get_name(), binding, imports=False, in_hierarchy=False
+                project,
+                target.get_name(),
+                binding,
+                options=m.Infra.OccurrenceFinderOptions(
+                    imports=False,
+                    in_hierarchy=False,
+                ),
             ).find_occurrences(resource=resource)
             if occurrence.is_defined()
         )

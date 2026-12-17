@@ -20,7 +20,7 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 from flext_infra.workspace import FlextInfraRopeWorkspace
@@ -28,6 +28,7 @@ from flext_infra.workspace import FlextInfraRopeWorkspace
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
+    FlextInfraCodemodSemanticRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -622,8 +623,10 @@ class FlextInfraCodemodSemanticApply(
                     project,
                     path.rsplit(".", 1)[-1],
                     binding,
-                    imports=False,
-                    in_hierarchy=False,
+                    options=m.Infra.OccurrenceFinderOptions(
+                        imports=False,
+                        in_hierarchy=False,
+                    ),
                 )
                 sites.update(
                     (consumer, occurrence.offset)
@@ -1354,13 +1357,6 @@ class FlextInfraCodemodSemanticApply(
             msg = f"competing semantic composition roots for split package: {directory}"
             raise ValueError(msg)
         return bool(owners)
-
-    @staticmethod
-    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
-        """Require existing absolute checkouts before resolving production reads."""
-        if any(not root.is_absolute() or not root.is_dir() for root in roots):
-            return r[bool].fail("consumer roots must be existing absolute checkout roots")
-        return r[bool].ok(value=True)
 
     @classmethod
     def _source_scopes(

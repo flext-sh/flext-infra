@@ -3895,7 +3895,13 @@ class FlextInfraUtilitiesSemanticContracts(
         parents, nodes, methods, result_contract = context
         target, binding, offset = target_binding
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, target.id, binding, imports=False, in_hierarchy=False
+            project,
+            target.id,
+            binding,
+            options=m.Infra.OccurrenceFinderOptions(
+                imports=False,
+                in_hierarchy=False,
+            ),
         )
         definitions = 0
         uses: MutableSequence[p.Infra.RopeAstNode] = []

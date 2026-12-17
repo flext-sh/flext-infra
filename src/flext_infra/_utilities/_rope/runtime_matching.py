@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import ClassVar
 
-from flext_infra import p, t
+from flext_infra import m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -250,9 +250,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         name: str,
         pyname: t.Infra.RopePyName,
         *,
-        imports: bool,
-        in_hierarchy: bool,
-        include_unsure: bool = False,
+        options: m.Infra.OccurrenceFinderOptions,
     ) -> t.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
@@ -269,13 +267,17 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             "rope.refactor.occurrences",
             "create_finder",
         )
+
+        def include_every_location(_location: object) -> bool:
+            return True
+
         finder = create_finder(
             rope_project,
             name,
             pyname,
-            imports=imports,
-            in_hierarchy=in_hierarchy,
-            unsure=(lambda _: True) if include_unsure else None,
+            imports=options.imports,
+            in_hierarchy=options.in_hierarchy,
+            unsure=include_every_location if options.include_unsure else None,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
@@ -320,9 +322,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         Returns:
             Distinct called-word regions, with strings and comments ignored.
 
-        Raises:
-            TypeError: When Rope cannot provide its declared word facts.
-
         """
         finder = cls.word_finder(source)
         regions: set[tuple[int, int]] = set()
@@ -340,11 +339,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
         Returns:
             Rope's syntactic call fact for the primary at ``offset``.
-
-        Raises:
-            TypeError: If rope Worder does not expose callable
-                is_a_function_being_called; or if rope Worder returned a non-boolean
-                function-call fact.
 
         """
         return cls.word_finder(source).is_a_function_being_called(offset)

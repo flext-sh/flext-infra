@@ -12,9 +12,21 @@ from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 from time import perf_counter
+from typing import NamedTuple
 
 from flext_infra import _utilities, c, m, p, r, u
 from flext_infra._utilities import _rope
+
+
+class _ClassificationFacts(NamedTuple):
+    """One definition's identity and the local hits collected for it."""
+
+    key: tuple[Path, int]
+    path: Path
+    name: str
+    offset: int
+    owner: p.Infra.RopeScope | None
+    local: list[p.Infra.RopeLocation]
 
 
 class FlextInfraCodemodLoopPhaseProductionUsage:
@@ -22,7 +34,47 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     name = "production-usage"
 
+    # Instance state is rebuilt by every ``plan`` call; the annotations keep the
+    # assignments in that non-constructor method explicit for the type checker.
+    _definitions: dict[tuple[Path, int], tuple[str, int, int]]
+    _edges: dict[tuple[Path, int], set[tuple[Path, int]]]
+    _annotations: dict[tuple[Path, int], set[tuple[Path, int]]]
+    _type_roots: set[tuple[Path, int]]
+    _live: set[tuple[Path, int]]
+    _unknown: set[tuple[Path, int]]
+    _tests: dict[tuple[Path, int], set[tuple[Path, int, int]]]
+    _test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
+    _mixed: set[tuple[Path, int]]
+    _locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
+    _assignments: set[tuple[Path, int]]
+    _classes: dict[tuple[Path, int], tuple[Path, int]]
+    _public: set[tuple[Path, int]]
+    _decorators: dict[tuple[Path, int], int]
+    _imports: dict[tuple[Path, int], set[Path]]
+    _retired_imports: dict[Path, set[str]]
+    _exports: dict[Path, set[str]]
+    _workspace: p.Infra.RopeWorkspaceDsl
+    _sources: Mapping[Path, str]
+    _registrations: set[str]
+    _dispatch: dict[str, set[tuple[Path, int]]]
+    _contracts: set[str]
+    _entrypoints: set[Path]
+    _changes: dict[Path, list[p.Infra.SourceRewrite]]
+    _cases: dict[tuple[Path, int], tuple[int, int, str]]
+    _suites: dict[Path, list[ast.ClassDef]]
+    _fixtures: dict[Path, set[str]]
+    _external: dict[str, list[str]]
+    _consumers: dict[str, p.Infra.RopeSourceModule]
+    _index: Mapping[str, list[Path]]
+    _orphans: set[Path]
+
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
+        """Keep the extra consumer roots the usage analysis reads.
+
+        Args:
+            consumer_roots: External checkouts searched for production callers.
+
+        """
         self._consumer_roots = consumer_roots
 
     def plan(
@@ -43,14 +95,18 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         started = perf_counter()
         self._definitions: dict[tuple[Path, int], tuple[str, int, int]] = {}
         self._edges: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
-        self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
+        self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(
+            set
+        )
         self._type_roots: set[tuple[Path, int]] = set()
         self._live: set[tuple[Path, int]] = set()
         self._unknown: set[tuple[Path, int]] = set()
         self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]] = defaultdict(
             set
         )
-        self._test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = defaultdict(list)
+        self._test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = (
+            defaultdict(list)
+        )
         self._mixed: set[tuple[Path, int]] = set()
         self._locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = {}
         self._assignments: set[tuple[Path, int]] = set()
@@ -115,7 +171,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             )
         )
         self._orphans = {
-            path for path, names in self._fixtures.items()
+            path
+            for path, names in self._fixtures.items()
             if names.isdisjoint(self._external)
             and names.isdisjoint(self._registrations)
             and all(set(self._index.get(name, ())) <= {path} for name in names)
@@ -134,10 +191,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     @classmethod
     @cache
-    def _external_names(
-        cls, source: str
-    ) -> tuple[frozenset[str], frozenset[str]]:
-        """Index immutable consumer text once across all selected producers."""
+    def _external_names(cls, source: str) -> tuple[frozenset[str], frozenset[str]]:
+        """Index immutable consumer text once across all selected producers.
+
+        Returns:
+            The resulting ``tuple[frozenset[str], frozenset[str]]``.
+
+        """
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
             None, source
         )
@@ -148,7 +208,15 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         return module.get_occurrence_names(), contracts
 
     def _consumer_reads(self, root: Path) -> dict[str, list[str]]:
-        """Collect possible production reads outside the writable workspace."""
+        """Collect possible production reads outside the writable workspace.
+
+        Returns:
+            The resulting ``dict[str, list[str]]``.
+
+        Raises:
+            ValueError: If Missing consumer source.
+
+        """
         reads: dict[str, list[str]] = defaultdict(list)
         names = {name for name, _, _ in self._definitions.values()}.union(
             *self._fixtures.values()
@@ -162,7 +230,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 path = consumer / target
                 if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
                     continue
-                state = u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
+                state = u.Cli.atomic_read_binary_file_state(
+                    path,
+                    required=True,
+                ).unwrap()
                 if state.content is None:
                     message = f"Missing consumer source: {path}"
                     raise ValueError(message)
@@ -174,7 +245,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
-        """Ask Rope whether a consumer binds or may bind this declaration."""
+        """Ask Rope whether a consumer binds or may bind this declaration.
+
+        Returns:
+            The resulting ``bool``.
+
+        """
         if name not in self._external:
             return False
         runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
@@ -185,7 +261,14 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if not isinstance(binding, p.Infra.RopePyName):
             return True
         finder = runtime.create_occurrence_finder(
-            project, name, binding, imports=True, in_hierarchy=True, include_unsure=True
+            project,
+            name,
+            binding,
+            options=m.Infra.OccurrenceFinderOptions(
+                imports=True,
+                in_hierarchy=True,
+                include_unsure=True,
+            ),
         )
         for source in self._external[name]:
             if source not in self._consumers:
@@ -231,7 +314,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     @classmethod
     def _fixture_declaration(cls, node: ast.stmt) -> bool:
-        """Recognize declaration-only alias fixtures without runtime registration."""
+        """Recognize declaration-only alias fixtures without runtime registration.
+
+        Returns:
+            The resulting ``bool``.
+
+        """
         if isinstance(node, ast.ClassDef):
             return not (node.bases or node.keywords or node.decorator_list) and all(
                 cls._fixture_declaration(item) for item in node.body
@@ -244,7 +332,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 and all(cls._fixture_declaration(item) for item in node.body)
             )
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return not node.name.startswith(("test", "pytest_", "__")) and cls._eligible(node)
+            unnamed = not node.name.startswith(("test", "pytest_", "__"))
+            return unnamed and cls._eligible(node)
         return isinstance(node, (ast.TypeAlias, ast.Import, ast.ImportFrom)) or (
             isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
         )
@@ -253,14 +342,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Identify complete removable test units in the native module."""
         native = self._module(path)
         module = native.get_ast()
-        if (
-            path.parent.name == "fixtures"
-            and not path.stem.startswith(("test", "__"))
-            and path.stem != "conftest"
-            and path not in self._entrypoints
-            and any(isinstance(node, ast.TypeAlias) for node in ast.walk(module))
-            and all(self._fixture_declaration(node) for node in module.body)
-        ):
+        if self._is_fixture_module(path, module):
             names = native.get_source_binding_index().direct_definition_names()
             self._fixtures[path] = {path.stem, *names}
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
@@ -271,13 +353,34 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                         node
                     )
                 )
-                if name and node.end_lineno and isinstance(
-                    node, (ast.FunctionDef, ast.AsyncFunctionDef)
+                if (
+                    name
+                    and node.end_lineno
+                    and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                 ):
-                    first, _ = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span(node)
+                    span = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span
+                    first, _ = span(node)
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (first, node.end_lineno, name)
+
+    def _is_fixture_module(self, path: Path, module: ast.Module) -> bool:
+        """Tell whether one test module holds only complete fixture declarations.
+
+        Returns:
+            Whether the module is a fixtures package member to register whole.
+
+        """
+        if (
+            path.parent.name != "fixtures"
+            or path.stem.startswith(("test", "__"))
+            or path.stem == "conftest"
+            or path in self._entrypoints
+        ):
+            return False
+        return any(
+            isinstance(node, ast.TypeAlias) for node in ast.walk(module)
+        ) and all(self._fixture_declaration(node) for node in module.body)
 
     def _derived_members(
         self, module: p.Infra.RopeSourceModule, owner: ast.ClassDef
@@ -290,10 +393,15 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """
         cls = module.get_scope().get_inner_scope_for_line(owner.lineno).pyobject
         methods = {
-            node.name for node in owner.body
+            node.name
+            for node in owner.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
-        order = cls.get_consistent_mro() if isinstance(cls, p.Infra.RopeSourceClass) else None
+        order = (
+            cls.get_consistent_mro()
+            if isinstance(cls, p.Infra.RopeSourceClass)
+            else None
+        )
         if not order or len(order) == 1:
             self._contracts.update(methods)
             return False
@@ -303,7 +411,11 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 return False
             declaration = base.get_ast()
             inherited = base.get_scope().get_defined_names()
-            if declaration.decorator_list or declaration.keywords or "__init_subclass__" in inherited:
+            if (
+                declaration.decorator_list
+                or declaration.keywords
+                or "__init_subclass__" in inherited
+            ):
                 self._contracts.update(methods)
                 return False
             self._contracts.update(methods.intersection(inherited))
@@ -311,7 +423,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     @staticmethod
     def _contract_names(tree: ast.Module) -> frozenset[str]:
-        """Collect structural interface and dynamic dispatch names in a Rope module."""
+        """Collect structural interface and dynamic dispatch names in a Rope module.
+
+        Returns:
+            The resulting ``frozenset[str]``.
+
+        """
         contracts: set[str] = set()
         for part in ast.walk(tree):
             if isinstance(part, ast.ClassDef) and part.bases and part not in tree.body:
@@ -320,9 +437,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                     for child in part.body
                     if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
                 )
-            elif isinstance(part, ast.Constant) and isinstance(part.value, str):
-                if "-" in part.value and part.value.replace("-", "_").isidentifier():
-                    contracts.add(part.value.replace("-", "_"))
+            elif (
+                isinstance(part, ast.Constant)
+                and isinstance(part.value, str)
+                and "-" in part.value
+                and part.value.replace("-", "_").isidentifier()
+            ):
+                contracts.add(part.value.replace("-", "_"))
         return frozenset(contracts)
 
     def _collect_production(self, path: Path) -> None:
@@ -344,8 +465,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         ]
         self._collect_bindings(path, module)
         self._suites[path].extend(
-            node for node in tree.body
-            if isinstance(node, ast.ClassDef) and node.bases and self._derived_members(module, node)
+            node
+            for node in tree.body
+            if (
+                isinstance(node, ast.ClassDef)
+                and node.bases
+                and self._derived_members(module, node)
+            )
         )
         finder = u.Infra.word_finder(module.source_code)
         for owner in (tree, *self._suites[path]):
@@ -491,33 +617,50 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         module = self._module(path)
         owner = module.get_scope().get_inner_scope_for_offset(offset).parent
         local: list[p.Infra.RopeLocation] = []
+        facts = _ClassificationFacts(key, path, name, offset, owner, local)
         for hit in hits:
-            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
-            if file == path and hit.offset == offset:
-                local.append(hit)
-            elif file is None:
-                self._unknown.add(key)
+            if not self._classify_hit(facts, hit):
                 return
-            elif file in self._sources and self._import_site(file, name, hit.offset):
-                self._imports[key].add(file)
-            elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
-                self._test_hits[key].append(hit)
-                if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
-                    self._tests[key].add((file, case[0], case[1]))
-                else:
-                    self._mixed.add(key)
-            else:
-                self._link(key, file, hit.offset)
-                if (
-                    file != path
-                    or owner is None
-                    or not self._internal(path, owner, hit.offset)
-                ):
-                    self._public.add(key)
-                else:
-                    local.append(hit)
         if key not in self._public and len(local) > 1 and owner is not None:
             self._record_local(key, owner, local)
+
+    def _classify_hit(
+        self,
+        facts: _ClassificationFacts,
+        hit: p.Infra.RopeLocation,
+    ) -> bool:
+        """Classify one reference hit; False stops the pass on unknown origin.
+
+        Returns:
+            Whether the hit was classified without stopping the pass.
+
+        """
+        key, path, name, offset, owner, local = facts
+        file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+        if file == path and hit.offset == offset:
+            local.append(hit)
+        elif file is None:
+            self._unknown.add(key)
+            return False
+        elif file in self._sources and self._import_site(file, name, hit.offset):
+            self._imports[key].add(file)
+        elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
+            self._test_hits[key].append(hit)
+            if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
+                self._tests[key].add((file, case[0], case[1]))
+            else:
+                self._mixed.add(key)
+        else:
+            self._link(key, file, hit.offset)
+            if (
+                file != path
+                or owner is None
+                or not self._internal(path, owner, hit.offset)
+            ):
+                self._public.add(key)
+            else:
+                local.append(hit)
+        return True
 
     def _record_local(
         self,
@@ -532,9 +675,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         else:
             self._locals[key] = hits
 
-    def _link(
-        self, key: tuple[Path, int], file: Path, offset: int
-    ) -> None:
+    def _link(self, key: tuple[Path, int], file: Path, offset: int) -> None:
         """Only a production root can make a dependency cycle live."""
         if file not in self._sources:
             self._unknown.add(key)
@@ -545,9 +686,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         # Closures disappear with their enclosing declaration. A call in
         # a nested helper is an edge from that declaration, not a new root.
         while (
-            (file, scope.get_start()) not in self._definitions
-            and scope.parent is not None
-        ):
+            file,
+            scope.get_start(),
+        ) not in self._definitions and scope.parent is not None:
             scope = scope.parent
         caller = (file, scope.get_start())
         site = (file, module.lines.get_line_number(offset))
@@ -668,8 +809,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             resource,
             offset,
             resources=resources,
-            in_hierarchy=True,
-            unsure=True,
+            options=m.Infra.OccurrenceSearchOptions(
+                in_hierarchy=True,
+                unsure=True,
+            ),
         )
         if not any(hit.resource == resource and hit.offset == offset for hit in hits):
             return ()
@@ -701,7 +844,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 return False
             resources[file] = hit.resource
             edits[file].append(
-                m.Infra.SourceRewrite(start=hit.region[0], end=hit.region[1], text="_" + name)
+                m.Infra.SourceRewrite(
+                    start=hit.region[0], end=hit.region[1], text="_" + name
+                )
             )
         changes = u.Infra.rename_changes(
             self._workspace.rope_project,
@@ -717,15 +862,20 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             if not isinstance(change, p.Infra.RopeChangeContents):
                 return False
             file = pending.pop(change.resource, None)
-            if file is None or u.Infra.content_change(
-                resources[file], self._sources[file], edits[file]
-            ).new_contents != change.new_contents:
+            if (
+                file is None
+                or u.Infra.content_change(
+                    resources[file], self._sources[file], edits[file]
+                ).new_contents
+                != change.new_contents
+            ):
                 return False
         if pending:
             return False
         for file, replacements in edits.items():
             self._changes[file].extend(
-                edit for edit in replacements
+                edit
+                for edit in replacements
                 if not any(
                     not other.text and other.start <= edit.start < other.end
                     for other in self._changes[file]
@@ -783,8 +933,12 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if path in self._orphans:
             item = self._workspace.snapshot.sources[path]
             return m.Infra.CodegenFilePlan(
-                project=item.member, path=path, before=item.state,
-                desired_content=None, desired_mode=None, owner=self.name,
+                project=item.member,
+                path=path,
+                before=item.state,
+                desired_content=None,
+                desired_mode=None,
+                owner=self.name,
             )
         edits = self._changes[path]
         bindings = self._module(path).get_source_binding_index()

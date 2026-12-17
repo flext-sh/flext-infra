@@ -335,10 +335,13 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             return found
         for member in snapshot.members:
             for path in u.Infra.workspace_python_files(
-                snapshot, member, project=None if project is snapshot.engine else project
+                snapshot,
+                member,
+                project=None if project is snapshot.engine else project,
             ):
                 text = project.source_text(path)
-                for name in names.intersection(c.Infra.IDENTIFIER_PATTERN.findall(text)):
+                matched = c.Infra.IDENTIFIER_PATTERN.findall(text)
+                for name in names.intersection(matched):
                     found[name].append(path)
         return found
 

@@ -251,8 +251,7 @@ class FlextInfraUtilitiesRopeImports:
         offset: int,
         *,
         resources: Sequence[t.Infra.RopeResource] | None = None,
-        in_hierarchy: bool = False,
-        unsure: bool = False,
+        options: m.Infra.OccurrenceSearchOptions | None = None,
     ) -> Sequence[t.Infra.RopeLocation]:
         """Find all occurrences of the symbol at offset across the project.
 
@@ -274,8 +273,9 @@ class FlextInfraUtilitiesRopeImports:
                 resource,
                 offset,
                 resources=resources,
-                in_hierarchy=in_hierarchy,
-                unsure=unsure,
+                options=(
+                    m.Infra.OccurrenceSearchOptions() if options is None else options
+                ),
             )
         except runtime_errors as exc:
             msg = (

@@ -56,8 +56,10 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
             flatten.project,
             flatten.wrapper_name,
             flatten.wrapper,
-            imports=True,
-            in_hierarchy=False,
+            options=m.Infra.OccurrenceFinderOptions(
+                imports=True,
+                in_hierarchy=False,
+            ),
         )
         for occurrence in finder.find_occurrences(resource=resource):
             if occurrence.is_defined():
@@ -192,8 +194,10 @@ class FlextInfraUtilitiesSemanticFamilyReferences(
                 flatten.project,
                 name,
                 member,
-                imports=True,
-                in_hierarchy=False,
+                options=m.Infra.OccurrenceFinderOptions(
+                    imports=True,
+                    in_hierarchy=False,
+                ),
             )
             for occurrence in members.find_occurrences(resource=resource):
                 if any(start <= occurrence.offset < end for start, end in opaque):
