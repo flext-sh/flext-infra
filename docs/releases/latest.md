@@ -1,16 +1,8 @@
-# Release v0.12.13
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.14
 
 ## Scope
 
-- Release version: 0.12.13
+- Release version: 0.12.14
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,10 @@
 
 ## Pull requests since last release
 
+- perf(gates): pyrefly recebe --threads limitado por scan\_threads e parallel\_share;
+  stub\_chain e LINT\_TOOLS também limitados (#3311)
+- fix(git): read the main worktree core.worktree through native config layering (#3309)
+- chore(release): v0.12.13 (#3306)
 - fix(codemod): complete TH1 protocol construction migration and consumer roots
   (flext-brr3y.5) (#3301)
 - chore(deps): converge shared dependency pins for the integration tip (#3305)
