@@ -50,7 +50,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Check gate partitions](#check-gate-partitions)
   - [File Gate, Type Diagnosis, and Stage Partitioning](#file-gate-type-diagnosis-and-stage-partitioning)
   - [CI Setup, Early Bootstrap Receipts, and Git Reference Migration](#ci-setup-early-bootstrap-receipts-and-git-reference-migration)
-  - [Testmon/Toolchain Caching, SSH Gate Attestations, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-attestations-and-smells-enforcement)
+  - [Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-receipts-and-smells-enforcement)
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
@@ -5349,7 +5349,7 @@ runtime-floor phases. A partial request fails before writing; `--check` audits
 the same transition without mutation. The consumer's own `make upg` then owns
 resolution and lock publication.
 
-### Testmon/Toolchain Caching, SSH Gate Attestations, and Smells Enforcement
+### Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement
 
 The ordinary `tests` operation uses incremental Testmon selection
 ([ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md)).
@@ -5546,11 +5546,9 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
-The SSH gate-attestation owner publishes a clean original producer receipt as a v4
-tag (see above). It does not invoke Make. The tag points at the exact receipt blob
-stored in the repository, never at a commit. An unborn repository has no tree and
-therefore no proof. Republishing an existing tag first verifies it as a trusted signed
-attestation of the same blob before reusing and pushing it. The receipt retains the
+The SSH gate-receipt owner signs a clean original producer receipt (see below). It
+does not invoke Make and creates no Git object or ref. An unborn repository has no tree
+and therefore no proof. The receipt retains the
 actual process outcome, portable operation intent and diagnostic classification. It
 binds the exact argv digest; command bytes and the working directory remain in private
 execution checkpoints, outside the CI artifact allowlist.
@@ -5671,24 +5669,23 @@ selected native signing or verification action, not this observation.
 The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
-`u.Infra.git_publish_gate_attestation(lane, receipt, remote, tree)` and
-`u.Infra.git_verify_tree_attestation(tree)` select signing/publication or
+`u.Infra.gate_receipt_sign(lane, receipt, tree)` and
+`u.Infra.gate_receipts_verify(documents, tree, ...)` select signing or
 signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
 
-flext-infra is the single owner of the gate attestation format (v4). A tree `T` (the
-converged `git write-tree` sha) is attested by one SSH-signed annotated tag per gate,
-`attest/gates/v4/<T>/<gate>/<digest>`, where `digest` is the sha256 hex of the receipt
-and the tag points at the receipt blob stored in the repository. Publishing refuses any
-receipt that is not CLEAN, started or ended dirty, or whose tree is not `T`, signs the
-tag with the native `gpg.format=ssh` and `user.signingkey`, and pushes only that tag.
-Verification reads the local `refs/tags/attest/gates/v4/<T>/*` tags, requires native
-`git verify-tag` against `gpg.ssh.allowedSignersFile`, and requires each blob to be a
-clean receipt of `T` whose gate and digest match the tag name; the default gate set is
-`(c.Infra.VERB_CHECK,)`. The `workspace verify-tree-attestation` route exposes this
-check. The v3 predicate format, its create/verify/admit operations and their routes are
-retired without an alias; v3 tags prove nothing.
+flext-infra is the single owner of the gate receipt signature format. A tree `T` (the
+converged `git write-tree` sha) is proven by one signed receipt document per gate:
+the exact receipt bytes, their sha256 hex digest and an `ssh-keygen -Y sign` signature
+over those bytes in the `flext-gate-receipt` namespace, made with the key that the
+native `gpg.format=ssh` and `user.signingkey` declare. Signing refuses any receipt that
+is not CLEAN, started or ended dirty, or whose tree is not `T`. Verification requires
+the bytes to match the digest, `ssh-keygen -Y verify` to accept the signature for a
+principal of the given allowed signers file in that namespace, and each receipt to be a
+clean receipt of `T` naming the expected repository and commit before and after the
+run; the default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
+transports documents: the consumer that owns the forge publishes and reads them.
 
 `smells` belongs to the registered push-stage gates. The local complete check
 includes it through `make.check_gates_default`. Primary admission uses its declared
