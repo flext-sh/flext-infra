@@ -1,8 +1,8 @@
-# Release v0.12.14
+# Release v0.12.15
 
 ## Scope
 
-- Release version: 0.12.14
+- Release version: 0.12.15
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,9 @@
 
 ## Pull requests since last release
 
+- feat(attestation): SSH-signed gate receipts replace attestation tags (#3314)
+- chore(release): v0.12.14 (#3313)
+- chore(release): v0.12.13 (#3307)
 - perf(gates): pyrefly recebe --threads limitado por scan\_threads e parallel\_share;
   stub\_chain e LINT\_TOOLS também limitados (#3311)
 - fix(git): read the main worktree core.worktree through native config layering (#3309)
