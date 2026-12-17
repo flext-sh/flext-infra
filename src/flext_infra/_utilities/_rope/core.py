@@ -122,12 +122,13 @@ class FlextInfraUtilitiesRopeCore(
             fscommands=fscommands,
         )
         for owner in project_roots:
-            if consumer_root is not None and owner != consumer_root:
-                source = owner / c.Infra.DEFAULT_SRC_DIR
-                project.get_prefs().add(
-                    "python_path",
-                    str(source if source.is_dir() else owner),
-                )
+            if consumer_root is not None and owner == consumer_root:
+                continue
+            source = owner / c.Infra.DEFAULT_SRC_DIR
+            project.get_prefs().add(
+                "python_path",
+                str(source if source.is_dir() else owner),
+            )
         return project
 
     @staticmethod
