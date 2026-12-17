@@ -1,16 +1,8 @@
-# Release v0.12.10
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.11
 
 ## Scope
 
-- Release version: 0.12.10
+- Release version: 0.12.11
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,20 @@
 
 ## Pull requests since last release
 
+- fix(infra): recover checks and complete targeted upgrade lock validation (#3298)
+- perf(upg): keep the locked toolchain for targeted Python updates (flext-sm3nn) (#3297)
+- fix(infra): integrate shared Git inventory and workspace updates (flext-70ihl) (#3296)
+- test(git): cover worktree divergence and ignored tracked paths on the integrated tip
+  (#3295)
+- test(git): cover worktree divergence and tracked ignore rules (flext-phppo) (#3294)
+- fix(codemod): preserve externally dispatched methods and honor Rope scope contracts
+  (#3293)
+- chore(wip): flext-ze14p work-in-progress save (#3291)
+- chore(wip): flext-f0noc work-in-progress save (#3292)
+- feat(infra): fleet-gaps fails on selected gap classes (--fail-on policy) (#3290)
+- chore(merge-null): preserve active WIP snapshots (#3287 #3285 #3267 #3265) (#3289)
+- chore(merge-null): retire superseded WIP snapshots (#3266 #3270) from pending (#3288)
+- chore(release): v0.12.10 (#3286)
 - chore(release): v0.12.9 (#3277)
 - chore(wip): flext-2s5zu work-in-progress save (#3284)
 - chore(wip): flext-ymn7k work-in-progress save (#3282)
