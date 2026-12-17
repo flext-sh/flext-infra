@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from flext_infra.codemod._semantic_roots import FlextInfraCodemodSemanticRoots
     from flext_infra.codemod.apply_renames import FlextInfraApplyRenames
     from flext_infra.codemod.ast_scan import FlextInfraCodemodAstScan
     from flext_infra.codemod.batch_apply import FlextInfraCodemodBatchApply
@@ -35,6 +36,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodExtract": ".extract",
     "FlextInfraCodemodRename": ".rename",
     "FlextInfraCodemodSemanticApply": ".semantic_apply",
+    "FlextInfraCodemodSemanticRoots": "._semantic_roots",
     "FlextInfraCodemodSnapshotReconciler": ".snapshot_reconciler",
     "FlextInfraModGateEngine": ".batch_gates",
     "FlextInfraModReplacements": ".batch_replacements",
@@ -48,6 +50,7 @@ __all__ = (
     "FlextInfraCodemodExtract",
     "FlextInfraCodemodRename",
     "FlextInfraCodemodSemanticApply",
+    "FlextInfraCodemodSemanticRoots",
     "FlextInfraCodemodSnapshotReconciler",
     "FlextInfraModGateEngine",
     "FlextInfraModReplacements",
