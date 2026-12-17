@@ -416,7 +416,7 @@ class FlextInfraModHandlers:
         rope: p.Infra.RopeWorkspaceDsl,
         owner: str,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        policy: m.Infra.ModConvergencePolicy,
+        max_passes: int,
     ) -> p.Result[t.Cli.ResultValue]:
         """Publish and replan one selected owner through the existing lifecycle.
 
@@ -425,16 +425,18 @@ class FlextInfraModHandlers:
 
         """
         outcome = r[t.Cli.ResultValue]
-        planned = plan()
-        if planned.failure:
-            return outcome.from_failure(planned)
-        if not planned.value:
-            return outcome.ok(value=True)
-        if not policy.apply:
-            return outcome.fail(
-                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
-            )
-        for _ in range(policy.max_passes):
+        attempt = 0
+        while True:
+            planned = plan()
+            if planned.failure:
+                return outcome.from_failure(planned)
+            if not planned.value:
+                return outcome.ok(value=True)
+            if attempt >= max_passes:
+                verb = "retains" if max_passes else "proposes"
+                return outcome.fail(
+                    f"mod: selected {owner} {verb} {len(planned.value)} file change(s)"
+                )
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(
@@ -447,38 +449,15 @@ class FlextInfraModHandlers:
             if published.failure:
                 return outcome.from_failure(published)
             rope.refresh()
-            planned = plan()
-            if planned.failure or not planned.value:
-                break
-        return FlextInfraModHandlers._converged_outcome(planned, owner)
-
-    @staticmethod
-    def _converged_outcome(
-        planned: p.Result[tuple[p.Infra.CodegenFilePlan, ...]],
-        owner: str,
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Turn the last plan into acceptance, failure or a retention error.
-
-        Returns:
-            The typed terminal outcome for the selected owner.
-
-        """
-        outcome = r[t.Cli.ResultValue]
-        if planned.failure:
-            return outcome.from_failure(planned)
-        if not planned.value:
-            return outcome.ok(value=True)
-        return outcome.fail(
-            f"mod: selected {owner} retains {len(planned.value)} file change(s)"
-        )
+            attempt += 1
 
     @staticmethod
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
+        max_passes: int,
         rope: p.Infra.RopeWorkspaceDsl,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        policy: m.Infra.ModConvergencePolicy,
         artifact_planner: Callable[
             [Path, p.Infra.SemanticSourcePlan],
             p.Result[tuple[p.Infra.CodegenFilePlan, ...]],
@@ -519,8 +498,8 @@ class FlextInfraModHandlers:
             plan,
             rope=rope,
             owner=f"callback {callback.name}",
+            max_passes=max_passes,
             catalogue_inputs=catalogue_inputs,
-            policy=policy,
         )
 
     @staticmethod
@@ -593,10 +572,10 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
+            max_passes=int(apply),
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
             catalogue_inputs=catalogue_inputs,
-            policy=m.Infra.ModConvergencePolicy(apply=apply),
         )
 
     @staticmethod
@@ -710,11 +689,9 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
+                max_passes=owner.max_passes if request.apply else 0,
                 rope=rope,
                 catalogue_inputs=catalogue_inputs,
-                policy=m.Infra.ModConvergencePolicy(
-                    apply=request.apply, max_passes=owner.max_passes
-                ),
                 artifact_planner=partial(
                     FlextInfraModHandlers._protocol_artifact_files,
                     organization=lambda: facade.protocol_organization,
@@ -809,9 +786,7 @@ class FlextInfraModHandlers:
         if selector is None:
             message = "selected-rule execution requires a rule identity"
             raise ValueError(message)
-        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
-            request.consumer_roots
-        )
+        validated = u.Infra.validate_consumer_roots(request.consumer_roots)
         if validated.failure:
             return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)

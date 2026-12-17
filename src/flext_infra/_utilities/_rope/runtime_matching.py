@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import ClassVar
+from typing import ClassVar, Unpack
 
-from flext_infra import m, p, t
+from flext_infra import p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -249,8 +249,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         rope_project: t.Infra.RopeProject,
         name: str,
         pyname: t.Infra.RopePyName,
-        *,
-        options: m.Infra.RopeFinderOptions,
+        **options: Unpack[t.Infra.RopeFinderOptions],
     ) -> t.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
@@ -267,29 +266,22 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             "rope.refactor.occurrences",
             "create_finder",
         )
+
+        def include_occurrence(_: t.Infra.RopeOccurrence) -> bool:
+            return True
+
         finder = create_finder(
             rope_project,
             name,
             pyname,
-            imports=options.imports,
-            in_hierarchy=options.in_hierarchy,
-            unsure=cls._accept_unsure if options.include_unsure else None,
+            imports=options["imports"],
+            in_hierarchy=options["in_hierarchy"],
+            unsure=include_occurrence if options.get("include_unsure") else None,
         )
         if not isinstance(finder, p.Infra.RopeOccurrenceFinder):
             msg = "rope occurrence finder does not satisfy p.Infra.RopeOccurrenceFinder"
             raise TypeError(msg)
         return finder
-
-    @staticmethod
-    def _accept_unsure(occurrence: p.Infra.RopeOccurrence) -> bool:
-        """Accept every uncertain occurrence Rope offers for selection.
-
-        Returns:
-            Always true, so Rope keeps its uncertain occurrences.
-
-        """
-        del occurrence
-        return True
 
     @classmethod
     def lexical_occurrence_finder(

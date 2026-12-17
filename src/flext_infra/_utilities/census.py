@@ -16,7 +16,7 @@ from collections.abc import (
     Sequence,
 )
 from pathlib import Path
-from typing import ClassVar, TypeGuard
+from typing import ClassVar
 
 from flext_cli import u
 
@@ -137,49 +137,33 @@ class FlextInfraUtilitiesRefactorCensus:
             The sole operation under test, or an empty name for a mixed case.
 
         """
-        if not FlextInfraUtilitiesRefactorCensus._retirable_case_header(node):
+        if (
+            not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            or not node.name.startswith("test_")
+            or any(
+                not isinstance(item, ast.Name) or item.id != "staticmethod"
+                for item in node.decorator_list
+            )
+        ):
             return ""
         body = node.body[1:] if ast.get_docstring(node) is not None else node.body
         if not body:
             return ""
         if len(body) > 1:
             return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
-        statement = body[0]
+        return FlextInfraUtilitiesRefactorCensus._direct_test_target(body[0])
+
+    @staticmethod
+    def _direct_test_target(statement: ast.stmt) -> str:
+        """Inspect a single test expression.
+
+        Returns:
+            The operation under test, or an empty name for ambiguous expressions.
+
+        """
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
-        value = FlextInfraUtilitiesRefactorCensus._unwrap_test_value(value)
-        if not isinstance(value, ast.Call):
-            return ""
-        return FlextInfraUtilitiesRefactorCensus._callable_name(value.func)
-
-    @staticmethod
-    def _retirable_case_header(
-        node: ast.stmt,
-    ) -> TypeGuard[ast.FunctionDef | ast.AsyncFunctionDef]:
-        """Require a plain static test function header.
-
-        Returns:
-            Whether the statement is a static ``test_`` function definition.
-
-        """
-        return (
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name.startswith("test_")
-            and all(
-                isinstance(item, ast.Name) and item.id == "staticmethod"
-                for item in node.decorator_list
-            )
-        )
-
-    @staticmethod
-    def _unwrap_test_value(value: ast.expr) -> ast.expr:
-        """Strip awaiting, negation and one-sided comparison wrappers.
-
-        Returns:
-            The innermost expression observed by the assertion.
-
-        """
         while True:
             match value:
                 case ast.Await(value=inner) | ast.UnaryOp(op=ast.Not(), operand=inner):
@@ -189,19 +173,12 @@ class FlextInfraUtilitiesRefactorCensus:
                 case ast.Compare(left=ast.Constant(), comparators=[inner]):
                     value = inner
                 case _:
-                    return value
-
-    @staticmethod
-    def _callable_name(func: ast.expr) -> str:
-        """Name the called operation, or no name when it is not nameable.
-
-        Returns:
-            The function or method name, or an empty string.
-
-        """
-        if isinstance(func, ast.Name):
-            return func.id
-        return func.attr if isinstance(func, ast.Attribute) else ""
+                    break
+        if not isinstance(value, ast.Call):
+            return ""
+        if isinstance(value.func, ast.Name):
+            return value.func.id
+        return value.func.attr if isinstance(value.func, ast.Attribute) else ""
 
     @staticmethod
     def _assigned_test_target(body: list[ast.stmt]) -> str:
@@ -230,7 +207,9 @@ class FlextInfraUtilitiesRefactorCensus:
             for item in body[index:]
         ):
             return ""
-        return FlextInfraUtilitiesRefactorCensus._callable_name(call.func)
+        if isinstance(call.func, ast.Name):
+            return call.func.id
+        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
 
     @staticmethod
     def _checks_result(statement: ast.stmt, name: str) -> bool:
@@ -244,7 +223,17 @@ class FlextInfraUtilitiesRefactorCensus:
             expression = statement.test
         elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
             call = statement.value
-            if not FlextInfraUtilitiesRefactorCensus._checks_result_call(call):
+            if not isinstance(call.func, ast.Attribute):
+                return False
+            if (
+                not isinstance(call.func.value, ast.Name)
+                or call.func.value.id != "tm"
+                or call.func.attr not in {"ok", "fail", "that"}
+                or len(call.args) != 1
+                or any(
+                    not isinstance(item.value, ast.Constant) for item in call.keywords
+                )
+            ):
                 return False
             expression = call.args[0]
         else:
@@ -253,25 +242,6 @@ class FlextInfraUtilitiesRefactorCensus:
         return not any(isinstance(item, ast.Call) for item in nodes) and {
             item.id for item in nodes if isinstance(item, ast.Name)
         } == {name}
-
-    @staticmethod
-    def _checks_result_call(call: ast.Call) -> bool:
-        """Require a typed result assertion on exactly one observed argument.
-
-        Returns:
-            Whether the call is a one-argument ``tm`` result assertion.
-
-        """
-        if not isinstance(call.func, ast.Attribute) or not isinstance(
-            call.func.value, ast.Name
-        ):
-            return False
-        return (
-            call.func.value.id == "tm"
-            and call.func.attr in {"ok", "fail", "that"}
-            and len(call.args) == 1
-            and all(isinstance(item.value, ast.Constant) for item in call.keywords)
-        )
 
     @staticmethod
     def _supporting_reference_ranges(
@@ -375,7 +345,7 @@ class FlextInfraUtilitiesRefactorCensus:
                 rope.rope_project,
                 resource,
                 alias_offset,
-                options=m.Infra.RopeSearchOptions(resources=(resource,)),
+                resources=(resource,),
             )
             for hit in hits:
                 line = getattr(hit, "lineno", None)
@@ -637,7 +607,7 @@ class FlextInfraUtilitiesRefactorCensus:
                 rope.rope_project,
                 definition_resource,
                 offset,
-                options=m.Infra.RopeSearchOptions(resources=search_resources),
+                resources=search_resources,
             )
             if (resolved_path := FlextInfraUtilitiesRopeImports.location_file_path(hit))
             is not None

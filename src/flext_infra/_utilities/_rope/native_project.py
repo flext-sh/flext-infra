@@ -48,11 +48,10 @@ class FlextInfraRopeNativeProject(Project):
 
     @staticmethod
     def validate_python_candidate(path: Path, source: str) -> None:
-        """Parse the proposed text without reading the destination.
+        """Parse the proposed text and propagate original syntax diagnostics.
 
         Raises:
-            ModuleSyntaxError: Rope rejected the module; its cause carries the
-                original syntax diagnostic with its source and offsets.
+            ModuleSyntaxError: Rope rejected the module without a syntax diagnostic.
 
         """
         project = get_no_project()

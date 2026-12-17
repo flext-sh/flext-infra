@@ -696,23 +696,8 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class SourceBindingCollectorSpec(FlextCliProtocols.BaseModel, Protocol):
+    class SourceBindingLineScope(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
-
-        @property
-        def module(self) -> t.NonEmptyStr:
-            """Qualified module name under inventory."""
-            ...
-
-        @property
-        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule:
-            """Native provider elected for the captured source."""
-            ...
-
-        @property
-        def package(self) -> str:
-            """Enclosing package name of the module."""
-            ...
 
         @property
         def required_line(self) -> int | None:
@@ -731,6 +716,25 @@ class FlextInfraProtocolsRope:
         @property
         def allow_conditional(self) -> bool:
             """Whether conditional bindings may degrade to unknown."""
+            ...
+
+    @runtime_checkable
+    class SourceBindingCollectorSpec(SourceBindingLineScope, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def module(self) -> t.NonEmptyStr:
+            """Qualified module name under inventory."""
+            ...
+
+        @property
+        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule:
+            """Native provider elected for the captured source."""
+            ...
+
+        @property
+        def package(self) -> str:
+            """Enclosing package name of the module."""
             ...
 
         @property
@@ -757,7 +761,7 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class SourceBindingInventoryRequest(FlextCliProtocols.BaseModel, Protocol):
+    class SourceBindingInventoryRequest(SourceBindingLineScope, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
@@ -778,25 +782,6 @@ class FlextInfraProtocolsRope:
         @property
         def source(self) -> str:
             """Captured module source text."""
-            ...
-
-        @property
-        def required_line(self) -> int | None:
-            """Index only bindings visible at this line when set."""
-            ...
-
-        @property
-        def required_base_line(self) -> int | None:
-            """Structural member projected from the owning model.
-
-            Materialize external bases at this declaration line without restricting
-            completed namespace visibility.
-            """
-            ...
-
-        @property
-        def allow_conditional(self) -> bool:
-            """Whether conditional bindings may degrade to unknown."""
             ...
 
     @runtime_checkable

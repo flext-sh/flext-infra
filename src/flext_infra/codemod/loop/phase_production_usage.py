@@ -23,47 +23,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     name = "production-usage"
 
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
-        """Bind the consumer roots and declare the per-run planning state.
-
-        The classification ledgers are created by :meth:`plan` for each run;
-        declaring them here keeps every attribute owned by the constructor.
-
-        Args:
-            consumer_roots: Extra import roots read outside the writable workspace.
-
-        """
+        """Bind external roots shared by successive plans."""
         self._consumer_roots = consumer_roots
-        self._definitions: dict[tuple[Path, int], tuple[str, int, int]]
-        self._edges: dict[tuple[Path, int], set[tuple[Path, int]]]
-        self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]]
-        self._type_roots: set[tuple[Path, int]]
-        self._live: set[tuple[Path, int]]
-        self._unknown: set[tuple[Path, int]]
-        self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]]
-        self._test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
-        self._mixed: set[tuple[Path, int]]
-        self._locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
-        self._assignments: set[tuple[Path, int]]
-        self._classes: dict[tuple[Path, int], tuple[Path, int]]
-        self._public: set[tuple[Path, int]]
-        self._decorators: dict[tuple[Path, int], int]
-        self._imports: dict[tuple[Path, int], set[Path]]
-        self._retired_imports: dict[Path, set[str]]
-        self._exports: dict[Path, set[str]]
-        self._workspace: p.Infra.RopeWorkspaceDsl
-        self._sources: Mapping[Path, str]
-        self._registrations: set[str]
-        self._dispatch: dict[str, set[tuple[Path, int]]]
-        self._contracts: set[str]
-        self._entrypoints: set[Path]
-        self._changes: dict[Path, list[p.Infra.SourceRewrite]]
-        self._cases: dict[tuple[Path, int], tuple[int, int, str]]
-        self._suites: dict[Path, list[ast.ClassDef]]
-        self._fixtures: dict[Path, set[str]]
-        self._external: dict[str, list[str]]
-        self._consumers: dict[str, p.Infra.RopeSourceModule]
-        self._index: Mapping[str, list[Path]]
-        self._orphans: set[Path]
 
     def plan(
         self,
@@ -80,30 +41,55 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
         """
         del preflight
-        started = perf_counter()
-        self._definitions = {}
-        self._edges = defaultdict(set)
-        self._annotations = defaultdict(set)
-        self._type_roots = set()
-        self._live = set()
-        self._unknown = set()
-        self._tests = defaultdict(set)
-        self._test_hits = defaultdict(list)
-        self._mixed = set()
-        self._locals = {}
-        self._assignments = set()
-        self._classes = {}
-        self._public = set()
-        self._decorators = {}
-        self._imports = defaultdict(set)
-        self._retired_imports = defaultdict(set)
-        self._exports = defaultdict(set)
+        return _ProductionUsageAnalysis(
+            root, rope_workspace, sources, self._consumer_roots
+        ).plans()
+
+
+class _ProductionUsageAnalysis:
+    """Own the reference graph for exactly one source snapshot."""
+
+    name = FlextInfraCodemodLoopPhaseProductionUsage.name
+
+    def __init__(
+        self,
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        consumer_roots: tuple[Path, ...],
+    ) -> None:
+        """Index the writable workspace and its read-only consumers."""
+        self._consumer_roots = consumer_roots
+        self._started = perf_counter()
+        self._definitions: dict[tuple[Path, int], tuple[str, int, int]] = {}
+        self._edges: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
+        self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(
+            set
+        )
+        self._type_roots: set[tuple[Path, int]] = set()
+        self._live: set[tuple[Path, int]] = set()
+        self._unknown: set[tuple[Path, int]] = set()
+        self._tests: dict[tuple[Path, int], set[tuple[Path, int, int]]] = defaultdict(
+            set
+        )
+        self._test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = (
+            defaultdict(list)
+        )
+        self._mixed: set[tuple[Path, int]] = set()
+        self._locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]] = {}
+        self._assignments: set[tuple[Path, int]] = set()
+        self._classes: dict[tuple[Path, int], tuple[Path, int]] = {}
+        self._public: set[tuple[Path, int]] = set()
+        self._decorators: dict[tuple[Path, int], int] = {}
+        self._imports: dict[tuple[Path, int], set[Path]] = defaultdict(set)
+        self._retired_imports: dict[Path, set[str]] = defaultdict(set)
+        self._exports: dict[Path, set[str]] = defaultdict(set)
         self._workspace = rope_workspace
         self._sources = sources
-        self._registrations = set()
-        self._dispatch = defaultdict(set)
-        self._contracts = set()
-        self._entrypoints = set()
+        self._registrations: set[str] = set()
+        self._dispatch: dict[str, set[tuple[Path, int]]] = defaultdict(set)
+        self._contracts: set[str] = set()
+        self._entrypoints: set[Path] = set()
         for member in rope_workspace.snapshot.members:
             config = u.Infra.pyproject_payload(
                 member / c.PYPROJECT_FILENAME,
@@ -127,9 +113,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 member,
                 u.Cli.json_walk_path(config, ("tool", "hatch", "build", "hooks")),
             )
-        self._changes = defaultdict(list)
-        self._cases = {}
-        self._suites = defaultdict(list)
+        self._changes: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
+        self._cases: dict[tuple[Path, int], tuple[int, int, str]] = {}
+        self._suites: dict[Path, list[ast.ClassDef]] = defaultdict(list)
         paths = [
             path
             for path in sources
@@ -137,7 +123,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             and path.suffix == ".py"
             and not sources[path].startswith(c.Infra.AUTOGEN_MARKER)
         ]
-        self._fixtures = {}
+        self._fixtures: dict[Path, set[str]] = {}
         for path in paths:
             if c.Infra.DIR_TESTS in path.parts:
                 self._collect_tests(path)
@@ -146,7 +132,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             if path.relative_to(member).parts[0] == c.Infra.DEFAULT_SRC_DIR:
                 self._collect_production(path)
         self._external = self._consumer_reads(root)
-        self._consumers = {}
+        self._consumers: dict[str, p.Infra.RopeSourceModule] = {}
         self._index = rope_workspace.reference_files(
             frozenset(name for name, _, _ in self._definitions.values()).union(
                 *self._fixtures.values()
@@ -159,9 +145,17 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             and names.isdisjoint(self._registrations)
             and all(set(self._index.get(name, ())) <= {path} for name in names)
         }
+
+    def plans(self) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Resolve production reachability.
+
+        Returns:
+            Plans for files affected by this snapshot.
+
+        """
         for key in self._definitions:
             self._classify(key)
-        self._resolve(started)
+        self._resolve(self._started)
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
             tuple(
                 self._publish(path)
@@ -171,39 +165,13 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             )
         )
 
-    def apply(
-        self,
-        root: Path,
-        preflight: p.Infra.ModScanReport,
-        rope_workspace: p.Infra.RopeWorkspaceDsl,
-    ) -> p.Result[bool]:
-        """Publish the renames and retirements planned for the current sources.
-
-        Returns:
-            True when any source changed, or the first planning failure.
-
-        """
-        sources: dict[Path, str] = {}
-        for module in rope_workspace.modules():
-            path = Path(module.file_path)
-            resource = rope_workspace.resource(path)
-            if resource is not None:
-                sources[path] = resource.read()
-        return self.plan(root, preflight, rope_workspace, sources=sources).flat_map(
-            lambda plans: (
-                u.Infra.publish_codegen_plans(root, plans).map(lambda _: True)
-                if plans
-                else r[bool].ok(value=False)
-            )
-        )
-
     @classmethod
     @cache
     def _external_names(cls, source: str) -> tuple[frozenset[str], frozenset[str]]:
         """Index immutable consumer text once across all selected producers.
 
         Returns:
-            The occurrence names and the structural contract names.
+            Referenced names and structural contracts.
 
         """
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
@@ -219,10 +187,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Collect possible production reads outside the writable workspace.
 
         Returns:
-            Every outside source text grouped by the name it may read.
+            Source modules grouped by referenced declaration.
 
         Raises:
-            ValueError: A selected consumer source is missing.
+            ValueError: A required consumer source has no content.
 
         """
         reads: dict[str, list[str]] = defaultdict(list)
@@ -252,10 +220,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
-        """Ask Rope whether a consumer binds or may bind this declaration.
+        """Check consumer bindings with Rope.
 
         Returns:
-            Whether any outside source can resolve the declaration.
+            Whether a consumer binds or may bind this declaration.
 
         """
         if name not in self._external:
@@ -268,12 +236,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         if not isinstance(binding, p.Infra.RopePyName):
             return True
         finder = runtime.create_occurrence_finder(
-            project,
-            name,
-            binding,
-            options=m.Infra.RopeFinderOptions(
-                imports=True, in_hierarchy=True, include_unsure=True
-            ),
+            project, name, binding, imports=True, in_hierarchy=True, include_unsure=True
         )
         for source in self._external[name]:
             if source not in self._consumers:
@@ -319,10 +282,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     @classmethod
     def _fixture_declaration(cls, node: ast.stmt) -> bool:
-        """Recognize declaration-only alias fixtures without runtime registration.
+        """Check alias fixtures for runtime registration.
 
         Returns:
-            Whether the statement only declares aliases and fixtures.
+            Whether the statement consists entirely of eligible declarations.
 
         """
         if isinstance(node, ast.ClassDef):
@@ -337,43 +300,30 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 and all(cls._fixture_declaration(item) for item in node.body)
             )
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            return not node.name.startswith(("test", "pytest_", "__")) and (
-                cls._eligible(node)
-            )
+            return not node.name.startswith((
+                "test",
+                "pytest_",
+                "__",
+            )) and cls._eligible(node)
         return isinstance(node, (ast.TypeAlias, ast.Import, ast.ImportFrom)) or (
             isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
         )
-
-    def _fixture_module_candidate(self, path: Path) -> bool:
-        """Name the fixture modules whose removal the policy may consider.
-
-        Returns:
-            Whether the path has the fixture naming and location.
-
-        """
-        return (
-            path.parent.name == "fixtures"
-            and not path.stem.startswith(("test", "__"))
-            and path.stem != "conftest"
-            and path not in self._entrypoints
-        )
-
-    def _declaration_only(self, module: ast.Module) -> bool:
-        """Require alias declarations without runtime side effects.
-
-        Returns:
-            Whether the module declares aliases and fixtures only.
-
-        """
-        return any(
-            isinstance(node, ast.TypeAlias) for node in ast.walk(module)
-        ) and all(self._fixture_declaration(node) for node in module.body)
 
     def _collect_tests(self, path: Path) -> None:
         """Identify complete removable test units in the native module."""
         native = self._module(path)
         module = native.get_ast()
-        if self._fixture_module_candidate(path) and self._declaration_only(module):
+        fixture = (
+            path.parent.name == "fixtures"
+            and not path.stem.startswith(("test", "__"))
+            and path.stem != "conftest"
+            and path not in self._entrypoints
+        )
+        if (
+            fixture
+            and any(isinstance(node, ast.TypeAlias) for node in ast.walk(module))
+            and all(self._fixture_declaration(node) for node in module.body)
+        ):
             names = native.get_source_binding_index().direct_definition_names()
             self._fixtures[path] = {path.stem, *names}
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
@@ -440,7 +390,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Collect structural interface and dynamic dispatch names in a Rope module.
 
         Returns:
-            The interface method names and dashed dynamic dispatch names.
+            Names reserved by contracts and command dispatch.
 
         """
         contracts: set[str] = set()
@@ -626,79 +576,44 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         for caller, position in self._dispatch.get(name, ()):
             self._public.add(key)
             self._link(key, caller, position)
-        owner = self._module(path).get_scope().get_inner_scope_for_offset(offset).parent
-        local: list[p.Infra.RopeLocation] = []
-        for hit in hits:
-            resolved = self._classify_hit(key, owner, hit)
-            if resolved is None:
-                return
-            if resolved:
-                local.append(hit)
-        if key not in self._public and len(local) > 1 and owner is not None:
-            self._record_local(key, owner, local)
+        self._classify_hits(key, hits)
 
-    def _classify_hit(
-        self,
-        key: tuple[Path, int],
-        owner: p.Infra.RopeScope | None,
-        hit: p.Infra.RopeLocation,
-    ) -> bool | None:
-        """Route one native occurrence to its owner, test, import or use.
-
-        Returns:
-            Whether the hit is local to the declaration, or None to stop.
-
-        """
+    def _classify_hits(
+        self, key: tuple[Path, int], hits: tuple[p.Infra.RopeLocation, ...]
+    ) -> None:
+        """Separate confirmed references by their owning scopes."""
         path, _ = key
         name, offset, _ = self._definitions[key]
-        file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
-        if file == path and hit.offset == offset:
-            return True
-        if file is None:
-            self._unknown.add(key)
-            return None
-        if file in self._sources and self._import_site(file, name, hit.offset):
-            self._imports[key].add(file)
-            return False
-        if file in self._sources and c.Infra.DIR_TESTS in file.parts:
-            self._classify_test_hit(key, file, hit)
-            return False
-        return self._classify_use(key, owner, file, hit)
-
-    def _classify_test_hit(
-        self,
-        key: tuple[Path, int],
-        file: Path,
-        hit: p.Infra.RopeLocation,
-    ) -> None:
-        """Record a test occurrence as a removable case or a mixed use."""
-        name = self._definitions[key][0]
-        self._test_hits[key].append(hit)
-        case = self._cases.get((file, hit.lineno))
-        if case and case[2] == name:
-            self._tests[key].add((file, case[0], case[1]))
-        else:
-            self._mixed.add(key)
-
-    def _classify_use(
-        self,
-        key: tuple[Path, int],
-        owner: p.Infra.RopeScope | None,
-        file: Path,
-        hit: p.Infra.RopeLocation,
-    ) -> bool:
-        """Link one production occurrence and report whether it is class-local.
-
-        Returns:
-            Whether the occurrence resolves inside the declaring class.
-
-        """
-        path, _ = key
-        self._link(key, file, hit.offset)
-        if file != path or owner is None or not self._internal(path, owner, hit.offset):
-            self._public.add(key)
-            return False
-        return True
+        module = self._module(path)
+        owner = module.get_scope().get_inner_scope_for_offset(offset).parent
+        local: list[p.Infra.RopeLocation] = []
+        for hit in hits:
+            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+            if file == path and hit.offset == offset:
+                local.append(hit)
+            elif file is None:
+                self._unknown.add(key)
+                return
+            elif file in self._sources and self._import_site(file, name, hit.offset):
+                self._imports[key].add(file)
+            elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
+                self._test_hits[key].append(hit)
+                if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
+                    self._tests[key].add((file, case[0], case[1]))
+                else:
+                    self._mixed.add(key)
+            else:
+                self._link(key, file, hit.offset)
+                if (
+                    file != path
+                    or owner is None
+                    or not self._internal(path, owner, hit.offset)
+                ):
+                    self._public.add(key)
+                else:
+                    local.append(hit)
+        if key not in self._public and len(local) > 1 and owner is not None:
+            self._record_local(key, owner, local)
 
     def _record_local(
         self,
@@ -846,9 +761,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             self._workspace.rope_project,
             resource,
             offset,
-            options=m.Infra.RopeSearchOptions(
-                resources=resources, in_hierarchy=True, unsure=True
-            ),
+            resources=resources,
+            in_hierarchy=True,
+            unsure=True,
         )
         if not any(hit.resource == resource and hit.offset == offset for hit in hits):
             return ()

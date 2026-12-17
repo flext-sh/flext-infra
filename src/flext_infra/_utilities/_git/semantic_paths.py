@@ -64,17 +64,17 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return result.fail(str(exc), exception=exc)
         if not entries:
             return result.ok((entries, frozenset()))
-        return FlextInfraUtilitiesGitSemanticPaths._classify_text(entries, request)
+        return FlextInfraUtilitiesGitSemanticPaths._classify_text(request, entries)
 
     @staticmethod
     def _classify_text(
-        entries: tuple[p.Infra.GitWorktreeIndexEntry, ...],
         request: m.Cli.RunRequest,
+        entries: tuple[p.Infra.GitWorktreeIndexEntry, ...],
     ) -> p.Result[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]:
-        """Classify nonempty text paths of the tracked inventory.
+        """Classify text within the tracked inventory.
 
         Returns:
-            Stage-zero entries and nonempty text paths relative to the caller.
+            Entries and the corresponding nonempty text paths.
 
         """
         result = r[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]

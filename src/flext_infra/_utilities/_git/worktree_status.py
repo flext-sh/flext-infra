@@ -30,8 +30,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             Dirty entries and commits ahead. Unknown counts never imply zero.
 
         """
-        dirty: int | None = None
-        ahead: int | None = None
+        dirty = None
         try:
             with (
                 cls._repo(repo_root) as repo,
@@ -39,45 +38,28 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
                 ),
             ):
-                timeout = settings.Infra.git_command_timeout_seconds
                 status = repo.git.status(
                     "--porcelain=v2",
                     "--branch",
                     "--ahead-behind",
-                    kill_after_timeout=timeout,
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
-                dirty = cls._dirty_count(status)
-                ahead = cls._ahead_count(repo, status, timeout, integration_branch)
+                lines = status.splitlines()
+                dirty = sum(1 for line in lines if line and not line.startswith("# "))
+                ahead = cls._ahead_count(repo, lines, integration_branch)
         except (GitCommandError, OSError, ValueError):
             return dirty, None
         return dirty, ahead
 
     @staticmethod
-    def _dirty_count(status: str) -> int:
-        """Count changed entries in porcelain status.
+    def _ahead_count(repo: Repo, lines: list[str], integration_branch: str) -> int:
+        """Use upstream divergence when reported by Git.
 
         Returns:
-            The number of non-header status lines.
+            Commits ahead of upstream or the configured integration branch.
 
         """
-        return sum(
-            1 for line in status.splitlines() if line and not line.startswith("# ")
-        )
-
-    @staticmethod
-    def _ahead_count(
-        repo: Repo,
-        status: str,
-        timeout: int,
-        integration_branch: str,
-    ) -> int:
-        """Resolve commits ahead from the branch header or the upstream.
-
-        Returns:
-            The commits ahead of the integration branch.
-
-        """
-        for line in status.splitlines():
+        for line in lines:
             if line.startswith("# branch.ab +"):
                 return int(line.split()[2])
         return int(
@@ -85,7 +67,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 "--count",
                 f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
                 "--",
-                kill_after_timeout=timeout,
+                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
             )
         )
 
