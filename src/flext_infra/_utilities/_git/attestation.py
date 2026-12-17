@@ -12,11 +12,10 @@ import shlex
 import shutil
 import sys
 import tempfile
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import ClassVar
 
 from flext_cli import u
 from git import GitError
@@ -34,11 +33,7 @@ from flext_infra._utilities._git import (
 
 
 class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidence):
-    """Publish and verify SSH-signed v4 gate attestation tags."""
-
-    _SIGNING_FORMAT_OPTION: ClassVar[str] = (
-        f"{c.Infra.GIT_CONFIG_SIGNING_FORMAT}={c.Infra.GATE_ATTESTATION_SIGNING_FORMAT}"
-    )
+    """Sign and verify SSH-signed gate receipts (``ssh-keygen -Y``)."""
 
     @classmethod
     def git_signing_identity(
@@ -725,26 +720,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             evidence.model_copy(update={"native_outcome": classified.value}),
         )
 
-    @staticmethod
-    def gate_attestation_tree_prefix(tree: str) -> str:
-        """Return the tag prefix holding every gate attestation of one tree.
-
-        Returns:
-            ``attest/gates/v4/<tree>/``.
-
-        """
-        return f"{c.Infra.GATE_ATTESTATION_TAG_ROOT}/{tree}/"
-
-    @classmethod
-    def gate_attestation_tag(cls, tree: str, gate: str, receipt_digest_hex: str) -> str:
-        """Return the tag name of one gate receipt on one tree.
-
-        Returns:
-            ``attest/gates/v4/<tree>/<gate>/<receipt_digest_hex>``.
-
-        """
-        return f"{cls.gate_attestation_tree_prefix(tree)}{gate}/{receipt_digest_hex}"
-
     @classmethod
     def git_revision_tree(cls, lane: Path, revision: str) -> p.Result[str]:
         """Resolve one revision to the tree object it names.
@@ -758,186 +733,256 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
         ).map(str.strip)
 
     @classmethod
-    def git_publish_gate_attestation(
+    def gate_receipt_sign(
         cls,
         lane: Path,
         receipt: Path,
-        remote: str,
         tree: str,
-    ) -> p.Result[str]:
-        """Store a clean receipt as a blob, sign a tag on it and push only that tag.
+    ) -> p.Result[p.Infra.GateReceiptDocument]:
+        """Sign the exact bytes of one clean receipt with the native SSH signing key.
 
-        The receipt is refused, and nothing is created, unless it is a clean
-        gate receipt that started and ended clean on ``tree``. An existing tag of
-        the same name is reused only when it holds the same receipt blob.
+        The receipt is refused, and nothing is signed, unless it is a clean gate
+        receipt that started and ended clean on ``tree``. The signature is an
+        ``ssh-keygen -Y sign`` envelope in the dedicated gate-receipt namespace,
+        made with the key ``user.signingkey`` declares, exactly as Git signs.
 
         Returns:
-            The ``attest/gates/v4/<tree>/<gate>/<digest>`` tag name, or the
-            failure that refused the receipt, the signature or the push.
+            The signed receipt document, or the failure that refused the
+            receipt, the signing identity or the signature.
 
         """
         root = lane.expanduser().resolve()
         try:
             content = receipt.read_bytes()
         except OSError as exc:
-            return r[str].fail(f"gate receipt unreadable: {receipt}", exception=exc)
+            return r[p.Infra.GateReceiptDocument].fail(
+                f"gate receipt unreadable: {receipt}", exception=exc
+            )
         accepted = cls._tree_receipt(content, tree)
         if accepted.failure:
-            return r[str].from_failure(accepted)
-        digest = u.Cli.sha256_bytes(content)
-        tag = cls.gate_attestation_tag(tree, accepted.value.gate, digest)
-        ref = f"refs/tags/{tag}"
-        signed = cls._signed_receipt_tag(root, receipt, tree, tag, digest)
-        if signed.failure:
-            return signed
-        pushed = cls._git_output(root, "push", "--quiet", remote, f"{ref}:{ref}")
-        return pushed.map(lambda _: tag)
+            return r[p.Infra.GateReceiptDocument].from_failure(accepted)
+        identity = cls.git_signing_identity(m.Infra.GitRepoRequest(repo_root=root))
+        if identity.failure:
+            return r[p.Infra.GateReceiptDocument].from_failure(identity)
+        report = identity.value
+        if report.signing_format != c.Infra.GATE_ATTESTATION_SIGNING_FORMAT:
+            return r[p.Infra.GateReceiptDocument].fail(
+                "gate receipt signing requires native Git setting "
+                f"{c.Infra.GIT_CONFIG_SIGNING_FORMAT}="
+                f"{c.Infra.GATE_ATTESTATION_SIGNING_FORMAT}",
+            )
+        signature = cls._ssh_sign(root, report, content)
+        if signature.failure:
+            return r[p.Infra.GateReceiptDocument].from_failure(signature)
+        return r[p.Infra.GateReceiptDocument].ok(
+            m.Infra.GateReceiptDocument(
+                gate=accepted.value.gate,
+                receipt_digest=u.Cli.sha256_bytes(content),
+                receipt_base64=b64encode(content).decode("ascii"),
+                signature=signature.value,
+            ),
+        )
 
     @classmethod
-    def _receipt_blob(
+    def _ssh_sign(
         cls,
         root: Path,
-        receipt: Path,
-        digest: str,
-        tag: str,
+        report: p.Infra.GitSigningIdentityReport,
+        content: bytes,
     ) -> p.Result[str]:
-        """Write the receipt unfiltered and confirm the stored bytes match ``digest``.
+        """Sign ``content`` from standard input with the declared SSH key.
 
         Returns:
-            The blob id, or the failure naming the digest mismatch.
+            The armored ``SSH SIGNATURE`` envelope.
 
         """
-        stored = cls._git_output(
-            root, "hash-object", "-w", "--no-filters", str(receipt)
-        )
-        if stored.failure:
-            return stored
-        blob = stored.value.strip()
-        kept = cls._git_output(root, "cat-file", "blob", blob)
-        if kept.failure:
-            return kept
-        if u.Cli.sha256_bytes(kept.value.encode()) != digest:
-            return r[str].fail(f"stored receipt blob differs from its digest: {tag}")
-        return r[str].ok(blob)
+        with tempfile.TemporaryDirectory() as scratch:
+            if report.inline_public_key:
+                declared = cls._git_output(
+                    root, "config", "--get", c.Infra.GIT_CONFIG_SIGNING_KEY
+                )
+                if declared.failure:
+                    return declared
+                key_file = Path(scratch) / "signing_key.pub"
+                key_file.write_text(
+                    declared.value.strip().removeprefix("key::") + "\n",
+                    encoding=c.DEFAULT_ENCODING,
+                )
+                key_arguments: tuple[str, ...] = ("-U", "-f", str(key_file))
+            elif report.key_path is not None:
+                key_arguments = ("-f", str(report.key_path.expanduser()))
+            else:
+                return r[str].fail(
+                    "gate receipt signing requires native Git setting "
+                    f"{c.Infra.GIT_CONFIG_SIGNING_KEY}; it is unset",
+                )
+            run = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "sign",
+                    "-n",
+                    c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE,
+                    *key_arguments,
+                ),
+                m.Cli.RunRequest(
+                    cwd=root,
+                    input_data=content,
+                    timeout=settings.Infra.git_command_timeout_seconds,
+                ),
+            )
+        if run.failure:
+            return r[str].from_failure(run)
+        return r[str].ok(run.value.stdout)
 
     @classmethod
-    def _signed_receipt_tag(
+    def gate_receipts_verify(
         cls,
-        root: Path,
-        receipt: Path,
+        documents: Sequence[p.Infra.GateReceiptDocument],
         tree: str,
-        tag: str,
-        digest: str,
-    ) -> p.Result[str]:
-        """Store the receipt blob byte-for-byte and ensure a trusted signed tag on it.
-
-        An existing tag is reused only when it holds this blob and verifies.
-
-        Returns:
-            The tag name, or the failure that refuses the blob or the tag.
-
-        """
-        stored = cls._receipt_blob(root, receipt, digest, tag)
-        if stored.failure:
-            return stored
-        blob = stored.value
-        existing = cls._git_output(
-            root, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{}}"
-        )
-        if existing.success:
-            if existing.value.strip() != blob:
-                return r[str].fail(
-                    f"existing gate attestation tag holds another object: {tag}"
-                )
-            reusable = cls._verified_tag_receipt(root, tree, tag)
-            if reusable.failure:
-                return r[str].fail(
-                    "existing gate attestation tag is not a trusted signed "
-                    f"attestation: {tag}: {reusable.error}"
-                )
-            return r[str].ok(tag)
-        return cls._git_output(
-            root,
-            "-c",
-            cls._SIGNING_FORMAT_OPTION,
-            "tag",
-            "--sign",
-            "--message",
-            f"gate attestation {tag}",
-            tag,
-            blob,
-        ).map(lambda _: tag)
-
-    @classmethod
-    def git_verify_tree_attestation(
-        cls,
-        tree: str,
-        lane: Path | None = None,
-        gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
         *,
-        allowed_signers: Path | None = None,
-        target: tuple[str, str] | None = None,
-    ) -> p.Result[tuple[str, ...]]:
-        """Prove one tree from the signed local ``attest/gates/v4/<tree>/`` tags.
+        allowed_signers: Path,
+        target: tuple[str, str],
+        gates: tuple[str, ...] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES,
+    ) -> p.Result[tuple[p.Infra.GateReceiptDocument, ...]]:
+        """Prove every gate of one tree, repository and commit from signed receipts.
 
-        Each tag must pass native ``git verify-tag`` against the trusted signers
-        of ``gpg.ssh.allowedSignersFile`` and point at a clean receipt blob on
-        ``tree`` whose gate and digest match the tag name.
+        Each document must carry a receipt whose bytes match its digest, whose
+        ``ssh-keygen -Y verify`` signature in the gate-receipt namespace comes
+        from a principal of ``allowed_signers``, and which is a clean receipt of
+        ``tree`` naming ``target``'s repository and commit before and after the
+        run.
 
         Returns:
-            One proving tag per gate in ``gates`` order, or a failure naming the
-            tree, every gate without proof and every rejected tag.
+            One proving document per gate in ``gates`` order, or a failure
+            naming the tree, every gate without proof and every rejected
+            document.
 
         """
-        root = (lane or Path.cwd()).expanduser().resolve()
-        if allowed_signers is None:
-            configured = cls._git_output(
-                root, "config", "--get", c.Infra.GIT_CONFIG_ALLOWED_SIGNERS
+        if not allowed_signers.is_file():
+            return r[tuple[p.Infra.GateReceiptDocument, ...]].fail(
+                f"gate receipt verification requires an allowed signers file: "
+                f"{allowed_signers}",
             )
-            if configured.failure or not configured.value.strip():
-                return r[tuple[str, ...]].fail(
-                    "gate attestation verification requires native Git setting "
-                    f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
-                )
-            allowed_signers = Path(configured.value.rstrip("\n"))
-        prefix = cls.gate_attestation_tree_prefix(tree)
-        listed = cls._git_output(
-            root,
-            "--no-replace-objects",
-            "for-each-ref",
-            "--format=%(objectname) %(refname:strip=2)",
-            f"refs/tags/{prefix.rstrip('/')}",
-        )
-        if listed.failure:
-            return r[tuple[str, ...]].from_failure(listed)
-        proven: dict[str, str] = {}
+        proven: dict[str, p.Infra.GateReceiptDocument] = {}
         rejected: list[str] = []
-        pending = set(gates)
-        for entry in listed.value.splitlines():
-            oid, _, tag = entry.partition(" ")
-            if tag.removeprefix(prefix).partition("/")[0] not in pending:
+        for document in documents:
+            if document.gate not in gates or document.gate in proven:
                 continue
-            checked = cls._verified_tag_receipt(
-                root, tree, tag, oid=oid, allowed_signers=allowed_signers
-            )
+            checked = cls._verified_receipt(document, tree, allowed_signers, target)
             if checked.failure:
-                rejected.append(f"{tag}: {checked.error}")
+                rejected.append(f"{document.gate}: {checked.error}")
                 continue
-            if target is not None and not cls._matches_target(checked.value, target):
-                rejected.append(f"{tag}: different repository or commit")
-                continue
-            proven[checked.value.gate] = tag
-            pending.remove(checked.value.gate)
-            if not pending:
-                break
+            proven[document.gate] = document
         missing = [gate for gate in gates if gate not in proven]
         if missing:
             detail = f"; rejected {'; '.join(rejected)}" if rejected else ""
-            return r[tuple[str, ...]].fail(
-                f"tree {tree} has no attested proof for gates "
+            return r[tuple[p.Infra.GateReceiptDocument, ...]].fail(
+                f"tree {tree} has no signed receipt proving gates "
                 f"{', '.join(missing)}{detail}",
             )
-        return r[tuple[str, ...]].ok(tuple(proven[gate] for gate in gates))
+        return r[tuple[p.Infra.GateReceiptDocument, ...]].ok(
+            tuple(proven[gate] for gate in gates)
+        )
+
+    @classmethod
+    def _verified_receipt(
+        cls,
+        document: p.Infra.GateReceiptDocument,
+        tree: str,
+        allowed_signers: Path,
+        target: tuple[str, str],
+    ) -> p.Result[p.Infra.GateCommandEvidence]:
+        """Verify one document's digest, signature, tree and target binding.
+
+        Returns:
+            The proven receipt, or the first refusal.
+
+        """
+        decoded = cls._digested_receipt(document)
+        if decoded.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(decoded)
+        content = decoded.value
+        signed = cls._ssh_verify(content, document.signature, allowed_signers)
+        if signed.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(signed)
+        accepted = cls._tree_receipt(content, tree)
+        if accepted.failure:
+            return accepted
+        if accepted.value.gate != document.gate:
+            return r[p.Infra.GateCommandEvidence].fail(
+                f"receipt names gate {accepted.value.gate}, document {document.gate}"
+            )
+        if not cls._matches_target(accepted.value, target):
+            return r[p.Infra.GateCommandEvidence].fail("different repository or commit")
+        return accepted
+
+    @staticmethod
+    def _digested_receipt(document: p.Infra.GateReceiptDocument) -> p.Result[bytes]:
+        """Decode the exact signed bytes and prove they match the declared digest.
+
+        Returns:
+            The receipt bytes, or the decoding or digest refusal.
+
+        """
+        try:
+            content = b64decode(document.receipt_base64, validate=True)
+        except ValueError as exc:
+            return r[bytes].fail("receipt is not valid base64", exception=exc)
+        if u.Cli.sha256_bytes(content) != document.receipt_digest:
+            return r[bytes].fail("receipt bytes differ from the signed digest")
+        return r[bytes].ok(content)
+
+    @staticmethod
+    def _ssh_verify(
+        content: bytes,
+        signature: str,
+        allowed_signers: Path,
+    ) -> p.Result[str]:
+        """Verify ``signature`` over ``content`` against the trusted principals.
+
+        Returns:
+            The verified principal, or the native refusal.
+
+        """
+        with tempfile.TemporaryDirectory() as scratch:
+            signature_file = Path(scratch) / "receipt.sig"
+            signature_file.write_text(signature, encoding=c.DEFAULT_ENCODING)
+            timeout = settings.Infra.git_command_timeout_seconds
+            principals = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "find-principals",
+                    "-f",
+                    str(allowed_signers),
+                    "-s",
+                    str(signature_file),
+                ),
+                m.Cli.RunRequest(timeout=timeout),
+            )
+            if principals.failure:
+                return r[str].from_failure(principals)
+            principal = principals.value.stdout.splitlines()[0].strip()
+            verified = u.Cli.run(
+                (
+                    c.Infra.SSH_KEYGEN,
+                    "-Y",
+                    "verify",
+                    "-f",
+                    str(allowed_signers),
+                    "-I",
+                    principal,
+                    "-n",
+                    c.Infra.GATE_RECEIPT_SIGNATURE_NAMESPACE,
+                    "-s",
+                    str(signature_file),
+                ),
+                m.Cli.RunRequest(input_data=content, timeout=timeout),
+            )
+        if verified.failure:
+            return r[str].from_failure(verified)
+        return r[str].ok(principal)
 
     @staticmethod
     def _matches_target(
@@ -951,59 +996,6 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             remote is not None and normalize(remote).casefold() == repository.casefold()
             for remote in (proof.repository, proof.after_repository)
         )
-
-    @classmethod
-    def _verified_tag_receipt(
-        cls,
-        root: Path,
-        tree: str,
-        tag: str,
-        *,
-        oid: str | None = None,
-        allowed_signers: Path | None = None,
-    ) -> p.Result[p.Infra.GateCommandEvidence]:
-        if oid is None:
-            resolved = cls._git_output(
-                root,
-                "--no-replace-objects",
-                "rev-parse",
-                "--verify",
-                f"refs/tags/{tag}",
-            )
-            if resolved.failure:
-                return r[p.Infra.GateCommandEvidence].from_failure(resolved)
-            oid = resolved.value.strip()
-        trust = (
-            ("-c", f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}={allowed_signers}")
-            if allowed_signers is not None
-            else ()
-        )
-        signature = cls._git_output(
-            root,
-            "--no-replace-objects",
-            "-c",
-            cls._SIGNING_FORMAT_OPTION,
-            *trust,
-            "verify-tag",
-            oid,
-        )
-        if signature.failure:
-            return r[p.Infra.GateCommandEvidence].from_failure(signature)
-        content = cls._git_output(root, "--no-replace-objects", "cat-file", "blob", oid)
-        if content.failure:
-            return r[p.Infra.GateCommandEvidence].from_failure(content)
-        raw = content.value.encode()
-        accepted = cls._tree_receipt(raw, tree)
-        if accepted.failure:
-            return accepted
-        expected = cls.gate_attestation_tag(
-            tree, accepted.value.gate, u.Cli.sha256_bytes(raw)
-        )
-        if expected != tag:
-            return r[p.Infra.GateCommandEvidence].fail(
-                f"receipt blob does not match its tag name; expected {expected}",
-            )
-        return accepted
 
     @staticmethod
     def _tree_receipt(
