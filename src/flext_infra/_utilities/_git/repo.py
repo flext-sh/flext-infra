@@ -184,8 +184,6 @@ class FlextInfraUtilitiesGitRepo:
 
         Raises:
             ValueError: If shared storage cannot be bound to a real primary checkout.
-            GitCommandError: If the common-config probe fails outside the tolerated
-                negative exit status.
 
         """
         entries = cls._registered_worktree_entries(porcelain)
@@ -204,27 +202,18 @@ class FlextInfraUtilitiesGitRepo:
         primary_repo = repo
         configured_primary: Path | None = None
         if git_dir != common_dir:
-            try:
-                configured = repo.git.config(
-                    "--file",
-                    str(common_dir / "config"),
-                    "--path",
-                    "--get",
-                    "core.worktree",
-                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-                ).strip()
-            except GitCommandError as exc:
-                if exc.status != c.Infra.GIT_EXIT_NEGATIVE:
-                    raise
+            configured = cls._main_worktree_declaration(repo, common_dir)
+            if configured is None:
                 msg = (
                     "primary checkout is unproven for storage-only registry row: "
-                    f"{common_dir}; common config declares no core.worktree"
+                    f"{common_dir}; main worktree config declares no core.worktree"
                 )
-                raise ValueError(msg) from exc
+                raise ValueError(msg)
             if not configured:
                 msg = (
                     "primary checkout is unproven for storage-only registry row: "
-                    f"{common_dir}; common config declares an empty core.worktree"
+                    f"{common_dir}; main worktree config declares an empty "
+                    "core.worktree"
                 )
                 raise ValueError(msg)
             configured_primary = cls._primary_from_config(
@@ -409,6 +398,39 @@ class FlextInfraUtilitiesGitRepo:
         return opened.value
 
     @classmethod
+    def _main_worktree_declaration(cls, repo: Repo, common_dir: Path) -> str | None:
+        """Read the main worktree's ``core.worktree`` as Git itself resolves it.
+
+        With the common directory as git dir, Git layers the main worktree's
+        ``config.worktree`` over the shared config whenever
+        ``extensions.worktreeConfig`` is enabled. A linked caller's own
+        per-worktree config never describes the main worktree.
+
+        Returns:
+            The declared value, or ``None`` when Git reports the key unset.
+
+        Raises:
+            GitCommandError: If the probe fails outside the unset-key status.
+
+        """
+        try:
+            return (
+                repo
+                .git(git_dir=str(common_dir))
+                .config(
+                    "--path",
+                    "--get",
+                    "core.worktree",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+                .strip()
+            )
+        except GitCommandError as exc:
+            if exc.status != c.Infra.GIT_EXIT_NEGATIVE:
+                raise
+            return None
+
+    @classmethod
     def _primary_from_config(
         cls,
         common_dir: Path,
@@ -540,13 +562,7 @@ class FlextInfraUtilitiesGitRepo:
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 ).strip(),
             ).resolve()
-            configured_output = repo.git.config(
-                "--path",
-                "--get",
-                "core.worktree",
-                with_exceptions=False,
-                kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-            ).strip()
+            configured_output = cls._main_worktree_declaration(repo, common_dir)
         except GitCommandError as exc:
             return r[Path].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
