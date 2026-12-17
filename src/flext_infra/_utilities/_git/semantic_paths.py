@@ -52,8 +52,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         index = listing.value
         if not u.Cli.process_succeeded(index.outcome) or index.stderr.strip():
             return result.fail(
-                "git ls-files inventory failed "
-                f"(exit {index.outcome.raw_return_code}): "
+                f"git ls-files inventory failed (exit "
+                f"{index.outcome.raw_return_code}): "
                 f"{index.stderr.strip() or index.stdout.strip()}"
             )
         try:
@@ -64,26 +64,25 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return result.fail(str(exc), exception=exc)
         if not entries:
             return result.ok((entries, frozenset()))
-        return FlextInfraUtilitiesGitSemanticPaths._classify_text(request, entries)
+        classified = FlextInfraUtilitiesGitSemanticPaths._nonempty_text_paths(request)
+        if classified.failure:
+            return result.from_failure(classified)
+        return result.ok((entries, classified.value))
 
     @staticmethod
-    def _classify_text(
-        request: m.Cli.RunRequest,
-        entries: tuple[p.Infra.GitWorktreeIndexEntry, ...],
-    ) -> p.Result[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]:
-        """Classify text within the tracked inventory.
+    def _nonempty_text_paths(request: m.Cli.RunRequest) -> p.Result[frozenset[str]]:
+        """Classify nonempty text paths in the same checkout scope.
 
         Returns:
-            Entries and the corresponding nonempty text paths.
+            The nonempty text paths, or the classification failure.
 
         """
-        result = r[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]
         classified = u.Cli.run(
             [c.Infra.GIT, "grep", "--threads=1", "-I", "-l", "-z", "-e", "", "--"],
             request,
         )
         if classified.failure:
-            return result.from_failure(classified)
+            return r[frozenset[str]].from_failure(classified)
         grep = classified.value
         outcome = grep.outcome
         if (
@@ -92,12 +91,12 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             or outcome.raw_return_code not in {0, 1}
             or grep.stderr.strip()
         ):
-            return result.fail(
-                "git grep text classification failed "
-                f"(exit {outcome.raw_return_code}): "
+            return r[frozenset[str]].fail(
+                f"git grep text classification failed (exit "
+                f"{outcome.raw_return_code}): "
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
-        return result.ok((entries, frozenset(grep.stdout.split("\0")) - {""}))
+        return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})
 
     @classmethod
     def git_capture_index_file(

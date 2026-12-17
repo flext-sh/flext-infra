@@ -130,6 +130,24 @@ class FlextInfraUtilitiesRefactorCensus:
         }
 
     @staticmethod
+    def _assertion_call(call: ast.Call) -> bool:
+        """Tell whether one call is a single-argument ``tm`` assertion.
+
+        Returns:
+            Whether the call is ``tm.ok``/``fail``/``that`` with constant keywords.
+
+        """
+        if (
+            not isinstance(call.func, ast.Attribute)
+            or not isinstance(call.func.value, ast.Name)
+            or call.func.value.id != "tm"
+            or call.func.attr not in {"ok", "fail", "that"}
+            or len(call.args) != 1
+        ):
+            return False
+        return all(isinstance(item.value, ast.Constant) for item in call.keywords)
+
+    @staticmethod
     def retirable_test_target(node: ast.stmt) -> str:
         """Select single-purpose cases without discarding independent assertions.
 
@@ -164,6 +182,21 @@ class FlextInfraUtilitiesRefactorCensus:
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
+        observed = FlextInfraUtilitiesRefactorCensus._observed_value(value)
+        return (
+            FlextInfraUtilitiesRefactorCensus._call_target(observed)
+            if isinstance(observed, ast.Call)
+            else ""
+        )
+
+    @staticmethod
+    def _observed_value(value: ast.expr) -> ast.expr:
+        """Unwrap awaits, negation and constant comparisons to their subject.
+
+        Returns:
+            The innermost observed expression.
+
+        """
         while True:
             match value:
                 case ast.Await(value=inner) | ast.UnaryOp(op=ast.Not(), operand=inner):
@@ -173,12 +206,19 @@ class FlextInfraUtilitiesRefactorCensus:
                 case ast.Compare(left=ast.Constant(), comparators=[inner]):
                     value = inner
                 case _:
-                    break
-        if not isinstance(value, ast.Call):
-            return ""
-        if isinstance(value.func, ast.Name):
-            return value.func.id
-        return value.func.attr if isinstance(value.func, ast.Attribute) else ""
+                    return value
+
+    @staticmethod
+    def _call_target(call: ast.Call) -> str:
+        """Name the function one call invokes, qualified or bare.
+
+        Returns:
+            The attribute name for a method call, the bare name, or empty.
+
+        """
+        if isinstance(call.func, ast.Name):
+            return call.func.id
+        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
 
     @staticmethod
     def _assigned_test_target(body: list[ast.stmt]) -> str:
@@ -207,9 +247,7 @@ class FlextInfraUtilitiesRefactorCensus:
             for item in body[index:]
         ):
             return ""
-        if isinstance(call.func, ast.Name):
-            return call.func.id
-        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
+        return FlextInfraUtilitiesRefactorCensus._call_target(call)
 
     @staticmethod
     def _checks_result(statement: ast.stmt, name: str) -> bool:
@@ -223,17 +261,7 @@ class FlextInfraUtilitiesRefactorCensus:
             expression = statement.test
         elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
             call = statement.value
-            if not isinstance(call.func, ast.Attribute):
-                return False
-            if (
-                not isinstance(call.func.value, ast.Name)
-                or call.func.value.id != "tm"
-                or call.func.attr not in {"ok", "fail", "that"}
-                or len(call.args) != 1
-                or any(
-                    not isinstance(item.value, ast.Constant) for item in call.keywords
-                )
-            ):
+            if not FlextInfraUtilitiesRefactorCensus._assertion_call(call):
                 return False
             expression = call.args[0]
         else:
