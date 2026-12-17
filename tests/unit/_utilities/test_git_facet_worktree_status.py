@@ -25,7 +25,9 @@ class TestsFlextInfraGitFacetWorktreeStatus:
     """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
-    def test_tracked_inventory_preserves_names_and_attributes(real_git_repo: Path) -> None:
+    def test_tracked_inventory_preserves_names_and_attributes(
+        real_git_repo: Path,
+    ) -> None:
         """Index membership and Git's text classification are distinct facts."""
         name = "tab\tand\nnewline.txt"
         (real_git_repo / name).write_text("text", encoding="utf-8")
@@ -241,6 +243,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         refreshed = u.Infra.refresh_binary()
         tm.ok(refreshed)
         tm.ok(refreshed.value)
+
+
+class TestsFlextInfraGitWorktreeRemoval:
+    """Exercise lane removal, retention, ancestry and staging on real repositories."""
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(

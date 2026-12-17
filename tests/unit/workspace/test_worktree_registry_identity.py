@@ -136,6 +136,35 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_member_initialization_clears_a_foreign_worktree_hint(
+        self, tmp_path: Path
+    ) -> None:
+        """The setup writer removes a shared-config hint the registry supersedes."""
+        primary, linked, common = self._attached(tmp_path)
+        self._set_primary(common, linked, "../../../../../../foreign/member")
+
+        tm.ok(
+            u.Infra.git_submodule_init(
+                m.Infra.GitRefRequest(
+                    repo_root=primary.parent,
+                    reference=primary.name,
+                ),
+            ),
+        )
+
+        tm.that(
+            "core.worktree"
+            in (common / "config").read_text(encoding=c.DEFAULT_ENCODING),
+            truth=False,
+        )
+        resolved = tm.ok(
+            u.Infra.git_primary_worktree_root(
+                m.Infra.GitRepoRequest(repo_root=linked),
+            ),
+        ).primary_root
+        tm.that(resolved.is_relative_to(tmp_path), truth=True)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_member_lane_uses_its_governing_superproject_declaration(
         self, tmp_path: Path, *, attached: bool

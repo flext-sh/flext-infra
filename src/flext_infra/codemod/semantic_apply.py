@@ -26,7 +26,26 @@ from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPub
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
+class FlextInfraCodemodConsumerRoots:
+    """Validate outside consumer roots before production reads are resolved."""
+
+    @staticmethod
+    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
+        """Require existing absolute checkouts before resolving production reads.
+
+        Returns:
+            True when every root is an existing absolute checkout.
+
+        """
+        if any(not root.is_absolute() or not root.is_dir() for root in roots):
+            return r[bool].fail(
+                "consumer roots must be existing absolute checkout roots"
+            )
+        return r[bool].ok(value=True)
+
+
 class FlextInfraCodemodSemanticApply(
+    FlextInfraCodemodConsumerRoots,
     FlextInfraCodemodRename,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
@@ -622,8 +641,9 @@ class FlextInfraCodemodSemanticApply(
                     project,
                     path.rsplit(".", 1)[-1],
                     binding,
-                    imports=False,
-                    in_hierarchy=False,
+                    options=m.Infra.RopeFinderOptions(
+                        imports=False, in_hierarchy=False
+                    ),
                 )
                 sites.update(
                     (consumer, occurrence.offset)
@@ -868,6 +888,8 @@ class FlextInfraCodemodSemanticApply(
         cls,
         root: Path,
         source_plan: p.Infra.SemanticSourcePlan,
+        *,
+        snapshot: p.Infra.WorkspaceSnapshot | None = None,
     ) -> p.Result[p.Infra.SemanticSourcePlan]:
         """Derive one package or module naming wave from authenticated inventory.
 
@@ -912,6 +934,7 @@ class FlextInfraCodemodSemanticApply(
                     "consumer_roots": source_plan.consumer_roots,
                 }),
                 source_plan=source_plan,
+                snapshot=snapshot,
             )
 
     @staticmethod
@@ -1354,13 +1377,6 @@ class FlextInfraCodemodSemanticApply(
             msg = f"competing semantic composition roots for split package: {directory}"
             raise ValueError(msg)
         return bool(owners)
-
-    @staticmethod
-    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
-        """Require existing absolute checkouts before resolving production reads."""
-        if any(not root.is_absolute() or not root.is_dir() for root in roots):
-            return r[bool].fail("consumer roots must be existing absolute checkout roots")
-        return r[bool].ok(value=True)
 
     @classmethod
     def _source_scopes(

@@ -23,6 +23,51 @@ pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 _LOCK_PROBE_SECONDS = 5.0
 
 
+@flext_infra.FlextInfraTestRunner.nodes.fixture
+def shared_lock_checkouts(
+    tmp_path: Path,
+    resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
+) -> tuple[Path, Path]:
+    """Attach two resolved projects and declare a shared native lock.
+
+    Returns:
+        The root and its registered member, each with a committed lock.
+
+    """
+    workspace = tmp_path / "workspace"
+    standalone = resolved_make_templates[c.Infra.MakeProfile.STANDALONE]
+    member = workspace / standalone.name
+    for profile, checkout in (
+        (c.Infra.MakeProfile.WORKSPACE, workspace),
+        (c.Infra.MakeProfile.STANDALONE, member),
+    ):
+        template = resolved_make_templates[profile]
+        cold = template.parent.parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT
+        source = cold / profile.value / template.name
+        u.Tests.git_bootstrap(
+            tmp_path,
+            ("clone", "--quiet", str(source), str(checkout)),
+        )
+    u.Tests.configure_git_identity(workspace)
+    u.Tests.WorktreeFixture.attach_submodule(
+        workspace, member, distribution=member.name, relative_path=member.name
+    )
+    manifest = workspace / c.PYPROJECT_FILENAME
+    document = u.Tests.toml_doc(manifest.read_text(encoding=c.DEFAULT_ENCODING))
+    tool = u.Cli.toml_ensure_table(document, "tool")
+    uv = u.Cli.toml_ensure_table(tool, "uv")
+    uv["workspace"] = {"members": [member.name]}
+    tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
+    u.Tests.commit_git_changes(workspace, "select shared native lock")
+    tm.ok(
+        u.Cli.run(
+            [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
+            m.Cli.RunRequest(),
+        ).map(lambda _: True),
+    )
+    return workspace, member
+
+
 class TestsFlextInfraCodegenMakeUpgrade:
     """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
 
@@ -732,51 +777,6 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(audit.stdout + audit.stderr, has=["lock", "make upg"])
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
         tm.that(view.read_bytes(), eq=drifted_manifest)
-
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
-    @staticmethod
-    def shared_lock_checkouts(
-        tmp_path: Path,
-        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
-    ) -> tuple[Path, Path]:
-        """Attach two resolved projects and declare a shared native lock.
-
-        Returns:
-            The root and its registered member, each with a committed lock.
-
-        """
-        workspace = tmp_path / "workspace"
-        standalone = resolved_make_templates[c.Infra.MakeProfile.STANDALONE]
-        member = workspace / standalone.name
-        for profile, checkout in (
-            (c.Infra.MakeProfile.WORKSPACE, workspace),
-            (c.Infra.MakeProfile.STANDALONE, member),
-        ):
-            template = resolved_make_templates[profile]
-            cold = template.parent.parent / c.Tests.MAKE_TEMPLATE_CI_CHECKOUT
-            source = cold / profile.value / template.name
-            u.Tests.git_bootstrap(
-                tmp_path,
-                ("clone", "--quiet", str(source), str(checkout)),
-            )
-        u.Tests.configure_git_identity(workspace)
-        u.Tests.WorktreeFixture.attach_submodule(
-            workspace, member, distribution=member.name, relative_path=member.name
-        )
-        manifest = workspace / c.PYPROJECT_FILENAME
-        document = u.Tests.toml_doc(manifest.read_text(encoding=c.DEFAULT_ENCODING))
-        tool = u.Cli.toml_ensure_table(document, "tool")
-        uv = u.Cli.toml_ensure_table(tool, "uv")
-        uv["workspace"] = {"members": [member.name]}
-        tm.ok(u.Cli.atomic_write_text_file(manifest, u.Cli.toml_dumps(document)))
-        u.Tests.commit_git_changes(workspace, "select shared native lock")
-        tm.ok(
-            u.Cli.run(
-                [c.Infra.MISE, "trust", str(member / c.Infra.MISE_TOML_FILENAME)],
-                m.Cli.RunRequest(),
-            ).map(lambda _: True),
-        )
-        return workspace, member
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.remote

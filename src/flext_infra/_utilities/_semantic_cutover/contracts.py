@@ -44,9 +44,11 @@ from flext_infra._utilities._rope import (
 )
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisExports,
+    FlextInfraUtilitiesRopeAnalysisImportState as RopeImportState,
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticComposition,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverModelFields,
@@ -869,6 +871,10 @@ class FlextInfraUtilitiesSemanticContracts(
             return FlextInfraUtilitiesSemanticDelegations.materialize_delegations(
                 project, sources, tuple(context[1]), rule.id
             )
+        if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE:
+            return cls._materialize_facade_surface(
+                project, rule, sources, tuple(context[1])
+            )
         resources = cls._contract_scope_resources(project, rule, tuple(context[1]))
         members: list[p.Infra.RopeChangeContents] = []
         for (
@@ -922,6 +928,87 @@ class FlextInfraUtilitiesSemanticContracts(
                 ).unwrap()
             )
         return members
+
+    @classmethod
+    def _materialize_facade_surface(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        sources: Mapping[Path, str],
+        paths: Sequence[Path],
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Insert each declared surface missing from a scoped facade class MRO.
+
+        Returns:
+            Native content changes for facade declarations whose MRO lacks a
+            declared surface.
+
+        Raises:
+            ValueError: A scoped source is uncaptured, declares no single facade
+                class, or does not bind a declared surface expression.
+
+        """
+        composition = FlextInfraUtilitiesSemanticComposition
+        changes: list[p.Infra.RopeChangeContents] = []
+        for resource in cls._contract_scope_resources(project, rule, paths):
+            path = Path(resource.real_path).resolve()
+            if path.suffix != c.Infra.EXT_PYTHON:
+                continue
+            source = sources.get(path)
+            if source is None:
+                message = f"{rule.id}: scoped facade source was not captured: {path}"
+                raise ValueError(message)
+            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+            )
+            if module.source_code != source:
+                message = (
+                    f"{rule.id}: facade source differs from captured Rope view: {path}"
+                )
+                raise ValueError(message)
+            file_resource = FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                resource, path
+            )
+            semantic = RopeImportState.resolve_module_semantic_state(
+                project, file_resource
+            )
+            if len(semantic.class_infos) != 1:
+                message = (
+                    f"{rule.id}: facade module must declare exactly one class: {path}"
+                )
+                raise ValueError(message)
+            declaration = semantic.class_infos[0].name
+            binding = module.get_scope().get_defined_names().get(declaration)
+            owner = binding.get_object() if binding is not None else None
+            if owner is None or not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+                message = (
+                    f"{rule.id}: facade declaration is not a native class: "
+                    f"{declaration}"
+                )
+                raise ValueError(message)
+            ancestry = tuple(owner.get_mro())
+            payload = FlextInfraUtilitiesDeclarationPayload
+            additions = tuple(
+                expression
+                for expression, identity in rule.bindings.items()
+                if payload.identity_name(project, identity).get_object() not in ancestry
+            )
+            if not additions:
+                continue
+            defined = module.get_scope().get_defined_names()
+            for addition in additions:
+                if addition.partition(".")[0] not in defined:
+                    message = (
+                        f"{rule.id}: surface expression is unbound in {path}: "
+                        f"{addition}"
+                    )
+                    raise ValueError(message)
+            changes.append(
+                composition.materialize_facade_surface(
+                    project, path, source, owner, additions
+                )
+            )
+        return changes
 
     @classmethod
     def _annotation_member_changes(
@@ -3895,7 +3982,10 @@ class FlextInfraUtilitiesSemanticContracts(
         parents, nodes, methods, result_contract = context
         target, binding, offset = target_binding
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, target.id, binding, imports=False, in_hierarchy=False
+            project,
+            target.id,
+            binding,
+            options=m.Infra.RopeFinderOptions(imports=False, in_hierarchy=False),
         )
         definitions = 0
         uses: MutableSequence[p.Infra.RopeAstNode] = []

@@ -129,6 +129,33 @@ class FlextInfraUtilitiesSemanticComposition(
         )
 
     @classmethod
+    def materialize_facade_surface(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        source: str,
+        owner: p.Infra.RopeSourceClass,
+        additions: Sequence[str],
+    ) -> p.Infra.RopeChangeContents:
+        """Insert declared surfaces into one facade declaration through Rope.
+
+        Returns:
+            The native content change retaining the original source witness.
+
+        """
+        return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            cls.file_resource_at(project, path),
+            source,
+            (
+                cls._class_base_addition(
+                    source.splitlines(keepends=True),
+                    cls._composition_class_ast(owner),
+                    additions,
+                ),
+            ),
+        )
+
+    @classmethod
     def normalize_test_facades(cls, root: Path) -> tuple[Path, ...]:
         """Normalize the five test facades through the rope workspace.
 

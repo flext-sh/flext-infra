@@ -192,8 +192,7 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                     path.relative_to(Path(project.root.real_path)).as_posix()
                 ),
                 offset,
-                resources=resources,
-                in_hierarchy=False,
+                options=m.Infra.RopeSearchOptions(resources=resources),
             )
             if not any(
                 reference.resource is not None

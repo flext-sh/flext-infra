@@ -114,6 +114,17 @@ class FlextInfraModelsRefactor(
             m.Field(description="Imports superseded by canonical owner references"),
         ]
 
+    class ModConvergencePolicy(m.ContractModel):
+        """Declared publication policy for one selected mod owner."""
+
+        apply: Annotated[
+            bool, m.Field(description="Whether planned changes are published")
+        ]
+        max_passes: Annotated[
+            t.PositiveInt,
+            m.Field(description="Publication rounds before convergence is checked"),
+        ] = 1
+
     class ModTextCommand(FlextInfraModelsMixins.WriteMixin, m.ContractModel):
         """Repository-scoped request for authenticated Sed rule replay."""
 
@@ -177,6 +188,37 @@ class FlextInfraModelsRefactor(
                     "Include native identity-visible string and comment occurrences"
                 ),
             ),
+        ] = False
+
+    class RopeSearchOptions(m.ArbitraryTypesModel):
+        """Declared resource scope and hierarchy policy for one occurrence search."""
+
+        resources: Annotated[
+            Sequence[t.Port[t.Infra.RopeResource]] | None,
+            m.Field(description="Resources included in the occurrence search scope"),
+        ] = None
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(description="Whether the search includes inherited declarations"),
+        ] = False
+        unsure: Annotated[
+            bool,
+            m.Field(description="Whether uncertain native occurrences are kept"),
+        ] = False
+
+    class RopeFinderOptions(m.ImmutableValueModel):
+        """Declared import, hierarchy and uncertainty policy for one finder."""
+
+        imports: Annotated[
+            bool, m.Field(description="Whether imported bindings are followed")
+        ]
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(description="Whether inherited declarations are followed"),
+        ] = False
+        include_unsure: Annotated[
+            bool,
+            m.Field(description="Whether uncertain native occurrences are accepted"),
         ] = False
 
     class RopeMoveOptions(m.ArbitraryTypesModel):

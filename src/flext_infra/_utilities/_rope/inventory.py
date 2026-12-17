@@ -1044,7 +1044,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 options.rope_project,
                 options.resource,
                 offset,
-                resources=search_resources,
+                options=m.Infra.RopeSearchOptions(resources=search_resources),
             )
         except RuntimeError as search_failure:
             # A rope recursion on one pathological expression is a known

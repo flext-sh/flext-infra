@@ -1288,7 +1288,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         )
         if built.failure or self.focused:
             return built
-        named = FlextInfraCodemodSemanticApply.plan_module_names(root, built.value)
+        named = FlextInfraCodemodSemanticApply.plan_module_names(
+            root, built.value, snapshot=self._snapshot
+        )
         if named.success and not self._coherent(
             "module-naming", named.value.candidate.updates
         ):

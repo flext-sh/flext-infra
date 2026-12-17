@@ -30,35 +30,64 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             Dirty entries and commits ahead. Unknown counts never imply zero.
 
         """
-        dirty = None
+        dirty: int | None = None
+        ahead: int | None = None
         try:
-            with cls._repo(repo_root) as repo, repo.git.custom_environment(
-                GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+            with (
+                cls._repo(repo_root) as repo,
+                repo.git.custom_environment(
+                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                ),
             ):
                 timeout = settings.Infra.git_command_timeout_seconds
                 status = repo.git.status(
-                    "--porcelain=v2", "--branch", "--ahead-behind",
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
                     kill_after_timeout=timeout,
                 )
-                dirty = 0
-                ahead = None
-                for line in status.splitlines():
-                    if line.startswith("# branch.ab +"):
-                        ahead = int(line.split()[2])
-                    elif line and not line.startswith("# "):
-                        dirty += 1
-                if ahead is None:
-                    ahead = int(
-                        repo.git.rev_list(
-                            "--count",
-                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                            "--",
-                            kill_after_timeout=timeout,
-                        )
-                    )
+                dirty = cls._dirty_count(status)
+                ahead = cls._ahead_count(repo, status, timeout, integration_branch)
         except (GitCommandError, OSError, ValueError):
             return dirty, None
         return dirty, ahead
+
+    @staticmethod
+    def _dirty_count(status: str) -> int:
+        """Count changed entries in porcelain status.
+
+        Returns:
+            The number of non-header status lines.
+
+        """
+        return sum(
+            1 for line in status.splitlines() if line and not line.startswith("# ")
+        )
+
+    @staticmethod
+    def _ahead_count(
+        repo: Repo,
+        status: str,
+        timeout: int,
+        integration_branch: str,
+    ) -> int:
+        """Resolve commits ahead from the branch header or the upstream.
+
+        Returns:
+            The commits ahead of the integration branch.
+
+        """
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                return int(line.split()[2])
+        return int(
+            repo.git.rev_list(
+                "--count",
+                f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                "--",
+                kill_after_timeout=timeout,
+            )
+        )
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:

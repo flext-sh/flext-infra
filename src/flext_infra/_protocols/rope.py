@@ -354,7 +354,9 @@ class FlextInfraProtocolsRope:
 
         def source(self, file_path: Path) -> str: ...
 
-        def reference_files(self, names: frozenset[str]) -> Mapping[str, list[Path]]: ...
+        def reference_files(
+            self, names: frozenset[str]
+        ) -> Mapping[str, list[Path]]: ...
 
         def name_index(
             self,

@@ -413,11 +413,10 @@ class FlextInfraModHandlers:
     def _converge_selected(
         plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         owner: str,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        max_passes: int = 1,
+        policy: m.Infra.ModConvergencePolicy,
     ) -> p.Result[t.Cli.ResultValue]:
         """Publish and replan one selected owner through the existing lifecycle.
 
@@ -431,15 +430,17 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if not planned.value:
             return outcome.ok(value=True)
-        if not apply:
+        if not policy.apply:
             return outcome.fail(
                 f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
             )
-        for _ in range(max_passes):
+        for _ in range(policy.max_passes):
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(
-                    file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
+                    file.model_copy(
+                        update={"inputs": (*file.inputs, *catalogue_inputs)}
+                    )
                     for file in planned.value
                 ),
             )
@@ -447,10 +448,26 @@ class FlextInfraModHandlers:
                 return outcome.from_failure(published)
             rope.refresh()
             planned = plan()
-            if planned.failure:
-                return outcome.from_failure(planned)
-            if not planned.value:
-                return outcome.ok(value=True)
+            if planned.failure or not planned.value:
+                break
+        return FlextInfraModHandlers._converged_outcome(planned, owner)
+
+    @staticmethod
+    def _converged_outcome(
+        planned: p.Result[tuple[p.Infra.CodegenFilePlan, ...]],
+        owner: str,
+    ) -> p.Result[t.Cli.ResultValue]:
+        """Turn the last plan into acceptance, failure or a retention error.
+
+        Returns:
+            The typed terminal outcome for the selected owner.
+
+        """
+        outcome = r[t.Cli.ResultValue]
+        if planned.failure:
+            return outcome.from_failure(planned)
+        if not planned.value:
+            return outcome.ok(value=True)
         return outcome.fail(
             f"mod: selected {owner} retains {len(planned.value)} file change(s)"
         )
@@ -459,10 +476,9 @@ class FlextInfraModHandlers:
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
-        max_passes: int,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+        policy: m.Infra.ModConvergencePolicy,
         artifact_planner: Callable[
             [Path, p.Infra.SemanticSourcePlan],
             p.Result[tuple[p.Infra.CodegenFilePlan, ...]],
@@ -501,11 +517,10 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
             rope=rope,
             owner=f"callback {callback.name}",
-            max_passes=max_passes,
             catalogue_inputs=catalogue_inputs,
+            policy=policy,
         )
 
     @staticmethod
@@ -578,10 +593,10 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
             catalogue_inputs=catalogue_inputs,
+            policy=m.Infra.ModConvergencePolicy(apply=apply),
         )
 
     @staticmethod
@@ -695,10 +710,11 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
-                max_passes=owner.max_passes,
-                apply=request.apply,
                 rope=rope,
                 catalogue_inputs=catalogue_inputs,
+                policy=m.Infra.ModConvergencePolicy(
+                    apply=request.apply, max_passes=owner.max_passes
+                ),
                 artifact_planner=partial(
                     FlextInfraModHandlers._protocol_artifact_files,
                     organization=lambda: facade.protocol_organization,
@@ -1025,7 +1041,9 @@ class FlextInfraModHandlers:
                 phase_callbacks=(
                     (
                         FlextInfraCodemodLoopPhaseImportNormalization(),
-                        FlextInfraCodemodLoopPhaseProductionUsage(request.consumer_roots),
+                        FlextInfraCodemodLoopPhaseProductionUsage(
+                            request.consumer_roots
+                        ),
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),

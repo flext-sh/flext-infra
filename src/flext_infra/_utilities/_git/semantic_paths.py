@@ -52,7 +52,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         index = listing.value
         if not u.Cli.process_succeeded(index.outcome) or index.stderr.strip():
             return result.fail(
-                f"git ls-files inventory failed (exit {index.outcome.raw_return_code}): "
+                "git ls-files inventory failed "
+                f"(exit {index.outcome.raw_return_code}): "
                 f"{index.stderr.strip() or index.stdout.strip()}"
             )
         try:
@@ -63,6 +64,20 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return result.fail(str(exc), exception=exc)
         if not entries:
             return result.ok((entries, frozenset()))
+        return FlextInfraUtilitiesGitSemanticPaths._classify_text(entries, request)
+
+    @staticmethod
+    def _classify_text(
+        entries: tuple[p.Infra.GitWorktreeIndexEntry, ...],
+        request: m.Cli.RunRequest,
+    ) -> p.Result[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]:
+        """Classify nonempty text paths of the tracked inventory.
+
+        Returns:
+            Stage-zero entries and nonempty text paths relative to the caller.
+
+        """
+        result = r[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]
         classified = u.Cli.run(
             [c.Infra.GIT, "grep", "--threads=1", "-I", "-l", "-z", "-e", "", "--"],
             request,
@@ -78,7 +93,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             or grep.stderr.strip()
         ):
             return result.fail(
-                f"git grep text classification failed (exit {outcome.raw_return_code}): "
+                "git grep text classification failed "
+                f"(exit {outcome.raw_return_code}): "
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
         return result.ok((entries, frozenset(grep.stdout.split("\0")) - {""}))
@@ -376,7 +392,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         try:
             with cls._repo(request.repo_root) as repo:
                 listed = repo.git.ls_files(
-                    "-z", "--", request.relative_path,
+                    "-z",
+                    "--",
+                    request.relative_path,
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
         except (GitCommandError, OSError, ValueError) as exc:
@@ -402,7 +420,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         try:
             with cls._repo(request.repo_root) as repo:
                 status, _, error = repo.git.check_ignore(
-                    "-q", "--", request.relative_path,
+                    "-q",
+                    "--",
+                    request.relative_path,
                     with_extended_output=True,
                     with_exceptions=False,
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
