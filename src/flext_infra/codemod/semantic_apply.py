@@ -623,10 +623,8 @@ class FlextInfraCodemodSemanticApply(
                     project,
                     path.rsplit(".", 1)[-1],
                     binding,
-                    options=m.Infra.OccurrenceFinderOptions(
-                        imports=False,
-                        in_hierarchy=False,
-                    ),
+                    imports=False,
+                    in_hierarchy=False,
                 )
                 sites.update(
                     (consumer, occurrence.offset)
@@ -1371,7 +1369,7 @@ class FlextInfraCodemodSemanticApply(
 
         """
         outcome = r[tuple[Path, ...]]
-        validated = cls.validate_consumer_roots(consumer_roots)
+        validated = u.Infra.validate_consumer_roots(consumer_roots)
         if validated.failure:
             return outcome.from_failure(validated)
         workspace, *members = u.Infra.import_project_roots(root)

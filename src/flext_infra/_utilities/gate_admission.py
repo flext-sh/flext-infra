@@ -37,7 +37,6 @@ from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import NoReturn
 
 from flext_cli import u
 
@@ -757,13 +756,11 @@ class FlextInfraUtilitiesGateAdmission:
                 each holder's gate, pid, checkout and age.
 
         """
-        reclaimed, renewals = lease
         deadline = time.monotonic() + wait_seconds
         reported = ""
         while True:
             with cls._queue_lock(root):
-                if renewals or reclaimed.is_set() or not ticket.is_file():
-                    cls._raise_lease_failure(renewals, ticket)
+                cls._verify_lease(ticket, *lease)
                 live = cls._sweep(root, own=ticket)
                 mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
@@ -824,22 +821,21 @@ class FlextInfraUtilitiesGateAdmission:
             time.sleep(config.Infra.gate_admission.poll_seconds)
 
     @staticmethod
-    def _raise_lease_failure(
-        renewals: list[BaseException],
-        ticket: Path,
-    ) -> NoReturn:
-        """Fail the wait when the lease was renewed away or the ticket vanished.
+    def _verify_lease(
+        ticket: Path, reclaimed: threading.Event, renewals: list[BaseException]
+    ) -> None:
+        """Require a live ticket under the queue lock.
 
         Raises:
-            RuntimeError: Always, naming the failed renewal or the reclamation.
+            RuntimeError: Renewal failed or the ticket disappeared.
 
         """
-        message = (
-            f"gate admission lease renewal failed: {renewals[0]}"
-            if renewals
-            else f"gate admission ticket {ticket.name} was reclaimed"
-        )
-        raise RuntimeError(message) from (renewals[0] if renewals else None)
+        if renewals:
+            msg = f"gate admission lease renewal failed: {renewals[0]}"
+            raise RuntimeError(msg) from renewals[0]
+        if reclaimed.is_set() or not ticket.is_file():
+            msg = f"gate admission ticket {ticket.name} was reclaimed"
+            raise RuntimeError(msg)
 
     @staticmethod
     def _admitted_records(

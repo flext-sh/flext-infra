@@ -528,10 +528,8 @@ class FlextInfraUtilitiesSemanticModelAliases:
                     project,
                     spelling,
                     wrapper,
-                    options=m.Infra.OccurrenceFinderOptions(
-                        imports=True,
-                        in_hierarchy=False,
-                    ),
+                    imports=True,
+                    in_hierarchy=False,
                 ).find_occurrences(resource=resource)
             )
             for occurrence in occurrences:
@@ -604,10 +602,8 @@ class FlextInfraUtilitiesSemanticModelAliases:
             project,
             member,
             aliases[member],
-            options=m.Infra.OccurrenceFinderOptions(
-                imports=True,
-                in_hierarchy=False,
-            ),
+            imports=True,
+            in_hierarchy=False,
         )
         if any(
             item.is_written() and not item.is_defined()

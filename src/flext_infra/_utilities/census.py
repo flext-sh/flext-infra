@@ -169,7 +169,16 @@ class FlextInfraUtilitiesRefactorCensus:
             return ""
         if len(body) > 1:
             return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
-        statement = body[0]
+        return FlextInfraUtilitiesRefactorCensus._direct_test_target(body[0])
+
+    @staticmethod
+    def _direct_test_target(statement: ast.stmt) -> str:
+        """Inspect a single test expression.
+
+        Returns:
+            The operation under test, or an empty name for ambiguous expressions.
+
+        """
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value

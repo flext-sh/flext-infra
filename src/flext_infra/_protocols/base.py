@@ -388,11 +388,7 @@ class FlextInfraProtocolsBase:
 
     @runtime_checkable
     class ModLoopPlanner(Protocol):
-        """One repair owner whose planning is pure.
-
-        A planner receives the loop's current scan state and the shared Rope
-        workspace and returns the file plans it would publish.
-        """
+        """Plan repairs for the batch publisher against a shared Rope snapshot."""
 
         name: str
 
@@ -409,13 +405,7 @@ class FlextInfraProtocolsBase:
 
     @runtime_checkable
     class ModLoopPhase(ModLoopPlanner, Protocol):
-        """One repair owner with pure planning and standalone publication ports.
-
-        A phase receives the loop's current scan state and the shared Rope
-        workspace, applies its own repairs, and returns whether it changed
-        sources — the loop then refreshes Rope, rescans, and continues toward
-        the joint fixed point.
-        """
+        """Publish standalone repairs before the loop refreshes its scan state."""
 
         def apply(
             self,

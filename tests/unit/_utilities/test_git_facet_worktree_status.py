@@ -21,8 +21,8 @@ from tests import c, m, t, tm, u
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 
-class TestsFlextInfraGitFacetWorktreeStatus:
-    """Exercise status, ancestry, and worktree removal on real repositories."""
+class TestsFlextInfraGitInventory:
+    """Distinguish tracked files, ignore rules and worktree counts."""
 
     @staticmethod
     def test_tracked_inventory_preserves_names_and_attributes(
@@ -69,6 +69,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         u.Tests.git_run(real_git_repo, "add", "-f", "--", "managed")
         tm.that(tm.ok(u.Infra.git_is_tracked(request)).value, eq=True)
         tm.that(tm.ok(u.Infra.git_is_ignored(request)).value, eq=False)
+
+
+class TestsFlextInfraGitFacetWorktreeStatus:
+    """Exercise status, ancestry, and worktree removal on real repositories."""
 
     @staticmethod
     def test_repository_head_and_status_and_service(real_git_repo: Path) -> None:

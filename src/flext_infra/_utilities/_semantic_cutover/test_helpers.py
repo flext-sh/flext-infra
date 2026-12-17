@@ -193,7 +193,8 @@ class FlextInfraUtilitiesSemanticTestHelpers(
                 ),
                 offset,
                 resources=resources,
-                options=m.Infra.OccurrenceSearchOptions(),
+                in_hierarchy=False,
+                unsure=False,
             )
             if not any(
                 reference.resource is not None

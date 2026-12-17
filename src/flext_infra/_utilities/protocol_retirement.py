@@ -78,7 +78,8 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path),
             offset,
             resources=None,
-            options=m.Infra.OccurrenceSearchOptions(),
+            in_hierarchy=False,
+            unsure=False,
         ):
             if location.resource is None:
                 message = f"retired declaration occurrence has no module: {path}"

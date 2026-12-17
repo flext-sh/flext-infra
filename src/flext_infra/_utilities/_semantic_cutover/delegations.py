@@ -173,10 +173,8 @@ class FlextInfraUtilitiesSemanticDelegations(
             project,
             wrapper.name,
             binding,
-            options=m.Infra.OccurrenceFinderOptions(
-                imports=False,
-                in_hierarchy=False,
-            ),
+            imports=False,
+            in_hierarchy=False,
         )
         if any(
             not occurrence.is_defined()
@@ -195,10 +193,8 @@ class FlextInfraUtilitiesSemanticDelegations(
             project,
             owner.name,
             owner_binding,
-            options=m.Infra.OccurrenceFinderOptions(
-                imports=False,
-                in_hierarchy=False,
-            ),
+            imports=False,
+            in_hierarchy=False,
         )
         # A carrier outside the class can dynamically select this still-shipped
         # factory. Leave it intact unless the existing retirement proof is admissible.

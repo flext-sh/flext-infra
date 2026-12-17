@@ -132,6 +132,20 @@ class FlextInfraUtilitiesRopeCore(
         return project
 
     @staticmethod
+    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
+        """Require existing absolute checkouts before resolving production reads.
+
+        Returns:
+            Acceptance or the consumer selection failure.
+
+        """
+        if any(not root.is_absolute() or not root.is_dir() for root in roots):
+            return r[bool].fail(
+                "consumer roots must be existing absolute checkout roots"
+            )
+        return r[bool].ok(value=True)
+
+    @staticmethod
     def import_project_roots(
         source_root: Path,
         *,

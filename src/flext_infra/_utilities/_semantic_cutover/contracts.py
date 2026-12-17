@@ -3898,10 +3898,8 @@ class FlextInfraUtilitiesSemanticContracts(
             project,
             target.id,
             binding,
-            options=m.Infra.OccurrenceFinderOptions(
-                imports=False,
-                in_hierarchy=False,
-            ),
+            imports=False,
+            in_hierarchy=False,
         )
         definitions = 0
         uses: MutableSequence[p.Infra.RopeAstNode] = []

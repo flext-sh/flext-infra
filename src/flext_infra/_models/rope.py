@@ -302,41 +302,6 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             ),
         ] = False
 
-    class OccurrenceFinderOptions(m.StrictModel):
-        """Native occurrence-selection policies for one Rope finder."""
-
-        imports: Annotated[
-            bool, m.Field(description="Follow imported names across modules.")
-        ]
-        in_hierarchy: Annotated[
-            bool, m.Field(description="Restrict matches to the class hierarchy.")
-        ]
-        include_unsure: Annotated[
-            bool,
-            m.Field(
-                default=False,
-                description="Admit locations Rope marks unsure.",
-            ),
-        ] = False
-
-    class OccurrenceSearchOptions(m.StrictModel):
-        """Native occurrence search policies shared by the Rope lookup owners."""
-
-        in_hierarchy: Annotated[
-            bool,
-            m.Field(
-                default=False,
-                description="Restrict matches to the class hierarchy.",
-            ),
-        ] = False
-        unsure: Annotated[
-            bool,
-            m.Field(
-                default=False,
-                description="Admit locations Rope marks unsure.",
-            ),
-        ] = False
-
     class SourceBindingCollectorSpec(SourceBindingLineScope):
         """Execution context one lexical-binding collector pass consumes.
 

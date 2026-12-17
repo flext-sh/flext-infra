@@ -69,12 +69,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     _orphans: set[Path]
 
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
-        """Keep the extra consumer roots the usage analysis reads.
-
-        Args:
-            consumer_roots: External checkouts searched for production callers.
-
-        """
+        """Bind external roots shared by successive plans."""
         self._consumer_roots = consumer_roots
 
     def plan(
@@ -92,7 +87,26 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
         """
         del preflight
-        started = perf_counter()
+        return _ProductionUsageAnalysis(
+            root, rope_workspace, sources, self._consumer_roots
+        ).plans()
+
+
+class _ProductionUsageAnalysis:
+    """Own the reference graph for exactly one source snapshot."""
+
+    name = FlextInfraCodemodLoopPhaseProductionUsage.name
+
+    def __init__(
+        self,
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+        consumer_roots: tuple[Path, ...],
+    ) -> None:
+        """Index the writable workspace and its read-only consumers."""
+        self._consumer_roots = consumer_roots
+        self._started = perf_counter()
         self._definitions: dict[tuple[Path, int], tuple[str, int, int]] = {}
         self._edges: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(set)
         self._annotations: dict[tuple[Path, int], set[tuple[Path, int]]] = defaultdict(
@@ -177,9 +191,17 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             and names.isdisjoint(self._registrations)
             and all(set(self._index.get(name, ())) <= {path} for name in names)
         }
+
+    def plans(self) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Resolve production reachability.
+
+        Returns:
+            Plans for files affected by this snapshot.
+
+        """
         for key in self._definitions:
             self._classify(key)
-        self._resolve(started)
+        self._resolve(self._started)
         return r[tuple[p.Infra.CodegenFilePlan, ...]].ok(
             tuple(
                 self._publish(path)
@@ -195,7 +217,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Index immutable consumer text once across all selected producers.
 
         Returns:
-            The resulting ``tuple[frozenset[str], frozenset[str]]``.
+            Referenced names and structural contracts.
 
         """
         module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
@@ -211,10 +233,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Collect possible production reads outside the writable workspace.
 
         Returns:
-            The resulting ``dict[str, list[str]]``.
+            Source modules grouped by referenced declaration.
 
         Raises:
-            ValueError: If Missing consumer source.
+            ValueError: A required consumer source has no content.
 
         """
         reads: dict[str, list[str]] = defaultdict(list)
@@ -231,8 +253,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
                     continue
                 state = u.Cli.atomic_read_binary_file_state(
-                    path,
-                    required=True,
+                    path, required=True
                 ).unwrap()
                 if state.content is None:
                     message = f"Missing consumer source: {path}"
@@ -245,10 +266,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         return reads
 
     def _external_reference(self, path: Path, name: str, offset: int) -> bool:
-        """Ask Rope whether a consumer binds or may bind this declaration.
+        """Check consumer bindings with Rope.
 
         Returns:
-            The resulting ``bool``.
+            Whether a consumer binds or may bind this declaration.
 
         """
         if name not in self._external:
@@ -264,11 +285,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             project,
             name,
             binding,
-            options=m.Infra.OccurrenceFinderOptions(
-                imports=True,
-                in_hierarchy=True,
-                include_unsure=True,
-            ),
+            imports=True,
+            in_hierarchy=True,
+            include_unsure=True,
         )
         for source in self._external[name]:
             if source not in self._consumers:
@@ -314,10 +333,10 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
 
     @classmethod
     def _fixture_declaration(cls, node: ast.stmt) -> bool:
-        """Recognize declaration-only alias fixtures without runtime registration.
+        """Check alias fixtures for runtime registration.
 
         Returns:
-            The resulting ``bool``.
+            Whether the statement consists entirely of eligible declarations.
 
         """
         if isinstance(node, ast.ClassDef):
@@ -332,8 +351,11 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                 and all(cls._fixture_declaration(item) for item in node.body)
             )
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            unnamed = not node.name.startswith(("test", "pytest_", "__"))
-            return unnamed and cls._eligible(node)
+            return not node.name.startswith((
+                "test",
+                "pytest_",
+                "__",
+            )) and cls._eligible(node)
         return isinstance(node, (ast.TypeAlias, ast.Import, ast.ImportFrom)) or (
             isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
         )
@@ -358,8 +380,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
                     and node.end_lineno
                     and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                 ):
-                    span = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span
-                    first, _ = span(node)
+                    first, _ = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span(
+                        node
+                    )
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (first, node.end_lineno, name)
@@ -426,7 +449,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         """Collect structural interface and dynamic dispatch names in a Rope module.
 
         Returns:
-            The resulting ``frozenset[str]``.
+            Names reserved by contracts and command dispatch.
 
         """
         contracts: set[str] = set()
@@ -467,11 +490,9 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         self._suites[path].extend(
             node
             for node in tree.body
-            if (
-                isinstance(node, ast.ClassDef)
-                and node.bases
-                and self._derived_members(module, node)
-            )
+            if isinstance(node, ast.ClassDef)
+            and node.bases
+            and self._derived_members(module, node)
         )
         finder = u.Infra.word_finder(module.source_code)
         for owner in (tree, *self._suites[path]):
@@ -614,6 +635,14 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
         for caller, position in self._dispatch.get(name, ()):
             self._public.add(key)
             self._link(key, caller, position)
+        self._classify_hits(key, hits)
+
+    def _classify_hits(
+        self, key: tuple[Path, int], hits: tuple[p.Infra.RopeLocation, ...]
+    ) -> None:
+        """Separate confirmed references by their owning scopes."""
+        path, _ = key
+        name, offset, _ = self._definitions[key]
         module = self._module(path)
         owner = module.get_scope().get_inner_scope_for_offset(offset).parent
         local: list[p.Infra.RopeLocation] = []
@@ -809,10 +838,8 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             resource,
             offset,
             resources=resources,
-            options=m.Infra.OccurrenceSearchOptions(
-                in_hierarchy=True,
-                unsure=True,
-            ),
+            in_hierarchy=True,
+            unsure=True,
         )
         if not any(hit.resource == resource and hit.offset == offset for hit in hits):
             return ()
