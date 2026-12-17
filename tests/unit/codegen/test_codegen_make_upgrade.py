@@ -23,8 +23,8 @@ pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 _LOCK_PROBE_SECONDS = 5.0
 
 
-class TestsFlextInfraCodegenMakeUpgrade:
-    """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
+class TestsFlextInfraMakePreview:
+    """Prove that help and preview modes leave provisioning untouched."""
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -115,6 +115,10 @@ class TestsFlextInfraCodegenMakeUpgrade:
                     {path: path.lstat().st_mtime_ns for path in tmp_path.rglob("*")},
                     eq=before,
                 )
+
+
+class TestsFlextInfraCodegenMakeUpgrade:
+    """Prove only ``upg`` resolves locks and setup preserves native lock inputs."""
 
     @staticmethod
     def _provision_environment(

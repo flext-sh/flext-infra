@@ -450,7 +450,8 @@ endif
 override FLEXT_INFRA_PYTHON := $(RUNTIME_PYTHON)
 override UV_PROJECT_ENVIRONMENT := $(RUNTIME_VENV)
 override VIRTUAL_ENV := $(RUNTIME_VENV)
-override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)
+override MISE_BIN := $(MISE_DATA_ROOT)/{{ toolchain.mise_bootstrap_binary.rsplit("/", 1)[0] }}
+override PATH := $(RUNTIME_BIN):$(MISE_BIN):$(SANITIZED_CALLER_PATH)
 unexport UV {{ make.native_environment_unset | join(" ") }}
 # Native tool invocations run without the same caller-owned variables.
 override NATIVE_ENV_UNSET := env{% for variable in make.native_environment_unset %} -u {{ variable }}{% endfor %}
@@ -846,6 +847,9 @@ _builtin_require_environment: _builtin_require_interpreter
 # Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
+ifneq ($(strip $(UPG_PACKAGES)),)
+	@test -s "$(PROJECT_ROOT)/{{ mise_lock_filename }}" || { printf 'ERROR: targeted upgrade requires {{ mise_lock_filename }}; run make upg\n' >&2; exit 2; }
+endif
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \

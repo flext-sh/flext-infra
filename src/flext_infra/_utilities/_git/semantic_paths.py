@@ -52,8 +52,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         index = listing.value
         if not u.Cli.process_succeeded(index.outcome) or index.stderr.strip():
             return result.fail(
-                "git ls-files inventory failed "
-                f"(exit {index.outcome.raw_return_code}): "
+                f"git ls-files inventory failed (exit "
+                f"{index.outcome.raw_return_code}): "
                 f"{index.stderr.strip() or index.stdout.strip()}"
             )
         try:
@@ -83,7 +83,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             request,
         )
         if classified.failure:
-            return result.from_failure(classified)
+            return r[frozenset[str]].from_failure(classified)
         grep = classified.value
         outcome = grep.outcome
         if (
@@ -97,7 +97,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 f"(exit {outcome.raw_return_code}): "
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
-        return result.ok((entries, frozenset(grep.stdout.split("\0")) - {""}))
+        return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})
 
     @classmethod
     def git_capture_index_file(

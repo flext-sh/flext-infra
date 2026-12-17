@@ -170,7 +170,11 @@ class FlextInfraUtilitiesSemanticDelegations(
             msg = "wrapper retirement has no native resource"
             raise ValueError(msg)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, wrapper.name, binding, imports=False
+            project,
+            wrapper.name,
+            binding,
+            imports=False,
+            in_hierarchy=False,
         )
         if any(
             not occurrence.is_defined()
@@ -186,7 +190,11 @@ class FlextInfraUtilitiesSemanticDelegations(
             msg = "wrapper retirement lost its native declaring owner"
             raise ValueError(msg)
         owner_finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, owner.name, owner_binding, imports=False
+            project,
+            owner.name,
+            owner_binding,
+            imports=False,
+            in_hierarchy=False,
         )
         # A carrier outside the class can dynamically select this still-shipped
         # factory. Leave it intact unless the existing retirement proof is admissible.

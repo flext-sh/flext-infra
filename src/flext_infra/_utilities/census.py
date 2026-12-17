@@ -130,6 +130,24 @@ class FlextInfraUtilitiesRefactorCensus:
         }
 
     @staticmethod
+    def _assertion_call(call: ast.Call) -> bool:
+        """Tell whether one call is a single-argument ``tm`` assertion.
+
+        Returns:
+            Whether the call is ``tm.ok``/``fail``/``that`` with constant keywords.
+
+        """
+        if (
+            not isinstance(call.func, ast.Attribute)
+            or not isinstance(call.func.value, ast.Name)
+            or call.func.value.id != "tm"
+            or call.func.attr not in {"ok", "fail", "that"}
+            or len(call.args) != 1
+        ):
+            return False
+        return all(isinstance(item.value, ast.Constant) for item in call.keywords)
+
+    @staticmethod
     def retirable_test_target(node: ast.stmt) -> str:
         """Select single-purpose cases without discarding independent assertions.
 
@@ -145,10 +163,34 @@ class FlextInfraUtilitiesRefactorCensus:
             return ""
         if len(body) > 1:
             return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
-        statement = body[0]
+        return FlextInfraUtilitiesRefactorCensus._direct_test_target(body[0])
+
+    @staticmethod
+    def _direct_test_target(statement: ast.stmt) -> str:
+        """Inspect a single test expression.
+
+        Returns:
+            The operation under test, or an empty name for ambiguous expressions.
+
+        """
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
+        observed = FlextInfraUtilitiesRefactorCensus._observed_value(value)
+        return (
+            FlextInfraUtilitiesRefactorCensus._call_target(observed)
+            if isinstance(observed, ast.Call)
+            else ""
+        )
+
+    @staticmethod
+    def _observed_value(value: ast.expr) -> ast.expr:
+        """Unwrap awaits, negation and constant comparisons to their subject.
+
+        Returns:
+            The innermost observed expression.
+
+        """
         while True:
             match value:
                 case ast.Await(value=inner) | ast.UnaryOp(op=ast.Not(), operand=inner):
@@ -223,9 +265,7 @@ class FlextInfraUtilitiesRefactorCensus:
             for item in body[index:]
         ):
             return ""
-        if isinstance(call.func, ast.Name):
-            return call.func.id
-        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
+        return FlextInfraUtilitiesRefactorCensus._call_target(call)
 
     @staticmethod
     def _checks_result(statement: ast.stmt, name: str) -> bool:

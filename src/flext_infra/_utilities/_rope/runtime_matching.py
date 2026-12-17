@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import ClassVar
+from typing import ClassVar, Unpack
 
 from flext_infra import m, p, t
 from flext_infra._utilities._rope import (
@@ -269,6 +269,10 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             "rope.refactor.occurrences",
             "create_finder",
         )
+
+        def include_occurrence(_: t.Infra.RopeOccurrence) -> bool:
+            return True
+
         finder = create_finder(
             rope_project,
             name,

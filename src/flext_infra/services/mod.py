@@ -485,6 +485,7 @@ class FlextInfraModHandlers:
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
+        max_passes: int,
         rope: p.Infra.RopeWorkspaceDsl,
         convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
@@ -602,6 +603,7 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
+            max_passes=int(apply),
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
             convergence=convergence,
@@ -721,6 +723,7 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
+                max_passes=owner.max_passes if request.apply else 0,
                 rope=rope,
                 convergence=m.Infra.ModConvergenceRequest(
                     apply=request.apply,
@@ -821,9 +824,7 @@ class FlextInfraModHandlers:
         if selector is None:
             message = "selected-rule execution requires a rule identity"
             raise ValueError(message)
-        validated = FlextInfraCodemodSemanticApply.validate_consumer_roots(
-            request.consumer_roots
-        )
+        validated = u.Infra.validate_consumer_roots(request.consumer_roots)
         if validated.failure:
             return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)

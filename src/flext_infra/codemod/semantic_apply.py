@@ -20,7 +20,7 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
@@ -1369,7 +1369,7 @@ class FlextInfraCodemodSemanticApply(
 
         """
         outcome = r[tuple[Path, ...]]
-        validated = cls.validate_consumer_roots(consumer_roots)
+        validated = u.Infra.validate_consumer_roots(consumer_roots)
         if validated.failure:
             return outcome.from_failure(validated)
         workspace, *members = u.Infra.import_project_roots(root)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
+from typing import Unpack
 
 from flext_cli import u
 from typing_extensions import TypeForm

@@ -316,7 +316,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             m.Field(description="Qualified module name under inventory"),
         ]
         provider: Annotated[
-            t.Port[p.Infra.RopeSourceModule],
+            t.Port[p.Infra.RopePyModule],
             m.Field(description="Native provider elected for the captured source"),
         ]
         package: Annotated[
