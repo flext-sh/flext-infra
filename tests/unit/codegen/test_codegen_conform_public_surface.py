@@ -475,15 +475,10 @@ class TestsFlextInfraCodegenConformPublicSurface:
         )
         u.Tests.write_project_beads_config(root, root_repository.name)
         member_root = root / member.path
-        beads = tm.not_none(workspace.beads)
         u.Tests.WorktreeFixture.initialize_governed_project(
             member_root,
             member.distribution,
-            beads=u.Tests.BeadsIdentity(
-                workspace=beads.workspace,
-                database=beads.database,
-                issue_prefix=beads.issue_prefix,
-            ),
+            beads=u.Tests.beads_project(root_repository.name),
         )
         u.Tests.WorktreeFixture.attach_submodule(
             root,

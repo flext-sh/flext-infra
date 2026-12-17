@@ -290,10 +290,6 @@ class FlextInfraModelsConfigTemplates:
                 ),
             ),
         ] = False
-        requires_beads: Annotated[
-            bool,
-            m.Field(description="Whether the projection requires Beads participation"),
-        ] = False
         requires_package: Annotated[
             bool,
             m.Field(
@@ -562,8 +558,6 @@ class FlextInfraModelsConfigTemplates:
                 for dependency in declaration.requires_artifacts:
                     required = self.catalog[dependency]
                     unavailable_capability = (
-                        required.requires_beads and not declaration.requires_beads
-                    ) or (
                         required.requires_release_protocol
                         and not declaration.requires_release_protocol
                     )

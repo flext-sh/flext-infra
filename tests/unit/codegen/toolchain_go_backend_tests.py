@@ -44,7 +44,6 @@ class TestsFlextInfraToolchainGoBackend:
 
         tm.that(toolchain.tool_versions["go"], eq=version)
         tm.that(config.Infra.codegen.toolchain.tool_versions, lacks="go")
-        tm.that(toolchain.beads, eq=config.Infra.codegen.toolchain.beads)
         tm.that(toolchain.tools[:-1], eq=config.Infra.codegen.toolchain.tools)
         rendered = tm.ok(
             u.Cli.template_render(
