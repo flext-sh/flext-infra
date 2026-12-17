@@ -105,6 +105,13 @@ class FlextInfraGatesPyrefly(FlextInfraGates):
             "-m",
             c.Infra.PYREFLY,
             c.Infra.CHECK,
+            c.Infra.PYREFLY_THREADS_FLAG,
+            str(
+                u.Infra.pool_width(
+                    config.Infra.codegen.make.scan_threads,
+                    remaining=ctx.parallel_share,
+                )
+            ),
             *target_args,
             *(() if self._source_roots else ("--config", c.PYPROJECT_FILENAME)),
             *(
