@@ -17,7 +17,10 @@ from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
+from flext_infra._utilities import (
+    FlextInfraUtilitiesNativeTooling,
+    FlextInfraUtilitiesWorkspaceManifest,
+)
 from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
 
@@ -276,16 +279,15 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        try:
-            loaded = u.Cli.config_decode(
-                u.json_mapping_adapter().validate_python(repository),
-                m.Infra.RepositoryDeltaSpec,
-            )
-        except m.ValidationError as exc:
-            return result_type.fail(str(exc))
+        loaded = FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
+            repository,
+            f"{repository_root} repository declaration",
+        )
+        if loaded.failure:
+            return result_type.from_failure(loaded)
         return result_type.ok(
             m.Infra.RepositoryDeclarationInputs(
-                spec=loaded,
+                spec=m.Infra.RepositoryDeltaSpec.model_validate(loaded.value),
                 kind=detected.value,
                 sources=document.value.sources,
             ),

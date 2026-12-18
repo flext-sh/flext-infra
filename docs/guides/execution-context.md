@@ -5049,11 +5049,13 @@ and module-identity change still fails the move.
 ### Lazy Initializer Ownership and Transaction Failure Recovery
 
 When `Infra.codegen.repository.project.namespace_scan_dirs` is nonempty, lazy
-initializers belong to those roots, the standard `Infra.source_scan.roots` and
-declared repository namespace packages. The namespace roots stay implicit.
-Elsewhere the planner removes only marked generated initializers and preserves
-authored files. An absent or empty list keeps all indexed roots eligible.
-Rope still indexes scripts in data directories for analysis.
+initializers and Ruff's `known-first-party` folders belong to those roots, the
+standard `Infra.source_scan.roots` and declared repository namespace packages;
+`u.Infra.declared_namespace_roots` is the single owner of that admission. The
+namespace roots stay implicit. Elsewhere the planner removes only marked
+generated initializers and preserves authored files. An absent or empty list
+keeps all indexed roots eligible. Rope still indexes scripts in data
+directories for analysis, and the gates still lint them.
 
 Lazy initializer planning publishes only explicit exports of a package's direct
 declaring modules. A child's `__all__` never adds symbols to an ancestor

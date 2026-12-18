@@ -315,6 +315,10 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             t.NonEmptyStr,
             m.Field(description="Qualified module name under inventory"),
         ]
+        # Why: the elected provider is the native Rope module, already proved by
+        # RopeRuntimeTypes.source_module at the boundary. The Protocol carries a
+        # pycore member the native object does not declare, so nominal validation
+        # would reject the object the runtime just admitted.
         provider: Annotated[
             t.Port[p.Infra.RopePyModule],
             m.Field(description="Native provider elected for the captured source"),
