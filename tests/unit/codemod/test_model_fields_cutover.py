@@ -222,12 +222,7 @@ class TestsFlextInfraModelFieldsCutover:
             "    state: p.Cli.AtomicFileState\n"
             "def consume(state: p.Cli.AtomicFileState) -> p.Cli.AtomicFileState:\n"
             "    return state\n"
-            "class State:\n"
-            "    path = Path('.')\n"
-            "    content = None\n"
-            "    device = None\n"
-            "    inode = None\n"
-            "value = State()\n"
+            "value = m.Cli.AtomicFileState(path=Path('.'))\n"
             "payload = Payload(state=value, states=(value,), optional=value)\n"
             "assert payload.state is value and payload.states == (value,)\n"
         )
