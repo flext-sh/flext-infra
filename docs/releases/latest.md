@@ -1,8 +1,8 @@
-# Release v0.12.17
+# Release v0.12.18
 
 ## Scope
 
-- Release version: 0.12.17
+- Release version: 0.12.18
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- chore(wip): adopt flext-infra member tip in the lane (#3323)
+- chore(release): v0.12.17 (#3320)
 - fix(config): admitir placeholder\_patterns como documento JSON no DocsAuditPolicySpec
   (#3319)
 - chore(release): v0.12.16 (#3318)
