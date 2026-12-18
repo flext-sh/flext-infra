@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(infra): compare checkpoint remote endpoints by repository identity (#3328)
 - perf(infra): index one package directory once for every publication lookup (#3326)
 - chore(release): v0.12.18 (#3325)
 - chore(wip): flext-udurb work-in-progress save (#3321)
