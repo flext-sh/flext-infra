@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import hashlib
 from collections.abc import Mapping, MutableMapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
@@ -47,6 +48,18 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     _scan_lookups = 0
     _scan_files = 0
     _scan_providers = 0
+    # One pass's parsed source facts per file: another symbol's lookup reuses
+    # the public exports and binding kinds instead of parsing the file again.
+    # The source digest makes a changed file a miss; the scan summary clears
+    # the memo so no pass reads another pass's sources.
+    _scan_parsed: ClassVar[MutableMapping[Path, tuple[str, frozenset[str]]]] = {}
+    # Binding kinds the publication lookup may elect as a provider.
+    _PUBLISHED_DECLARATION_KINDS: ClassVar[frozenset[str]] = frozenset({
+        "class",
+        "function",
+        "async-function",
+        "import-from",
+    })
 
     @staticmethod
     def codemod_progress(message: str, due: float = 0) -> float:
@@ -77,6 +90,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_consumers.clear()
         cls._scan_files = 0
         cls._scan_providers = 0
+        cls._scan_parsed.clear()
 
     @classmethod
     def family_letter(cls, namespace_dir: Path, file_path: Path) -> str | None:
@@ -157,9 +171,6 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if directory is None:
             return None
         candidates: MutableMapping[str, str] = {}
-        declared_sources = (
-            FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources
-        )
         cls._scan_lookups += 1
         cls._scan_consumers.add(scope.file_path)
         for source_path in sorted(
@@ -189,38 +200,16 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 if sources is None
                 else sources[source_path]
             )
-            with (
-                nullcontext(source_project)
-                if source_project.source_query(source_path, "isfile")
-                and source_project.source_text(source_path) == source
-                else source_project.source_view(
-                    declared_files=declared_sources(
-                        Path(source_project.root.real_path),
-                        (),
-                        {source_path: source},
-                        source_project=source_project,
-                    ),
-                    additional_source_folders=None,
+            digest = hashlib.sha256(source.encode(c.DEFAULT_ENCODING)).hexdigest()
+            parsed = cls._scan_parsed.get(source_path)
+            if parsed is None or parsed[0] != digest:
+                parsed = (
+                    digest,
+                    cls._parsed_source(source_project, source_path, source),
                 )
-            ) as bound_project:
-                native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-                    bound_project.get_pymodule(
-                        FlextInfraUtilitiesRopeRuntime.file_resource_at(
-                            bound_project, source_path
-                        ),
-                        force_errors=True,
-                    )
-                )
-                exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
-                    native
-                )
-            if name not in exports:
-                continue
-            declaration = cls._module_bindings(native.get_ast()).get(name)
-            if not isinstance(
-                declaration,
-                ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef | ast.ImportFrom,
-            ):
+                cls._scan_parsed[source_path] = parsed
+            _digest, providers = parsed
+            if name not in providers:
                 continue
             relative = source_path.relative_to(directory)
             owner = ".".join((module, *relative.parent.parts))
@@ -254,6 +243,77 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             raise ValueError(msg)
         return next(iter(candidates.values()), None)
+
+    @classmethod
+    def _parsed_source(
+        cls,
+        source_project: p.Infra.RopeProject,
+        source_path: Path,
+        source: str,
+    ) -> frozenset[str]:
+        """Read the names one source can publish as a provider natively.
+
+        A name is publishable when the package exports it and its binding is a
+        class, function or import-from declaration. That set is the only fact
+        the publication lookup needs from the module, so it is retained
+        instead of the tree: a later lookup for another symbol reuses it
+        through the scan memo.
+
+        Returns:
+            The exported names whose binding publishes a declaration.
+
+        """
+        with (
+            nullcontext(source_project)
+            if source_project.source_query(source_path, "isfile")
+            and source_project.source_text(source_path) == source
+            else source_project.source_view(
+                declared_files=FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
+                    Path(source_project.root.real_path),
+                    (),
+                    {source_path: source},
+                    source_project=source_project,
+                ),
+                additional_source_folders=None,
+            )
+        ) as bound_project:
+            native = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                bound_project.get_pymodule(
+                    FlextInfraUtilitiesRopeRuntime.file_resource_at(
+                        bound_project, source_path
+                    ),
+                    force_errors=True,
+                )
+            )
+            exports = FlextInfraUtilitiesRopeAnalysis.public_export_names_source(native)
+            bindings = cls._module_bindings(native.get_ast())
+        return frozenset(
+            name
+            for name in exports
+            if name in bindings
+            and cls._declaration_kind(bindings[name])
+            in cls._PUBLISHED_DECLARATION_KINDS
+        )
+
+    @staticmethod
+    def _declaration_kind(declaration: ast.stmt) -> str:
+        """Classify one module binding by the declaration it publishes.
+
+        Returns:
+            The kind name; ``other`` for a binding the lookup never publishes.
+
+        """
+        match declaration:
+            case ast.ClassDef():
+                return "class"
+            case ast.FunctionDef():
+                return "function"
+            case ast.AsyncFunctionDef():
+                return "async-function"
+            case ast.ImportFrom():
+                return "import-from"
+            case _:
+                return "other"
 
     @classmethod
     def _declared_ancestors(
