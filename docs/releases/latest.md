@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- docs(infra): mark the tests-staticmethod sed entry as superseded (#3332)
 - fix(infra): canonicalize own-package import aliases inside the fixed point (#3331)
 - refactor(infra): declare settings configuration through the FLEXT typings owner
   (#3330)
