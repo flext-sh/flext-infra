@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import operator
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from functools import cache
@@ -17,6 +16,7 @@ from typing import ClassVar
 
 from flext_cli import u
 from packaging.utils import canonicalize_name
+from rope.base import ast
 
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (

@@ -9,7 +9,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import collections.abc as _collections_abc
 import copy
 import operator
@@ -24,7 +23,7 @@ from pathlib import Path
 from typing import ClassVar, cast, is_protocol, override
 
 from flext_cli import u
-from rope.base import exceptions as rope_exceptions
+from rope.base import ast, exceptions as rope_exceptions
 
 from flext_infra import c, config, m, p, r, t
 from flext_infra._utilities import (

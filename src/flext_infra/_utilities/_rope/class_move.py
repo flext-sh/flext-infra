@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import hashlib
 import keyword
 import re
@@ -16,6 +15,7 @@ from types import MappingProxyType
 from typing import Final
 
 from flext_cli import u
+from rope.base import ast
 
 from flext_infra import c, m, p, r, t
 from flext_infra._utilities import (

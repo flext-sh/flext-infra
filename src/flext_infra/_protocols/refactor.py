@@ -8,7 +8,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections import defaultdict
 from collections.abc import (
     Mapping,
@@ -21,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from flext_cli import FlextCliProtocols
+from rope.base import ast
 
 from flext_infra._protocols import FlextInfraProtocolsBase, FlextInfraProtocolsMixins
 from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenTransaction

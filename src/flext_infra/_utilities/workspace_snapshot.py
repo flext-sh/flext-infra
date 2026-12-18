@@ -12,7 +12,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import hashlib
 from collections.abc import Generator, Mapping, MutableMapping, Sequence
 from contextlib import ExitStack, contextmanager
@@ -21,6 +20,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
+from rope.base import ast
 
 from flext_infra import c, config, e, m, p, t
 from flext_infra._utilities import (

@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import builtins
 import hashlib
 import types as python_types
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from flext_cli import u
+from rope.base import ast
 
 from flext_infra import c, m, p, r, t
 from flext_infra._models import FlextInfraModelsTransformers

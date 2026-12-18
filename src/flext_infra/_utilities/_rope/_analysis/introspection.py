@@ -6,10 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import operator
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING, ClassVar
+
+from rope.base import ast
 
 from flext_infra import c, m
 from flext_infra._utilities import FlextInfraUtilitiesDiscovery

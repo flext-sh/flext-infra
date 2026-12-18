@@ -6,13 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 import importlib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
+from rope.base import ast
 
 from flext_infra import c, p, r, t
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
