@@ -1,8 +1,8 @@
-# Release v0.12.16
+# Release v0.12.17
 
 ## Scope
 
-- Release version: 0.12.16
+- Release version: 0.12.17
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,9 @@
 
 ## Pull requests since last release
 
+- fix(config): admitir placeholder\_patterns como documento JSON no DocsAuditPolicySpec
+  (#3319)
+- chore(release): v0.12.16 (#3318)
 - fix: make the unit suite green at its owners (#3317)
 - fix(codegen): restore declared namespace roots for lazy-init and first-party (#3316)
 - chore(release): v0.12.15 (#3315)
