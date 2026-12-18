@@ -766,6 +766,39 @@ class FlextInfraUtilitiesImportLawNormalization(
         return tuple(evidence)
 
     @classmethod
+    def _import_law_unalias_candidate(
+        cls,
+        state: p.Infra.ImportLawPass,
+        source: str,
+        rope_project: p.Infra.RopeProject | None,
+    ) -> p.Result[str]:
+        """Canonicalize own-package import aliases on the current candidate.
+
+        The alias rewrite runs on every pass, not only on the initial text: a
+        pass that made an import absolute exposes it to the own-package
+        unalias, and the fixed point must include that effect.
+
+        Returns:
+            The candidate with its own-package aliases resolved, the unchanged
+            candidate, or the first typed refusal.
+
+        """
+        if rope_project is None:
+            return r[str].ok(value=source)
+        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            state.scope.namespace_dir,
+            project_root=state.scope.project_root,
+            source_project=rope_project,
+        )
+        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(
+            rope_project, state.scope.file_path
+        )
+        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
+        return FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
+            native, package=namespace, source=source
+        )
+
+    @classmethod
     def _import_law_one_pass(
         cls,
         state: p.Infra.ImportLawPass,
@@ -787,6 +820,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             first rewrite propagates unchanged.
 
         """
+        canonical = cls._import_law_unalias_candidate(state, source, rope_project)
+        if canonical.failure or canonical.value != source:
+            return canonical
         repaired = cls._import_law_own_family_candidate(
             state, source, member_resolver=member_resolver
         )
