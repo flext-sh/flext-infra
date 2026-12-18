@@ -73,7 +73,11 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 #       reports as uninitialized (leading `-`) and MOVES the clean ones it
 #       reports at another commit (leading `+`) to the recorded gitlink, so a
 #       new worktree or a merged tip needs no manual `git submodule update`.
-#       A member with tracked or untracked changes, or a detached HEAD that no
+#       A member whose HEAD already contains the recorded gitlink is ahead: it
+#       is lane work that `ai-hub wip pin` stages, so setup never moves it,
+#       dirty or not (a member committing its own change would otherwise
+#       deadlock on the guard). A behind member with tracked or untracked
+#       changes, or a detached HEAD that no
 #       ref contains, fails loud and is never touched: no work is discarded and
 #       a branch keeps its commits. No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
@@ -111,8 +115,12 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 		esac; \
 	done; \
 	IFS=' '; \
+	behind=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
+		recorded=$$(git --literal-pathspecs -C "$${root}" rev-parse ":$${path}"); \
+		if git -C "$${member}" merge-base --is-ancestor "$${recorded}" HEAD; then continue; fi; \
+		behind="$${behind} $${path}"; \
 		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
@@ -120,8 +128,8 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 			printf 'ERROR: governed member HEAD is on no ref; preserve it on a branch first: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 	done; \
-	if [ -n "$${moved}" ]; then \
-		set -- $${moved}; \
+	if [ -n "$${behind}" ]; then \
+		set -- $${behind}; \
 		GIT_TERMINAL_PROMPT=0 {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s "$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} * {{ submodule_timeout_seconds }} ))s" \
 			git --literal-pathspecs -C "$${root}" \
 			submodule update --checkout --jobs "{{ submodule_jobs }}" -- "$$@"; \

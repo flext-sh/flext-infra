@@ -951,9 +951,19 @@ Infra:
       # A project that opts into the pre-push stage runs them there too.
       # The commit hook runs them on the index tree and records their receipt
       # (ADR-038 decision 7, attestation amendment 2026-12-04).
+      # The commit hook runs the row only when the commit changes a file a test
+      # can consume: Python sources, structured config and fixtures, build
+      # inputs, or anything under a tests directory (Markdown fences run as
+      # tests only from there). A documentation-only commit changes no test
+      # outcome, and its cold-environment full run exceeded the hook budget
+      # (flext-3dt7z). Local, CI and pre-push contexts always run it.
       - identity: tests-primary
         verb: tests
         contexts: [ local, ci, pre_commit, pre_push ]
+        pre_commit_files:
+        - '\.(py|pyi|toml|ya?ml|json|jsonl|lock|mk|cfg|ini|sh|j2|ldif|txt|csv)$'
+        - '(^|/)Makefile$'
+        - '(^|/)tests/'
         requires:
         - { step: check-primary, contexts: [ local, ci, pre_commit, pre_push ] }
       - identity: check-complete

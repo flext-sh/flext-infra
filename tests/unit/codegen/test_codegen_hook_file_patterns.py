@@ -128,3 +128,32 @@ class TestsFlextInfraCodegenHookFilePatterns:
             tm.that(re.search(actual, path) is not None, eq=True)
         for path in non_matching_paths:
             tm.that(re.search(actual, path) is None, eq=True)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("path", "admitted"),
+        [
+            ("docs/plano/07-governanca.md", False),
+            ("README.md", False),
+            ("docs/architecture/adr/038-reproducible-setup-runtime.md", False),
+            ("src/flext_infra/module.py", True),
+            ("tests/unit/test_module.py", True),
+            ("tests/README.md", True),
+            ("config/settings.yaml", True),
+            ("pyproject.toml", True),
+            ("Makefile", True),
+            ("data/input/dump.ldif", True),
+        ],
+    )
+    def test_commit_hook_tests_row_skips_documentation_only_paths(
+        self,
+        path: str,
+        admitted: bool,
+    ) -> None:
+        """The declared tests row admits test-relevant paths, never prose docs."""
+        step = next(
+            step
+            for step in config.Infra.codegen.make.workflow
+            if step.identity == "tests-primary"
+        )
+        pattern = "|".join(step.pre_commit_files)
+        tm.that(re.search(pattern, path) is not None, eq=admitted)
