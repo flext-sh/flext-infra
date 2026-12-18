@@ -1670,6 +1670,12 @@ Infra:
       # wins); declare here only what the SSOT cannot express (file globs,
       # secrets, editor/OS noise).
       gitignore_sections:
+      # The ai-hub maintain TODO projection is generated into the checkout
+      # root from open Beads; edit Beads, never the file, so it stays untracked.
+      - name: "Generated: ai-hub TODO projection"
+        profiles: [ workspace, standalone ]
+        patterns:
+        - "/TODO.md"
       - name: "BLOCK EVERYTHING BY DEFAULT"
         profiles: [ workspace ]
         patterns:

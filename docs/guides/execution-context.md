@@ -6298,7 +6298,8 @@ For budgeted pytest operations, each selected project owns one absolute
 entrypoint clock across collection and execution. Workspace dispatch starts a
 new clock for each member, so earlier suites do not consume a later member's
 budget. The typed tooling policy owns the values: `ordinary-timeout-seconds`
-(2 s) measures the test call, `slow-timeout-seconds` (20 s) applies to `slow`
+(2 s by default; a project with I/O-heavy items declares its own value up to
+the 30 s ceiling) measures the test call, `slow-timeout-seconds` (20 s) applies to `slow`
 and the heavy capability markers, and `run-timeout-seconds` (240 s) is the
 per-project suite clock. Collection, session setup, fixture teardown and plugin
 bookkeeping belong to that deadline, which reserves its own shutdown time.
