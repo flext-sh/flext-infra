@@ -63,6 +63,20 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             tuple[Path, int], tuple[Mapping[Path, str] | None, tuple[Path, ...]]
         ]
     ] = {}
+    # One pass's publication index per package directory and source view: the
+    # directory is parsed once and each published name maps to its provider
+    # files, so a lookup reads only its own name instead of every candidate.
+    # The source view is retained for the same identity reason as above; the
+    # scan summary clears the memo.
+    _scan_index: ClassVar[
+        MutableMapping[
+            tuple[Path, int],
+            tuple[
+                Mapping[Path, str] | None,
+                Mapping[str, tuple[tuple[Path, str], ...]],
+            ],
+        ]
+    ] = {}
     # Binding kinds the publication lookup may elect as a provider.
     _PUBLISHED_DECLARATION_KINDS: ClassVar[frozenset[str]] = frozenset({
         "class",
@@ -102,6 +116,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_providers = 0
         cls._scan_parsed.clear()
         cls._scan_listings.clear()
+        cls._scan_index.clear()
 
     @classmethod
     def family_letter(cls, namespace_dir: Path, file_path: Path) -> str | None:
@@ -184,37 +199,10 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         candidates: MutableMapping[str, str] = {}
         cls._scan_lookups += 1
         cls._scan_consumers.add(scope.file_path)
-        for source_path in cls._candidate_paths(directory, sources):
-            cls._scan_files += 1
-            cls._scan_due = cls.codemod_progress(
-                f"import publication scan project={scope.project_root} "
-                f"consumers={len(cls._scan_consumers)} "
-                f"lookups={cls._scan_lookups} "
-                f"files-scanned={cls._scan_files} "
-                f"providers-found={cls._scan_providers} "
-                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
-                cls._scan_due,
-            )
-            if source_path.name == c.Infra.INIT_PY:
-                continue
-            source = (
-                source_path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[source_path]
-            )
-            digest = hashlib.sha256(source.encode(c.DEFAULT_ENCODING)).hexdigest()
-            parsed = cls._scan_parsed.get(source_path)
-            if parsed is None or parsed[0] != digest:
-                parsed = (
-                    digest,
-                    cls._parsed_source(source_project, source_path, source),
-                )
-                cls._scan_parsed[source_path] = parsed
-            _digest, providers = parsed
-            if name not in providers:
-                continue
-            relative = source_path.relative_to(directory)
-            owner = ".".join((module, *relative.parent.parts))
+        for source_path, suffix in cls._publication_scan_index(
+            directory, sources, source_project
+        ).get(name, ()):
+            owner = f"{module}.{suffix}" if suffix else module
             identity = cls._declaration_identity(
                 scope,
                 f"{owner}.{source_path.stem}",
@@ -276,6 +264,56 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         cls._scan_listings[key] = (sources, paths)
         return paths
+
+    @classmethod
+    def _publication_scan_index(
+        cls,
+        directory: Path,
+        sources: Mapping[Path, str] | None,
+        source_project: p.Infra.RopeProject,
+    ) -> Mapping[str, tuple[tuple[Path, str], ...]]:
+        """Index one directory once: each published name to its providers.
+
+        Returns:
+            Name to the (source path, owner suffix) pairs that publish it.
+
+        """
+        key = (directory, 0 if sources is None else id(sources))
+        cached = cls._scan_index.get(key)
+        if cached is not None and cached[0] is sources:
+            return cached[1]
+        index: dict[str, list[tuple[Path, str]]] = {}
+        for source_path in cls._candidate_paths(directory, sources):
+            cls._scan_files += 1
+            cls._scan_due = cls.codemod_progress(
+                f"import publication index project={directory} "
+                f"files={cls._scan_files} "
+                f"providers-found={cls._scan_providers} "
+                f"(heartbeat {settings.cli_process_heartbeat_seconds:g}s)",
+                cls._scan_due,
+            )
+            if source_path.name == c.Infra.INIT_PY:
+                continue
+            source = (
+                source_path.read_text(encoding=c.DEFAULT_ENCODING)
+                if sources is None
+                else sources[source_path]
+            )
+            digest = hashlib.sha256(source.encode(c.DEFAULT_ENCODING)).hexdigest()
+            parsed = cls._scan_parsed.get(source_path)
+            if parsed is None or parsed[0] != digest:
+                parsed = (
+                    digest,
+                    cls._parsed_source(source_project, source_path, source),
+                )
+                cls._scan_parsed[source_path] = parsed
+            relative = source_path.relative_to(directory).parent.as_posix()
+            suffix = "" if relative == "." else relative.replace("/", ".")
+            for published in parsed[1]:
+                index.setdefault(published, []).append((source_path, suffix))
+        frozen = {name: tuple(found) for name, found in index.items()}
+        cls._scan_index[key] = (sources, frozen)
+        return frozen
 
     @classmethod
     def _parsed_source(
