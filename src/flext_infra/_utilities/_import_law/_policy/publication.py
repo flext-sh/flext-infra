@@ -53,6 +53,16 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     # The source digest makes a changed file a miss; the scan summary clears
     # the memo so no pass reads another pass's sources.
     _scan_parsed: ClassVar[MutableMapping[Path, tuple[str, frozenset[str]]]] = {}
+    # One pass's candidate paths per package directory and source view: a
+    # lookup for another symbol reuses the same ordered tuple instead of
+    # walking the tree (or the whole source map) again. The source view is
+    # retained so its identity cannot be reused while cached; the scan
+    # summary clears the memo.
+    _scan_listings: ClassVar[
+        MutableMapping[
+            tuple[Path, int], tuple[Mapping[Path, str] | None, tuple[Path, ...]]
+        ]
+    ] = {}
     # Binding kinds the publication lookup may elect as a provider.
     _PUBLISHED_DECLARATION_KINDS: ClassVar[frozenset[str]] = frozenset({
         "class",
@@ -91,6 +101,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_files = 0
         cls._scan_providers = 0
         cls._scan_parsed.clear()
+        cls._scan_listings.clear()
 
     @classmethod
     def family_letter(cls, namespace_dir: Path, file_path: Path) -> str | None:
@@ -173,16 +184,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         candidates: MutableMapping[str, str] = {}
         cls._scan_lookups += 1
         cls._scan_consumers.add(scope.file_path)
-        for source_path in sorted(
-            directory.rglob("*.py")
-            if sources is None
-            else (
-                path
-                for path in sources
-                if path.is_relative_to(directory) and path.suffix == c.Infra.EXT_PYTHON
-            ),
-            key=lambda path: (len(path.parts), path),
-        ):
+        for source_path in cls._candidate_paths(directory, sources):
             cls._scan_files += 1
             cls._scan_due = cls.codemod_progress(
                 f"import publication scan project={scope.project_root} "
@@ -243,6 +245,37 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             raise ValueError(msg)
         return next(iter(candidates.values()), None)
+
+    @classmethod
+    def _candidate_paths(
+        cls, directory: Path, sources: Mapping[Path, str] | None
+    ) -> tuple[Path, ...]:
+        """Return one directory's candidate sources in scan order.
+
+        Returns:
+            The Python paths of the directory, sorted shallowest first, from
+            disk or from the source view.
+
+        """
+        key = (directory, 0 if sources is None else id(sources))
+        cached = cls._scan_listings.get(key)
+        if cached is not None and cached[0] is sources:
+            return cached[1]
+        paths = tuple(
+            sorted(
+                directory.rglob("*.py")
+                if sources is None
+                else (
+                    path
+                    for path in sources
+                    if path.is_relative_to(directory)
+                    and path.suffix == c.Infra.EXT_PYTHON
+                ),
+                key=lambda path: (len(path.parts), path),
+            )
+        )
+        cls._scan_listings[key] = (sources, paths)
+        return paths
 
     @classmethod
     def _parsed_source(

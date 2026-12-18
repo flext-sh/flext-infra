@@ -14,7 +14,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-from flext_infra import FlextInfraTestRunner
+import pytest
+
 from flext_infra._utilities import (
     FlextInfraUtilitiesPytestCollection,
     FlextInfraUtilitiesPytestConfigDependencies,
@@ -46,13 +47,13 @@ class FlextInfraUtilitiesPytestPlugin:
         FlextInfraUtilitiesPytestCollection.markdown_deselected(items)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(wrapper=True, specname="pytest_runtest_call")
+    @pytest.hookimpl(wrapper=True, specname="pytest_runtest_call")
     def pytest_markdown_module(item: t.Infra.TestRunner.Item) -> Generator[None]:
         """Scope the Markdown SDK's execution module around one test call."""
         yield from FlextInfraUtilitiesPytestCollection.markdown_module_scope(item)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(wrapper=True)
+    @pytest.hookimpl(wrapper=True)
     def pytest_runtest_call(item: t.Infra.TestRunner.Item) -> Generator[None]:
         """Observe the real Markdown runner without replacing its execution."""
         yield from FlextInfraUtilitiesPytestCollection.markdown_runtest_call(item)
@@ -63,7 +64,7 @@ class FlextInfraUtilitiesPytestPlugin:
         FlextInfraUtilitiesPytestCollection.collection_add_options(parser)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
+    @pytest.hookimpl(tryfirst=True)
     def pytest_configure(config: t.Infra.TestRunner.Config) -> None:
         """Record warnings once; Testmon keeps its native in-checkout default."""
         FlextInfraUtilitiesPytestCollection.collection_configure(config)
@@ -76,7 +77,7 @@ class FlextInfraUtilitiesPytestPlugin:
         )
 
     @classmethod
-    @FlextInfraTestRunner.nodes.hookimpl(tryfirst=True)
+    @pytest.hookimpl(tryfirst=True)
     def pytest_ignore_collect(
         cls,
         collection_path: Path,
@@ -93,7 +94,7 @@ class FlextInfraUtilitiesPytestPlugin:
         )
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(trylast=True)
+    @pytest.hookimpl(trylast=True)
     def pytest_collection_modifyitems(
         config: t.Infra.TestRunner.Config,
         items: list[t.Infra.TestRunner.Item],
@@ -102,13 +103,13 @@ class FlextInfraUtilitiesPytestPlugin:
         FlextInfraUtilitiesPytestCollection.collection_record_inventory(config, items)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(optionalhook=True)
+    @pytest.hookimpl(optionalhook=True)
     def pytest_configure_node(node: t.Infra.TestRunner.WorkerController) -> None:
         """Admit each actual native worker into this invocation's inventory."""
         FlextInfraUtilitiesPytestCollection.collection_configure_node(node)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(optionalhook=True)
+    @pytest.hookimpl(optionalhook=True)
     def pytest_xdist_node_collection_finished(
         node: t.Infra.TestRunner.WorkerController,
         ids: Sequence[str],
@@ -117,7 +118,7 @@ class FlextInfraUtilitiesPytestPlugin:
         FlextInfraUtilitiesPytestCollection.collection_node_finished(node, ids)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(optionalhook=True)
+    @pytest.hookimpl(optionalhook=True)
     def pytest_testnodedown(
         node: t.Infra.TestRunner.WorkerController,
         error: t.Infra.TestRunner.WorkerDownError,
@@ -126,7 +127,7 @@ class FlextInfraUtilitiesPytestPlugin:
         FlextInfraUtilitiesPytestCollection.collection_node_down(node, error)
 
     @staticmethod
-    @FlextInfraTestRunner.nodes.hookimpl(wrapper=True, tryfirst=True)
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_collection_finish(
         session: t.Infra.TestRunner.Session,
     ) -> Generator[None]:
