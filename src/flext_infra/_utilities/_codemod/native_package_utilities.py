@@ -340,24 +340,23 @@ class FlextInfraUtilitiesCodemodNativePackage:
     def _codemod_name_utils(snapshot: p.Infra.WorkspaceSnapshot) -> t.JsonDict:
         """Local utilities of the generated shapes: a binding and a free use.
 
-        The binding rule is the universal catalog's ``name-binding`` utility,
-        embedded because generated rules are staged outside its provider.
+        The binding rule is the shape owner's own guard: the universal
+        ast-grep catalog that published ``name-binding`` was exterminated with
+        the ast-grep codemod engine (``flext-we0yy``), and the generated rules
+        still need it embedded because they are staged outside any provider.
 
         Returns:
             The ``utils`` mapping every generated name shape carries.
 
         """
-        binding = FlextInfraUtilitiesCodemodRules.codemod_provider_utility_rule(
-            FlextInfraConfig.ssot_config_dir().parent / c.Infra.CODEMOD_CONFIG_RELPATH,
-            c.Infra.CODEMOD_NAME_BINDING_UTILITY,
-            snapshot=snapshot,
-        )
+        del snapshot
+        binding = FlextInfraUtilitiesCodemodNativePackage.codemod_name_binding_rule()
         outside_imports: list[t.JsonValue] = [
             {"not": {"inside": {"kind": kind, "stopBy": "end"}}}
             for kind in ("import_from_statement", "import_statement")
         ]
         return {
-            "binding": dict(binding),
+            "binding": binding,
             "local-binding": {
                 "all": [{"matches": "binding"}, *outside_imports],
             },
@@ -382,6 +381,156 @@ class FlextInfraUtilitiesCodemodNativePackage:
                     },
                 ]
             },
+        }
+
+    @staticmethod
+    def codemod_name_binding_rule() -> t.JsonDict:
+        """An identifier that binds a name in its module.
+
+        Covers an import, a class or function name, a parameter, an assignment
+        or loop target, a walrus name, an ``as`` target, a scope declaration, a
+        type parameter or a match capture. Every other occurrence of an
+        identifier is a use; the imported name of an aliased import
+        (``u`` in ``from flext_ldap import u as ul``) binds only its alias.
+
+        Returns:
+            The native ``name-binding`` utility rule.
+
+        """
+        declared_type_parameters: t.JsonDict = {
+            "kind": "type_parameter",
+            "any": [
+                {"inside": {"kind": "class_definition", "field": "type_parameters"}},
+                {
+                    "inside": {
+                        "kind": "function_definition",
+                        "field": "type_parameters",
+                    }
+                },
+                {
+                    "inside": {
+                        "kind": "generic_type",
+                        "inside": {
+                            "kind": "type",
+                            "inside": {"kind": "type_alias_statement", "field": "left"},
+                        },
+                    }
+                },
+            ],
+        }
+        sequence_target: t.JsonDict = {
+            "inside": {
+                "any": [
+                    {"kind": "pattern_list"},
+                    {"kind": "tuple_pattern"},
+                    {"kind": "list_pattern"},
+                ],
+                "stopBy": "end",
+            }
+        }
+        return {
+            "kind": "identifier",
+            "not": {
+                "inside": {
+                    "kind": "dotted_name",
+                    "inside": {"kind": "aliased_import", "field": "name"},
+                }
+            },
+            "any": [
+                {"inside": {"kind": kind, "stopBy": "end"}}
+                for kind in (
+                    "import_from_statement",
+                    "import_statement",
+                    "future_import_statement",
+                )
+            ]
+            + [
+                {"inside": {"kind": "class_definition", "field": "name"}},
+                {"inside": {"kind": "function_definition", "field": "name"}},
+                {"inside": {"kind": "parameters"}},
+                {"inside": {"kind": "lambda_parameters"}},
+                {"inside": {"kind": "typed_parameter"}},
+                {"inside": {"kind": "list_splat_pattern"}},
+                {"inside": {"kind": "dictionary_splat_pattern"}},
+                {"inside": {"kind": "default_parameter", "field": "name"}},
+                {"inside": {"kind": "typed_default_parameter", "field": "name"}},
+                {"inside": {"kind": "assignment", "field": "left"}},
+                {"inside": {"kind": "augmented_assignment", "field": "left"}},
+                {"inside": {"kind": "for_statement", "field": "left"}},
+                {"inside": {"kind": "for_in_clause", "field": "left"}},
+                {"inside": {"kind": "named_expression", "field": "name"}},
+                {"inside": {"kind": "as_pattern_target"}},
+                {"inside": {"kind": "global_statement"}},
+                {"inside": {"kind": "nonlocal_statement"}},
+                # Tree-sitter also calls the arguments in ``ClassVar[t.ConfigDict]``
+                # type_parameter. Only a declaration's own parameters bind names.
+                {
+                    "inside": {
+                        "kind": "type",
+                        "inside": declared_type_parameters,
+                    }
+                },
+                # In ``T: Bound`` only the first type binds; Bound remains a use.
+                {
+                    "inside": {
+                        "kind": "type",
+                        "not": {"follows": {"kind": "type", "stopBy": "end"}},
+                        "inside": {
+                            "kind": "constrained_type",
+                            "inside": {
+                                "kind": "type",
+                                "inside": declared_type_parameters,
+                            },
+                        },
+                    }
+                },
+                {
+                    "inside": {
+                        "kind": "type",
+                        "inside": {"kind": "type_alias_statement", "field": "left"},
+                    }
+                },
+                {
+                    "inside": {
+                        "kind": "generic_type",
+                        "inside": {
+                            "kind": "type",
+                            "inside": {
+                                "kind": "type_alias_statement",
+                                "field": "left",
+                            },
+                        },
+                    }
+                },
+                # A capture binds; a class reference or dotted value pattern
+                # only reads (``case m.Model(x)`` binds ``x``, never ``m``).
+                {
+                    "all": [
+                        {"inside": {"kind": "case_pattern", "stopBy": "end"}},
+                        {"not": {"inside": {"kind": "dotted_name", "regex": "\\."}}},
+                        {
+                            "not": {
+                                "inside": {
+                                    "kind": "dotted_name",
+                                    "inside": {"kind": "class_pattern"},
+                                }
+                            }
+                        },
+                    ]
+                },
+                {
+                    **sequence_target,
+                    "inside": {"kind": "assignment", "field": "left"},
+                },
+                {
+                    **sequence_target,
+                    "inside": {"kind": "for_statement", "field": "left"},
+                },
+                {
+                    **sequence_target,
+                    "inside": {"kind": "for_in_clause", "field": "left"},
+                },
+            ],
         }
 
     @staticmethod
@@ -486,6 +635,9 @@ class FlextInfraUtilitiesCodemodNativePackage:
             cls._codemod_family_binding_documents(
                 (snapshot, root), facts, families, upstreams
             )
+        )
+        documents.update(
+            cls._codemod_unpublished_letter_documents((snapshot, root), facts, families)
         )
         return documents
 
@@ -1079,6 +1231,72 @@ class FlextInfraUtilitiesCodemodNativePackage:
                 snapshot, facade_packages, facts.exports
             )
         )
+        return documents
+
+    @classmethod
+    def _codemod_unpublished_letter_documents(
+        cls,
+        context: tuple[p.Infra.WorkspaceSnapshot, Path],
+        facts: p.Infra.CodemodPackageExportsFacts,
+        families: Mapping[tuple[str, str], t.StrTuple],
+    ) -> Mapping[str, t.JsonMapping]:
+        """Remove a letter bound from a package whose ``__all__`` lacks it.
+
+        A letter bound from an origin that does not publish it raises
+        ``ImportError`` at runtime (for example ``from infra import m`` on an
+        implicit namespace root). The removal leaves the name unbound, so the
+        header law rebinds it from the package that declares it; a letter
+        without a unique declaring package is left to its owner, never guessed.
+
+        Returns:
+            The removal documents keyed by id.
+
+        """
+        snapshot, root = context
+        letters = frozenset(
+            letter
+            for letter in config.Infra.tooling.lazy_init.import_layer_order
+            if len(letter) == 1
+        )
+        resolvable = cls.codemod_header_resolvable_names(facts)
+        layer_zero = frozenset(cls.codemod_layer_zero_files(snapshot, root))
+        documents: dict[str, t.JsonMapping] = {}
+        for package, home in sorted(facts.directories.items()):
+            if c.Infra.DIR_TESTS in PurePosixPath(home).parts:
+                continue
+            published = cls._codemod_package_letters(facts, package)
+            unpublished = tuple(
+                letter
+                for letter in sorted(letters)
+                if letter not in published
+                and letter in resolvable
+                and resolvable[letter] != package
+            )
+            if not unpublished:
+                continue
+            exempt = sorted({
+                *(path for files in families.values() for path in files),
+                *layer_zero,
+            })
+            documents.update(
+                cls._codemod_origin_removal_documents(
+                    ("unpublished-origin", package),
+                    (
+                        (
+                            f"`{package}` does not publish "
+                            f"`{'`, `'.join(unpublished)}`: bind each letter from "
+                            "the package that declares it."
+                        ),
+                        ("ENFORCE-003", "ENFORCE-080"),
+                    ),
+                    (rf"^{re.escape(package)}$", f"^(?:{'|'.join(unpublished)})$"),
+                    (
+                        [cls._codemod_directory_glob(home)],
+                        cls._codemod_foreign_ignores(exempt),
+                    ),
+                    condition=None,
+                )
+            )
         return documents
 
     @staticmethod
