@@ -87,7 +87,7 @@ class FlextInfraModelsConfigContract(FlextInfraModelsMiseToolchain):
         """Complete rendered documentation policy accepted by the auditor."""
 
         placeholder_patterns: Annotated[
-            tuple[t.NonEmptyStr, ...],
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Regexes recognizing unfinished document markers"),
         ] = ()
 

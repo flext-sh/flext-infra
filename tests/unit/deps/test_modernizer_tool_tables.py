@@ -322,6 +322,51 @@ class TestsFlextInfraDepsModernizerToolTables:
         namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
         tm.that(namespaces, has="demo_app", lacks="demo_distribution")
 
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("roots", "expected"),
+        [((), {"audit", "tools"}), (("tools",), {"tools"})],
+    )
+    def test_first_party_follows_declared_namespace_roots(
+        tmp_path: Path,
+        roots: tuple[str, ...],
+        expected: set[str],
+    ) -> None:
+        """Declared namespace roots decide which top-level folders are first-party."""
+        project_dir = tmp_path / "project"
+        for folder in ("src/demo_app", "tools", "audit"):
+            (project_dir / folder).mkdir(parents=True)
+            (project_dir / folder / "owner.py").write_text(
+                '"""Owner."""\n', encoding="utf-8"
+            )
+        (project_dir / c.PYPROJECT_FILENAME).write_text(
+            '[project]\nname = "demo-app"\n',
+            encoding="utf-8",
+        )
+        declaration = u.Tests.project_spec("demo-app").model_copy(
+            update={"namespace_scan_dirs": roots}
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                project_dir / "config" / "codegen.yaml",
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": {
+                                "project": declaration.model_dump(mode="json"),
+                            }
+                        }
+                    }
+                },
+            )
+        )
+        u.Tests.initialize_git_repo(project_dir)
+
+        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+
+        tm.that(set(namespaces), eq={"demo_app", *expected})
+
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_tables_are_idempotent(self, tmp_path: Path) -> None:
         """A second application over the converged payload changes nothing."""

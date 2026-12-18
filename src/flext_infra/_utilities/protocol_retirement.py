@@ -79,6 +79,7 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             offset,
             resources=None,
             in_hierarchy=False,
+            unsure=False,
         ):
             if location.resource is None:
                 message = f"retired declaration occurrence has no module: {path}"

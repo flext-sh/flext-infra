@@ -56,12 +56,18 @@ class FlextInfraConstantsGit:
     "Exact commit selected for local signing during original gate capture."
     GATE_ATTESTATION_TAG_ROOT: ClassVar[str] = "attest/gates/v4"
     "Root of the signed per-tree gate attestation tags."
+    GATE_RECEIPT_SIGNATURE_NAMESPACE: ClassVar[str] = "flext-gate-receipt"
+    "ssh-keygen -Y namespace binding a signature to the gate-receipt protocol."
+    SSH_KEYGEN: ClassVar[str] = "ssh-keygen"
+    "Native OpenSSH executable that signs and verifies gate receipts."
     GATE_ATTESTATION_REQUIRED_GATES: ClassVar[t.StrTuple] = ("check",)
     "Gates a tree must prove by default (the check verb)."
     GATE_ATTESTATION_SIGNING_FORMAT: ClassVar[str] = "ssh"
-    "Only SSH signing is accepted for gate attestation tags."
+    "Only SSH signing is accepted for gate receipts."
     GIT_CONFIG_SIGNING_FORMAT: ClassVar[str] = "gpg.format"
     "Native Git setting selecting the signature format."
+    GIT_CONFIG_SIGNING_KEY: ClassVar[str] = "user.signingkey"
+    "Native Git setting naming the SSH signing key."
     GIT_CONFIG_ALLOWED_SIGNERS: ClassVar[str] = "gpg.ssh.allowedSignersFile"
     "Native Git setting naming the trusted SSH signers file."
 
@@ -83,9 +89,9 @@ class FlextInfraConstantsGit:
     GATE_CAPTURE_RESULT_FILENAME: ClassVar[str] = "capture-result.json"
     "Local original capture outcome, including causal issue details."
     GIT_SIGNING_CONFIGURATION_KEYS: ClassVar[t.StrTuple] = (
-        "gpg.format",
-        "user.signingkey",
-        "gpg.ssh.allowedSignersFile",
+        GIT_CONFIG_SIGNING_FORMAT,
+        GIT_CONFIG_SIGNING_KEY,
+        GIT_CONFIG_ALLOWED_SIGNERS,
     )
     "Native Git settings inspected by the bounded public signing identity query."
 

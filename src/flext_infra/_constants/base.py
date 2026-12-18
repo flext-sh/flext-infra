@@ -132,6 +132,10 @@ class FlextInfraConstantsBase(
     "Pyrefly project-excludes settings key."
     PYREFLY_PROJECT_EXCLUDES_FLAG: ClassVar[str] = "--project-excludes"
     "Pyrefly CLI flag carrying project excludes when explicit files are checked."
+    PYREFLY_THREADS_FLAG: ClassVar[str] = "--threads"
+    "Pyrefly CLI flag bounding its worker threads (native default 0 = every host core)."
+    PYREFLY_SINGLE_FILE_THREADS: ClassVar[int] = 1
+    "Pyrefly worker threads for a one-file check."
     SUB_CONFIG: ClassVar[str] = "sub-config"
     "Pyrefly path-scoped sub-config array key."
     SUB_CONFIG_MATCHES: ClassVar[str] = "matches"

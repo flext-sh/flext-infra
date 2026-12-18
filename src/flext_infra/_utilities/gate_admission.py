@@ -754,34 +754,23 @@ class FlextInfraUtilitiesGateAdmission:
         Raises:
             TimeoutError: If ``wait_seconds`` expires first; the message names
                 each holder's gate, pid, checkout and age.
-            RuntimeError: If the lease renewal failed or the ticket vanished.
 
         """
-        reclaimed, renewals = lease
         deadline = time.monotonic() + wait_seconds
         reported = ""
         while True:
             with cls._queue_lock(root):
-                if renewals or reclaimed.is_set() or not ticket.is_file():
-                    msg = (
-                        f"gate admission lease renewal failed: {renewals[0]}"
-                        if renewals
-                        else f"gate admission ticket {ticket.name} was reclaimed"
-                    )
-                    raise RuntimeError(msg) from (renewals[0] if renewals else None)
+                cls._verify_lease(ticket, *lease)
                 live = cls._sweep(root, own=ticket)
                 mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
                 holders, waiting = cls._class_queue(live.values(), kind)
                 capacity = cls._class_capacity(kind)
                 # Workspace conflicts read every holder, whatever its class.
-                admitted = tuple(
-                    record for record in live.values() if record.admitted_at
-                )
                 blocked = next(
                     (
                         record
-                        for record in admitted
+                        for record in cls._admitted_records(tuple(live.values()))
                         if cls._workspace_conflict(mine, record)
                     ),
                     None,
@@ -789,7 +778,11 @@ class FlextInfraUtilitiesGateAdmission:
                 eligible = (
                     len(holders) < capacity
                     and blocked is None
-                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
+                    and cls._may_pass_blocked_waiters(
+                        mine,
+                        waiting,
+                        cls._admitted_records(tuple(live.values())),
+                    )
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
@@ -826,6 +819,35 @@ class FlextInfraUtilitiesGateAdmission:
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
             time.sleep(config.Infra.gate_admission.poll_seconds)
+
+    @staticmethod
+    def _verify_lease(
+        ticket: Path, reclaimed: threading.Event, renewals: list[BaseException]
+    ) -> None:
+        """Require a live ticket under the queue lock.
+
+        Raises:
+            RuntimeError: Renewal failed or the ticket disappeared.
+
+        """
+        if renewals:
+            msg = f"gate admission lease renewal failed: {renewals[0]}"
+            raise RuntimeError(msg) from renewals[0]
+        if reclaimed.is_set() or not ticket.is_file():
+            msg = f"gate admission ticket {ticket.name} was reclaimed"
+            raise RuntimeError(msg)
+
+    @staticmethod
+    def _admitted_records(
+        records: Iterable[m.Infra.GateTicket],
+    ) -> tuple[m.Infra.GateTicket, ...]:
+        """Select the records already admitted in the scanned queue.
+
+        Returns:
+            The admitted tickets, in scan order.
+
+        """
+        return tuple(record for record in records if record.admitted_at)
 
     @classmethod
     def _grant(cls, ticket: Path, mine: m.Infra.GateTicket) -> m.Infra.GateTicket:

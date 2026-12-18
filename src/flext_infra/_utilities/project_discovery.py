@@ -619,8 +619,34 @@ class FlextInfraUtilitiesProjectDiscovery(
         if not parts or not cls.root_namespace(
             project_root, parts[0], source_project=source_project
         ):
-            return ""
+            return cls._declared_source_package(package_dir, source_project)
         return ".".join(parts[1:] if parts[0] == c.Infra.DEFAULT_SRC_DIR else parts)
+
+    @staticmethod
+    def _declared_source_package(
+        package_dir: Path,
+        source_project: p.Infra.RopeProject | None,
+    ) -> str:
+        """Name a directory under one of the project's declared source roots.
+
+        Returns:
+            The package path below the nearest declared source root, or "".
+
+        """
+        if source_project is None:
+            return ""
+        roots = tuple(
+            Path(folder.real_path)
+            for folder in (
+                *source_project.get_source_folders(),
+                *source_project.get_python_path_folders(),
+            )
+        )
+        matches = tuple(root for root in roots if package_dir.is_relative_to(root))
+        if not matches:
+            return ""
+        owner = max(matches, key=lambda path: len(path.parts))
+        return ".".join(package_dir.relative_to(owner).parts)
 
     @classmethod
     def discover_python_files(
