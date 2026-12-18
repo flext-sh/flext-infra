@@ -98,6 +98,41 @@ class TestsFlextInfraGitFetchWorktreeCheckpoint:
             u.Infra.git_verify_worktree_checkpoint_publication(recovered, publication)
         )
 
+    def test_an_equivalent_remote_spelling_keeps_the_checkpoint(
+        self, tmp_path: Path
+    ) -> None:
+        """The endpoint identity, not its spelling, is the publication contract."""
+        checkpoint, publication = self._published_checkpoint(tmp_path)
+        recovered = tm.ok(
+            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, publication)
+        )
+        aliased = m.Infra.GitWorktreeCheckpointPublication(
+            remote_name=publication.remote_name,
+            remote_url=f"file://{publication.remote_url}",
+            checkpoint_ref=publication.checkpoint_ref,
+            checkpoint_oid=publication.checkpoint_oid,
+        )
+        tm.ok(u.Infra.git_verify_worktree_checkpoint_publication(recovered, aliased))
+
+    def test_a_different_remote_still_refuses_the_checkpoint(
+        self, tmp_path: Path
+    ) -> None:
+        """An endpoint of another repository is a changed endpoint."""
+        checkpoint, publication = self._published_checkpoint(tmp_path)
+        recovered = tm.ok(
+            u.Infra.git_fetch_worktree_checkpoint(checkpoint.snapshot, publication)
+        )
+        other = m.Infra.GitWorktreeCheckpointPublication(
+            remote_name=publication.remote_name,
+            remote_url=f"{publication.remote_url}-other",
+            checkpoint_ref=publication.checkpoint_ref,
+            checkpoint_oid=publication.checkpoint_oid,
+        )
+        tm.fail(
+            u.Infra.git_verify_worktree_checkpoint_publication(recovered, other),
+            has="checkpoint remote endpoint changed",
+        )
+
     def test_remote_movement_during_fetch_returns_a_typed_refusal(
         self, tmp_path: Path
     ) -> None:
