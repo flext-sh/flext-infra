@@ -45,15 +45,43 @@ class TestsFlextInfraFacadesDeferHeavyCapabilities:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "letter", ["c", "t", "p", "m"]
     )
-    def test_facade_letter_loads_no_libcst(self, letter: str) -> None:
-        """A fresh import of one facade letter imports no libcst module."""
+    def test_facade_letter_loads_no_heavy_distribution(self, letter: str) -> None:
+        """A fresh import of one facade letter imports no heavy distribution."""
         script = (
             "import sys\n"
             f"from flext_infra import {letter}\n"
+            "heavy = {'libcst', 'rope', 'git', 'pytest', '_pytest', 'jsonschema'}\n"
             "print(sorted(name for name in sys.modules"
-            " if name.partition('.')[0] == 'libcst'))\n"
+            " if name.partition('.')[0] in heavy))\n"
         )
         tm.that(self._run(script), eq="[]\n")
+
+    def test_refactor_engine_lazy_entry_resolves_the_library_objects(self) -> None:
+        """First access loads the engine; aliases are the engine's own classes."""
+        script = (
+            "import sys\n"
+            "from flext_infra import t\n"
+            "before = 'rope' in sys.modules\n"
+            "from flext_infra import FlextInfraRefactorEngine\n"
+            "import rope.base.project\n"
+            "print(before,\n"
+            "      FlextInfraRefactorEngine.nodes is rope,\n"
+            "      t.Infra.RopeNativeProject.__value__"
+            " is rope.base.project.Project)\n"
+        )
+        tm.that(self._run(script), eq="False True True\n")
+
+    def test_test_runner_lazy_entry_resolves_the_library_objects(self) -> None:
+        """First access loads pytest; aliases are the runner's own classes."""
+        script = (
+            "import sys\n"
+            "from flext_infra import c, t\n"
+            "before = 'pytest' in sys.modules\n"
+            "import pytest\n"
+            "print(before, t.Infra.TestRunner.Item.__value__ is pytest.Item,\n"
+            "      hasattr(c.Infra, 'Pytest'), hasattr(t.Infra, 'Pytest'))\n"
+        )
+        tm.that(self._run(script), eq="False True False False\n")
 
     def test_utilities_facade_loads_no_testmon(self) -> None:
         """Composing u leaves Testmon to the recorder operation that reads it."""
