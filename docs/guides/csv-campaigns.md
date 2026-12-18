@@ -69,6 +69,12 @@ concurrent identity change rejects the complete text batch.
 
 ## Semantic Identity Migrations (`ast-grep` and `Rope`)
 
+For a Rope restructure rule, `variants` maps each additional pattern to its
+replacement. The planner applies the primary pair first, then the variants in
+declaration order against the proposed source. All pairs share the rule's
+scope, identity constraints and destination checks. Declare literal attribute
+names in separate pairs when migrating several methods on the same receiver.
+
 Python identity migrations are not Sed rules. Native ast-grep captures carry
 authenticated UTF-8 byte ranges; `resolved-symbol` binds that exact expression
 to the module and expression declared in `arg`, and `same-binding` proves the
