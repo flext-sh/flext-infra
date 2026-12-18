@@ -272,6 +272,30 @@ class FlextInfraUtilitiesGateAdmission:
 
     @classmethod
     @contextmanager
+    def gate_admitted_tests(
+        cls, verb: str, repository: Path, *, selection: bool
+    ) -> Generator[p.Infra.GateTicket | None]:
+        """Isolate explicit test selections from both admission classes.
+
+        Yields:
+            No ticket for a focused run, otherwise the ordinary gate ticket.
+
+        """
+        if selection and verb == config.Infra.codegen.make.admission.light_test_verb:
+            parent = os.environ.pop(c.Infra.GATE_ADMISSION_TICKET_ENV, None)
+            try:
+                yield None
+            finally:
+                if parent is not None:
+                    os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = parent
+            return
+        with cls.gate_admitted(
+            cls.gate_admission_commit_gate(verb), repository, None
+        ) as ticket:
+            yield ticket
+
+    @classmethod
+    @contextmanager
     def gate_admitted(
         cls,
         gate: str,
