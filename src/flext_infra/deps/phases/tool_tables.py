@@ -56,14 +56,18 @@ class FlextInfraToolTablesPhase:
             *FlextInfraToolTablesPhase._workspace_project_namespaces(
                 path, source_project=source_project
             ),
-            *(
-                namespace
-                for namespace in u.Infra.discover_python_dirs(
-                    path,
-                    workspace_excluded_top_dirs=frozenset(),
-                    source_project=source_project,
-                )
-                if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
+            *u.Infra.declared_namespace_roots(
+                path,
+                (
+                    namespace
+                    for namespace in u.Infra.discover_python_dirs(
+                        path,
+                        workspace_excluded_top_dirs=frozenset(),
+                        source_project=source_project,
+                    )
+                    if namespace != c.Infra.DEFAULT_SRC_DIR and namespace.isidentifier()
+                ),
+                source_project=source_project,
             ),
         })
 

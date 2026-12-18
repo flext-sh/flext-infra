@@ -728,7 +728,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule:
+        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopePyModule:
             """Native provider elected for the captured source."""
             ...
 

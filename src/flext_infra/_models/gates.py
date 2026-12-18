@@ -664,33 +664,21 @@ class FlextInfraModelsGates(FlextInfraModelsDuplication):
             m.Field(description="Actual capture or candidate eligibility failures"),
         ] = ()
 
-    class GateTreeAttestationVerifyRequest(m.ContractModel):
-        """Verify that signed v4 tags cover every required gate of one Git tree."""
+    class GateReceiptDocument(m.ContractModel):
+        """One clean gate receipt and its SSH signature over the receipt bytes."""
 
-        workspace: Annotated[str, m.Field(description="Git repository root")] = "."
-        expected_gates: Annotated[
-            Sequence[str],
-            m.Field(min_length=1, description="Gates whose proof the tree requires"),
-        ] = c.Infra.GATE_ATTESTATION_REQUIRED_GATES
-        revision: Annotated[
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate the receipt proves")]
+        receipt_digest: Annotated[
             t.NonEmptyStr,
-            m.Field(description="Revision whose tree must be attested"),
-        ] = "HEAD"
-
-        @m.model_validator(mode="after")
-        def _validate_expected_gates(self) -> Self:
-            if len(self.expected_gates) != len(set(self.expected_gates)):
-                msg = "expected attestation gates must be unique"
-                raise ValueError(msg)
-            return self
-
-    class GateTreeAttestationReport(m.ContractModel):
-        """Signed tags that together prove every required gate of one tree."""
-
-        tree_sha: Annotated[t.NonEmptyStr, m.Field(description="Attested Git tree")]
-        tags: Annotated[
-            Sequence[str],
-            m.Field(min_length=1, description="One proving tag per required gate"),
+            m.Field(description="SHA-256 hex digest of the exact receipt bytes"),
+        ]
+        receipt_base64: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Base64 of the exact receipt bytes that were signed"),
+        ]
+        signature: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Armored ssh-keygen -Y signature of the receipt"),
         ]
 
 

@@ -71,6 +71,7 @@ class TestsFlextInfraTestmonDbInspector:
             ).execute()
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_healthy_new_db_is_reported_created(tmp_path: Path) -> None:
         """A healthy database with no input digest is reported as created."""
         repository_root = tmp_path / "checkout"

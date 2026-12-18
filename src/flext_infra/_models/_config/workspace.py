@@ -262,11 +262,11 @@ class FlextInfraModelsConfigWorkspace:
             m.Field(description="Repository enables automatic CI matrix execution"),
         ] = False
         codegen: Annotated[
-            FlextInfraConstantsConfig.CodegenKind,
+            t.DocumentInput[FlextInfraConstantsConfig.CodegenKind],
             m.Field(description="Own canonical generation policy"),
         ] = FlextInfraConstantsConfig.CodegenKind.CONFORM
         state: Annotated[
-            FlextInfraConstantsConfig.RepositoryState,
+            t.DocumentInput[FlextInfraConstantsConfig.RepositoryState],
             m.Field(description="Own lifecycle participation policy"),
         ] = FlextInfraConstantsConfig.RepositoryState.ACTIVE
         read_only: Annotated[

@@ -12,15 +12,61 @@ from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 from time import perf_counter
+from typing import NamedTuple
 
 from flext_infra import _utilities, c, m, p, r, u
 from flext_infra._utilities import _rope
+
+
+class _ClassificationFacts(NamedTuple):
+    """One definition's identity and the local hits collected for it."""
+
+    key: tuple[Path, int]
+    path: Path
+    name: str
+    offset: int
+    owner: p.Infra.RopeScope | None
+    local: list[p.Infra.RopeLocation]
 
 
 class FlextInfraCodemodLoopPhaseProductionUsage:
     """Compose native renames and retirements against one Rope candidate."""
 
     name = "production-usage"
+
+    # Instance state is rebuilt by every ``plan`` call; the annotations keep the
+    # assignments in that non-constructor method explicit for the type checker.
+    _definitions: dict[tuple[Path, int], tuple[str, int, int]]
+    _edges: dict[tuple[Path, int], set[tuple[Path, int]]]
+    _annotations: dict[tuple[Path, int], set[tuple[Path, int]]]
+    _type_roots: set[tuple[Path, int]]
+    _live: set[tuple[Path, int]]
+    _unknown: set[tuple[Path, int]]
+    _tests: dict[tuple[Path, int], set[tuple[Path, int, int]]]
+    _test_hits: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
+    _mixed: set[tuple[Path, int]]
+    _locals: dict[tuple[Path, int], list[p.Infra.RopeLocation]]
+    _assignments: set[tuple[Path, int]]
+    _classes: dict[tuple[Path, int], tuple[Path, int]]
+    _public: set[tuple[Path, int]]
+    _decorators: dict[tuple[Path, int], int]
+    _imports: dict[tuple[Path, int], set[Path]]
+    _retired_imports: dict[Path, set[str]]
+    _exports: dict[Path, set[str]]
+    _workspace: p.Infra.RopeWorkspaceDsl
+    _sources: Mapping[Path, str]
+    _registrations: set[str]
+    _dispatch: dict[str, set[tuple[Path, int]]]
+    _contracts: set[str]
+    _entrypoints: set[Path]
+    _changes: dict[Path, list[p.Infra.SourceRewrite]]
+    _cases: dict[tuple[Path, int], tuple[int, int, str]]
+    _suites: dict[Path, list[ast.ClassDef]]
+    _fixtures: dict[Path, set[str]]
+    _external: dict[str, list[str]]
+    _consumers: dict[str, p.Infra.RopeSourceModule]
+    _index: Mapping[str, list[Path]]
+    _orphans: set[Path]
 
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
         """Bind external roots shared by successive plans."""
@@ -236,7 +282,12 @@ class _ProductionUsageAnalysis:
         if not isinstance(binding, p.Infra.RopePyName):
             return True
         finder = runtime.create_occurrence_finder(
-            project, name, binding, imports=True, in_hierarchy=True, include_unsure=True
+            project,
+            name,
+            binding,
+            imports=True,
+            in_hierarchy=True,
+            include_unsure=True,
         )
         for source in self._external[name]:
             if source not in self._consumers:
@@ -313,17 +364,7 @@ class _ProductionUsageAnalysis:
         """Identify complete removable test units in the native module."""
         native = self._module(path)
         module = native.get_ast()
-        fixture = (
-            path.parent.name == "fixtures"
-            and not path.stem.startswith(("test", "__"))
-            and path.stem != "conftest"
-            and path not in self._entrypoints
-        )
-        if (
-            fixture
-            and any(isinstance(node, ast.TypeAlias) for node in ast.walk(module))
-            and all(self._fixture_declaration(node) for node in module.body)
-        ):
+        if self._is_fixture_module(path, module):
             names = native.get_source_binding_index().direct_definition_names()
             self._fixtures[path] = {path.stem, *names}
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
@@ -345,6 +386,24 @@ class _ProductionUsageAnalysis:
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (first, node.end_lineno, name)
+
+    def _is_fixture_module(self, path: Path, module: ast.Module) -> bool:
+        """Tell whether one test module holds only complete fixture declarations.
+
+        Returns:
+            Whether the module is a fixtures package member to register whole.
+
+        """
+        if (
+            path.parent.name != "fixtures"
+            or path.stem.startswith(("test", "__"))
+            or path.stem == "conftest"
+            or path in self._entrypoints
+        ):
+            return False
+        return any(
+            isinstance(node, ast.TypeAlias) for node in ast.walk(module)
+        ) and all(self._fixture_declaration(node) for node in module.body)
 
     def _derived_members(
         self, module: p.Infra.RopeSourceModule, owner: ast.ClassDef
@@ -587,33 +646,50 @@ class _ProductionUsageAnalysis:
         module = self._module(path)
         owner = module.get_scope().get_inner_scope_for_offset(offset).parent
         local: list[p.Infra.RopeLocation] = []
+        facts = _ClassificationFacts(key, path, name, offset, owner, local)
         for hit in hits:
-            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
-            if file == path and hit.offset == offset:
-                local.append(hit)
-            elif file is None:
-                self._unknown.add(key)
+            if not self._classify_hit(facts, hit):
                 return
-            elif file in self._sources and self._import_site(file, name, hit.offset):
-                self._imports[key].add(file)
-            elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
-                self._test_hits[key].append(hit)
-                if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
-                    self._tests[key].add((file, case[0], case[1]))
-                else:
-                    self._mixed.add(key)
-            else:
-                self._link(key, file, hit.offset)
-                if (
-                    file != path
-                    or owner is None
-                    or not self._internal(path, owner, hit.offset)
-                ):
-                    self._public.add(key)
-                else:
-                    local.append(hit)
         if key not in self._public and len(local) > 1 and owner is not None:
             self._record_local(key, owner, local)
+
+    def _classify_hit(
+        self,
+        facts: _ClassificationFacts,
+        hit: p.Infra.RopeLocation,
+    ) -> bool:
+        """Classify one reference hit; False stops the pass on unknown origin.
+
+        Returns:
+            Whether the hit was classified without stopping the pass.
+
+        """
+        key, path, name, offset, owner, local = facts
+        file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+        if file == path and hit.offset == offset:
+            local.append(hit)
+        elif file is None:
+            self._unknown.add(key)
+            return False
+        elif file in self._sources and self._import_site(file, name, hit.offset):
+            self._imports[key].add(file)
+        elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
+            self._test_hits[key].append(hit)
+            if (case := self._cases.get((file, hit.lineno))) and case[2] == name:
+                self._tests[key].add((file, case[0], case[1]))
+            else:
+                self._mixed.add(key)
+        else:
+            self._link(key, file, hit.offset)
+            if (
+                file != path
+                or owner is None
+                or not self._internal(path, owner, hit.offset)
+            ):
+                self._public.add(key)
+            else:
+                local.append(hit)
+        return True
 
     def _record_local(
         self,
