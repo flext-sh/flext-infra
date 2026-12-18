@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(infra): canonicalize own-package import aliases inside the fixed point (#3331)
 - refactor(infra): declare settings configuration through the FLEXT typings owner
   (#3330)
 - docs(infra): mark the ast-grep catalog references as superseded (#3329)
