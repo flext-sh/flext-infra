@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- refactor(infra): declare settings configuration through the FLEXT typings owner
+  (#3330)
 - docs(infra): mark the ast-grep catalog references as superseded (#3329)
 - fix(infra): compare checkpoint remote endpoints by repository identity (#3328)
 - perf(infra): index one package directory once for every publication lookup (#3326)
