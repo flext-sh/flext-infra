@@ -27,8 +27,8 @@ and remain concrete. Scope is declared per source module, not by analyzer exclus
 **Revision 2026-12-14.1 (supersedes 2026-12-13.2) — Marlon Costa
 <marlon.costa@datacosmos.com.br>, Datacosmos.**
 
-The packaged
-[`rewire-mro-membership-to-issubclass` rule](../../../src/flext_infra/config/rules/ast-grep/rules/rewire-mro-membership-to-issubclass.yml)
+The packaged `rewire-mro-membership-to-issubclass` rule (ast-grep catalog,
+superseded: the catalog was exterminated in `flext-we0yy`)
 retains its ID, scope and `error` diagnostic. It has no automatic fix. The former
 `infra-tests-mro-membership-to-issubclass` Rope contract is removed, so the overlay
 cannot provide the same unproved rewrite through a parallel engine. This is a
