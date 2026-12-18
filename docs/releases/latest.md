@@ -1,16 +1,8 @@
-# Release v0.12.13
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.17
 
 ## Scope
 
-- Release version: 0.12.13
+- Release version: 0.12.17
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,21 @@
 
 ## Pull requests since last release
 
+- fix(config): admitir placeholder\_patterns como documento JSON no DocsAuditPolicySpec
+  (#3319)
+- chore(release): v0.12.16 (#3318)
+- fix: make the unit suite green at its owners (#3317)
+- fix(codegen): restore declared namespace roots for lazy-init and first-party (#3316)
+- chore(release): v0.12.15 (#3315)
+- feat(attestation): SSH-signed gate receipts replace attestation tags (#3314)
+- chore(release): v0.12.14 (#3313)
+- chore(release): v0.12.13 (#3307)
+- perf(gates): pyrefly recebe --threads limitado por scan\_threads e parallel\_share;
+  stub\_chain e LINT\_TOOLS também limitados (#3311)
+- fix(git): read the main worktree core.worktree through native config layering (#3309)
+- chore(release): v0.12.13 (#3306)
+- fix(codemod): complete TH1 protocol construction migration and consumer roots
+  (flext-brr3y.5) (#3301)
 - chore(deps): converge shared dependency pins for the integration tip (#3305)
 - chore(release): v0.12.12 (#3304)
 - chore(deps): align locks with released flext-core and flext-infra (#3303)

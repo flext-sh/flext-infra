@@ -1079,20 +1079,5 @@ class FlextInfraProtocolsRope:
         child_scope: FlextInfraProtocolsRope.RopeScopeDsl | None
         rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl
 
-    @runtime_checkable
-    class OccurrenceFinderOptions(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        imports: bool
-        in_hierarchy: bool
-        include_unsure: bool
-
-    @runtime_checkable
-    class OccurrenceSearchOptions(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        in_hierarchy: bool
-        unsure: bool
-
 
 __all__: list[str] = ["FlextInfraProtocolsRope"]
