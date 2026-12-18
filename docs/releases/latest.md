@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- docs(config): declare every remaining lint exemption as an axiom (#3334)
 - fix(infra): model-field boundary refusals are typed failures (#3333)
 - docs(infra): mark the tests-staticmethod sed entry as superseded (#3332)
 - fix(infra): canonicalize own-package import aliases inside the fixed point (#3331)
