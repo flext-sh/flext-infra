@@ -122,13 +122,28 @@ class FlextInfraUtilitiesRopeCore(
             fscommands=fscommands,
         )
         for owner in project_roots:
-            if consumer_root is not None and owner != consumer_root:
-                source = owner / c.Infra.DEFAULT_SRC_DIR
-                project.get_prefs().add(
-                    "python_path",
-                    str(source if source.is_dir() else owner),
-                )
+            if consumer_root is not None and owner == consumer_root:
+                continue
+            source = owner / c.Infra.DEFAULT_SRC_DIR
+            project.get_prefs().add(
+                "python_path",
+                str(source if source.is_dir() else owner),
+            )
         return project
+
+    @staticmethod
+    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
+        """Require existing absolute checkouts before resolving production reads.
+
+        Returns:
+            Acceptance or the consumer selection failure.
+
+        """
+        if any(not root.is_absolute() or not root.is_dir() for root in roots):
+            return r[bool].fail(
+                "consumer roots must be existing absolute checkout roots"
+            )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def import_project_roots(

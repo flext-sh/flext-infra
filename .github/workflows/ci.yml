@@ -314,7 +314,7 @@ jobs:
             tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
             tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
             tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
-            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraMakePreview::test_nonexecuting_modes_leave_provisioning_untouched
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_waits_for_the_host_provision_lock
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nested_provisioning_runs_inside_the_held_lock
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_without_flock_fails_before_effects

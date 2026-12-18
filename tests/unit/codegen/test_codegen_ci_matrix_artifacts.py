@@ -768,7 +768,11 @@ class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupp
         tm.that(content, has='cygpath --path "$(CALLER_PATH)"')
         tm.that(content, has="RUNTIME_BIN := $(RUNTIME_VENV)/Scripts")
         tm.that(content, has="RUNTIME_PYTHON := $(RUNTIME_BIN)/python.exe")
-        tm.that(content, has="override PATH := $(RUNTIME_BIN):$(SANITIZED_CALLER_PATH)")
+        tm.that(content, has="override MISE_BIN := $(MISE_DATA_ROOT)/installs/")
+        tm.that(
+            content,
+            has="override PATH := $(RUNTIME_BIN):$(MISE_BIN):$(SANITIZED_CALLER_PATH)",
+        )
         tm.that(
             content,
             has="_builtin-help:\n\t@printf '%s\\n' 'flext-demo [standalone]' ''",

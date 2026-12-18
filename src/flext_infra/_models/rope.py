@@ -320,7 +320,7 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
         # pycore member the native object does not declare, so nominal validation
         # would reject the object the runtime just admitted.
         provider: Annotated[
-            m.SkipValidation[t.Port[p.Infra.RopeSourceModule]],
+            t.Port[p.Infra.RopePyModule],
             m.Field(description="Native provider elected for the captured source"),
         ]
         package: Annotated[

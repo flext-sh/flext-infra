@@ -861,7 +861,12 @@ class FlextInfraUtilitiesRopeMovePublication:
             if candidate is None:
                 continue
             for location in runtime.runtime_find_occurrences(
-                project, candidate, definition[0], resources=None, in_hierarchy=False
+                project,
+                candidate,
+                definition[0],
+                resources=None,
+                in_hierarchy=False,
+                unsure=False,
             ):
                 if location.resource is None:
                     message = "Class publication literal has an unlocated native use"

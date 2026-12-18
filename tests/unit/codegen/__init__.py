@@ -29,6 +29,9 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_codegen_ci_matrix_artifacts import (
         TestsFlextInfraCodegenCiMatrixArtifacts,
     )
+    from tests.unit.codegen.test_codegen_lock_ownership import (
+        TestsFlextInfraCodegenLockOwnership,
+    )
     from tests.unit.codegen.test_codemod_rendering_cache import (
         TestsFlextInfraCodemodRenderingCache,
     )
@@ -52,6 +55,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodegenCiMatrixArtifacts": ".test_codegen_ci_matrix_artifacts",
     "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
     "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
+    "TestsFlextInfraCodegenLockOwnership": ".test_codegen_lock_ownership",
     "TestsFlextInfraCodemodRenderingCache": ".test_codemod_rendering_cache",
     "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
@@ -66,6 +70,7 @@ __all__ = (
     "TestsFlextInfraCodegenCiMatrixArtifacts",
     "TestsFlextInfraCodegenCiMatrixSupport",
     "TestsFlextInfraCodegenLayoutSupport",
+    "TestsFlextInfraCodegenLockOwnership",
     "TestsFlextInfraCodemodRenderingCache",
     "TestsFlextInfraFacadeForeignPublication",
     "TestsFlextInfraFacadePublishedObject",

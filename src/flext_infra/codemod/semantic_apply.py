@@ -20,7 +20,7 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename
+from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 from flext_infra.workspace import FlextInfraRopeWorkspace
@@ -28,6 +28,7 @@ from flext_infra.workspace import FlextInfraRopeWorkspace
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
+    FlextInfraCodemodSemanticRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -1355,13 +1356,6 @@ class FlextInfraCodemodSemanticApply(
             raise ValueError(msg)
         return bool(owners)
 
-    @staticmethod
-    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
-        """Require existing absolute checkouts before resolving production reads."""
-        if any(not root.is_absolute() or not root.is_dir() for root in roots):
-            return r[bool].fail("consumer roots must be existing absolute checkout roots")
-        return r[bool].ok(value=True)
-
     @classmethod
     def _source_scopes(
         cls,
@@ -1375,7 +1369,7 @@ class FlextInfraCodemodSemanticApply(
 
         """
         outcome = r[tuple[Path, ...]]
-        validated = cls.validate_consumer_roots(consumer_roots)
+        validated = u.Infra.validate_consumer_roots(consumer_roots)
         if validated.failure:
             return outcome.from_failure(validated)
         workspace, *members = u.Infra.import_project_roots(root)
