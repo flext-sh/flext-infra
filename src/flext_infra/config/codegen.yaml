@@ -786,6 +786,18 @@ Infra:
         # Operator order 2026-12-13: one process per run; uv and Mise run
         # serially too (Makefile.j2 host admission section).
         max_processes: 1
+        # Operator rule 2026-12-17: one agent run may use up to 2 vCPU. The
+        # suite verbs size xdist from the CPUs the prelude exports, so a
+        # project's declared parallel-workers is honoured up to 2 and a
+        # project declaring 1 stays serial (parallel_worker_budget takes the
+        # smaller of the two). 2 admitted runs x 2 CPUs = 4 = max_parallel.
+        overrides:
+          tests:
+            max_processes: 2
+          tests-full:
+            max_processes: 2
+          tests-harness:
+            max_processes: 2
         # Operator 2026-12-10: the queue waits on pressure, nothing refuses.
         pressure_file: ai-hub/host-pressure.json
         # ADR-032 amendment 2026-12-11 item 3: the generated commit hook passes
