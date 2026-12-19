@@ -218,14 +218,35 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
             u.Tests.mk_project(tmp_path, name, markdown_config=native_config)
             for name in ("markdown-docs-first", "markdown-docs-second")
         ]
+        # MkDocs mandates a four-column nested list; without the per-file
+        # flavor the native check reports MD007 at two and this fails.
+        mkdocs_markdown = self.MKDOCS_MARKDOWN + "\n- item\n    - nested\n"
         for project in projects:
+            generated = (project / c.Infra.MARKDOWN_CONFIG_FILENAME).read_text(
+                encoding="utf-8"
+            )
+            tm.that(generated, has="per-file-flavor")
+            tm.that(generated, has="mkdocs")
             (project / "README.md").write_text(
                 self.FORMATTED_MARKDOWN, encoding="utf-8"
             )
             docs = project / "docs"
             docs.mkdir()
-            (docs / "api.md").write_text(self.MKDOCS_MARKDOWN, encoding="utf-8")
+            (docs / "api.md").write_text(mkdocs_markdown, encoding="utf-8")
         u.Tests.WorktreeFixture.register_checker_workspace(tmp_path, *projects)
+        # The same native invocation the gate declares: if this is clean while
+        # the gate reds, the union invocation is the defect, not the fixture.
+        native = u.Cli.run(
+            [
+                "rumdl",
+                "check",
+                "--config",
+                str(projects[0] / c.Infra.MARKDOWN_CONFIG_FILENAME),
+                str(projects[0] / "docs" / "api.md"),
+            ],
+            m.Cli.RunRequest(cwd=projects[0]),
+        )
+        tm.ok(native)
         combined = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
             [project.name for project in projects],
             [c.Infra.MARKDOWN, c.Infra.MARKDOWN_FORMAT],
@@ -240,7 +261,7 @@ class TestsFlextInfraMarkdownFormatAndCodeGates:
         for project in projects:
             tm.that(
                 (project / "docs/api.md").read_text(encoding="utf-8"),
-                eq=self.MKDOCS_MARKDOWN,
+                eq=mkdocs_markdown,
             )
 
     @staticmethod
