@@ -18,47 +18,36 @@ from tests import c, m, t, tm, u
 
 
 class TestsFlextInfraEnforcementCatalogGate:
-    """Owner claims derive the catalog; duplicate and orphan claims fail it."""
+    """Owner claims derive the catalog; duplicate claims fail it."""
 
     @staticmethod
     def _provider(tmp_path: Path, rules: Sequence[t.JsonMapping]) -> Path:
-        """Write one ast-grep provider whose rules carry the given documents.
+        """Write one Rope contract catalogue holding the given rules.
 
         Returns:
-            The provider config path.
+            The catalogue path.
 
         """
-        rule_dir = tmp_path / "rules"
-        rule_dir.mkdir()
-        for document in rules:
-            tm.ok(u.Cli.yaml_dump(rule_dir / f"{document['id']}.yml", document))
-        provider = tmp_path / c.Infra.CODEMOD_CONFIG_FILENAME
-        tm.ok(u.Cli.yaml_dump(provider, {c.Infra.CODEMOD_RULE_DIRS_KEY: ["rules"]}))
-        return provider
+        catalogue = tmp_path / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH.name
+        documents: list[t.JsonValue] = [dict(rule) for rule in rules]
+        tm.ok(u.Cli.yaml_dump(catalogue, {"rules": documents}))
+        return catalogue
 
     @staticmethod
-    def _rule(
-        rule_id: str,
-        enforce: Sequence[str],
-        severity: str,
-        fix: str | None = None,
-    ) -> t.JsonMapping:
-        """Build one rule document claiming the given law ids.
+    def _rule(rule_id: str, enforce: Sequence[str]) -> t.JsonMapping:
+        """Build one rewriting Rope rule claiming the given law ids.
 
         Returns:
-            The rule document, fix-bearing when ``fix`` is given.
+            The rule document; every Rope rule carries its rewrite goal.
 
         """
         return {
-            **({} if fix is None else {"fix": fix}),
             "id": rule_id,
-            "language": "python",
-            "severity": severity,
-            "rule": {"pattern": "breakpoint()"},
-            "message": f"{rule_id} fixture",
-            c.Infra.CODEMOD_RULE_METADATA_KEY: {
-                c.Infra.CODEMOD_RULE_ENFORCE_KEY: list(enforce),
-            },
+            "enforce": list(enforce),
+            "phase": "contract-normalization",
+            "pattern": "${receiver}.open()",
+            "goal": '${receiver}.open(encoding="utf-8")',
+            "arguments": {"receiver": "calls=pathlib.Path"},
         }
 
     @staticmethod
@@ -98,13 +87,13 @@ class TestsFlextInfraEnforcementCatalogGate:
         """A claim in an active rule's metadata is part of the derived catalog."""
         cls = TestsFlextInfraEnforcementCatalogGate
         provider = cls._provider(
-            tmp_path, [cls._rule("fixture-active", ["ENFORCE-900"], "error")]
+            tmp_path, [cls._rule("fixture-active", ["ENFORCE-900"])]
         )
         catalog = tm.ok(u.Infra.enforcement_catalog(provider))
         claimed = {
             (claim.id, claim.owner, claim.active)
             for claim in catalog.claims
-            if claim.engine == c.Infra.EnforcementEngine.NATIVE
+            if claim.engine == c.Infra.EnforcementEngine.ROPE
         }
         tm.that(("ENFORCE-900", "fixture-active", True) in claimed, eq=True)
 
@@ -115,31 +104,11 @@ class TestsFlextInfraEnforcementCatalogGate:
         cls = TestsFlextInfraEnforcementCatalogGate
         provider = cls._provider(
             tmp_path,
-            [cls._rule("fixture-twice", ["ENFORCE-901", "ENFORCE-901"], "error")],
+            [cls._rule("fixture-twice", ["ENFORCE-901", "ENFORCE-901"])],
         )
         error = tm.fail(u.Infra.enforcement_catalog(provider))
         tm.that(error, has="ENFORCE-901")
         tm.that(error, has="claims it twice")
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_claim_of_disabled_owner_fails_as_orphan(tmp_path: Path) -> None:
-        """A law claimed only by a switched-off rule has no active owner."""
-        cls = TestsFlextInfraEnforcementCatalogGate
-        provider = cls._provider(
-            tmp_path,
-            [
-                cls._rule("fixture-active", ["ENFORCE-900"], "error"),
-                cls._rule(
-                    "fixture-off",
-                    ["ENFORCE-902"],
-                    c.Infra.CODEMOD_RULE_SEVERITY_OFF,
-                ),
-            ],
-        )
-        error = tm.fail(u.Infra.enforcement_catalog(provider))
-        tm.that(error, has="ENFORCE-902")
-        tm.that(error, has="orphan")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -149,8 +118,8 @@ class TestsFlextInfraEnforcementCatalogGate:
         provider = cls._provider(
             tmp_path,
             [
-                cls._rule("fixture-active", ["ENFORCE-900"], "error"),
-                cls._rule("fixture-unclaimed-fix", [], "error", "pass"),
+                cls._rule("fixture-active", ["ENFORCE-900"]),
+                cls._rule("fixture-unclaimed-fix", []),
             ],
         )
         error = tm.fail(u.Infra.enforcement_catalog(provider))
@@ -165,7 +134,7 @@ class TestsFlextInfraEnforcementCatalogGate:
         cls = TestsFlextInfraEnforcementCatalogGate
         provider = cls._provider(
             tmp_path,
-            [cls._rule("fixture-claimed-fix", ["ENFORCE-900"], "error", "pass")],
+            [cls._rule("fixture-claimed-fix", ["ENFORCE-900"])],
         )
         catalog = tm.ok(u.Infra.enforcement_catalog(provider))
         owners = {claim.owner for claim in catalog.claims if claim.id == "ENFORCE-900"}
