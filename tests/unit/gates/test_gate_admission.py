@@ -185,6 +185,32 @@ class TestsFlextInfraGateAdmission:
         (tmp_path / f"{name}.release").write_text("", encoding="utf-8")
         return tm.ok(process.wait(timeout=_WAIT_SECONDS))
 
+    @staticmethod
+    def test_a_lane_holds_one_queued_process_of_any_gate(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Um ticket vivo do repositório recusa o segundo, de qualquer gate."""
+        for key, value in TestsFlextInfraGateAdmission._environment(
+            tmp_path, None
+        ).items():
+            monkeypatch.setenv(key, value)
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        queue.mkdir(parents=True)
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, "check", repository=tmp_path
+        )
+        try:
+            with (
+                flext_infra.FlextInfraTestRunner.nodes.raises(
+                    RuntimeError, match="a second enqueue is refused"
+                ),
+                u.Infra.gate_admitted("tests", tmp_path, None),
+            ):
+                pass
+        finally:
+            os.close(lock)
+
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_mutating_gate_waits_for_an_overlapping_workspace(
@@ -248,7 +274,8 @@ class TestsFlextInfraGateAdmission:
                 environment, hook, workspace, invocation_root=tmp_path
             )
             processes.append((workspace, hook, blocked))
-            cls._await_waiting(tmp_path, blocked)
+            # A mesma lane já tem ticket vivo: o segundo processo é recusado.
+            tm.that(tm.ok(blocked.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
             independent = cls._gate_in(
                 environment, hook, unrelated, invocation_root=tmp_path
             )
@@ -258,7 +285,6 @@ class TestsFlextInfraGateAdmission:
             tm.that((workspace / f"{hook}.started").exists(), eq=False)
             (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
             (workspace / f"{writer}.release").write_text("", encoding="utf-8")
-            cls._await(workspace / f"{hook}.started", blocked)
         finally:
             for project, gate, process in processes:
                 if process.poll() is None:
