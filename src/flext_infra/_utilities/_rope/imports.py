@@ -10,7 +10,6 @@ import ast
 from collections import defaultdict
 from collections.abc import Callable, MutableMapping, Sequence
 from pathlib import Path
-from typing import Unpack
 
 from flext_cli import u
 

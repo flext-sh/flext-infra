@@ -647,52 +647,8 @@ class _ProductionUsageAnalysis:
         for hit in hits:
             if not self._classify_hit(facts, hit):
                 return
-            elif file in self._sources and self._import_site(file, name, hit.offset):
-                self._imports[key].add(file)
-            elif file in self._sources and c.Infra.DIR_TESTS in file.parts:
-                self._test_hit(key, file, name, hit)
-            elif self._link_hit(key, file, path, owner, hit):
-                local.append(hit)
-            else:
-                self._public.add(key)
         if key not in self._public and len(local) > 1 and owner is not None:
             self._record_local(key, owner, local)
-
-    def _test_hit(
-        self,
-        key: tuple[Path, int],
-        file: Path,
-        name: str,
-        hit: p.Infra.RopeLocation,
-    ) -> None:
-        """Record a hit in a test module as a case, a mixed use or a plain hit."""
-        self._test_hits[key].append(hit)
-        case = self._cases.get((file, hit.lineno))
-        if case and case[2] == name:
-            self._tests[key].add((file, case[0], case[1]))
-        else:
-            self._mixed.add(key)
-
-    def _link_hit(
-        self,
-        key: tuple[Path, int],
-        file: Path,
-        path: Path,
-        owner: p.Infra.RopeScope | None,
-        hit: p.Infra.RopeLocation,
-    ) -> bool:
-        """Link one cross-file hit and report whether it stays class-internal.
-
-        Returns:
-            True when the hit is an internal use of the declaring class.
-
-        """
-        self._link(key, file, hit.offset)
-        return (
-            file == path
-            and owner is not None
-            and self._internal(path, owner, hit.offset)
-        )
 
     def _opaque(
         self, key: tuple[Path, int], hits: Sequence[p.Infra.RopeLocation]

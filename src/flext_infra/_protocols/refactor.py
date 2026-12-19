@@ -112,6 +112,20 @@ class FlextInfraProtocolsRefactor:
         obsolete: MutableSet[tuple[str, str]]
 
     @runtime_checkable
+    class ModConvergencePolicy(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def apply(self) -> bool:
+            """Whether planned changes are published."""
+            ...
+
+        @property
+        def max_passes(self) -> t.PositiveInt:
+            """Publication rounds before convergence is checked."""
+            ...
+
+    @runtime_checkable
     class ModTextCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -151,6 +165,33 @@ class FlextInfraProtocolsRefactor:
         resources: Sequence[t.Infra.RopeResource]
         in_hierarchy: bool
         docs: bool
+
+    @runtime_checkable
+    class RopeSearchOptions(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        resources: Sequence[t.Infra.RopeResource] | None
+        in_hierarchy: bool
+        unsure: bool
+
+    @runtime_checkable
+    class RopeFinderOptions(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def imports(self) -> bool:
+            """Whether imported bindings are followed."""
+            ...
+
+        @property
+        def in_hierarchy(self) -> bool:
+            """Whether inherited declarations are followed."""
+            ...
+
+        @property
+        def include_unsure(self) -> bool:
+            """Whether uncertain native occurrences are accepted."""
+            ...
 
     @runtime_checkable
     class RopeMoveOptions(FlextCliProtocols.BaseModel, Protocol):

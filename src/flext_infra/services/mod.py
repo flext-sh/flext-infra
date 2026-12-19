@@ -485,7 +485,6 @@ class FlextInfraModHandlers:
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
-        max_passes: int,
         rope: p.Infra.RopeWorkspaceDsl,
         convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
@@ -603,7 +602,6 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            max_passes=int(apply),
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
             convergence=convergence,
@@ -723,7 +721,6 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
-                max_passes=owner.max_passes if request.apply else 0,
                 rope=rope,
                 convergence=m.Infra.ModConvergenceRequest(
                     apply=request.apply,

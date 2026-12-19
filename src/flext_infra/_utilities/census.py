@@ -130,24 +130,6 @@ class FlextInfraUtilitiesRefactorCensus:
         }
 
     @staticmethod
-    def _assertion_call(call: ast.Call) -> bool:
-        """Tell whether one call is a single-argument ``tm`` assertion.
-
-        Returns:
-            Whether the call is ``tm.ok``/``fail``/``that`` with constant keywords.
-
-        """
-        if (
-            not isinstance(call.func, ast.Attribute)
-            or not isinstance(call.func.value, ast.Name)
-            or call.func.value.id != "tm"
-            or call.func.attr not in {"ok", "fail", "that"}
-            or len(call.args) != 1
-        ):
-            return False
-        return all(isinstance(item.value, ast.Constant) for item in call.keywords)
-
-    @staticmethod
     def retirable_test_target(node: ast.stmt) -> str:
         """Select single-purpose cases without discarding independent assertions.
 
@@ -176,19 +158,14 @@ class FlextInfraUtilitiesRefactorCensus:
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
-        observed = FlextInfraUtilitiesRefactorCensus._observed_value(value)
-        return (
-            FlextInfraUtilitiesRefactorCensus._call_target(observed)
-            if isinstance(observed, ast.Call)
-            else ""
-        )
+        return FlextInfraUtilitiesRefactorCensus._observed_target(value)
 
     @staticmethod
-    def _observed_value(value: ast.expr) -> ast.expr:
-        """Unwrap awaits, negation and constant comparisons to their subject.
+    def _observed_target(value: ast.expr) -> str:
+        """Unwrap awaits, negation and constant comparisons to their subject call.
 
         Returns:
-            The innermost observed expression.
+            The name of the innermost observed call, or an empty name.
 
         """
         while True:
@@ -265,7 +242,7 @@ class FlextInfraUtilitiesRefactorCensus:
             for item in body[index:]
         ):
             return ""
-        return FlextInfraUtilitiesRefactorCensus._call_target(call)
+        return FlextInfraUtilitiesRefactorCensus._call_name(call)
 
     @staticmethod
     def _checks_result(statement: ast.stmt, name: str) -> bool:

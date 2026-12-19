@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Generator, Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import ClassVar, Unpack
+from typing import ClassVar
 
 from flext_infra import m, p, t
 from flext_infra._utilities._rope import (

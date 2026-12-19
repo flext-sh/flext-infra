@@ -3,16 +3,16 @@
 <!-- TOC START -->
 
 - [FLEXT WIP status and continuation handoff](#flext-wip-status-and-continuation-handoff)
-  - [Document control](#document-control)
+    - [Document control](#document-control)
 - [3047 remains a separate open two-file wrapper removal; its two changed](#3047-remains-a-separate-open-two-file-wrapper-removal-its-two-changed)
 - [2949 projections/two-pass/store acceptance, hook publication and the](#2949-projectionstwo-passstore-acceptance-hook-publication-and-the)
 - [769 is merged at 0641b4903353c5f22770945928743ec1e628d389](#769-is-merged-at-0641b4903353c5f22770945928743ec1e628d389)
 - [773 is closed without its own PR merge, but the fresh ancestry comparison](#773-is-closed-without-its-own-pr-merge-but-the-fresh-ancestry-comparison)
-  - [1. Operator mandate and execution boundary](#1-operator-mandate-and-execution-boundary)
-  - [769 at 58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c](#769-at-58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c)
-  - [772 at a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc, and](#772-at-a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc-and)
-  - [772 and #773 are ready with auto-merge enabled; #769 has no auto-merge](#772-and-773-are-ready-with-auto-merge-enabled-769-has-no-auto-merge)
-  - [773 was created at 2026-11-30T12:31:18Z, branch wip/flext-5dbxq.1](#773-was-created-at-2026-11-30t123118z-branch-wipflext-5dbxq1)
+    - [1. Operator mandate and execution boundary](#1-operator-mandate-and-execution-boundary)
+    - [769 at 58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c](#769-at-58ce3f1b98ba6fc3ecb78fcd744ab92e1d09c10c)
+    - [772 at a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc, and](#772-at-a9789a53b9c8c0cebee1a8c711bac6bbb522f8bc-and)
+    - [772 and #773 are ready with auto-merge enabled; #769 has no auto-merge](#772-and-773-are-ready-with-auto-merge-enabled-769-has-no-auto-merge)
+    - [773 was created at 2026-11-30T12:31:18Z, branch wip/flext-5dbxq.1](#773-was-created-at-2026-11-30t123118z-branch-wipflext-5dbxq1)
 
 <!-- TOC END -->
 

@@ -1024,7 +1024,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 target.get_name(),
                 binding,
                 imports=False,
-                in_hierarchy=False,
+                options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
             ).find_occurrences(resource=resource)
             if occurrence.is_defined()
         )

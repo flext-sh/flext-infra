@@ -30,7 +30,6 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
             Dirty entries and commits ahead. Unknown counts never imply zero.
 
         """
-        observed: dict[str, int] = {}
         try:
             with (
                 cls._repo(repo_root) as repo,
