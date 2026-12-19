@@ -1036,7 +1036,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             name,
             binding,
             imports=False,
-            in_hierarchy=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
