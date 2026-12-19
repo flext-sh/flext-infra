@@ -103,6 +103,10 @@ Infra:
       admission_wait_seconds: 600
     heartbeat_seconds: 10
     poll_seconds: 2
+    # A waiter backs off while nothing changes (bounded), so dozens of queued
+    # processes stop re-reading the queue every two seconds; any state change
+    # resets the interval to poll_seconds.
+    poll_seconds_max: 30
     # Each route arms its budget only after it is admitted. Generation keeps a
     # 30 s reserve so its profile checkpoint survives a budget kill; check
     # derives its budget from the gates it runs, tests from tools.pytest. The
