@@ -14,8 +14,12 @@ host CPU is above the execution budget ceiling, or the host-pressure level the
 host-budget owner publishes is not normal, the host is hot and no batch
 waiter is admitted, even with no holder. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
-amendment 2026-12-12). A waiter fails typed (``TimeoutError``) after
-its class's declared admission wait, naming each holder and the hot reason. An
+amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
+(operator order 2026-12-18): the run budget is armed only after admission, so
+queue time never consumes it and a background verb waits in the queue instead
+of dying on it. One lane holds at most one live ticket, whatever its gate, and a
+process inherits an ancestor's ticket only while that owner covers it (ADR-032
+amendment 2026-12-18). An
 expired or missing pressure snapshot never makes the host hot: it logs one
 WARNING per snapshot, except on a CI runner, which has no host-budget owner
 and does not consult the snapshot (ADR-032 amendment 2026-12-12).
@@ -95,7 +99,7 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires, except a run of
+        nobody, even with no holder, until the load falls, except a run of
         the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
         ``_await_admission`` admits without this check (operator decision
         2026-12-12); capacity, holders and workspace conflicts still apply.
@@ -291,10 +295,13 @@ class FlextInfraUtilitiesGateAdmission:
         process supervisor stops the owned children and the route exits with
         the timeout status; a route without a budget keeps the deadline of its
         native runner. A process started inside an admitted gate inherits
-        its ancestor's ticket through ``FLEXT_GATE_ADMISSION_TICKET``, runs
-        inside its ancestor's deadline and never queues again. A ticket that
-        vanishes fails the admission; an admitted route whose lease renewal
-        fails expires that same deadline with the first cause.
+        its ancestor's ticket through ``FLEXT_GATE_ADMISSION_TICKET`` only
+        while that owner covers it, runs inside its ancestor's deadline and
+        never queues again; a detached or background process enqueues
+        normally and obeys the queue (ADR-032 amendment 2026-12-18). A ticket
+        that vanishes under its owner fails the admission; an admitted route
+        whose lease renewal fails expires that same deadline with the first
+        cause.
 
         Yields:
             The admitted ticket; its path is exported to every child process.
@@ -302,8 +309,10 @@ class FlextInfraUtilitiesGateAdmission:
         """
         inherited = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_TICKET_ENV)
         if inherited is not None:
-            yield cls._inherited_ticket(Path(inherited))
-            return
+            ancestor = cls._inherited_ticket(Path(inherited))
+            if ancestor is not None:
+                yield ancestor
+                return
         cls._refuse_batch_under_hook(gate)
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
@@ -634,15 +643,46 @@ class FlextInfraUtilitiesGateAdmission:
             if line.strip()
         ]
 
-    @classmethod
-    def _inherited_ticket(cls, ticket: Path) -> m.Infra.GateTicket:
-        """Accept an ancestor's ticket only while it is admitted and alive.
+    @staticmethod
+    def _covers(owner_pid: int) -> bool:
+        """Whether ``owner_pid`` is this process or one of its ancestors.
+
+        A process that was reparented away from the ticket's owner (a detached
+        job, a daemon) is no longer covered: it enqueues normally and obeys
+        the queue as its own run (ADR-032 amendment 2026-12-18, item 3).
 
         Returns:
-            The inherited ticket.
+            ``True`` for the process itself or any ancestor in ``/proc``.
+
+        """
+        current = os.getpid()
+        while current > 1:
+            if current == owner_pid:
+                return True
+            try:
+                stat = Path("/proc", str(current), "stat").read_text(
+                    encoding=c.DEFAULT_ENCODING
+                )
+            except (FileNotFoundError, ProcessLookupError):
+                return False
+            current = int(stat.rsplit(")", 1)[1].split()[c.Infra.PROC_STAT_PPID_INDEX])
+        return False
+
+    @classmethod
+    def _inherited_ticket(cls, ticket: Path) -> m.Infra.GateTicket | None:
+        """Accept an ancestor's ticket only while it covers this process.
+
+        A process inherits the ticket only while the ticket's owner is this
+        process or a real ancestor of it; a detached or background process
+        enqueues normally and obeys the queue instead (ADR-032 amendment
+        2026-12-18, item 3).
+
+        Returns:
+            The inherited ticket, or ``None`` when this process must queue.
 
         Raises:
-            RuntimeError: If the ticket is missing, waiting or dead.
+            RuntimeError: If the owner covers this process and the ticket is
+                missing, waiting or dead.
 
         """
         with cls._queue_lock(ticket.parent):
@@ -650,6 +690,8 @@ class FlextInfraUtilitiesGateAdmission:
                 msg = f"inherited gate admission ticket is gone: {ticket}"
                 raise RuntimeError(msg)
             record = cls._read(ticket)
+            if not cls._covers(record.pid):
+                return None
             if record.admitted_at is None or not cls._alive(ticket):
                 msg = f"inherited gate admission ticket is not admitted: {ticket}"
                 raise RuntimeError(msg)
@@ -671,16 +713,20 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
-        A second enqueue of the same gate for the same repository while a
-        live ticket exists is refused at once, naming that ticket (ADR-032
-        amendment 2026-12-10).
+        A second enqueue for the same repository while any live ticket exists
+        is refused at once, naming that ticket: one queued process per lane,
+        whatever its gate (ADR-032 amendment 2026-12-10; operator order
+        2026-12-18). A lane is the checkout root the route names, compared by
+        its resolved path: a workspace root and a member checkout below it are
+        distinct lanes, and only a mutating gate's workspace conflict
+        serializes them.
 
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If a live ticket of the same gate and repository
-                exists, or the gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same repository exists, or
+                the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
@@ -688,17 +734,17 @@ class FlextInfraUtilitiesGateAdmission:
                 (
                     record
                     for record in cls._sweep(root).values()
-                    if record.gate == gate
-                    and Path(record.repository).resolve() == repository.resolve()
+                    if Path(record.repository).resolve() == repository.resolve()
                 ),
                 None,
             )
             if duplicate is not None:
                 suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
-                    f"gate admission: {gate} for {repository} already has live "
-                    f"ticket {duplicate.sequence:020d}{suffix} "
-                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                    f"gate admission: {duplicate.gate} for {repository} already "
+                    f"has live ticket {duplicate.sequence:020d}{suffix} "
+                    f"({cls._holder_label(duplicate)}); one queued process per "
+                    "lane, a second enqueue is refused"
                 )
                 raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
