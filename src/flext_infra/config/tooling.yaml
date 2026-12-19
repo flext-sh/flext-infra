@@ -307,8 +307,7 @@ Infra:
         # MD057 (relative link targets) has no repair: wave 2 with MD051.
         - [ MD057, false ]
         - [ MD060, { style: aligned } ]
-        native_settings:
-        - [ per-file-flavor, { 'docs/**/*.md': mkdocs } ]
+        native_settings: []
       ruff:
         # Ruff exits 1 on findings. Remaining findings block repair acceptance;
         # the gate verifies the repaired state through the native read-only check.
