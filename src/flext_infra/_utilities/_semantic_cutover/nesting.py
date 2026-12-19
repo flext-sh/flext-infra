@@ -1868,7 +1868,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             child_name,
             binding,
             imports=True,
-            in_hierarchy=False,
         )
         collected: list[tuple[Path, p.Infra.SourceRewrite]] = []
         for consumer, _consumer_source in cls._editable_sources(cutover.sources):

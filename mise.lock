@@ -114,33 +114,62 @@ url = "https://github.com/direnv/direnv/releases/download/v2.38.2/direnv.windows
 url_api = "https://api.github.com/repos/direnv/direnv/releases/assets/627455613"
 provenance = "github-attestations"
 
+[[tools."github:dolthub/dolt"]]
+version = "2.7.8"
+backend = "github:dolthub/dolt"
+specifiers = ["2.7.8"]
+
+[tools."github:dolthub/dolt"."platforms.linux-x64"]
+checksum = "sha256:65d157750ba0d44e88baa16c675d34cdc8489cba2e17d656fb1a671d8213469d"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063392"
+
+[tools."github:dolthub/dolt"."platforms.linux-x64-musl"]
+checksum = "sha256:65d157750ba0d44e88baa16c675d34cdc8489cba2e17d656fb1a671d8213469d"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063392"
+
+[tools."github:dolthub/dolt"."platforms.macos-arm64"]
+checksum = "sha256:0a78c32f51071caac1e978e1395dd7d586b2a5ae98e624b7a3eab0f0b94cda6a"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063645"
+
+[tools."github:dolthub/dolt"."platforms.windows-x64"]
+checksum = "sha256:5424c369b81760a8d38dfb201657c33a1edc75ba9507d5532d5293fbb0917e6a"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-windows-amd64.zip"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063727"
+
 [[tools."github:gastownhall/beads"]]
-version = "1.4.0-rc.4"
+version = "1.4.0"
 backend = "github:gastownhall/beads"
-specifiers = ["1.4.0-rc.4"]
+specifiers = ["1.4.0"]
 
 [tools."github:gastownhall/beads"."platforms.linux-x64"]
-checksum = "sha256:d4b7634583c533d88f23a56b155bda53b9fe0d975973cd278c1d7ea9863478e6"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477306"
+checksum = "sha256:aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140465"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.linux-x64-musl"]
-checksum = "sha256:d4b7634583c533d88f23a56b155bda53b9fe0d975973cd278c1d7ea9863478e6"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477306"
+checksum = "sha256:aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140465"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.macos-arm64"]
-checksum = "sha256:1948043516832458f8cb06203acde618a7966c0f61176b2d4352e5b3dd5c3365"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773502563"
+checksum = "sha256:2bb68c65ba44767c92c8958ad75faab36b0586da00825430c7fb0af252720039"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862166192"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.windows-x64"]
-checksum = "sha256:0797a5ed50620f4f1baab724103863958d6c819cbe9ae93e80190609e0095fdd"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_windows_amd64.zip"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477982"
+checksum = "sha256:7cef7c45c1b6fc9a9c21ab7764f1f0b95fcbc23395bcbb89bb128104b7af0277"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140036"
 provenance = "github-attestations"
 
 [[tools."github:jdx/mise"]]
