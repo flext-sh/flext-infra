@@ -98,7 +98,7 @@ class FlextInfraUtilitiesGateAdmission:
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
         A hot host admits
-        nobody, even with no holder, until the wait expires, except a run of
+        nobody, even with no holder, until the load falls, except a run of
         the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
         ``_await_admission`` admits without this check (operator decision
         2026-12-12); capacity, holders and workspace conflicts still apply.
@@ -705,7 +705,10 @@ class FlextInfraUtilitiesGateAdmission:
         A second enqueue for the same repository while any live ticket exists
         is refused at once, naming that ticket: one queued process per lane,
         whatever its gate (ADR-032 amendment 2026-12-10; operator order
-        2026-12-18).
+        2026-12-18). A lane is the checkout root the route names, compared by
+        its resolved path: a workspace root and a member checkout below it are
+        distinct lanes, and only a mutating gate's workspace conflict
+        serializes them.
 
         Returns:
             The ticket path and its held liveness lock.
