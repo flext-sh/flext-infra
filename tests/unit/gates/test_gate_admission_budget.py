@@ -689,12 +689,9 @@ class TestsFlextInfraGateAdmissionBudget:
             killed = cls._read_ticket(ticket).killed_at
             tm.that(killed is not None, eq=True)
             # The process object proves the kill; /proc/<pid> alone races
-            # with a pid reused elsewhere on this host.
-            tm.that(
-                child.poll() is not None,
-                eq=True,
-                msg=f"waiter stderr:\n{waiter.stderr}",
-            )
+            # with a pid reused elsewhere on this host. Delivery is not
+            # synchronous with the recorded signal, so it is awaited.
+            cls._await_condition(lambda: child.poll() is not None, "termination")
             time.sleep(0.5)
             tm.that(cls._read_ticket(ticket).killed_at, eq=killed)
         finally:
