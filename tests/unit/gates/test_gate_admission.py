@@ -93,7 +93,12 @@ class TestsFlextInfraGateAdmission:
                 cwd=Path.cwd(),
                 start_new_session=True,
                 options=m.Cli.ProcessOptions(
-                    env=environment,
+                    env={
+                        **environment,
+                        "GATE_HOLDER_REPOSITORY": str(
+                            Path(environment["XDG_STATE_HOME"]).parent / "lanes" / name
+                        ),
+                    },
                     remove_env_keys=[
                         key
                         for key in (
