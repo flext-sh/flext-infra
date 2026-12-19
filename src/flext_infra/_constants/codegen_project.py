@@ -186,6 +186,11 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     MISE_LOCK_FILENAME: ClassVar[str] = "mise.lock"
     UV_SOURCES_KEY: ClassVar[str] = "sources"
     UV_CONSTRAINT_DEPENDENCIES_KEY: ClassVar[str] = "constraint-dependencies"
+    UV_OVERRIDE_DEPENDENCIES_ARRAY: ClassVar[tuple[tuple[str, ...], str]] = (
+        ("tool", "uv"),
+        "override-dependencies",
+    )
+    "Table path and key of the ``[tool.uv]`` override requirement array."
     UV_CONSTRAINT_DEPENDENCIES_SECTION: ClassVar[str] = (
         "tool.uv.constraint-dependencies"
     )
