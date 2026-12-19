@@ -92,6 +92,9 @@ def _start_ticks(pid: int) -> int:
 _HOT = 99.0
 _IDLE = 0.0
 _WAIT_SECONDS = 1.0
+# How long a planted interactive holder keeps its slot: a hook admission that
+# returns before this did not actually wait for the class.
+_INTERACTIVE_HOLD_SECONDS = 1.0
 _RATIO_DIGITS = 6
 _CHILD_SECONDS = "15"
 _READY_SECONDS = 20.0
@@ -133,7 +136,7 @@ def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
 
 @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionBudget:
-    """Prove one run per host, the finite wait, safe holder expiry and the sweep."""
+    """Prove one run per host, the unbounded wait, safe holder expiry and the sweep."""
 
     @staticmethod
     def _plant_holder(
@@ -788,7 +791,9 @@ class TestsFlextInfraGateAdmissionClasses:
 
     @staticmethod
     def _admit(tmp_path: Path, verb: str) -> str:
-        """Admit ``verb``'s route under the current marker within the short wait.
+        """Admit ``verb``'s route under the current marker and return its gate.
+
+        The wait has no deadline: this returns only once the queue admits it.
 
         Returns:
             The admitted gate name.
@@ -859,10 +864,11 @@ class TestsFlextInfraGateAdmissionClasses:
         )
 
         def release() -> None:
-            time.sleep(1.0)
+            time.sleep(_INTERACTIVE_HOLD_SECONDS)
             for lock in locks:
                 os.close(lock)
 
+        started = time.monotonic()
         helper = threading.Thread(target=release, daemon=True)
         helper.start()
         try:
@@ -871,6 +877,9 @@ class TestsFlextInfraGateAdmissionClasses:
                     cls._admit(tmp_path, c.Infra.VERB_TEST),
                     eq=c.Infra.GATE_ADMISSION_INTERACTIVE_FORMS[c.Infra.VERB_TEST],
                 )
+            # The hook returned only after the holder was released: an
+            # immediate admission would have returned inside the hold.
+            tm.that(time.monotonic() - started >= _INTERACTIVE_HOLD_SECONDS, eq=True)
             with _scoped_environment(_hook_marker(None)):
                 tm.that(cls._admit(tmp_path, c.Infra.VERB_TEST), eq=c.Infra.VERB_TEST)
         finally:
