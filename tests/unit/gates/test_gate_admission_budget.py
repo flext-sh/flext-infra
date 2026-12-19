@@ -849,10 +849,10 @@ class TestsFlextInfraGateAdmissionClasses:
             helper.join(timeout=_WAIT_SECONDS)
 
     @classmethod
-    def test_a_full_interactive_class_bounds_the_hook_wait_only(
+    def test_a_full_interactive_class_serializes_the_hook_then_the_batch(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """Interactive holders at capacity time the hook out and still admit batch."""
+        """Interactive holders at capacity hold the hook; batch follows release."""
         spec = FlextInfraConfig.fetch_global().Infra.gate_admission
         locks = cls._fill(
             queue, spec.interactive.capacity, c.Infra.GATE_ADMISSION_CHECK_COMMIT

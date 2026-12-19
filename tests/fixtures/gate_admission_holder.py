@@ -1,11 +1,13 @@
 """Process fixture: one heavy gate that holds its admitted slot until released.
 
 Run as ``python -m tests.fixtures.gate_admission_holder <name> <root> <mode>
-<budget_seconds> [repeat]``. The process admits itself through the public
-``u.Infra`` owner, records ``<name>.started``, waits for ``<name>.release`` and
-records ``<name>.ended`` (FLEXT ADR-032). With ``repeat`` it is a full-weight
-run under the declared check repeat window: refused inside the window, and
-recorded when it succeeds.
+<budget_seconds> [--repeat] [--repository <path>]``. The process admits itself
+through the public ``u.Infra`` owner, records ``<name>.started``, waits for
+``<name>.release`` and records ``<name>.ended`` (FLEXT ADR-032). With
+``--repeat`` it is a full-weight run under the declared check repeat window:
+refused inside the window, and recorded when it succeeds. ``--repository``
+names the lane its ticket belongs to (default ``<root>``), so a case that runs
+several holders at once keeps one live ticket per lane.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
