@@ -14,6 +14,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -28,6 +29,10 @@ from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _WAIT_SECONDS = 180.0
+# A holder released after this delay is still holding for more than one
+# admission poll, so a waiter proves it queued before it ran.
+_RELEASE_SECONDS = 2.5
+_MINIMUM_WAIT_SECONDS = 2.0
 
 
 class TestsFlextInfraGateAdmission:
@@ -88,7 +93,13 @@ class TestsFlextInfraGateAdmission:
                     str(Path(environment["XDG_STATE_HOME"]).parent),
                     mode,
                     str(budget_seconds),
-                    *(("repeat",) if repeat else ()),
+                    *(("--repeat",) if repeat else ()),
+                    # One live ticket per lane: concurrent holders of a case
+                    # admit as separate lanes, as separate checkouts would.
+                    "--repository",
+                    str(
+                        Path(environment["XDG_STATE_HOME"]).parent / f"lane-{name}"
+                    ),
                 ],
                 cwd=Path.cwd(),
                 start_new_session=True,
@@ -970,3 +981,110 @@ class TestsFlextInfraGateAdmission:
                     TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
                     eq=0,
                 )
+
+
+class TestsFlextInfraGateAdmissionOwnership:
+    """Prove one lane holds one ticket and a detached process obeys the queue."""
+
+    @staticmethod
+    def _tickets(tmp_path: Path) -> list[Path]:
+        """List the live queue tickets of the case's isolated state home.
+
+        Returns:
+            The ticket files, sorted by sequence.
+
+        """
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        return sorted(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))
+
+    @classmethod
+    def _ticket_of(cls, tmp_path: Path, process: p.Cli.ManagedProcess) -> Path:
+        """Find the ticket one holder process owns.
+
+        Returns:
+            The ticket path written by ``process``.
+
+        """
+        for path in cls._tickets(tmp_path):
+            record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+            if record.pid == process.pid:
+                return path
+        pytest.fail(f"process {process.pid} wrote no ticket")
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_background_process_obeys_the_queue_instead_of_inheriting(
+        cls, tmp_path: Path
+    ) -> None:
+        """A detached child left its ancestor's group, so it waits as its own run."""
+        admission = TestsFlextInfraGateAdmission
+        environment = admission._environment(tmp_path, "normal")
+        ancestor = admission._gate(environment, "ancestor")
+        admission._await(tmp_path / "ancestor.started")
+        ancestor_ticket = cls._ticket_of(tmp_path, ancestor)
+        background_root = tmp_path / "background"
+        background_root.mkdir()
+        background = tm.ok(
+            u.Cli.process_start(
+                [
+                    sys.executable,
+                    "-m",
+                    "tests.fixtures.gate_admission_holder",
+                    "background",
+                    str(background_root),
+                    TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
+                    "3600",
+                ],
+                cwd=Path.cwd(),
+                start_new_session=True,
+                options=m.Cli.ProcessOptions(
+                    env={
+                        **environment,
+                        c.Infra.GATE_ADMISSION_TICKET_ENV: str(ancestor_ticket),
+                    },
+                ),
+            )
+        )
+        try:
+            admission._await_waiting(tmp_path, background)
+            tm.that((background_root / "background.started").exists(), eq=False)
+            tm.that(len(cls._tickets(tmp_path)), eq=2)
+            tm.that(admission._release(tmp_path, "ancestor", ancestor), eq=0)
+            admission._await(background_root / "background.started")
+            (background_root / "background.release").write_text("", encoding="utf-8")
+            tm.that(tm.ok(background.wait(timeout=_WAIT_SECONDS)), eq=0)
+        finally:
+            if background.poll() is None:
+                tm.ok(background.kill())
+                tm.ok(background.wait(timeout=_WAIT_SECONDS))
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_the_route_budget_is_armed_only_after_admission(
+        cls, tmp_path: Path
+    ) -> None:
+        """Queue time never consumes the budget the route arms at admission."""
+        admission = TestsFlextInfraGateAdmission
+        environment = admission._environment(tmp_path, "normal")
+        holder = admission._gate(environment, "holder")
+        admission._await(tmp_path / "holder.started")
+        budget = m.Infra.RouteBudgetSpec(budget_seconds=60, grace_seconds=5)
+        releaser = threading.Timer(
+            _RELEASE_SECONDS,
+            lambda: (tmp_path / "holder.release").write_text("", encoding="utf-8"),
+        )
+        releaser.start()
+        started = time.monotonic()
+        with u.Infra.gate_admitted(
+            c.Infra.VERB_CHECK, tmp_path / "waiter", budget
+        ) as ticket:
+            waited = time.monotonic() - started
+            tm.that(waited >= _MINIMUM_WAIT_SECONDS, eq=True)
+            admitted = tm.not_none(ticket.admitted_at)
+            deadline = tm.not_none(ticket.deadline_at)
+            tm.that(
+                deadline - admitted,
+                eq=timedelta(seconds=budget.budget_seconds + budget.grace_seconds),
+            )
+        releaser.join()
+        tm.that(admission._release(tmp_path, "holder", holder), eq=0)

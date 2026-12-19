@@ -122,8 +122,16 @@ class TestsFlextInfraGateAdmissionHolder:
             Zero, or ``FAILURE_STATUS`` in fail mode.
 
         """
-        name, root_text, mode_text, budget_text, *repeat = arguments
+        name, root_text, mode_text, budget_text, *options = arguments
         root, mode = Path(root_text), cls.Mode(mode_text)
+        repeat = "--repeat" in options
+        # One live ticket per lane: a case that runs several holders at once
+        # gives each its own repository, the way separate lanes would.
+        repository = (
+            Path(options[options.index("--repository") + 1])
+            if "--repository" in options
+            else root
+        )
         if mode is cls.Mode.LOAD_RATIO:
             (root / f"{name}.ratio").write_text(
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
@@ -150,7 +158,7 @@ class TestsFlextInfraGateAdmissionHolder:
             u.Infra.gate_repeat_refuse(
                 name, root, config.Infra.gate_admission.repeat.check
             )
-        with u.Infra.gate_admitted(name, root, budget) as ticket:
+        with u.Infra.gate_admitted(name, repository, budget) as ticket:
             (root / f"{name}.started").write_text(str(time.time()), encoding="utf-8")
             if mode is cls.Mode.COUNT:
                 # Record every expiry signal the holder receives.
