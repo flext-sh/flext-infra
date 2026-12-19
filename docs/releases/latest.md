@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(rope): compare lazy SDK exports to their supplier by object (#3356)
 - chore(wip): flext-f0noc work-in-progress save (#3354)
 - test(check): write the enforcement catalog fixtures as Rope contracts (#3352)
 - test(validate): split near-limit slow runner tests (#3351)
