@@ -265,19 +265,6 @@ class TestsFlextInfraGateAdmissionBudget:
             time.sleep(0.05)
 
     @staticmethod
-    def _await_condition(check: Callable[[], bool], what: str) -> None:
-        """Wait until ``check`` holds, failing after the case's ready bound.
-
-        A queued waiter cannot be admitted while the case still holds a
-        planted ticket's liveness lock, so the effect it drives (expiry,
-        signal, kill) is observed here instead of its admission marker.
-        """
-        deadline = time.monotonic() + _READY_SECONDS
-        while not check():
-            tm.that(time.monotonic() < deadline, eq=True, msg=f"never: {what}")
-            time.sleep(0.05)
-
-    @staticmethod
     def _is_dead(pid: int) -> bool:
         """Report whether a process is gone or a zombie nobody has reaped yet.
 
