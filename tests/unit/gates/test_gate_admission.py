@@ -1039,3 +1039,83 @@ class TestsFlextInfraGateAdmission:
             tm.that(
                 TestsFlextInfraGateAdmission._release(tmp_path, "holder", holder), eq=0
             )
+
+        @staticmethod
+        def _tickets(tmp_path: Path) -> list[Path]:
+            """List the live queue tickets of the case's isolated state home.
+
+            Returns:
+                The ticket files, sorted by sequence.
+
+            """
+            queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+            return sorted(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))
+
+        @classmethod
+        def _ticket_of(cls, tmp_path: Path, process: p.Cli.ManagedProcess) -> Path:
+            """Find the ticket one holder process owns.
+
+            Returns:
+                The ticket path written by ``process``.
+
+            """
+            for path in cls._tickets(tmp_path):
+                record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                if record.pid == process.pid:
+                    return path
+            pytest.fail(f"process {process.pid} wrote no ticket")
+
+        @classmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        def test_a_process_outside_the_owner_ancestry_obeys_the_queue(
+            cls, tmp_path: Path
+        ) -> None:
+            """A process that is neither the owner nor its descendant enqueues."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            owner = TestsFlextInfraGateAdmission._gate(environment, "owner")
+            TestsFlextInfraGateAdmission._await(tmp_path / "owner.started")
+            owner_ticket = cls._ticket_of(tmp_path, owner)
+            background_root = tmp_path / "background"
+            background_root.mkdir()
+            background = tm.ok(
+                u.Cli.process_start(
+                    [
+                        sys.executable,
+                        "-m",
+                        "tests.fixtures.gate_admission_holder",
+                        "background",
+                        str(background_root),
+                        TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
+                        "3600",
+                        "--repository",
+                        str(background_root),
+                    ],
+                    cwd=Path.cwd(),
+                    start_new_session=True,
+                    options=m.Cli.ProcessOptions(
+                        env={
+                            **environment,
+                            c.Infra.GATE_ADMISSION_TICKET_ENV: str(owner_ticket),
+                        },
+                    ),
+                )
+            )
+            try:
+                TestsFlextInfraGateAdmission._await_waiting(tmp_path, background)
+                tm.that((background_root / "background.started").exists(), eq=False)
+                tm.that(len(cls._tickets(tmp_path)), eq=2)
+                tm.that(
+                    TestsFlextInfraGateAdmission._release(tmp_path, "owner", owner),
+                    eq=0,
+                )
+                TestsFlextInfraGateAdmission._await(
+                    background_root / "background.started"
+                )
+                (background_root / "background.release").write_text(
+                    "", encoding="utf-8"
+                )
+                tm.that(tm.ok(background.wait(timeout=_WAIT_SECONDS)), eq=0)
+            finally:
+                if background.poll() is None:
+                    tm.ok(background.kill())
+                    tm.ok(background.wait(timeout=_WAIT_SECONDS))

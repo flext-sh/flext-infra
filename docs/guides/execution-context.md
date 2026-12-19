@@ -3486,14 +3486,14 @@ prefix for these verbs.
   owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
   2026-12-12); the load ceiling still applies. A snapshot that exists but is
-  corrupt or half-written fails loud (`ValueError` naming its path). A waiter
-  obeys the queue with no deadline of its own (operator order 2026-12-18): it
-  waits until admitted or reclaimed, so queue time never consumes the run budget
-  armed after admission. Every limit (`capacity`, `load_per_cpu_ceiling`,
-  the budget) is declared in config, has no model default and is overridden through
-  the standard config layers. One lane holds at most one live ticket, whatever its
-  gate: a second enqueue for the same checkout is refused at once, naming the live
-  ticket. Every verb holds one ticket
+  corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
+  is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
+  and the workspace conflicts until it is admitted, and the route's own budget bounds
+  the admitted execution from admission on. One lane holds at most one live ticket,
+  whatever its gate: a second enqueue for the same checkout is refused at once,
+  naming the live ticket. Every limit (`capacity`,
+  `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
+  is overridden through the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in a transient service or scope launcher. Doing it is a grave offense
@@ -3541,10 +3541,12 @@ prefix for these verbs.
   `budget_seconds - grace_seconds` the kernel one-shot timer fires, the process
   supervisor stops the owned children, and the route exits 124. Tests keep the
   deadline of their native pytest runner and arm no route budget.
-- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` and
-  neither queues nor arms a second budget. The wait itself has no deadline
-  (operator order 2026-12-18), so a background verb waits in the queue instead of
-  dying on it.
+- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` while
+  the ticket's owner covers it (is the process or a real ancestor), and then neither
+  queues nor arms a second budget. A detached or background process is no longer
+  covered: it enqueues normally and obeys the queue (ADR-032 amendment 2026-12-18).
+  The wait itself has no deadline (operator order 2026-12-18), so a background verb
+  waits in the queue instead of dying on it.
 - A dead holder frees its slot when the next waiter looks at the queue: no process
   holds its liveness lock. A live holder is not reclaimed while its heartbeat is
   younger than its run budget. The owner renews its heartbeat for its whole declared
