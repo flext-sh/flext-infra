@@ -723,7 +723,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         for resolver in (
             self._repo_config_context,
             self._static_spec_context,
-            self._beads_context,
             self._github_context,
             self._makefile_group_context,
         ):
@@ -886,64 +885,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             })
         return r[p.BaseModel].ok(spec)
 
-    @classmethod
-    def _beads_context(
-        cls,
-        render_inputs: p.Infra.CodegenRenderInputs,
-        destination: str,
-    ) -> p.Result[p.BaseModel] | None:
-        """Resolve the Beads config and identity-marker specs.
-
-        Returns:
-            The resulting ``p.Result[p.BaseModel] | None`` where None marks a
-            destination outside this group.
-
-        """
-        target = render_inputs.target
-        codegen = render_inputs.codegen
-        if destination == c.Infra.BEADS_CONFIG_RELPATH:
-            if target.beads is None:
-                return r[p.BaseModel].fail(
-                    "Beads rendering requires enabled Beads identity",
-                )
-            project_types = target.beads.custom_issue_types
-            required_types = codegen.toolchain.beads.required_custom_types
-            beads = codegen.toolchain.beads
-            return r[p.BaseModel].ok(
-                m.Infra.BeadsConfigRenderSpec(
-                    issue_prefix=target.beads.issue_prefix,
-                    endpoint_origin=beads.endpoint_origin,
-                    endpoint_status=beads.endpoint_status,
-                    gascity_enabled=target.gascity_enabled,
-                    custom_issue_types=tuple(
-                        dict.fromkeys((*project_types, *required_types)),
-                    ),
-                    dolt_mode=beads.dolt_mode,
-                    export_auto=beads.export_auto,
-                    backup_enabled=beads.backup_enabled,
-                    dolt_disable_event_flush=beads.dolt_disable_event_flush,
-                ),
-            )
-        if destination == c.Infra.BEADS_METADATA_RELPATH:
-            if target.beads is None:
-                return r[p.BaseModel].fail(
-                    "Beads rendering requires enabled Beads identity",
-                )
-            # Why: this marker is regenerated on every `make check`, but the
-            # ledger identity inside it is owned by the checkout, not by the
-            # fleet SSOT. Rendering without it stripped the key, and Beads then
-            # minted a NEW identity on next access — a consumer rig lost its
-            # identity that way. Read it back so a
-            # regeneration is identity-preserving.
-            return r[p.BaseModel].ok(
-                m.Infra.BeadsMetadataRenderSpec(
-                    database=target.beads.database,
-                    dolt_mode=codegen.toolchain.beads.dolt_mode,
-                    project_id=cls._beads_project_id(render_inputs.target.root),
-                ),
-            )
-        return None
-
     def _github_context(
         self,
         render_inputs: p.Infra.CodegenRenderInputs,
@@ -1002,7 +943,6 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     c.Infra.WORKSPACE_OPERATION_REPORT_DIRECTORY
                 ),
                 "make_profile": (target.make_profile),
-                "gascity_enabled": (target.gascity_enabled),
                 "repository_branch": (branch),
                 "ci_trigger_branches": (
                     tuple(
