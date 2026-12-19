@@ -21,6 +21,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
   - [Independent Native Checks and Testmon Execution (ADR-029)](#independent-native-checks-and-testmon-execution-adr-029)
 - [New projects](#new-projects)
 - [Environment activation](#environment-activation)
+  - [Shell activation published by setup (2026-12-19)](#shell-activation-published-by-setup-2026-12-19)
   - [Make Activation, Packaged Resources, and Hatch Wheel Packaging](#make-activation-packaged-resources-and-hatch-wheel-packaging)
   - [Producer Authentication and Cold-Import Verification](#producer-authentication-and-cold-import-verification)
   - [Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs](#editor-settings-pyrefly-analysis-and-tooling-yaml-pairs)
@@ -50,7 +51,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Check gate partitions](#check-gate-partitions)
   - [File Gate, Type Diagnosis, and Stage Partitioning](#file-gate-type-diagnosis-and-stage-partitioning)
   - [CI Setup, Early Bootstrap Receipts, and Git Reference Migration](#ci-setup-early-bootstrap-receipts-and-git-reference-migration)
-  - [Testmon/Toolchain Caching, SSH Gate Attestations, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-attestations-and-smells-enforcement)
+  - [Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-receipts-and-smells-enforcement)
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
@@ -276,10 +277,10 @@ upg-bounds --repository-root <root>` writes each upg-owned floor (`floors =
 bound is always inside the window, and the locks record it without upgrading.
 Current generated `make upg` converges the root Mise lock before this Python
 lifecycle: native `mise lock --upgrade`, then `mise lock --bump` only when its
-JSON preview is not `[]`. A governed member whose Mise manifest is
-byte-identical to the root's receives that exact lock, published by atomic
-rename; a member whose manifest differs resolves natively in its own checkout,
-and its failure fails `make upg` with the member's committed lock left in place.
+JSON preview is not `[]`. The root and the first governed checkout for each
+distinct Mise manifest resolve natively. Later byte-identical members
+receive the corresponding lock by atomic rename. A resolution failure stops
+`make upg` with the member's committed lock left in place.
 No final `deps repair-mise-platforms` pass runs. That public route remains for
 direct callers: it admits each governed root's own manifest, lock and installed
 reader, runs `mise lock --upgrade` without `--bump`, and requires `mise lock
@@ -366,12 +367,12 @@ Use the following order in the exact candidate's installed locked runtime:
       --what lazy-init --module flext_infra.workspace
     ```
 
-    The required destination is
-    `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
-    the complete path cohort, including any selected descendants and coupled
-    dependencies. Preserve that cohort; do not replace it with a manually
-    predicted file list or edit the initializer. The separate
-    `codegen lazy-init` command checks drift and does not publish.
+   The required destination is
+   `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+   the complete path cohort, including any selected descendants and coupled
+   dependencies. Preserve that cohort; do not replace it with a manually
+   predicted file list or edit the initializer. The separate
+   `codegen lazy-init` command checks drift and does not publish.
 
 3. Once that native cohort exists in the bootstrap checkout, migrate the
    authored consumers to their existing package aliases:
@@ -515,8 +516,8 @@ toolchain nor a corrupt lock stops it:
 3. The current generator resolves the root once with `mise lock --upgrade`,
    then runs `mise lock --bump` only when its native JSON preview differs from
    `[]`. A governed member with a byte-identical manifest receives that exact
-   lock, published by atomic rename; a different manifest resolves natively in
-   its own checkout, and a failed member resolution fails the upgrade with that
+   lock from the first matching checkout by atomic rename. Each new manifest
+   resolves in its own checkout. A failed resolution fails the upgrade with that
    member's committed lock unchanged. Regenerating an invalid or absent lock has
    no native shortcut: Mise locks every declared tool again and verifies each
    provenance artifact for every declared platform.
@@ -2362,6 +2363,20 @@ and sealed-source authentication.
 
 ## Environment activation
 
+### Shell activation published by setup (2026-12-19)
+
+Operator order 2026-12-19: "o make setup bootstrap tem que melhorar para o direnv
+seja instalado, ativado e deixar os paths todos ativados por padrão, o ai-hub
+complementa com os dele". Locally, `make setup` runs
+`flext-infra workspace publish-shell-activation`, which writes
+`${XDG_CONFIG_HOME:-$HOME/.config}/flext/shell/activation.bash` and one managed
+block (`export BASH_ENV=...` plus a guarded `source`) in `$HOME/.bashrc` and
+`$HOME/.profile`. Every new bash, interactive or not, then has the locked `mise` and
+`direnv` directories on PATH, and loads the checkout `.envrc` through direnv (hook
+when interactive, `direnv export bash` otherwise). Bytes outside the blocks are
+preserved, a second run changes nothing, and CI does nothing. The fragment is a
+projection regenerated by each setup; it is never hand-edited.
+
 ### Make Activation, Packaged Resources, and Hatch Wheel Packaging
 
 The `make setup` contract includes approving the `.envrc` with `direnv allow`.
@@ -2399,10 +2414,8 @@ interpreter and verify its environment directly. A validated
 including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
-Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Declaration migration validates the composed repository's
-required Beads identity before publishing its declaration or retiring the legacy
-manifest. Preserve the existing family names; this contract does not establish
+Only Conform owns mode, declaration migration and conformance observation.
+Preserve the existing family names; this contract does not establish
 implementation or runtime acceptance.
 Outside approval contexts, a declared `_custom-check` replaces the complete check
 handler. In CI, it must wrap `_builtin-check`; `_custom-check-full` must similarly
@@ -2918,21 +2931,18 @@ manifest and writes its lock. Installing the recorded release belongs to setup.
 Generation projects the declared Mise configuration without resolving a lock or
 regenerating unrelated project files.
 
-When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
-identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
-and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-Gas City participation is opt-in only (operator order 2026-12-12): it is never a
-default, a prerequisite of setup, check, tests or CI, or a tool that setup
-installs or detects. A repository that uses Gas City declares
-`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
-declaration the projection carries only the bd keys (`issue_prefix`,
-`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
-the storage mode, and bd owns its repository-local Dolt server with its own
-defaults. For an opted-in Gas City participant, the projection also declares an
-inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
-`dolt.mode: server` and disables repository auto-start. Gas City then owns the
-endpoint mirror and server lifecycle; the client uses native discovery. The
-declared identity and endpoint mirror do not prove a live connection.
+flext-infra generates nothing for Beads or Gas City (operator order
+2026-12-17: "flext-infra nunca, nunca, pode gerar alguma coisa de gascity e
+beads, isso é papel de ai-hub somente"). Codegen declares no artifact under
+`.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
+no Gas City participation flag, and never creates, rewrites, retires or
+changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
+`config/beads.yaml` stay exactly as committed; ai-hub owns their projection.
+flext-infra also pins no `bd` or `gc` tool in `.mise.toml` and renders no
+Beads, Dolt or Gas City line in `.gitignore`: ai-hub enables both runtime
+components per environment and writes their ignore lines to the checkout's
+`.git/info/exclude` (ai-hub#2734). The only remaining knowledge is read-side:
+source scans skip a `.beads` directory.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
@@ -3017,8 +3027,10 @@ remain declared by the same toolchain owner. Qualify changes through native
 generation, `make upg` and the locked-install checks.
 
 One `make upg` resolves the declared native project/workspace and tool manifests.
-When `UPG_PACKAGES` names packages, the checkout lock
-resolution uses the same native package selectors.
+When `UPG_PACKAGES` names Python packages, uv uses those package selectors.
+The toolchain installs from the committed Mise lock as in setup. A missing
+or unusable toolchain pin requires a full `make upg`, which resolves Mise
+manifests across the workspace.
 Attached members delegate resolution to their elected workspace; standalone
 repositories own their own locks. Lock ownership is
 [ADR-030](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/030-member-locks-composition-upg-guard.md)
@@ -3465,9 +3477,9 @@ prefix for these verbs.
   every worker pool and xdist worker count), `load_per_cpu_ceiling` (2.0 load per
   host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
   (the absolute path of the load-average file; it has one declaration, validated as
-  absolute, and no model default) and `admission_wait_seconds`.
+  absolute, and no model default).
   `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
-  (its own `capacity` and `admission_wait_seconds`), the heartbeat ceiling and the
+  (its own `capacity`), the heartbeat ceiling and the
   budgets of generation, modification and `converge` (the extra budget a converging
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
@@ -3484,13 +3496,14 @@ prefix for these verbs.
   owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
   2026-12-12); the load ceiling still applies. A snapshot that exists but is
-  corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
-  has not been admitted after `admission_wait_seconds` (operator decision: the
-  timeout is kept) fails with a
-  typed `TimeoutError` naming its route and each holder's gate, pid, checkout and
-  age. Every limit (`admission_wait_seconds`, `capacity`, `load_per_cpu_ceiling`,
-  the budget) is declared in config, has no model default and is overridden through
-  the standard config layers. Every verb holds one ticket
+  corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
+  is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
+  and the workspace conflicts until it is admitted, and the route's own budget bounds
+  the admitted execution from admission on. One lane holds at most one live ticket,
+  whatever its gate: a second enqueue for the same checkout is refused at once,
+  naming the live ticket. Every limit (`capacity`,
+  `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
+  is overridden through the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in a transient service or scope launcher. Doing it is a grave offense
@@ -3519,8 +3532,7 @@ prefix for these verbs.
   only batch holders, so it never takes an interactive slot, and a batch gate run
   under the marker fails loud. Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the host-load and pressure-snapshot
-  wait. Their FIFO, capacity, workspace conflict checks and
-  `interactive.admission_wait_seconds` still apply.
+  wait. Their FIFO, capacity and workspace conflict checks still apply.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
@@ -3539,8 +3551,12 @@ prefix for these verbs.
   `budget_seconds - grace_seconds` the kernel one-shot timer fires, the process
   supervisor stops the owned children, and the route exits 124. Tests keep the
   deadline of their native pytest runner and arm no route budget.
-- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` and
-  neither queues nor arms a second budget.
+- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` while
+  the ticket's owner covers it (is the process or a real ancestor), and then neither
+  queues nor arms a second budget. A detached or background process is no longer
+  covered: it enqueues normally and obeys the queue (ADR-032 amendment 2026-12-18).
+  The wait itself has no deadline (operator order 2026-12-18), so a background verb
+  waits in the queue instead of dying on it.
 - A dead holder frees its slot when the next waiter looks at the queue: no process
   holds its liveness lock. A live holder is not reclaimed while its heartbeat is
   younger than its run budget. The owner renews its heartbeat for its whole declared
@@ -5047,11 +5063,13 @@ and module-identity change still fails the move.
 ### Lazy Initializer Ownership and Transaction Failure Recovery
 
 When `Infra.codegen.repository.project.namespace_scan_dirs` is nonempty, lazy
-initializers belong to those roots, the standard `Infra.source_scan.roots` and
-declared repository namespace packages. The namespace roots stay implicit.
-Elsewhere the planner removes only marked generated initializers and preserves
-authored files. An absent or empty list keeps all indexed roots eligible.
-Rope still indexes scripts in data directories for analysis.
+initializers and Ruff's `known-first-party` folders belong to those roots, the
+standard `Infra.source_scan.roots` and declared repository namespace packages;
+`u.Infra.declared_namespace_roots` is the single owner of that admission. The
+namespace roots stay implicit. Elsewhere the planner removes only marked
+generated initializers and preserves authored files. An absent or empty list
+keeps all indexed roots eligible. Rope still indexes scripts in data
+directories for analysis, and the gates still lint them.
 
 Lazy initializer planning publishes only explicit exports of a package's direct
 declaring modules. A child's `__all__` never adds symbols to an ancestor
@@ -5347,7 +5365,7 @@ runtime-floor phases. A partial request fails before writing; `--check` audits
 the same transition without mutation. The consumer's own `make upg` then owns
 resolution and lock publication.
 
-### Testmon/Toolchain Caching, SSH Gate Attestations, and Smells Enforcement
+### Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement
 
 The ordinary `tests` operation uses incremental Testmon selection
 ([ADR-029](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/029-always-working-one-complete-cycle.md)).
@@ -5544,11 +5562,9 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
-The SSH gate-attestation owner publishes a clean original producer receipt as a v4
-tag (see above). It does not invoke Make. The tag points at the exact receipt blob
-stored in the repository, never at a commit. An unborn repository has no tree and
-therefore no proof. Republishing an existing tag first verifies it as a trusted signed
-attestation of the same blob before reusing and pushing it. The receipt retains the
+The SSH gate-receipt owner signs a clean original producer receipt (see below). It
+does not invoke Make and creates no Git object or ref. An unborn repository has no tree
+and therefore no proof. The receipt retains the
 actual process outcome, portable operation intent and diagnostic classification. It
 binds the exact argv digest; command bytes and the working directory remain in private
 execution checkpoints, outside the CI artifact allowlist.
@@ -5669,24 +5685,23 @@ selected native signing or verification action, not this observation.
 The CLI emits the typed report as JSON, excluding native values. Neither this
 observation nor original check/test capture selects signing: capture binds the
 typed target policy and producer evidence. Direct
-`u.Infra.git_publish_gate_attestation(lane, receipt, remote, tree)` and
-`u.Infra.git_verify_tree_attestation(tree)` select signing/publication or
+`u.Infra.gate_receipt_sign(lane, receipt, tree)` and
+`u.Infra.gate_receipts_verify(documents, tree, ...)` select signing or
 signature verification; their native key/signature failures remain fail-loud. A valid
 observation is never signed proof, and absent signing material does not gate unrelated
 offline producers.
 
-flext-infra is the single owner of the gate attestation format (v4). A tree `T` (the
-converged `git write-tree` sha) is attested by one SSH-signed annotated tag per gate,
-`attest/gates/v4/<T>/<gate>/<digest>`, where `digest` is the sha256 hex of the receipt
-and the tag points at the receipt blob stored in the repository. Publishing refuses any
-receipt that is not CLEAN, started or ended dirty, or whose tree is not `T`, signs the
-tag with the native `gpg.format=ssh` and `user.signingkey`, and pushes only that tag.
-Verification reads the local `refs/tags/attest/gates/v4/<T>/*` tags, requires native
-`git verify-tag` against `gpg.ssh.allowedSignersFile`, and requires each blob to be a
-clean receipt of `T` whose gate and digest match the tag name; the default gate set is
-`(c.Infra.VERB_CHECK,)`. The `workspace verify-tree-attestation` route exposes this
-check. The v3 predicate format, its create/verify/admit operations and their routes are
-retired without an alias; v3 tags prove nothing.
+flext-infra is the single owner of the gate receipt signature format. A tree `T` (the
+converged `git write-tree` sha) is proven by one signed receipt document per gate:
+the exact receipt bytes, their sha256 hex digest and an `ssh-keygen -Y sign` signature
+over those bytes in the `flext-gate-receipt` namespace, made with the key that the
+native `gpg.format=ssh` and `user.signingkey` declare. Signing refuses any receipt that
+is not CLEAN, started or ended dirty, or whose tree is not `T`. Verification requires
+the bytes to match the digest, `ssh-keygen -Y verify` to accept the signature for a
+principal of the given allowed signers file in that namespace, and each receipt to be a
+clean receipt of `T` naming the expected repository and commit before and after the
+run; the default gate set is `(c.Infra.VERB_CHECK,)`. flext-infra neither stores nor
+transports documents: the consumer that owns the forge publishes and reads them.
 
 `smells` belongs to the registered push-stage gates. The local complete check
 includes it through `make.check_gates_default`. Primary admission uses its declared

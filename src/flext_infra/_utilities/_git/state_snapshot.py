@@ -139,18 +139,9 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
                     "or skip-worktree flags"
                 )
                 raise ValueError(msg)
-        entries: list[p.Infra.GitWorktreeIndexEntry] = []
-        for row in repo.git.ls_files("--stage", "-z", "--", *pathspecs).split("\0"):
-            if not row:
-                continue
-            metadata, raw_path = row.split("\t", 1)
-            mode, oid, stage = metadata.split()
-            if stage != c.ParserBooleanToken.ZERO:
-                msg = f"capture requires resolved index entries: {raw_path}"
-                raise ValueError(msg)
-            entries.append(
-                m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
-            )
+        entries = cls.state_index_entries(
+            repo.git.ls_files("--stage", "-z", "--", *pathspecs)
+        )
         intent_views = tuple(
             repo.git.diff("--cached", "--name-only", visibility, "--", *pathspecs)
             for visibility in ("--ita-visible-in-index", "--ita-invisible-in-index")
@@ -158,6 +149,34 @@ class FlextInfraUtilitiesGitStateSnapshot(FlextInfraUtilitiesGitRepo):
         if intent_views[0] != intent_views[1]:
             msg = "capture requires intent-to-add entries to be explicitly staged first"
             raise ValueError(msg)
+        return entries
+
+    @staticmethod
+    def state_index_entries(output: str) -> tuple[p.Infra.GitWorktreeIndexEntry, ...]:
+        """Parse the NUL-delimited stage listing shared by capture and scans.
+
+        Returns:
+            Entries in index order, preserving tabs and newlines in names.
+
+        Raises:
+            ValueError: A record is malformed, unsupported or unresolved.
+
+        """
+        entries: list[p.Infra.GitWorktreeIndexEntry] = []
+        for row in output.split("\0"):
+            if not row:
+                continue
+            metadata, raw_path = row.split("\t", 1)
+            mode, oid, stage = metadata.split()
+            if not raw_path or mode not in {"100644", "100755", "120000", "160000"}:
+                msg = f"invalid git ls-files --stage entry: {row!r}"
+                raise ValueError(msg)
+            if stage != c.ParserBooleanToken.ZERO:
+                msg = f"capture requires resolved index entries: {raw_path}"
+                raise ValueError(msg)
+            entries.append(
+                m.Infra.GitWorktreeIndexEntry(path=Path(raw_path), mode=mode, oid=oid),
+            )
         return tuple(entries)
 
     @classmethod

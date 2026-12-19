@@ -244,6 +244,7 @@ class FlextInfraModelsGit(
     class GitPushRequest(GitRepoRequest):
         """Push a local commit-ish (HEAD by default) to a remote branch ref."""
 
+        no_verify: Annotated[bool, m.Field(description="Skip pre-push.")] = False
         remote: Annotated[t.NonEmptyStr, m.Field(description="Remote name")] = "origin"
         branch: Annotated[t.NonEmptyStr, m.Field(description="Branch to publish")]
         source: Annotated[
@@ -448,6 +449,7 @@ class FlextInfraModelsGit(
     class GitCommitRequest(GitRepoRequest):
         """Repository plus commit message for staging a commit."""
 
+        no_verify: Annotated[bool, m.Field(description="Skip commit hooks.")] = False
         message: Annotated[t.NonEmptyStr, m.Field(description="Commit message")]
 
     class GitRemoteUrlRequest(GitRepoRequest):
@@ -491,6 +493,15 @@ class FlextInfraModelsGit(
             Sequence[t.NonEmptyStr],
             m.Field(description="Relative paths to restore; empty restores all"),
         ] = ()
+        staged: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Reset the index and the worktree to HEAD instead of "
+                    "restoring the worktree from the index"
+                )
+            ),
+        ] = False
 
 
 __all__: list[str] = ["FlextInfraModelsGit"]

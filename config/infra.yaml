@@ -38,6 +38,10 @@ Infra:
       - id: semantic:contract-normalization
         kind: semantic
         phase: contract-normalization
+      - id: callback:production-usage
+        kind: callback
+        callback: production-usage
+        max_passes: 64
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization

@@ -7,13 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
 from flext_cli import c, m, t
-from pydantic_settings import (
-    BaseSettings,
-    SettingsConfigDict as PydanticSettingsConfigDict,
-)
+from flext_core import FlextSettingsConfig
+from pydantic_settings import BaseSettings
 
 
 class FlextInfraModelsSettings:
@@ -23,14 +21,16 @@ class FlextInfraModelsSettings:
         """Validated process-start settings owned by flext-infra."""
 
         # Validate every external alias before singleton export.
-        model_config = PydanticSettingsConfigDict(
-            env_prefix="",
-            env_ignore_empty=True,
-            enable_decoding=False,
-            case_sensitive=True,
-            populate_by_name=True,
-            frozen=True,
-            extra="forbid",
+        model_config: ClassVar[t.SettingsConfigDict] = (
+            FlextSettingsConfig.SettingsConfigDict(
+                env_prefix="",
+                env_ignore_empty=True,
+                enable_decoding=False,
+                case_sensitive=True,
+                populate_by_name=True,
+                frozen=True,
+                extra="forbid",
+            )
         )
 
         standalone: bool = m.Field(

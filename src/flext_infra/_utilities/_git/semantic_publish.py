@@ -345,6 +345,7 @@ class FlextInfraUtilitiesGitSemanticPublish(FlextInfraUtilitiesGitRepo):
                 "-u",
                 request.remote,
                 f"{request.source}:{c.Infra.GIT_REFS_HEADS}{request.branch}",
+                no_verify=request.no_verify,
             )
         except GitCommandError as exc:
             return r[p.Infra.GitTextReport].fail(str(exc), exception=exc)

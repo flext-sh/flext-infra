@@ -330,6 +330,11 @@ class FlextInfraProtocolsGit(
         """Structural data contract projected from the owning model."""
 
         @property
+        def no_verify(self) -> bool:
+            """Skip pre-push."""
+            ...
+
+        @property
         def remote(self) -> t.NonEmptyStr:
             """Remote name."""
             ...
@@ -584,6 +589,11 @@ class FlextInfraProtocolsGit(
         """Structural data contract projected from the owning model."""
 
         @property
+        def no_verify(self) -> bool:
+            """Skip commit hooks."""
+            ...
+
+        @property
         def message(self) -> t.NonEmptyStr:
             """Commit message."""
             ...
@@ -656,6 +666,15 @@ class FlextInfraProtocolsGit(
         @property
         def paths(self) -> Sequence[t.NonEmptyStr]:
             """Relative paths to restore; empty restores all."""
+            ...
+
+        @property
+        def staged(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Reset the index and the worktree to HEAD instead of restoring the
+            worktree from the index.
+            """
             ...
 
 

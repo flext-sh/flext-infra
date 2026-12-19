@@ -85,6 +85,59 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             ).map(lambda _: True),
         )
 
+    @staticmethod
+    def _isolate_primary(common: Path, linked: Path, *, enabled: bool) -> None:
+        """Move the primary declaration into the main worktree's own config."""
+        shared = str(common / "config")
+        value = u.Tests.git_capture(linked, "config", "--file", shared, "core.worktree")
+        if enabled:
+            u.Tests.git_run(
+                linked, "config", "--file", shared, "extensions.worktreeConfig", "true"
+            )
+        u.Tests.git_run(
+            linked,
+            "config",
+            "--file",
+            str(common / "config.worktree"),
+            "core.worktree",
+            value,
+        )
+        u.Tests.git_run(linked, "config", "--file", shared, "--unset", "core.worktree")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_per_worktree_primary_declaration_authenticates_its_checkout(
+        self, tmp_path: Path
+    ) -> None:
+        """Git's per-worktree layer declares the primary exactly as Git resolves it."""
+        primary, linked, common = self._attached(tmp_path)
+        self._isolate_primary(common, linked, enabled=True)
+        tm.that(
+            Path(u.Tests.git_capture(primary, "rev-parse", "--show-toplevel")),
+            eq=primary.resolve(),
+        )
+
+        from_linked = tm.ok(
+            u.Infra.git_list_worktrees(m.Infra.GitRepoRequest(repo_root=linked)),
+        )
+        from_primary = tm.ok(
+            u.Infra.git_list_worktrees(m.Infra.GitRepoRequest(repo_root=primary)),
+        )
+
+        tm.that(
+            tuple(entry.path for entry in from_linked.entries),
+            eq=(primary.resolve(), linked.resolve()),
+        )
+        tm.that(from_linked.entries, eq=from_primary.entries)
+        for caller in (linked, primary):
+            tm.that(
+                tm.ok(
+                    u.Infra.git_primary_worktree_root(
+                        m.Infra.GitRepoRequest(repo_root=caller),
+                    ),
+                ).primary_root,
+                eq=primary.resolve(),
+            )
+
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("absolute", [False, True])
     def test_linked_submodule_authenticates_its_configured_primary(
@@ -134,6 +187,35 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             ),
             eq=registry_before,
         )
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_member_initialization_clears_a_foreign_worktree_hint(
+        self, tmp_path: Path
+    ) -> None:
+        """The setup writer removes a shared-config hint the registry supersedes."""
+        primary, linked, common = self._attached(tmp_path)
+        self._set_primary(common, linked, "../../../../../../foreign/member")
+
+        tm.ok(
+            u.Infra.git_submodule_init(
+                m.Infra.GitRefRequest(
+                    repo_root=primary.parent,
+                    reference=primary.name,
+                ),
+            ),
+        )
+
+        tm.that(
+            "core.worktree"
+            in (common / "config").read_text(encoding=c.DEFAULT_ENCODING),
+            truth=False,
+        )
+        resolved = tm.ok(
+            u.Infra.git_primary_worktree_root(
+                m.Infra.GitRepoRequest(repo_root=linked),
+            ),
+        ).primary_root
+        tm.that(resolved.is_relative_to(tmp_path), truth=True)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
@@ -282,6 +364,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         "defect",
         [
             "missing-config",
+            "inactive-worktree-config",
             "empty-config",
             "foreign-storage",
             "missing-checkout",
@@ -307,6 +390,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                     m.Cli.RunRequest(cwd=linked),
                 ).map(lambda _: True),
             )
+        elif defect == "inactive-worktree-config":
+            self._isolate_primary(common, linked, enabled=False)
         elif defect == "empty-config":
             self._set_primary(common, linked, "")
         elif defect == "foreign-storage":

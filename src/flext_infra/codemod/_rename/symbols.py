@@ -299,22 +299,26 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         item: p.Infra.Object,
         replacement: str,
-    ) -> Path:
+    ) -> Path | None:
         """Validate a module rename and elect the resource Rope renames.
 
+        A module outside the authenticated inventory is not governed source:
+        the Git-owned inventory decides what may be renamed, so the item stays
+        untouched instead of failing the whole campaign.
+
         Returns:
-            The declaration file, or a renamed package's folder.
+            The declaration file, a renamed package's folder, or ``None`` when
+            the module is not governed.
 
         Raises:
-            ValueError: If a module rename escapes the inventory or is occupied.
+            ValueError: If a module rename destination is occupied.
 
         """
         path = Path(item.file_path).resolve()
         if item.kind != "module":
             return path
         if path not in sources:
-            msg = f"native module rename escapes authenticated inventory: {path}"
-            raise ValueError(msg)
+            return None
         destination = ".".join((*item.module_name.split(".")[:-1], replacement))
         occupied = producer.find_module(destination)
         if occupied is not None:
@@ -382,6 +386,8 @@ class FlextInfraCodemodRenameSymbols:
         producer = projects[0]
         root = Path(producer.root.real_path)
         path = cls._native_rename_path(producer, sources, item, replacement)
+        if path is None:
+            return
         resource = producer.get_resource(path.relative_to(root).as_posix())
         offset = cls._native_identifier_offset(producer, sources, item, replacement)
         for project, changes in u.Infra.rename_all_changes(
@@ -978,17 +984,19 @@ class FlextInfraCodemodRenameSymbols:
                 msg = f"expected a Rope file resource: {path}"
                 raise TypeError(msg)
             observed = resource.read()
-            if observed != sources[path]:
+            authenticated = sources[path]
+            # Rope reads text with universal newlines; authenticate the same
+            # representation so a CRLF checkout is not a false mismatch
+            # (newline_equivalent below reports exactly that difference).
+            normalized = authenticated.replace("\r\n", "\n").replace("\r", "\n")
+            if observed != normalized:
                 msg = (
                     f"Rope input changed after authentication: {path}; "
                     f"authenticated_sha256={
-                        sha256(sources[path].encode()).hexdigest()
+                        sha256(authenticated.encode()).hexdigest()
                     }; "
                     f"native_sha256={sha256(observed.encode()).hexdigest()}; "
-                    f"newline_equivalent={
-                        observed
-                        == sources[path].replace('\r\n', '\n').replace('\r', '\n')
-                    }"
+                    f"newline_equivalent={observed == normalized}"
                 )
                 raise ValueError(msg)
             resources[path] = resource

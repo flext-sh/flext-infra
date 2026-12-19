@@ -321,6 +321,31 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
             self._import_dependents_index = index
         return index.get(import_target, ())
 
+    def reference_files(self, names: frozenset[str]) -> Mapping[str, list[Path]]:
+        """Bound native occurrence queries to files that mention a candidate.
+
+        Returns:
+            Candidate paths across every member in the active Rope view.
+
+        """
+        project = self.rope_project
+        snapshot = self.snapshot
+        found: dict[str, list[Path]] = defaultdict(list)
+        if not names:
+            return found
+        for member in snapshot.members:
+            for path in u.Infra.workspace_python_files(
+                snapshot,
+                member,
+                project=None if project is snapshot.engine else project,
+            ):
+                text = project.source_text(path)
+                for name in names.intersection(
+                    c.Infra.IDENTIFIER_PATTERN.findall(text)
+                ):
+                    found[name].append(path)
+        return found
+
     def name_index(
         self,
     ) -> Mapping[str, tuple[tuple[Path, str, tuple[int, ...]], ...]]:

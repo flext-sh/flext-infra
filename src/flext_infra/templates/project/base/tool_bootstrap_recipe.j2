@@ -227,28 +227,32 @@ $(call TOML_LOCK_PREFLIGHT,{{ reader }},{{ lock_path }})
 $(call MISE_LOCK_CONVERGE,{{ mise }},{{ lock_root }})
 {%- endmacro %}
 
-{#- Fleet lock publication. A member whose Mise manifest is byte-identical to
-    the root's receives the root's exact lock, so one native resolution and one
-    format migration serve the whole fleet (flext-h128s, flext-dknl7.3). A
-    member whose manifest differs keeps its own native resolution; the
-    difference is reported, never hidden. -#}
+{#- Resolve once per byte-identical manifest within this upgrade. -#}
 {% macro mise_lock_publish(mise, project_root, mise_config_filename, mise_lock_filename) -%}
 set -f; \
 	$(GOVERNED_CHECKOUTS); \
+	resolved=.; \
 	for checkout in $$checkouts; do \
 		case "$$checkout" in .) continue ;; esac; \
 		member="$$root/$$checkout"; \
 		[ -f "$$member/{{ mise_config_filename }}" ] || continue; \
-		if cmp -s "{{ project_root }}/{{ mise_config_filename }}" "$$member/{{ mise_config_filename }}"; then \
-			if cmp -s "{{ project_root }}/{{ mise_lock_filename }}" "$$member/{{ mise_lock_filename }}" 2>/dev/null; then :; else \
+		owner=; \
+		for candidate in $$resolved; do \
+			[ -f "{{ project_root }}/$$candidate/{{ mise_lock_filename }}" ] || continue; \
+			if cmp -s "{{ project_root }}/$$candidate/{{ mise_config_filename }}" "$$member/{{ mise_config_filename }}"; then owner="$$candidate"; break; fi; \
+		done; \
+		if [ -n "$$owner" ]; then \
+			lock_source="{{ project_root }}/$$owner/{{ mise_lock_filename }}"; \
+			if ! cmp -s "$$lock_source" "$$member/{{ mise_lock_filename }}"; then \
 				publish="$$member/.{{ mise_lock_filename }}.publish.$$$$"; \
-				cp "{{ project_root }}/{{ mise_lock_filename }}" "$$publish"; \
+				cp "$$lock_source" "$$publish"; \
 				mv -f "$$publish" "$$member/{{ mise_lock_filename }}"; \
-				printf 'upg: %s: published the root Mise lock (identical manifest)\n' "$$member"; \
+				printf 'upg: %s: published Mise lock from %s (identical manifest)\n' "$$member" "$$owner"; \
 			fi; \
 		else \
-			printf 'upg: %s: manifest differs from the root; resolving natively\n' "$$member"; \
+			printf 'upg: %s: resolving distinct Mise manifest\n' "$$member"; \
 			{{ mise_lock_changed(mise, '"$$member"') }} \
+			resolved="$$resolved $$checkout"; \
 		fi; \
 	done; \
 	set +f;

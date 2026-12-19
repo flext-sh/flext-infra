@@ -26,7 +26,6 @@ if TYPE_CHECKING:
         FlextInfraProtocolsValidate,
     )
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigRepository,
         FlextInfraProtocolsConfigWorkspace,
     )
@@ -654,13 +653,6 @@ class FlextInfraProtocolsWorkspace:
         @property
         def integration_branch(self) -> str:
             """Successfully resolved workspace integration line."""
-            ...
-
-        @property
-        def workspace_beads(
-            self,
-        ) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Workspace Beads ledger spec; absent disables routing."""
             ...
 
         @property

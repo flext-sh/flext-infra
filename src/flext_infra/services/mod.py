@@ -29,6 +29,9 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseImportNormalization,
     FlextInfraCodemodLoopPhaseNamespaceRelocation,
 )
+from flext_infra.codemod.loop.phase_production_usage import (
+    FlextInfraCodemodLoopPhaseProductionUsage,
+)
 from flext_infra.gates import FlextInfraGatesPyrefly
 from flext_infra.validate import FlextInfraValidateFreshImport
 
@@ -382,6 +385,7 @@ class FlextInfraModHandlers:
     def _callback(
         name: str,
         rope_project: p.Infra.RopeProject,
+        consumer_roots: tuple[Path, ...],
     ) -> p.Infra.ModRuleOwnerRunner:
         """Construct the one callback explicitly admitted by configuration.
 
@@ -390,6 +394,9 @@ class FlextInfraModHandlers:
 
         """
         callbacks: dict[str, Callable[[], p.Infra.ModRuleOwnerRunner]] = {
+            "production-usage": partial(
+                FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
+            ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation,
@@ -406,9 +413,9 @@ class FlextInfraModHandlers:
     def _converge_selected(
         plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         owner: str,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[t.Cli.ResultValue]:
         """Publish and replan one selected owner through the existing lifecycle.
@@ -423,37 +430,63 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if not planned.value:
             return outcome.ok(value=True)
-        if not apply:
+        if not convergence.apply:
             return outcome.fail(
                 f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
             )
-        published = u.Infra.publish_codegen_plans(
-            rope.repository_root,
-            tuple(
-                file.model_copy(update={"inputs": (*file.inputs, *catalogue_inputs)})
-                for file in planned.value
-            ),
+        remaining = FlextInfraModHandlers._publish_until_stable(
+            rope, plan, planned.value, convergence, catalogue_inputs
         )
-        if published.failure:
-            return outcome.from_failure(published)
-        rope.refresh()
-        residual = plan()
-        if residual.failure:
-            return outcome.from_failure(residual)
-        return (
-            outcome.fail(
-                f"mod: selected {owner} retains {len(residual.value)} file change(s)"
+        if remaining.failure:
+            return outcome.from_failure(remaining)
+        if remaining.value:
+            return outcome.fail(
+                f"mod: selected {owner} retains {remaining.value} file change(s)"
             )
-            if residual.value
-            else outcome.ok(value=True)
-        )
+        return outcome.ok(value=True)
+
+    @staticmethod
+    def _publish_until_stable(
+        rope: p.Infra.RopeWorkspaceDsl,
+        plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
+        planned: tuple[p.Infra.CodegenFilePlan, ...],
+        convergence: p.Infra.ModConvergenceRequest,
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+    ) -> p.Result[int]:
+        """Publish one plan and replan until it converges or the passes end.
+
+        Returns:
+            The number of file changes the last pass still plans.
+
+        """
+        outcome = r[int]
+        for _ in range(convergence.max_passes):
+            published = u.Infra.publish_codegen_plans(
+                rope.repository_root,
+                tuple(
+                    file.model_copy(
+                        update={"inputs": (*file.inputs, *catalogue_inputs)}
+                    )
+                    for file in planned
+                ),
+            )
+            if published.failure:
+                return outcome.from_failure(published)
+            rope.refresh()
+            replanned = plan()
+            if replanned.failure:
+                return outcome.from_failure(replanned)
+            if not replanned.value:
+                return outcome.ok(value=0)
+            planned = replanned.value
+        return outcome.ok(value=len(planned))
 
     @staticmethod
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
         artifact_planner: Callable[
             [Path, p.Infra.SemanticSourcePlan],
@@ -493,18 +526,18 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
             rope=rope,
             owner=f"callback {callback.name}",
+            convergence=convergence,
             catalogue_inputs=catalogue_inputs,
         )
 
     @staticmethod
     def _focused_semantic(
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         phase: c.Infra.SemanticCutoverPhase | None = None,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[t.Cli.ResultValue]:
         """Plan and converge semantic cutover without unrelated mod phases.
@@ -569,9 +602,9 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            apply=apply,
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
+            convergence=convergence,
             catalogue_inputs=catalogue_inputs,
         )
 
@@ -663,8 +696,10 @@ class FlextInfraModHandlers:
         with context.rope_workspace(root, structural_root) as rope:
             if owner.kind == "semantic":
                 return FlextInfraModHandlers._focused_semantic(
-                    apply=request.apply,
                     rope=rope,
+                    convergence=m.Infra.ModConvergenceRequest(
+                        apply=request.apply,
+                    ),
                     catalogue_inputs=catalogue_inputs,
                     phase=(
                         c.Infra.SemanticCutoverPhase(owner.phase)
@@ -680,12 +715,17 @@ class FlextInfraModHandlers:
             callback = (
                 facade
                 if owner.callback == facade.name
-                else FlextInfraModHandlers._callback(owner.callback, rope.rope_project)
+                else FlextInfraModHandlers._callback(
+                    owner.callback, rope.rope_project, request.consumer_roots
+                )
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
-                apply=request.apply,
                 rope=rope,
+                convergence=m.Infra.ModConvergenceRequest(
+                    apply=request.apply,
+                    max_passes=owner.max_passes,
+                ),
                 catalogue_inputs=catalogue_inputs,
                 artifact_planner=partial(
                     FlextInfraModHandlers._protocol_artifact_files,
@@ -781,6 +821,9 @@ class FlextInfraModHandlers:
         if selector is None:
             message = "selected-rule execution requires a rule identity"
             raise ValueError(message)
+        validated = u.Infra.validate_consumer_roots(request.consumer_roots)
+        if validated.failure:
+            return r[t.Infra.ModOperation].from_failure(validated)
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         inputs: list[p.Cli.AtomicFileState] = []
         campaigns = u.Infra.load_refactor_csv_campaigns(root, catalogue_inputs=inputs)
@@ -1008,6 +1051,9 @@ class FlextInfraModHandlers:
                 phase_callbacks=(
                     (
                         FlextInfraCodemodLoopPhaseImportNormalization(),
+                        FlextInfraCodemodLoopPhaseProductionUsage(
+                            request.consumer_roots
+                        ),
                         facade,
                         FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                         FlextInfraCodemodLoopPhaseDuplicateApply(),

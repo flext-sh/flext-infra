@@ -587,11 +587,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 "root": root,
                 "toolchain_root": self.state.repository_root,
                 "make_profile": current_repository.role,
-                "beads": (
-                    m.Infra.BeadsProjectSpec.model_validate(workspace.beads)
-                    if workspace.beads is not None
-                    else None
-                ),
                 "project": (
                     m.Infra.ProjectSpec.model_validate(workspace.project)
                     if workspace.project is not None
@@ -600,7 +595,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                 "canonical_project_name": current_repository.distribution,
                 "ci_enabled": inputs.spec.repository.ci_enabled,
                 "publishes_release": current_repository.publishes_release,
-                "gascity_enabled": workspace.gascity_enabled,
                 "external_dependency_paths": workspace.external_dependency_paths,
             })
         topology = (workspace, current_target, current_repository)

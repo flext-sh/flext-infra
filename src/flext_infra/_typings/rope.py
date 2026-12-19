@@ -9,7 +9,7 @@ from __future__ import annotations
 from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NotRequired, TypedDict
 
 from flext_cli import t
 
@@ -111,6 +111,20 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeOccurrence = FlextInfraProtocolsRopeRuntime.RopeOccurrence
     type RopeOccurrenceFinder = FlextInfraProtocolsRopeRuntime.RopeOccurrenceFinder
     type RopeOccurrenceFilter = Callable[[RopeOccurrence], bool]
+
+    class RopeOccurrenceOptions(TypedDict, total=False):
+        """Native reference search policy shared by the Rope adapters."""
+
+        in_hierarchy: bool
+        unsure: bool
+
+    class RopeFinderOptions(TypedDict):
+        """Binding-aware finder filters accepted by the native adapter."""
+
+        imports: bool
+        in_hierarchy: bool
+        include_unsure: NotRequired[bool]
+
     type RopeBindingIndex = FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex
 
     type RopeTransformFn = Callable[

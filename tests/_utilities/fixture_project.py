@@ -38,6 +38,19 @@ class TestsFlextInfraUtilitiesProjectFixture:
         make_profile: c.Infra.MakeProfile = c.Infra.MakeProfile.STANDALONE
         declared_subproject: bool = False
 
+    @dataclasses.dataclass(frozen=True)
+    class BeadsIdentity:
+        """Ledger-owned identity strings a fixture checkout carries as plain input.
+
+        flext-infra reads and projects none of them (operator order
+        2026-12-17); fixtures keep the bytes only so conform is proven to leave
+        them untouched.
+        """
+
+        workspace: str
+        database: str
+        issue_prefix: str
+
     @staticmethod
     def create_project_info(
         project_root: Path,
@@ -141,7 +154,7 @@ class TestsFlextInfraUtilitiesProjectFixture:
     ) -> p.Infra.WorkspaceSpec:
         """Build the workspace one fixture repository declares.
 
-        Identity, Beads and the integration line are all derived from the
+        Identity and the integration line are derived from the
         repository reference and the declared fixture provider; a test never
         restates them. ``project`` is the scaffold metadata only a
         materializing test needs.
@@ -153,7 +166,6 @@ class TestsFlextInfraUtilitiesProjectFixture:
         fixture = TestsFlextInfraUtilitiesProjectFixture
         return m.Infra.WorkspaceSpec.model_validate({
             "name": (repository.name),
-            "beads": (fixture.beads_project(repository.name)),
             "repository": (repository),
             "project": (project),
             "flext_source": (
@@ -211,15 +223,16 @@ class TestsFlextInfraUtilitiesProjectFixture:
         )
 
     @staticmethod
-    def beads_project(name: str) -> p.Infra.BeadsProjectSpec:
-        """Build portable Beads identity for one repository fixture.
+    def beads_project(
+        name: str,
+    ) -> TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity:
+        """Build the plain ledger identity one repository fixture carries.
 
         Returns:
-            The resulting ``m.Infra.BeadsProjectSpec``.
+            The name-derived fixture identity.
 
         """
-        return m.Infra.BeadsProjectSpec(
-            version=c.Infra.BEADS_CONFIG_VERSION,
+        return TestsFlextInfraUtilitiesProjectFixture.BeadsIdentity(
             workspace=name,
             database=name.replace("-", "_"),
             issue_prefix=name,
@@ -268,11 +281,7 @@ class TestsFlextInfraUtilitiesProjectFixture:
         database: str,
         issue_prefix: str,
     ) -> Path:
-        """Write the typed repository-local Beads identity fixture.
-
-        The bytes mirror the managed ``config/beads.yaml.j2`` render for
-        the same spec, so a planned regeneration of an existing fixture
-        file is never reported as drift.
+        """Write a plain ledger-identity input file the planner never reads.
 
         Returns:
             The resulting ``Path``.
@@ -280,20 +289,14 @@ class TestsFlextInfraUtilitiesProjectFixture:
         """
         path = repository / "config" / "beads.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
-        spec = m.Infra.BeadsProjectSpec(
-            version=c.Infra.BEADS_CONFIG_VERSION,
-            workspace=workspace,
-            database=database,
-            issue_prefix=issue_prefix,
-        )
-        workspace_dump = u.Cli.json_dumps(spec.workspace)
-        database_dump = u.Cli.json_dumps(spec.database)
-        prefix_dump = u.Cli.json_dumps(spec.issue_prefix)
+        workspace_dump = u.Cli.json_dumps(workspace)
+        database_dump = u.Cli.json_dumps(database)
+        prefix_dump = u.Cli.json_dumps(issue_prefix)
         tm.ok(workspace_dump)
         tm.ok(database_dump)
         tm.ok(prefix_dump)
         path.write_text(
-            f"version: {spec.version}\n"
+            "version: 1\n"
             f"workspace: {workspace_dump.value}\n"
             f"database: {database_dump.value}\n"
             f"issue_prefix: {prefix_dump.value}\n\n",

@@ -11,12 +11,106 @@ from pathlib import Path
 
 from git import GitCommandError, Repo
 
-from flext_infra import c, m, p, r
+from flext_infra import c, m, p, r, settings
 from flext_infra._utilities._git import FlextInfraUtilitiesGitRepo
 
 
 class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
     """Own worktree status operations."""
+
+    @classmethod
+    def git_worktree_counts(
+        cls,
+        repo_root: Path,
+        integration_branch: str = c.Infra.GIT_MAIN,
+    ) -> tuple[int | None, int | None]:
+        """Read worktree changes and upstream divergence without refreshing the index.
+
+        Returns:
+            Dirty entries and commits ahead. Unknown counts never imply zero.
+
+        """
+        try:
+            with (
+                cls._repo(repo_root) as repo,
+                repo.git.custom_environment(
+                    GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
+                ),
+            ):
+                status = repo.git.status(
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+                ahead = cls._ahead_from_status(status)
+                if ahead is None:
+                    ahead = int(
+                        repo.git.rev_list(
+                            "--count",
+                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                            "--",
+                            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                        )
+                    )
+        except (GitCommandError, OSError, ValueError):
+            return None, None
+        return cls._dirty_count(status), ahead
+
+    @staticmethod
+    def _ahead_from_status(status: str) -> int | None:
+        """Read the ahead count a branch header declares, if any.
+
+        Returns:
+            The declared ahead count, or None when the header omits it.
+
+        """
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                return int(line.split()[2])
+        return None
+
+    @staticmethod
+    def _dirty_count(status: str) -> int:
+        """Count the changed entries of a porcelain v2 status.
+
+        Returns:
+            The number of non-header entries.
+
+        """
+        return sum(
+            1 for line in status.splitlines() if line and not line.startswith("# ")
+        )
+
+    @staticmethod
+    def _observe_counts(
+        repo: Repo,
+        integration_branch: str,
+        observed: dict[str, int],
+    ) -> None:
+        """Record the dirty entry count and commits ahead in ``observed``."""
+        timeout = settings.Infra.git_command_timeout_seconds
+        status = repo.git.status(
+            "--porcelain=v2",
+            "--branch",
+            "--ahead-behind",
+            kill_after_timeout=timeout,
+        )
+        observed["dirty"] = 0
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                observed["ahead"] = int(line.split()[2])
+            elif line and not line.startswith("# "):
+                observed["dirty"] += 1
+        if "ahead" not in observed:
+            observed["ahead"] = int(
+                repo.git.rev_list(
+                    "--count",
+                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                    "--",
+                    kill_after_timeout=timeout,
+                )
+            )
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
