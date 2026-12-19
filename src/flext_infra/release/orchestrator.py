@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import c, config, m, p, r, t, u
+from flext_infra import c, config, m, p, r, settings, t, u
 from flext_infra.release import FlextInfraReleaseRelease
 
 
@@ -53,6 +53,30 @@ class FlextInfraReleaseOrchestrator(
         """
         return self.conform_collaborators
 
+    def _plan_title(self) -> p.Result[str]:
+        """Bind a token-created release request to the live forge title.
+
+        Returns:
+            The event title, or the authenticated title on release dispatch.
+
+        """
+        if (
+            self.phase != c.Infra.ReleasePhase.PLAN
+            or self.pr_title
+            or settings.Infra.github_actions != c.ParserBooleanToken.TRUE
+        ):
+            return r[str].ok(self.pr_title)
+        if settings.Infra.github_ref_name != c.Infra.RELEASE_BRANCH:
+            return r[str].fail("Missing pull request title outside the release branch")
+        if self.release_forge is None:
+            return r[str].fail("Release plan requires a release forge")
+        head = u.Infra.git_rev_parse(
+            m.Infra.GitCommitishRequest(repo_root=self.root, commitish=c.Infra.GIT_HEAD)
+        )
+        if head.failure:
+            return r[str].from_failure(head)
+        return self.release_forge.release_forge_pr_title(self.root, head.value.oid)
+
     @override
     def execute(self) -> p.Result[bool]:
         """Resolve the declared version once and dispatch the selected phase.
@@ -64,6 +88,9 @@ class FlextInfraReleaseOrchestrator(
         current = u.Infra.current_workspace_version(self.root)
         if current.failure:
             return r[bool].from_failure(current)
+        title = self._plan_title()
+        if title.failure:
+            return r[bool].from_failure(title)
         ctx = m.Infra.ReleasePhaseDispatchConfig(
             phase=self.phase,
             repository_root=self.root,
@@ -72,13 +99,22 @@ class FlextInfraReleaseOrchestrator(
             project_names=self.project_names or (),
             dry_run=self.effective_dry_run,
             index=self.index,
-            pr_title=self.pr_title,
+            pr_title=title.value,
         )
         self.logger.info(
             "release_phase_started",
             phase=str(ctx.phase),
             current=ctx.version,
         )
+        return self._run_phase(ctx)
+
+    def _run_phase(self, ctx: p.Infra.ReleasePhaseDispatchConfig) -> p.Result[bool]:
+        """Dispatch the resolved release context to its phase owner.
+
+        Returns:
+            The outcome of the selected phase.
+
+        """
         match ctx.phase:
             case c.Infra.ReleasePhase.PLAN:
 
