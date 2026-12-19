@@ -166,7 +166,7 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         parsed = u.Infra.read_codegen_config_document(captured.value.content)
         if parsed.failure:
             return result_type.from_failure(parsed)
-        legacy = u.validate_value(m.Infra.WorkspaceManifestSpec, parsed.value)
+        legacy = u.Infra.decode_workspace_manifest(parsed.value, str(legacy_path))
         if legacy.failure:
             return result_type.from_failure(legacy)
         delta = u.Infra.repository_declaration_delta(legacy.value)
@@ -213,15 +213,19 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if own_values is None:
             return r[bool].ok(value=True)
-        own_delta = u.validate_value(m.Infra.RepositoryDeltaSpec, own_values)
+        own_delta = u.Infra.decode_repository_declaration(
+            own_values,
+            "own repository declaration",
+        )
         if own_delta.failure:
             return r[bool].from_failure(own_delta)
+        own = m.Infra.RepositoryDeltaSpec.model_validate(own_delta.value)
         conflicting = tuple(
             field
-            for field in own_delta.value.model_fields_set.intersection(
+            for field in own.model_fields_set.intersection(
                 delta.model_dump(exclude_unset=True, exclude_computed_fields=True),
             )
-            if getattr(own_delta.value, field) != getattr(delta, field)
+            if getattr(own, field) != getattr(delta, field)
         )
         if conflicting:
             error = ValueError(

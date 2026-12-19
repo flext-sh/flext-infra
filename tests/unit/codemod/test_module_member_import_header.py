@@ -337,5 +337,31 @@ class TestsFlextInfraCodemodModuleMemberImportHeader:
             has="import u\n",
         )
 
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_letter_from_a_package_that_does_not_publish_it_is_rebound(
+        project_tree: tuple[Path, Path],
+    ) -> None:
+        """A letter never stays bound to a package whose ``__all__`` lacks it.
+
+        ``from <package> import u`` where the package publishes no ``u``
+        raises ``ImportError`` at runtime; the binding is removed and the
+        header law rebinds ``u`` from the package that declares it.
+        """
+        repository, package = project_tree
+        consumer = package / "unpublished.py"
+        consumer.write_text(
+            "from __future__ import annotations\n\n"
+            f"from {package.name} import u\n\n"
+            "class Probe:\n"
+            '    """Probe."""\n\n'
+            "    value: u.Cli | None = None\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        TestsFlextInfraCodemodModuleMemberImportHeader._apply(repository, package)
+        rewritten = consumer.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(rewritten, lacks=f"from {package.name} import u\n")
+        tm.that(rewritten, has="from flext_core import u\n")
+
 
 __all__: list[str] = ["TestsFlextInfraCodemodModuleMemberImportHeader"]

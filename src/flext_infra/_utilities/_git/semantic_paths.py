@@ -497,7 +497,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         cls,
         request: p.Infra.GitCheckoutPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
-        """Restore tracked paths via ``git checkout --``.
+        """Restore tracked paths from the index, or reset them to HEAD.
+
+        ``staged`` selects the discard generation: the index and the worktree
+        both return to HEAD, so a change already staged cannot survive as
+        residue. Without it only the worktree is restored from the index.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
@@ -505,10 +509,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         """
         try:
             repo = cls._repo(request.repo_root)
-            if request.paths:
-                repo.index.checkout(paths=list(request.paths), force=True)
-            else:
-                repo.git.checkout("--", ".")
+            cls._restore_paths(repo, request)
         except GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -517,6 +518,31 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 exception=exc,
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @staticmethod
+    def _restore_paths(
+        repo: Repo,
+        request: p.Infra.GitCheckoutPathsRequest,
+    ) -> None:
+        """Apply the requested restore generation to one repository.
+
+        Args:
+            repo: The opened repository.
+            request: The paths and the requested generation.
+
+        """
+        if request.staged:
+            repo.git.restore(
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                *(request.paths or (".",)),
+            )
+        elif request.paths:
+            repo.index.checkout(paths=list(request.paths), force=True)
+        else:
+            repo.git.checkout("--", ".")
 
     @classmethod
     def git_commit(
