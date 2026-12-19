@@ -715,6 +715,13 @@ class FlextInfraModelsDepsToolConfig(
             alias="extend-enable",
             description="Opt-in rules activated on top of the default set.",
         )
+        flavor: str = m.Field(
+            min_length=1,
+            description=(
+                "rumdl global Markdown flavor; declared so rumdl never infers one "
+                "from a project's mkdocs.yml."
+            ),
+        )
         rules: Annotated[
             t.Infra.SettingsPairs,
             m.Field(description="Ordered rumdl rules and their options."),

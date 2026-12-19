@@ -114,33 +114,62 @@ url = "https://github.com/direnv/direnv/releases/download/v2.38.2/direnv.windows
 url_api = "https://api.github.com/repos/direnv/direnv/releases/assets/627455613"
 provenance = "github-attestations"
 
+[[tools."github:dolthub/dolt"]]
+version = "2.7.8"
+backend = "github:dolthub/dolt"
+specifiers = ["2.7.8"]
+
+[tools."github:dolthub/dolt"."platforms.linux-x64"]
+checksum = "sha256:65d157750ba0d44e88baa16c675d34cdc8489cba2e17d656fb1a671d8213469d"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063392"
+
+[tools."github:dolthub/dolt"."platforms.linux-x64-musl"]
+checksum = "sha256:65d157750ba0d44e88baa16c675d34cdc8489cba2e17d656fb1a671d8213469d"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-linux-amd64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063392"
+
+[tools."github:dolthub/dolt"."platforms.macos-arm64"]
+checksum = "sha256:0a78c32f51071caac1e978e1395dd7d586b2a5ae98e624b7a3eab0f0b94cda6a"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063645"
+
+[tools."github:dolthub/dolt"."platforms.windows-x64"]
+checksum = "sha256:5424c369b81760a8d38dfb201657c33a1edc75ba9507d5532d5293fbb0917e6a"
+checksum_source = "mise-versions"
+url = "https://github.com/dolthub/dolt/releases/download/v2.7.8/dolt-windows-amd64.zip"
+url_api = "https://api.github.com/repos/dolthub/dolt/releases/assets/815063727"
+
 [[tools."github:gastownhall/beads"]]
-version = "1.4.0-rc.4"
+version = "1.4.0"
 backend = "github:gastownhall/beads"
-specifiers = ["1.4.0-rc.4"]
+specifiers = ["1.4.0"]
 
 [tools."github:gastownhall/beads"."platforms.linux-x64"]
-checksum = "sha256:d4b7634583c533d88f23a56b155bda53b9fe0d975973cd278c1d7ea9863478e6"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477306"
+checksum = "sha256:aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140465"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.linux-x64-musl"]
-checksum = "sha256:d4b7634583c533d88f23a56b155bda53b9fe0d975973cd278c1d7ea9863478e6"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477306"
+checksum = "sha256:aa15ed0645ad56ccccfb152d636c88877a3b8715c5c0c4a517da72dab0b81c5d"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140465"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.macos-arm64"]
-checksum = "sha256:1948043516832458f8cb06203acde618a7966c0f61176b2d4352e5b3dd5c3365"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773502563"
+checksum = "sha256:2bb68c65ba44767c92c8958ad75faab36b0586da00825430c7fb0af252720039"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862166192"
 provenance = "github-attestations"
 
 [tools."github:gastownhall/beads"."platforms.windows-x64"]
-checksum = "sha256:0797a5ed50620f4f1baab724103863958d6c819cbe9ae93e80190609e0095fdd"
-url = "https://github.com/gastownhall/beads/releases/download/v1.4.0-rc.4/beads_1.4.0-rc.4_windows_amd64.zip"
-url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/773477982"
+checksum = "sha256:7cef7c45c1b6fc9a9c21ab7764f1f0b95fcbc23395bcbb89bb128104b7af0277"
+url = "https://github.com/gastownhall/beads/releases/download/v1.4.0/beads_1.4.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/gastownhall/beads/releases/assets/862140036"
 provenance = "github-attestations"
 
 [[tools."github:jdx/mise"]]
@@ -202,7 +231,7 @@ url_api = "https://api.github.com/repos/kucherenko/jscpd/releases/assets/7231691
 provenance = "github-attestations"
 
 [[tools."github:microsoft/waza"]]
-version = "0.42.3"
+version = "0.42.4"
 backend = "github:microsoft/waza"
 specifiers = ["latest"]
 
@@ -210,56 +239,56 @@ specifiers = ["latest"]
 version_prefix = "v"
 
 [tools."github:microsoft/waza"."platforms.linux-x64"]
-checksum = "sha256:3b9b4bbd954654162a049f02061350626ef03824b9b6eba134f0ab5433081938"
-url = "https://github.com/microsoft/waza/releases/download/v0.42.3/waza-linux-amd64"
-url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/847989276"
+checksum = "sha256:ef09988015bd369a0cac8e12d15deb1a2c2109700b07b6e89513338a2c911e40"
+url = "https://github.com/microsoft/waza/releases/download/v0.42.4/waza-linux-amd64"
+url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/852398687"
 provenance = "github-attestations"
 
 [tools."github:microsoft/waza"."platforms.linux-x64-musl"]
-checksum = "sha256:3b9b4bbd954654162a049f02061350626ef03824b9b6eba134f0ab5433081938"
-url = "https://github.com/microsoft/waza/releases/download/v0.42.3/waza-linux-amd64"
-url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/847989276"
+checksum = "sha256:ef09988015bd369a0cac8e12d15deb1a2c2109700b07b6e89513338a2c911e40"
+url = "https://github.com/microsoft/waza/releases/download/v0.42.4/waza-linux-amd64"
+url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/852398687"
 provenance = "github-attestations"
 
 [tools."github:microsoft/waza"."platforms.macos-arm64"]
-checksum = "sha256:59c5af59b2e10285df96b845293bf88e939db7755cdb3b01532de95973be4edb"
-url = "https://github.com/microsoft/waza/releases/download/v0.42.3/waza-darwin-arm64"
-url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/847989239"
+checksum = "sha256:da4d84b23f05faa33d9b9b8a921c2794ba813a9a40097512f38c93a25b2707ad"
+url = "https://github.com/microsoft/waza/releases/download/v0.42.4/waza-darwin-arm64"
+url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/852398565"
 provenance = "github-attestations"
 
 [tools."github:microsoft/waza"."platforms.windows-x64"]
-checksum = "sha256:0817e6336e4f3ddad83352ed0965b4aa7ed642f9258d84bb6ad2a4929077d3e9"
-url = "https://github.com/microsoft/waza/releases/download/v0.42.3/waza-windows-amd64.exe"
-url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/847989610"
+checksum = "sha256:21b78a12358f0a6954d4be41a5f7bba4be99d5a73b2e1a4c4baf4749c5056290"
+url = "https://github.com/microsoft/waza/releases/download/v0.42.4/waza-windows-amd64.exe"
+url_api = "https://api.github.com/repos/microsoft/waza/releases/assets/852399138"
 provenance = "github-attestations"
 
 [[tools."github:qltysh/qlty"]]
-version = "0.678.0"
+version = "0.679.0"
 backend = "github:qltysh/qlty"
 specifiers = ["latest"]
 
 [tools."github:qltysh/qlty"."platforms.linux-x64"]
-checksum = "sha256:13fb27a1364c450268f63c393ab2af3b4706fc56ff59c6d5a0843e91b7e942fa"
-url = "https://github.com/qltysh/qlty/releases/download/v0.678.0/qlty-x86_64-unknown-linux-gnu.tar.xz"
-url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/847017209"
+checksum = "sha256:a6bd6070d76f38f33c1b28ab3290c412e56cb51b2c4694e94fd012ff14686ef9"
+url = "https://github.com/qltysh/qlty/releases/download/v0.679.0/qlty-x86_64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/851379189"
 provenance = "github-attestations"
 
 [tools."github:qltysh/qlty"."platforms.linux-x64-musl"]
-checksum = "sha256:e0ec239c69802b2178c087db1ef025c1c3d5a3a99c2cb1f259d97c759f2059fc"
-url = "https://github.com/qltysh/qlty/releases/download/v0.678.0/qlty-x86_64-unknown-linux-musl.tar.xz"
-url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/847017246"
+checksum = "sha256:e4a1035030269aac7695f41ab939ffe779ac54988a8174064f4c60ee68a687fe"
+url = "https://github.com/qltysh/qlty/releases/download/v0.679.0/qlty-x86_64-unknown-linux-musl.tar.xz"
+url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/851379212"
 provenance = "github-attestations"
 
 [tools."github:qltysh/qlty"."platforms.macos-arm64"]
-checksum = "sha256:a66de481302fde8ecc8bab85957f71cd1ae4f8b24c0699ad2d0a605c6722259d"
-url = "https://github.com/qltysh/qlty/releases/download/v0.678.0/qlty-aarch64-apple-darwin.tar.xz"
-url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/847017081"
+checksum = "sha256:6dbe15719591e9ea5e34c815fc9dcdb5cff7e806d5048b9ade602db00c1557b0"
+url = "https://github.com/qltysh/qlty/releases/download/v0.679.0/qlty-aarch64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/851379000"
 provenance = "github-attestations"
 
 [tools."github:qltysh/qlty"."platforms.windows-x64"]
-checksum = "sha256:9f3b27ab48c7065ff6248b466afae4d643792cf1feb469953d8d0826f58d17b3"
-url = "https://github.com/qltysh/qlty/releases/download/v0.678.0/qlty-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/847017159"
+checksum = "sha256:92df995fd8e41f60970bf3262451d27bfc418872199be653877f994d431ddded"
+url = "https://github.com/qltysh/qlty/releases/download/v0.679.0/qlty-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/qltysh/qlty/releases/assets/851379138"
 provenance = "github-attestations"
 
 [[tools."github:rtk-ai/rtk"]]
