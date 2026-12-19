@@ -75,11 +75,6 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
-        def admission_wait_seconds(self) -> t.PositiveInt:
-            """Wait of a queued gate before it fails typed."""
-            ...
-
-        @property
         def load_source(self) -> t.NonEmptyStr:
             """Structural member projected from the owning model.
 
@@ -162,11 +157,6 @@ class FlextInfraProtocolsConfigStatic:
         @property
         def capacity(self) -> t.PositiveInt:
             """Concurrent commit-hook gates admitted on the host."""
-            ...
-
-        @property
-        def admission_wait_seconds(self) -> t.PositiveInt:
-            """Wait of a queued commit-hook gate before it fails."""
             ...
 
     @runtime_checkable

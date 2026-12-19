@@ -14,6 +14,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -28,6 +29,10 @@ from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 _WAIT_SECONDS = 180.0
+# A holder released after this delay is still holding for more than one
+# admission poll, so a waiter proves it queued before it ran.
+_RELEASE_SECONDS = 2.5
+_MINIMUM_WAIT_SECONDS = 2.0
 
 
 class TestsFlextInfraGateAdmission:
@@ -88,7 +93,11 @@ class TestsFlextInfraGateAdmission:
                     str(Path(environment["XDG_STATE_HOME"]).parent),
                     mode,
                     str(budget_seconds),
-                    *(("repeat",) if repeat else ()),
+                    *(("--repeat",) if repeat else ()),
+                    # One live ticket per lane: concurrent holders of a case
+                    # admit as separate lanes, as separate checkouts would.
+                    "--repository",
+                    str(Path(environment["XDG_STATE_HOME"]).parent / f"lane-{name}"),
                 ],
                 cwd=Path.cwd(),
                 start_new_session=True,
@@ -168,7 +177,9 @@ class TestsFlextInfraGateAdmission:
     @staticmethod
     def _await_waiting(tmp_path: Path, process: p.Cli.ManagedProcess) -> None:
         queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
-        deadline = time.monotonic() + 8
+        # Starting a real holder under host load costs seconds before it writes
+        # its ticket; this readiness bound is not a product limit.
+        deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
                 if not path.exists():
@@ -231,8 +242,11 @@ class TestsFlextInfraGateAdmission:
         }
         workspace = tmp_path / "workspace"
         unrelated = tmp_path / "unrelated"
-        workspace.mkdir()
-        unrelated.mkdir()
+        # One lane holds one ticket: the blocked hook queues from a member of
+        # the writer's workspace, which still conflicts by path overlap.
+        member = workspace / "member"
+        for directory in (workspace, unrelated, member):
+            directory.mkdir(parents=True)
         writer = c.Infra.GATE_ADMISSION_GENERATION
         hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
         processes = [
@@ -245,9 +259,9 @@ class TestsFlextInfraGateAdmission:
         try:
             cls._await(workspace / f"{writer}.started", processes[0][2])
             blocked = cls._gate_in(
-                environment, hook, workspace, invocation_root=tmp_path
+                environment, hook, member, invocation_root=tmp_path
             )
-            processes.append((workspace, hook, blocked))
+            processes.append((member, hook, blocked))
             cls._await_waiting(tmp_path, blocked)
             independent = cls._gate_in(
                 environment, hook, unrelated, invocation_root=tmp_path
@@ -255,10 +269,10 @@ class TestsFlextInfraGateAdmission:
             processes.append((unrelated, hook, independent))
 
             cls._await(unrelated / f"{hook}.started", independent)
-            tm.that((workspace / f"{hook}.started").exists(), eq=False)
+            tm.that((member / f"{hook}.started").exists(), eq=False)
             (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
             (workspace / f"{writer}.release").write_text("", encoding="utf-8")
-            cls._await(workspace / f"{hook}.started", blocked)
+            cls._await(member / f"{hook}.started", blocked)
         finally:
             for project, gate, process in processes:
                 if process.poll() is None:
@@ -970,3 +984,51 @@ class TestsFlextInfraGateAdmission:
                     TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
                     eq=0,
                 )
+
+    class TestsFlextInfraGateAdmissionOwnership:
+        """Prove the queue is obeyed: the wait has no deadline of its own."""
+
+        @classmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        def test_the_route_budget_is_armed_only_after_admission(
+            cls, tmp_path: Path
+        ) -> None:
+            """Queue time never consumes the budget the route arms at admission."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            holder = TestsFlextInfraGateAdmission._gate(environment, "holder")
+            TestsFlextInfraGateAdmission._await(tmp_path / "holder.started")
+            budget_seconds = 60
+            releaser = threading.Timer(
+                _RELEASE_SECONDS,
+                lambda: (tmp_path / "holder.release").write_text("", encoding="utf-8"),
+            )
+            started = time.monotonic()
+            releaser.start()
+            waiter = TestsFlextInfraGateAdmission._gate(
+                environment, "waiter", policy=(budget_seconds, False)
+            )
+            try:
+                TestsFlextInfraGateAdmission._await(tmp_path / "waiter.started")
+                waited = time.monotonic() - started
+                tm.that(waited >= _MINIMUM_WAIT_SECONDS, eq=True)
+                queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+                records = [
+                    m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                    for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}")
+                ]
+                ticket = next(record for record in records if record.pid == waiter.pid)
+                admitted = tm.not_none(ticket.admitted_at)
+                deadline = tm.not_none(ticket.deadline_at)
+                tm.that(
+                    deadline - admitted,
+                    eq=timedelta(seconds=budget_seconds + 1),
+                )
+            finally:
+                releaser.join()
+                tm.that(
+                    TestsFlextInfraGateAdmission._release(tmp_path, "waiter", waiter),
+                    eq=0,
+                )
+            tm.that(
+                TestsFlextInfraGateAdmission._release(tmp_path, "holder", holder), eq=0
+            )
