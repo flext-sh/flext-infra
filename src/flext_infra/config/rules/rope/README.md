@@ -103,6 +103,13 @@ data; projects do not carry copied detectors or symbol mapping tables.
 Native restructuring carries imports once: a sequence introduces declarations;
 a binding-keyed mapping also reuses existing compatible facade imports. The same
 operation contract serves configured rules, symbol migrations and path cutovers.
+
+Facade surface materialization reads the exact scoped module, requires its single
+declared facade class, and inserts every configured base expression whose native
+identity is absent from that class's MRO. The rule's `bindings` pair each base
+expression with the surface identity it must reach; a satisfied class is a fixed
+point, and an unbound expression fails before publication.
+
 Runtime equivalence, read-only planning and a second-pass no-op share one
 `u.Tests` proof consumed through the real Rope fixture; scenario data retains
 distinct validation, factory and binding failures.

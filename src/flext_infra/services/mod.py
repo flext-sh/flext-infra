@@ -415,8 +415,8 @@ class FlextInfraModHandlers:
         *,
         rope: p.Infra.RopeWorkspaceDsl,
         owner: str,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        max_passes: int,
     ) -> p.Result[t.Cli.ResultValue]:
         """Publish and replan one selected owner through the existing lifecycle.
 
@@ -425,38 +425,68 @@ class FlextInfraModHandlers:
 
         """
         outcome = r[t.Cli.ResultValue]
-        attempt = 0
-        while True:
-            planned = plan()
-            if planned.failure:
-                return outcome.from_failure(planned)
-            if not planned.value:
-                return outcome.ok(value=True)
-            if attempt >= max_passes:
-                verb = "retains" if max_passes else "proposes"
-                return outcome.fail(
-                    f"mod: selected {owner} {verb} {len(planned.value)} file change(s)"
-                )
+        planned = plan()
+        if planned.failure:
+            return outcome.from_failure(planned)
+        if not planned.value:
+            return outcome.ok(value=True)
+        if not convergence.apply:
+            return outcome.fail(
+                f"mod: selected {owner} proposes {len(planned.value)} file change(s)"
+            )
+        remaining = FlextInfraModHandlers._publish_until_stable(
+            rope, plan, planned.value, convergence, catalogue_inputs
+        )
+        if remaining.failure:
+            return outcome.from_failure(remaining)
+        if remaining.value:
+            return outcome.fail(
+                f"mod: selected {owner} retains {remaining.value} file change(s)"
+            )
+        return outcome.ok(value=True)
+
+    @staticmethod
+    def _publish_until_stable(
+        rope: p.Infra.RopeWorkspaceDsl,
+        plan: Callable[[], p.Result[tuple[p.Infra.CodegenFilePlan, ...]]],
+        planned: tuple[p.Infra.CodegenFilePlan, ...],
+        convergence: p.Infra.ModConvergenceRequest,
+        catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
+    ) -> p.Result[int]:
+        """Publish one plan and replan until it converges or the passes end.
+
+        Returns:
+            The number of file changes the last pass still plans.
+
+        """
+        outcome = r[int]
+        for _ in range(convergence.max_passes):
             published = u.Infra.publish_codegen_plans(
                 rope.repository_root,
                 tuple(
                     file.model_copy(
                         update={"inputs": (*file.inputs, *catalogue_inputs)}
                     )
-                    for file in planned.value
+                    for file in planned
                 ),
             )
             if published.failure:
                 return outcome.from_failure(published)
             rope.refresh()
-            attempt += 1
+            replanned = plan()
+            if replanned.failure:
+                return outcome.from_failure(replanned)
+            if not replanned.value:
+                return outcome.ok(value=0)
+            planned = replanned.value
+        return outcome.ok(value=len(planned))
 
     @staticmethod
     def _focused_callback(
         callback: p.Infra.ModRuleOwnerRunner,
         *,
-        max_passes: int,
         rope: p.Infra.RopeWorkspaceDsl,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
         artifact_planner: Callable[
             [Path, p.Infra.SemanticSourcePlan],
@@ -498,16 +528,16 @@ class FlextInfraModHandlers:
             plan,
             rope=rope,
             owner=f"callback {callback.name}",
-            max_passes=max_passes,
+            convergence=convergence,
             catalogue_inputs=catalogue_inputs,
         )
 
     @staticmethod
     def _focused_semantic(
         *,
-        apply: bool,
         rope: p.Infra.RopeWorkspaceDsl,
         phase: c.Infra.SemanticCutoverPhase | None = None,
+        convergence: p.Infra.ModConvergenceRequest,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[t.Cli.ResultValue]:
         """Plan and converge semantic cutover without unrelated mod phases.
@@ -572,9 +602,9 @@ class FlextInfraModHandlers:
 
         return FlextInfraModHandlers._converge_selected(
             plan,
-            max_passes=int(apply),
             rope=rope,
             owner=phase.value if phase is not None else "semantic cutover",
+            convergence=convergence,
             catalogue_inputs=catalogue_inputs,
         )
 
@@ -666,8 +696,10 @@ class FlextInfraModHandlers:
         with context.rope_workspace(root, structural_root) as rope:
             if owner.kind == "semantic":
                 return FlextInfraModHandlers._focused_semantic(
-                    apply=request.apply,
                     rope=rope,
+                    convergence=m.Infra.ModConvergenceRequest(
+                        apply=request.apply,
+                    ),
                     catalogue_inputs=catalogue_inputs,
                     phase=(
                         c.Infra.SemanticCutoverPhase(owner.phase)
@@ -689,8 +721,11 @@ class FlextInfraModHandlers:
             )
             return FlextInfraModHandlers._focused_callback(
                 callback,
-                max_passes=owner.max_passes if request.apply else 0,
                 rope=rope,
+                convergence=m.Infra.ModConvergenceRequest(
+                    apply=request.apply,
+                    max_passes=owner.max_passes,
+                ),
                 catalogue_inputs=catalogue_inputs,
                 artifact_planner=partial(
                     FlextInfraModHandlers._protocol_artifact_files,
