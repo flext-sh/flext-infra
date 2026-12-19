@@ -372,7 +372,8 @@ Infra:
       # from the artifact when the upstream registry publishes none.
       # Base toolchain: only what this generator's own verbs run (python, the
       # self-managed mise, uv, direnv, taplo, gitleaks, scc, qlty,
-      # jscpd, waza, prek, gh, bd, rtk). A project that needs more
+      # jscpd, waza, prek, gh, rtk). bd and gc are AI Hub runtime components
+      # (operator order 2026-12-17, ai-hub#2734), never listed here. A project that needs more
       # (kubectl, helm, kind, kubeconform, go, ...) declares them as additions
       # in its own config/codegen.yaml under Infra.codegen.toolchain.tools;
       # the config loader concatenates them onto this base. The library never
@@ -468,33 +469,6 @@ Infra:
           binary: gh
           arguments: [ --version ]
           pattern: "^gh version {version} "
-      # The projected .beads hooks (pre-commit, pre-push) run `bd`; without it
-      # in the project toolchain every `git push` under make (release-tag,
-      # wip save) fails at "No version is set for shim: bd".
-      - name: beads
-        # Upstream beads, paired with the host bd that ai-hub provisions
-        # (Corte C, ai-hub aihub-2ozpq: forks exterminated). Exact: it must
-        # match the schema the shared ledgers run (v74, no migration).
-        selector: github:gastownhall/beads
-        version: 1.4.0
-        form: table
-        bin: bd
-        version_probe:
-          binary: bd
-          arguments: [ version ]
-          pattern: "^bd version {version} "
-      # The embedded bd store restores and syncs from the Git origin's
-      # refs/dolt/data through the dolt CLI (`bd bootstrap` fails with "dolt
-      # CLI not found" without it). Same upstream pin as ai-hub's catalog.
-      - name: dolt
-        selector: github:dolthub/dolt
-        version: 2.7.8
-        form: table
-        bin: dolt
-        version_probe:
-          binary: dolt
-          arguments: [ version ]
-          pattern: "^dolt version {version}"
       # Command and output economy layer the agents run (agents ADR-0016;
       # FLEXT ADR-025 amendment 2026-12-12). Releases are `v`-tagged.
       - name: rtk
@@ -556,53 +530,6 @@ Infra:
         posix_data_home: .local/share
         data_dir_name: mise
         windows_data_env: LOCALAPPDATA
-      beads:
-        ownership_command_prefix: [ direnv, exec, ., bd ]
-        # Beads ledger projection (.beads/config.yaml, .beads/metadata.yaml).
-        # bd is a project tool (toolchain.tools above), because the projected
-        # .beads hooks run it under the project's Mise scope; gc stays a host
-        # tool that no project .mise.toml declares.
-        # For an opted-in Gas City repository the city owns the endpoint and
-        # the repository declares only that it inherits one. Both values are
-        # rendered into .beads/config.yaml as gc.endpoint_origin /
-        # gc.endpoint_status only when `repository.gascity_enabled` is true.
-        endpoint_origin: inherited_city
-        endpoint_status: verified
-        # Issue types every governed ledger must know, unioned with each
-        # repository's own custom types when the projection is rendered.
-        required_custom_types:
-        - molecule
-        - convoy
-        - message
-        - event
-        - gate
-        - merge-request
-        - agent
-        - role
-        - rig
-        - session
-        - spec
-        - convergence
-        - step
-        # The Gas City runtime mints startup-health-episode beads and writes
-        # the type into every governed ledger's generated `.beads/config.yaml`.
-        # Declaring it here keeps the frozen
-        # projection owned by this SSOT instead of hand-adopted per rig.
-        - startup-health-episode
-        - op
-        # Ledger scalars rendered into .beads/config.yaml. Change them here.
-        # Gas City participation is opt-in only: a repository that uses Gas
-        # City declares `repository.gascity_enabled: true` in its own
-        # config/codegen.yaml, which adds the gc.* endpoint mirror,
-        # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
-        # Without that declaration the projection carries only the bd keys and
-        # no Gas City endpoint is presumed. Never edit the projection
-        # `.beads/config.yaml`. Embedded is the default; `server` is selected
-        # only by an explicit Gas City opt-in (deferred).
-        dolt_mode: embedded
-        export_auto: false
-        backup_enabled: false
-        dolt_disable_event_flush: true
 
     # Native workspace members must exist before uv reads the shared root lock.
     # Checkout credentials retain their declared repository authentication policy.
@@ -1098,7 +1025,9 @@ Infra:
     # Governance content (.agents/.claude/.codex) and direnv runtime state stay
     # visible to the editor and watcher; source_scan keeps its dotdir skip.
     - { name: .agents, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    - { name: .beads, source_scan_ignore: true }
+    # Read-side skip only: ai-hub owns the .beads ignore lines and writes them
+    # to .git/info/exclude when the environment enables Beads (ai-hub#2734).
+    - { name: .beads, gitignore: false, source_scan_ignore: true }
     - { name: .benchmarks, analysis_exclude: true }
     # Historical evidence trees (AGENTS.md law: archives are evidence only,
     # never live authority) are not production input to any analyzer.
@@ -1112,9 +1041,6 @@ Infra:
     - { name: .codex, gitignore: false, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
     # .direnv keeps the source-scan skip (order-sensitive, after .claude).
     - { name: .direnv, source_scan_ignore: true, vscode_exclude: false, watch_exclude: false }
-    - { name: .dolt }
-    - { name: .dolt_dropped_databases }
-    - { name: .doltcfg }
     - { name: .hypothesis }
     - { name: .git, gitignore: false, source_scan_ignore: true }
     # Agent tool state (hook-state/hook-status) is machine-local cache, never
@@ -1736,27 +1662,6 @@ Infra:
         - "!scripts/__init__.py"
         - "scripts/*.sh"
         - "scripts/*.md"
-      - name: "TRACK: Beads team config; keep Dolt data, runtime state, and JSONL exports local."
-        profiles: [ workspace, standalone ]
-        patterns:
-        - "!.beads/"
-        - ".beads/*"
-        - "!.beads/config.yaml"
-        # metadata.json is what bd reads to resolve the ledger. Without it
-        # bd warns "no beads configuration found" and silently falls back
-        # to the default database, so beads created from a clean clone land
-        # in a throwaway store. In workspace and standalone
-        # the file holds only facts already declared in the generated
-        # config.yaml (backend/dolt_mode/dolt_database) -- no secret and no
-        # per-machine value -- so it is safe to track. Members keep it
-        # ignored: their embedded-mode file carries a per-machine
-        # project_id UUID.
-        - "!.beads/metadata.json"
-        # The canonical ledger identity (the [project] id). Conform reads
-        # it to render the identity-preserving metadata.json; untracked,
-        # every fresh clone rendered a metadata without the id and failed
-        # the gen check gate against the committed file.
-        - "!.beads/identity.toml"
       - name: "Python configuration"
         profiles: [ workspace ]
         patterns:
@@ -1925,32 +1830,11 @@ Infra:
       - name: "Host command policy projection (runtime state, never source)"
         patterns:
         - "/.moat/policy.yaml"
-      - name: "Gas City skill projections (runtime state, never source)"
+      # Lane checkouts nested under `<repository>/worktrees/<lane>` are
+      # per-machine runtime state carrying machine-absolute paths. Gas City
+      # ignore lines belong to ai-hub (ai-hub#2734, .git/info/exclude).
+      - name: "Nested lane worktrees (runtime state, never source)"
         patterns:
-        - ".agents/skills/.gc-skill-ownership.json"
-        - ".agents/skills/core.gc-*"
-        - ".agents/skills/gascity.*"
-        - ".agents/skills/gc.*"
-        - ".claude/skills/.gc-skill-ownership.json"
-        - ".claude/skills/core.gc-*"
-        - ".claude/skills/gascity.*"
-        - ".claude/skills/gc.*"
-        - ".codex/skills/.gc-skill-ownership.json"
-        - ".codex/skills/core.gc-*"
-        - ".codex/skills/gascity.*"
-        - ".codex/skills/gc.*"
-        - ".opencode/skills/.gc-skill-ownership.json"
-        - ".opencode/skills/core.gc-*"
-        - ".opencode/skills/gascity.*"
-        - ".opencode/skills/gc.*"
-      # A registered rig also receives the Gas City runtime
-      # directory (events, gate slots, scripts pinned to the city's absolute
-      # path, per-session settings) and hosts its lane checkouts under
-      # `<rig>/worktrees/<lane>`. Both are per-machine runtime state carrying
-      # machine-absolute paths; tracked copies broke every other checkout.
-      - name: "Gas City rig runtime and lane worktrees (runtime state, never source)"
-        patterns:
-        - ".gc/"
         - "/worktrees/"
       # A project-scoped Cursor MCP document carries a socket path resolved on
       # the machine that generated it, and the hooks runtime keeps mutable
@@ -2185,33 +2069,14 @@ Infra:
       - name: "--- codegen conform: tracked owner inputs ---"
         patterns:
         - "!base.mk"
-      # This final policy re-ignores .beads/* for every profile, so the
-      # workspace exception for metadata.json is re-stated in a
-      # workspace-scoped section immediately after it (last rule wins).
-      # Members are deliberately NOT covered: their embedded-mode
-      # metadata.json carries a per-machine project_id UUID.
-      - name: "FINAL BEADS TRACKING POLICY"
+      # Beads and Gas City ignore lines belong to ai-hub, which writes them to
+      # .git/info/exclude per environment (operator order 2026-12-17,
+      # ai-hub#2734); flext-infra renders none.
+      - name: "Local databases, hidden worktrees and legacy trees"
         patterns:
-        - "!.beads/"
-        - ".beads/*"
-        - ".beads/.*"
-        - "!.beads/config.yaml"
-        - ".beads/proxieddb/"
-        - ".dolt/"
         - "*.db"
-        - ".beads-credential-key"
         - ".worktrees/"
         - "legado/"
-        - ".beads.gate.lock"
-      - name: "Beads ledger identity (workspace and standalone)"
-        profiles: [ workspace, standalone ]
-        patterns:
-        - "!.beads/metadata.json"
-        # The canonical ledger identity: conform reads it to render the
-        # identity-preserving metadata.json on fresh checkouts. Without
-        # the exception the render loses the project id and the gen
-        # check gate drifts on every clean clone.
-        - "!.beads/identity.toml"
       - name: "codegen module-standardizer reject artifacts (ADR-005 §9)"
         patterns:
         - "*.tpl.rej"
@@ -2262,13 +2127,6 @@ Infra:
           ownership:
             owner: codegen
             policy: full
-        .github/scripts/check-beads-policy.sh:
-          source: base/.github/scripts/check-beads-policy.sh.j2
-          profiles: [ workspace ]
-          ownership:
-            owner: codegen
-            policy: full
-            mode: 493 # 0o755
         .github/scripts/check-cqrs-compliance.sh:
           source: base/.github/scripts/check-cqrs-compliance.sh.j2
           profiles: [ workspace ]
@@ -2398,25 +2256,9 @@ Infra:
           ownership:
             owner: codegen
             policy: full
-        # Ledger routing config: rendered only for repositories that own a
-        # ledger. The workspace root owns a shared ledger when a gitlink's
-        # Every repository renders its own `.beads` configuration; the shared
-        # ledger is reached by the declared city endpoint, never by a link.
-        .beads/config.yaml:
-          source: base/beads-config.yaml.j2
-          requires_beads: true
-          profiles: [ workspace, standalone ]
-          ownership:
-            owner: codegen
-            policy: full
-        # Static repository-local storage, database, and endpoint projection.
-        .beads/metadata.json:
-          source: base/beads-metadata.json.j2
-          requires_beads: true
-          profiles: [ workspace, standalone ]
-          ownership:
-            owner: codegen
-            policy: full
+        # No .beads/* artifact: Beads and Gas City projections belong to
+        # ai-hub only (operator order 2026-12-17). Existing ledger files stay
+        # as committed; they are deliberately absent from retired_projections.
         .envrc:
           source: base/.envrc.j2
           profiles: [ workspace, standalone ]
@@ -2579,16 +2421,6 @@ Infra:
         # Workspace composition exterminated (flext-a0cjp, operator ruling
         # 2026-10-13): .gitmodules is the sole topology SSOT; no workspace.yaml
         # is published, read, or validated anywhere.
-        # Repository-local Beads identity. conform requires this file to
-        # exist before it can plan, so a scaffolded project that never
-        # rendered it could not be conformed at all.
-        config/beads.yaml:
-          source: base/config/beads.yaml.j2
-          requires_beads: true
-          profiles: [ workspace, standalone ]
-          ownership:
-            owner: codegen
-            policy: full
         "src/{package_name}/api.py":
           source: base/src/api.py.j2
           requires_package: true

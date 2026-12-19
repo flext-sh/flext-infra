@@ -180,15 +180,6 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation; gates the Dolt server mode the
-            generated Beads policy script asserts.
-            """
-            ...
-
-        @property
         def repository_branch(self) -> t.NonEmptyStr:
             """Repository integration branch."""
             ...

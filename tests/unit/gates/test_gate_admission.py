@@ -1042,9 +1042,7 @@ class TestsFlextInfraGateAdmission:
             TestsFlextInfraGateAdmission._await(second_root / "second.started", second)
             tm.that(tm.ok(hung.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
             tm.that(
-                TestsFlextInfraGateAdmission._release(
-                    second_root, "second", second
-                ),
+                TestsFlextInfraGateAdmission._release(second_root, "second", second),
                 eq=0,
             )
 
