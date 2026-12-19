@@ -585,8 +585,9 @@ Infra:
         # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
         # Without that declaration the projection carries only the bd keys and
         # no Gas City endpoint is presumed. Never edit the projection
-        # `.beads/config.yaml`.
-        dolt_mode: server
+        # `.beads/config.yaml`. Embedded is the default; `server` is selected
+        # only by an explicit Gas City opt-in (deferred).
+        dolt_mode: embedded
         export_auto: false
         backup_enabled: false
         dolt_disable_event_flush: true

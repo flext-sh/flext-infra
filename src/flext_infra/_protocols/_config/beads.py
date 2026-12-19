@@ -95,7 +95,7 @@ class FlextInfraProtocolsConfigBeads:
             ...
 
         @property
-        def dolt_mode(self) -> t.NonEmptyStr:
+        def dolt_mode(self) -> Literal["embedded", "server"]:
             """From toolchain.beads.dolt_mode."""
             ...
 
@@ -126,7 +126,7 @@ class FlextInfraProtocolsConfigBeads:
             ...
 
         @property
-        def dolt_mode(self) -> t.NonEmptyStr:
+        def dolt_mode(self) -> Literal["embedded", "server"]:
             """Storage mode from toolchain.beads.dolt_mode."""
             ...
 
