@@ -196,6 +196,11 @@ class FlextInfraProtocolsConfigStatic:
             ...
 
         @property
+        def poll_seconds_max(self) -> t.PositiveInt:
+            """Ceiling of the backed-off interval between decisions."""
+            ...
+
+        @property
         def generation(self) -> FlextInfraProtocolsConfigStatic.RouteBudgetSpec:
             """Budget of codegen generate after admission."""
             ...

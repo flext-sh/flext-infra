@@ -675,16 +675,17 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
-        A second enqueue of the same gate for the same repository while a
-        live ticket exists is refused at once, naming that ticket (ADR-032
-        amendment 2026-12-10).
+        A second enqueue for the same repository while a live ticket exists is
+        refused at once, whatever its gate, naming that ticket (ADR-032
+        amendment 2026-12-10; operator order 2026-12-18: one queued operation
+        per lane).
 
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If a live ticket of the same gate and repository
-                exists, or the gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same repository exists, or
+                the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
@@ -692,17 +693,17 @@ class FlextInfraUtilitiesGateAdmission:
                 (
                     record
                     for record in cls._sweep(root).values()
-                    if record.gate == gate
-                    and Path(record.repository).resolve() == repository.resolve()
+                    if Path(record.repository).resolve() == repository.resolve()
                 ),
                 None,
             )
             if duplicate is not None:
                 suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
-                    f"gate admission: {gate} for {repository} already has live "
-                    f"ticket {duplicate.sequence:020d}{suffix} "
-                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                    f"gate admission: {repository} already has live ticket "
+                    f"{duplicate.sequence:020d}{suffix} for {duplicate.gate} "
+                    f"({cls._holder_label(duplicate)}); one queued operation per "
+                    "lane is enforced - a second enqueue is refused"
                 )
                 raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
@@ -746,18 +747,21 @@ class FlextInfraUtilitiesGateAdmission:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
-        renewal failures.
+        renewal failures. The queue is always obeyed: ``wait_seconds`` only
+        decides when the long wait is reported as a warning, never when the
+        ticket leaves the queue. The operation's own deadline starts after
+        admission, so queueing never consumes the work's budget.
 
         Returns:
             The admitted ticket.
 
-        Raises:
-            TimeoutError: If ``wait_seconds`` expires first; the message names
-                each holder's gate, pid, checkout and age.
-
         """
-        deadline = time.monotonic() + wait_seconds
+        queued_at = time.monotonic()
+        base = config.Infra.gate_admission.poll_seconds
+        maximum = config.Infra.gate_admission.poll_seconds_max
+        delay = base
         reported = ""
+        warned = False
         while True:
             with cls._queue_lock(root):
                 cls._verify_lease(ticket, *lease)
@@ -814,11 +818,16 @@ class FlextInfraUtilitiesGateAdmission:
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    cls._expiry_message(state, mine, holders, wait_seconds)
+                # Any progress resets the interval; a quiet queue backs off.
+                delay = base
+            if not warned and time.monotonic() - queued_at >= wait_seconds:
+                u.Cli.error(
+                    f"{state} (queued longer than {wait_seconds}s; the queue is "
+                    "always obeyed and the work deadline starts after admission)"
                 )
-            time.sleep(config.Infra.gate_admission.poll_seconds)
+                warned = True
+            time.sleep(delay)
+            delay = min(delay * 2, maximum)
 
     @staticmethod
     def _verify_lease(
