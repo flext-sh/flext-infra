@@ -964,6 +964,43 @@ class TestsFlextInfraGithubReceiptAttestation(FlextInfraGitAttestationLane):
 
         tm.that(tm.ok(self._verify(tmp_path, (document,), allowed)), eq=(document,))
 
+    def test_the_verify_route_proves_the_tree_from_signed_documents(
+        self,
+        tmp_path: Path,
+        signed_repository_factory: Callable[[Path], Path],
+    ) -> None:
+        """The public CLI route proves the tree and refuses a tampered document."""
+        allowed = signed_repository_factory(tmp_path)
+        receipt = self._attestable_lane(tmp_path, allowed)
+        tree = self._tree(tmp_path)
+        document = tm.ok(u.Infra.gate_receipt_sign(tmp_path, receipt, tree))
+        document_path = tmp_path / "document.json"
+        document_path.write_text(
+            document.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        argv = [
+            c.Infra.CLI_GROUP_WORKSPACE,
+            c.Infra.VERB_VERIFY_ATTESTATION,
+            "--repository-root",
+            str(tmp_path),
+            "--tree",
+            tree,
+            "--commit",
+            self._head(tmp_path),
+            "--documents",
+            str(document_path),
+            "--allowed-signers",
+            str(allowed),
+        ]
+        proved = u.Tests.cli_in_process(flext_infra.FlextInfraCli.infra_main, argv)
+        tm.ok(u.Cli.process_succeeded(proved.outcome), msg=proved.stderr)
+        tampered = document.model_copy(update={"receipt_base64": "AAAA"})
+        document_path.write_text(
+            tampered.model_dump_json(), encoding=c.DEFAULT_ENCODING
+        )
+        refused = u.Tests.cli_in_process(flext_infra.FlextInfraCli.infra_main, argv)
+        tm.that(u.Cli.process_succeeded(refused.outcome), eq=False)
+
     def test_verification_refuses_another_repository_or_commit(
         self,
         tmp_path: Path,
