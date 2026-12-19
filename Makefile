@@ -1075,7 +1075,10 @@ _builtin-help:
 #       new worktree or a merged tip needs no manual `git submodule update`.
 #       A member with tracked or untracked changes, or a detached HEAD that no
 #       ref contains, fails loud and is never touched: no work is discarded and
-#       a branch keeps its commits. No recursion; nested gitlinks belong to
+#       a branch keeps its commits. A linked lane never advances its members -
+#       their WIP is the lane's own work - and a member with an in-progress
+#       merge is kept, so the commit concluding it is never blocked by setup
+#       (flext-juqqx). No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
 # Free: no
 # End SECTION: submodule setup
@@ -1111,8 +1114,18 @@ _builtin_setup_submodules:
 		esac; \
 	done; \
 	IFS=' '; \
+	kept=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
+		if [ -f "$${root}/.git" ]; then \
+			printf 'note: linked lane keeps its member WIP; not advancing it: %s\n' "$${path}" >&2; \
+			continue; \
+		fi; \
+		if git -C "$${member}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then \
+			printf 'note: governed member keeps an in-progress merge; not advancing it: %s\n' "$${path}" >&2; \
+			continue; \
+		fi; \
+		kept="$${kept} $${path}"; \
 		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
@@ -1120,6 +1133,7 @@ _builtin_setup_submodules:
 			printf 'ERROR: governed member HEAD is on no ref; preserve it on a branch first: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 	done; \
+	moved="$${kept}"; \
 	if [ -n "$${moved}" ]; then \
 		set -- $${moved}; \
 		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \

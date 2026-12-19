@@ -13,6 +13,7 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from tests.unit.test_derivation_cache import TestsFlextInfraDerivationCache
+    from tests.unit.test_infra_settings_config import TestsFlextInfraSettingsConfig
     from tests.unit.test_pytest_markdown_models import (
         TestsFlextInfraModelsPytestMarkdown,
     )
@@ -21,7 +22,12 @@ if TYPE_CHECKING:
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraDerivationCache": ".test_derivation_cache",
     "TestsFlextInfraModelsPytestMarkdown": ".test_pytest_markdown_models",
+    "TestsFlextInfraSettingsConfig": ".test_infra_settings_config",
 }
-__all__ = ("TestsFlextInfraDerivationCache", "TestsFlextInfraModelsPytestMarkdown")
+__all__ = (
+    "TestsFlextInfraDerivationCache",
+    "TestsFlextInfraModelsPytestMarkdown",
+    "TestsFlextInfraSettingsConfig",
+)
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

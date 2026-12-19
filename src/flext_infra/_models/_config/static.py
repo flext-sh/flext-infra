@@ -189,6 +189,10 @@ class FlextInfraModelsConfigStatic:
             t.PositiveInt,
             m.Field(description="Interval between admission decisions of a waiter"),
         ]
+        poll_seconds_max: Annotated[
+            t.PositiveInt,
+            m.Field(description="Ceiling of the backed-off interval between decisions"),
+        ]
         generation: Annotated[
             FlextInfraModelsConfigStatic.RouteBudgetSpec,
             m.Field(description="Budget of codegen generate after admission"),
