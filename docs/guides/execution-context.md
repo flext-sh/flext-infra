@@ -3467,9 +3467,9 @@ prefix for these verbs.
   every worker pool and xdist worker count), `load_per_cpu_ceiling` (2.0 load per
   host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
   (the absolute path of the load-average file; it has one declaration, validated as
-  absolute, and no model default) and `admission_wait_seconds`.
+  absolute, and no model default).
   `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
-  (its own `capacity` and `admission_wait_seconds`), the heartbeat ceiling and the
+  (its own `capacity`), the heartbeat ceiling and the
   budgets of generation, modification and `converge` (the extra budget a converging
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
@@ -3486,13 +3486,12 @@ prefix for these verbs.
   owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
   2026-12-12); the load ceiling still applies. A snapshot that exists but is
-  corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
-  has not been admitted after `admission_wait_seconds` (operator decision: the
-  timeout is kept) fails with a
-  typed `TimeoutError` naming its route and each holder's gate, pid, checkout and
-  age. Every limit (`admission_wait_seconds`, `capacity`, `load_per_cpu_ceiling`,
-  the budget) is declared in config, has no model default and is overridden through
-  the standard config layers. Every verb holds one ticket
+  corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
+  is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
+  and the workspace conflicts until it is admitted, and the route's own budget bounds
+  the admitted execution from admission on. Every limit (`capacity`,
+  `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
+  is overridden through the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in a transient service or scope launcher. Doing it is a grave offense
@@ -3521,8 +3520,7 @@ prefix for these verbs.
   only batch holders, so it never takes an interactive slot, and a batch gate run
   under the marker fails loud. Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the host-load and pressure-snapshot
-  wait. Their FIFO, capacity, workspace conflict checks and
-  `interactive.admission_wait_seconds` still apply.
+  wait. Their FIFO, capacity and workspace conflict checks still apply.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
