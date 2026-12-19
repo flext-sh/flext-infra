@@ -33,7 +33,7 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
 {{ "\t" }}@$(PROJECT_FLEXT_INFRA) docs fix --repository-root "$(PROJECT_ROOT)" --output-dir "{{ make.docs.reports_dir }}" --projects . --apply
 {%- endmacro -%}
 {#- Select impacted cases from the global inventory using the persistent database. -#}
-{%- macro pytest_test_runner(operation="tests") -%}
+{%- macro pytest_test_runner(operation=make.admission.light_test_verb) -%}
 FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PROJECT_FLEXT_INFRA) workspace {{ operation }} --repository-root "$(PROJECT_ROOT)" --scope "self"
 {%- endmacro -%}
 # @flext-generated: continuous

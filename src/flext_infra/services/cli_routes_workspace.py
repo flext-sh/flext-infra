@@ -119,21 +119,19 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        # The commit hook's incremental tests admit in the interactive class
-        # (ADR-032 amendment 2026-12-11 item 3).
-        gate = u.Infra.gate_admission_commit_gate(
-            {
-                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-            }.get(execution_mode, c.Infra.VERB_TEST)
-        )
+        gate = {
+            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+        }.get(execution_mode, c.Infra.VERB_TEST)
         if full:
             u.Infra.gate_repeat_refuse(
                 gate,
                 params.repository_root,
                 config.Infra.gate_admission.repeat.tests_full,
             )
-        with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
+        with u.Infra.gate_admitted_tests(
+            gate, params.repository_root, selection=bool(params.tests)
+        ) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
             u.Infra.gate_health_record(params.repository_root, "tests", success=False)
@@ -141,7 +139,7 @@ class FlextInfraWorkspaceRoutes:
         u.Infra.gate_health_record(params.repository_root, "tests", success=True)
         if completed.value:
             u.Cli.framework_exit(completed.value)
-        if full:
+        if full and ticket is not None:
             u.Infra.gate_repeat_record(ticket)
         return completed
 

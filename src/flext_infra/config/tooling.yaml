@@ -474,9 +474,15 @@ Infra:
         # shutdown time; charging them to a test budget fails healthy runs.
         item-deadline-call-only: true
         ordinary-timeout-seconds: 2
-        slow-timeout-seconds: 20
+        # Why (measured 2026-12-19): admission tests hit exactly 20.00s under
+        # real host load (conflict waiter, pressure snapshot, reused pid), so
+        # the item cap killed healthy runs; 45 bounds a real hang with margin.
+        slow-timeout-seconds: 45
         slow-marker: slow
-        run-timeout-seconds: 240
+        # Why (measured 2026-12-19): 32 admission tests take ~320s under real
+        # host load and the 240s suite clock interrupted 18 healthy passes;
+        # 600 bounds the declared file with margin, not a hang.
+        run-timeout-seconds: 600
         # Suite clock of `make tests-harness`: the harness tier pays for the
         # provisioning its fixtures own (containers, remote sessions) inside
         # this budget. The fleet default equals run-timeout-seconds; a
