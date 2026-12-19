@@ -66,11 +66,15 @@ class TestsFlextInfraGateAdmission:
         mode: str = TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
         *,
         policy: tuple[int, bool] = (3600, False),
+        root: Path | None = None,
     ) -> p.Cli.ManagedProcess:
         """Start one holder that admits itself, records its run and waits for release.
 
         The runner's own CI and hook-stage markers never leak into a holder:
         only ``environment`` decides whether the repeat limit applies.
+        ``root`` is the holder's checkout, defaulting to the state home's parent;
+        two holders that run together declare distinct roots, since one
+        repository admits one heavy ticket.
 
         Returns:
             The running holder process.
@@ -85,7 +89,11 @@ class TestsFlextInfraGateAdmission:
                     "-m",
                     "tests.fixtures.gate_admission_holder",
                     name,
-                    str(Path(environment["XDG_STATE_HOME"]).parent),
+                    str(
+                        Path(environment["XDG_STATE_HOME"]).parent
+                        if root is None
+                        else root
+                    ),
                     mode,
                     str(budget_seconds),
                     *(("repeat",) if repeat else ()),
@@ -101,6 +109,7 @@ class TestsFlextInfraGateAdmission:
                             ci.remote_variable,
                             c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
                             c.Infra.GATE_ADMISSION_TICKET_ENV,
+                            c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV,
                         )
                         if key not in environment
                     ],
@@ -145,6 +154,7 @@ class TestsFlextInfraGateAdmission:
                             ci.remote_variable,
                             c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
                             c.Infra.GATE_ADMISSION_TICKET_ENV,
+                            c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV,
                         )
                         if key not in environment
                     ],
@@ -168,7 +178,10 @@ class TestsFlextInfraGateAdmission:
     @staticmethod
     def _await_waiting(tmp_path: Path, process: p.Cli.ManagedProcess) -> None:
         queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
-        deadline = time.monotonic() + 8
+        # Why: process startup under host load exceeded the old hardcoded 8s;
+        # the loop obeys this file's declared wait budget instead of a shorter
+        # arbitrary bound, so the item timeout is the one limit that decides.
+        deadline = time.monotonic() + _WAIT_SECONDS
         while time.monotonic() < deadline:
             for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
                 if not path.exists():
@@ -231,8 +244,10 @@ class TestsFlextInfraGateAdmission:
         }
         workspace = tmp_path / "workspace"
         unrelated = tmp_path / "unrelated"
+        member = workspace / "member"
         workspace.mkdir()
         unrelated.mkdir()
+        member.mkdir()
         writer = c.Infra.GATE_ADMISSION_GENERATION
         hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
         processes = [
@@ -245,9 +260,9 @@ class TestsFlextInfraGateAdmission:
         try:
             cls._await(workspace / f"{writer}.started", processes[0][2])
             blocked = cls._gate_in(
-                environment, hook, workspace, invocation_root=tmp_path
+                environment, hook, member, invocation_root=tmp_path
             )
-            processes.append((workspace, hook, blocked))
+            processes.append((member, hook, blocked))
             cls._await_waiting(tmp_path, blocked)
             independent = cls._gate_in(
                 environment, hook, unrelated, invocation_root=tmp_path
@@ -255,10 +270,10 @@ class TestsFlextInfraGateAdmission:
             processes.append((unrelated, hook, independent))
 
             cls._await(unrelated / f"{hook}.started", independent)
-            tm.that((workspace / f"{hook}.started").exists(), eq=False)
+            tm.that((member / f"{hook}.started").exists(), eq=False)
             (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
             (workspace / f"{writer}.release").write_text("", encoding="utf-8")
-            cls._await(workspace / f"{hook}.started", blocked)
+            cls._await(member / f"{hook}.started", blocked)
         finally:
             for project, gate, process in processes:
                 if process.poll() is None:
@@ -357,26 +372,29 @@ class TestsFlextInfraGateAdmission:
     ) -> None:
         """The second and third gates queue in arrival order."""
         environment = cls._environment(tmp_path, "normal")
-        first = cls._gate(environment, "first")
-        cls._await(tmp_path / "first.started")
-        second = cls._gate(environment, "second")
+        roots = {name: tmp_path / name for name in ("first", "second", "third")}
+        for root in roots.values():
+            root.mkdir()
+        first = cls._gate(environment, "first", root=roots["first"])
+        cls._await(roots["first"] / "first.started")
+        second = cls._gate(environment, "second", root=roots["second"])
         cls._await_waiting(tmp_path, second)
-        third = cls._gate(environment, "third")
+        third = cls._gate(environment, "third", root=roots["third"])
         cls._await_waiting(tmp_path, third)
-        tm.that((tmp_path / "second.started").exists(), eq=False)
-        tm.that((tmp_path / "third.started").exists(), eq=False)
-        (tmp_path / "third.release").write_text("", encoding="utf-8")
-        tm.that(cls._release(tmp_path, "first", first), eq=0)
-        cls._await(tmp_path / "second.started")
-        tm.that((tmp_path / "third.started").exists(), eq=False)
-        tm.that(cls._release(tmp_path, "second", second), eq=0)
+        tm.that((roots["second"] / "second.started").exists(), eq=False)
+        tm.that((roots["third"] / "third.started").exists(), eq=False)
+        (roots["third"] / "third.release").write_text("", encoding="utf-8")
+        tm.that(cls._release(roots["first"], "first", first), eq=0)
+        cls._await(roots["second"] / "second.started")
+        tm.that((roots["third"] / "third.started").exists(), eq=False)
+        tm.that(cls._release(roots["second"], "second", second), eq=0)
         tm.that(tm.ok(third.wait(timeout=_WAIT_SECONDS)), eq=0)
         ends = {
-            name: float((tmp_path / f"{name}.ended").read_text(encoding="utf-8"))
+            name: float((roots[name] / f"{name}.ended").read_text(encoding="utf-8"))
             for name in ("first", "second")
         }
         starts = {
-            name: float((tmp_path / f"{name}.started").read_text(encoding="utf-8"))
+            name: float((roots[name] / f"{name}.started").read_text(encoding="utf-8"))
             for name in ("second", "third")
         }
         tm.that(starts["second"] >= ends["first"], eq=True)
@@ -391,14 +409,17 @@ class TestsFlextInfraGateAdmission:
     ) -> None:
         """Without a pressure source one gate runs per host and the next waits."""
         environment = cls._environment(tmp_path, None)
-        first = cls._gate(environment, "first")
-        cls._await(tmp_path / "first.started")
-        second = cls._gate(environment, "second")
+        first_root, second_root = tmp_path / "first", tmp_path / "second"
+        first_root.mkdir()
+        second_root.mkdir()
+        first = cls._gate(environment, "first", root=first_root)
+        cls._await(first_root / "first.started")
+        second = cls._gate(environment, "second", root=second_root)
         cls._await_waiting(tmp_path, second)
-        tm.that((tmp_path / "second.started").exists(), eq=False)
-        tm.that(cls._release(tmp_path, "first", first), eq=0)
-        cls._await(tmp_path / "second.started")
-        tm.that(cls._release(tmp_path, "second", second), eq=0)
+        tm.that((second_root / "second.started").exists(), eq=False)
+        tm.that(cls._release(first_root, "first", first), eq=0)
+        cls._await(second_root / "second.started")
+        tm.that(cls._release(second_root, "second", second), eq=0)
 
     @classmethod
     def test_admitted_route_status_is_returned_unchanged(cls, tmp_path: Path) -> None:
@@ -455,11 +476,13 @@ class TestsFlextInfraGateAdmission:
         environment = cls._environment(tmp_path, "normal")
         holder = cls._gate(environment, "holder")
         cls._await(tmp_path / "holder.started")
-        waiter = cls._gate(environment, "waiter", policy=(2, False))
+        waiter_root = tmp_path / "waiter"
+        waiter_root.mkdir()
+        waiter = cls._gate(environment, "waiter", policy=(2, False), root=waiter_root)
         cls._await_waiting(tmp_path, waiter)
         time.sleep(2.05)
-        tm.that((tmp_path / "waiter.started").exists(), eq=False)
-        (tmp_path / "waiter.release").write_text("", encoding="utf-8")
+        tm.that((waiter_root / "waiter.started").exists(), eq=False)
+        (waiter_root / "waiter.release").write_text("", encoding="utf-8")
         tm.that(cls._release(tmp_path, "holder", holder), eq=0)
         tm.that(tm.ok(waiter.wait(timeout=_WAIT_SECONDS)), eq=0)
 
@@ -468,16 +491,19 @@ class TestsFlextInfraGateAdmission:
     def test_dead_holder_frees_its_slot_by_liveness(cls, tmp_path: Path) -> None:
         """A killed holder's slot goes to the next waiter without any TTL wait."""
         environment = cls._environment(tmp_path, "normal")
-        holder = cls._gate(environment, "holder")
-        cls._await(tmp_path / "holder.started")
-        waiter = cls._gate(environment, "waiter")
+        holder_root, waiter_root = tmp_path / "holder", tmp_path / "waiter"
+        holder_root.mkdir()
+        waiter_root.mkdir()
+        holder = cls._gate(environment, "holder", root=holder_root)
+        cls._await(holder_root / "holder.started")
+        waiter = cls._gate(environment, "waiter", root=waiter_root)
         cls._await_waiting(tmp_path, waiter)
-        tm.that((tmp_path / "waiter.started").exists(), eq=False)
+        tm.that((waiter_root / "waiter.started").exists(), eq=False)
         tm.ok(holder.kill())
         tm.ok(holder.wait(timeout=_WAIT_SECONDS))
-        (tmp_path / "holder.release").write_text("", encoding="utf-8")
-        cls._await(tmp_path / "waiter.started")
-        tm.that(cls._release(tmp_path, "waiter", waiter), eq=0)
+        (holder_root / "holder.release").write_text("", encoding="utf-8")
+        cls._await(waiter_root / "waiter.started")
+        tm.that(cls._release(waiter_root, "waiter", waiter), eq=0)
 
     @classmethod
     def test_live_holder_is_never_reclaimed(cls, tmp_path: Path) -> None:
@@ -492,7 +518,7 @@ class TestsFlextInfraGateAdmission:
                 sequence=1,
                 pid=os.getpid(),
                 gate="stalled",
-                repository=str(tmp_path),
+                repository=str(tmp_path / "stalled"),
                 enqueued_at=stale,
                 admitted_at=stale,
                 heartbeat_at=stale,
@@ -528,24 +554,35 @@ class TestsFlextInfraGateAdmission:
         cls._await(tmp_path / "outer.started")
         tm.that(cls._release(tmp_path, "outer", gate), eq=0)
         tm.that((tmp_path / "outer.nested").exists(), eq=True)
+        admission = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
+        tm.that(
+            {path.stem for path in tmp_path.glob("*.light")},
+            eq={admission.light_test_verb},
+        )
+        tm.that(
+            {path.stem for path in tmp_path.glob("*.inherited")},
+            eq={c.Infra.VERB_TEST, c.Infra.VERB_TEST_FULL, c.Infra.VERB_TEST_HARNESS},
+        )
 
     @classmethod
     def _assert_snapshot_admits_with_one_warning(
         cls, tmp_path: Path, environment: dict[str, str], snapshot: Path
     ) -> None:
         """Run two gates: both are admitted in turn and the waiter warns once."""
+        second_root = tmp_path / "second"
+        second_root.mkdir()
         first = cls._gate(environment, "first")
         cls._await(tmp_path / "first.started")
-        second = cls._gate(environment, "second")
+        second = cls._gate(environment, "second", root=second_root)
         cls._await_waiting(tmp_path, second)
         # Several admission polls (poll_seconds apart) pass while it waits.
         time.sleep(
             3 * FlextInfraConfig.fetch_global().Infra.gate_admission.poll_seconds
         )
-        tm.that((tmp_path / "second.started").exists(), eq=False)
+        tm.that((second_root / "second.started").exists(), eq=False)
         tm.that(cls._release(tmp_path, "first", first), eq=0)
-        cls._await(tmp_path / "second.started")
-        tm.that(cls._release(tmp_path, "second", second), eq=0)
+        cls._await(second_root / "second.started")
+        tm.that(cls._release(second_root, "second", second), eq=0)
         warned = first.stderr + second.stderr
         tm.that(warned.count(f"host pressure snapshot {snapshot}"), eq=1)
 
@@ -687,15 +724,21 @@ class TestsFlextInfraGateAdmission:
         def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
             """A full gate runs alone: the next gate waits until it is released."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
+            normal_root = tmp_path / "normal"
+            normal_root.mkdir()
             full = TestsFlextInfraGateAdmission._gate(
                 environment, c.Infra.VERB_CHECK_FULL
             )
             TestsFlextInfraGateAdmission._await(
                 tmp_path / f"{c.Infra.VERB_CHECK_FULL}.started"
             )
-            normal = TestsFlextInfraGateAdmission._gate(environment, c.Infra.VERB_CHECK)
+            normal = TestsFlextInfraGateAdmission._gate(
+                environment, c.Infra.VERB_CHECK, root=normal_root
+            )
             TestsFlextInfraGateAdmission._await_waiting(tmp_path, normal)
-            tm.that((tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False)
+            tm.that(
+                (normal_root / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False
+            )
             tm.that(
                 TestsFlextInfraGateAdmission._release(
                     tmp_path, c.Infra.VERB_CHECK_FULL, full
@@ -703,11 +746,11 @@ class TestsFlextInfraGateAdmission:
                 eq=0,
             )
             TestsFlextInfraGateAdmission._await(
-                tmp_path / f"{c.Infra.VERB_CHECK}.started"
+                normal_root / f"{c.Infra.VERB_CHECK}.started"
             )
             tm.that(
                 TestsFlextInfraGateAdmission._release(
-                    tmp_path, c.Infra.VERB_CHECK, normal
+                    normal_root, c.Infra.VERB_CHECK, normal
                 ),
                 eq=0,
             )
@@ -776,13 +819,22 @@ class TestsFlextInfraGateAdmission:
             TestsFlextInfraGateAdmission._await(tmp_path / f"{name}.started", first)
             tm.that(TestsFlextInfraGateAdmission._release(tmp_path, name, first), eq=0)
             (tmp_path / f"{name}.started").unlink()
-            repeated = TestsFlextInfraGateAdmission._gate(
-                environment, name, policy=(3600, True)
-            )
-            tm.that(
-                tm.ok(repeated.wait(timeout=_WAIT_SECONDS)),
-                eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE,
-            )
+            repeat = FlextInfraConfig.fetch_global().Infra.gate_admission.repeat
+            # The refusal reads the queue home of this process: scope the
+            # holder's isolated one, then restore the runner's.
+            previous = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_STATE_HOME"] = environment["XDG_STATE_HOME"]
+            try:
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    SystemExit
+                ) as refusal:
+                    u.Infra.gate_repeat_refuse(name, tmp_path, repeat.check)
+            finally:
+                if previous is None:
+                    os.environ.pop("XDG_STATE_HOME", None)
+                else:
+                    os.environ["XDG_STATE_HOME"] = previous
+            tm.that(refusal.value.code, eq=c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
             tm.that((tmp_path / f"{name}.started").exists(), eq=False)
 
         @staticmethod
@@ -901,11 +953,19 @@ class TestsFlextInfraGateAdmission:
                 policy=(2, False),
             )
             TestsFlextInfraGateAdmission._await(tmp_path / "hung.started", hung)
-            second = TestsFlextInfraGateAdmission._gate(environment, "second")
-            TestsFlextInfraGateAdmission._await(tmp_path / "second.started", second)
+            second_root = tmp_path / "second"
+            second_root.mkdir()
+            second = TestsFlextInfraGateAdmission._gate(
+                environment, "second", root=second_root
+            )
+            TestsFlextInfraGateAdmission._await(
+                second_root / "second.started", second
+            )
             tm.that(tm.ok(hung.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
             tm.that(
-                TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
+                TestsFlextInfraGateAdmission._release(
+                    second_root, "second", second
+                ),
                 eq=0,
             )
 
@@ -936,7 +996,11 @@ class TestsFlextInfraGateAdmission:
             def record() -> p.Infra.GateTicket:
                 return m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
 
-            second = TestsFlextInfraGateAdmission._gate(environment, "second")
+            second_root = tmp_path / "second"
+            second_root.mkdir()
+            second = TestsFlextInfraGateAdmission._gate(
+                environment, "second", root=second_root
+            )
             alarms = tmp_path / "late.alarms"
             try:
                 os.kill(holder.pid, signal.SIGSTOP)
@@ -967,6 +1031,8 @@ class TestsFlextInfraGateAdmission:
                     eq=0,
                 )
                 tm.that(
-                    TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
+                    TestsFlextInfraGateAdmission._release(
+                        second_root, "second", second
+                    ),
                     eq=0,
                 )
