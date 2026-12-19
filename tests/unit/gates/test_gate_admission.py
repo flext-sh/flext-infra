@@ -208,6 +208,20 @@ class TestsFlextInfraGateAdmission:
         return sorted(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))
 
     @classmethod
+    def _ticket_of(cls, tmp_path: Path, process: p.Cli.ManagedProcess) -> Path:
+        """Find the ticket one holder process owns.
+
+        Returns:
+            The ticket path written by ``process``.
+
+        """
+        for path in cls._tickets(tmp_path):
+            record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+            if record.pid == process.pid:
+                return path
+        pytest.fail(f"process {process.pid} wrote no ticket")
+
+    @classmethod
     def _release(cls, tmp_path: Path, name: str, process: p.Cli.ManagedProcess) -> int:
         (tmp_path / f"{name}.release").write_text("", encoding="utf-8")
         return tm.ok(process.wait(timeout=_WAIT_SECONDS))
@@ -502,6 +516,8 @@ class TestsFlextInfraGateAdmission:
             queue, 1, c.Infra.VERB_CHECK, repository=tmp_path / "blocker"
         )
 
+        budget_seconds = 2
+
         def release() -> None:
             deadline = time.monotonic() + _WAIT_SECONDS
             while (
@@ -509,19 +525,26 @@ class TestsFlextInfraGateAdmission:
                 and time.monotonic() < deadline
             ):
                 time.sleep(0.05)
+            # Keep the blocker past the waiter's declared budget after its
+            # ticket exists: the measured queue wait is then real.
+            time.sleep(budget_seconds)
             os.close(lock)
 
         helper = threading.Thread(target=release, daemon=True)
         helper.start()
-        budget_seconds = 2
-        started = time.monotonic()
         try:
             waiter = cls._gate(environment, "waiter", policy=(budget_seconds, False))
             cls._await(tmp_path / "waiter.started")
-            waited = time.monotonic() - started
+            ticket = m.Infra.GateTicket.model_validate_json(
+                TestsFlextInfraGateAdmission._ticket_of(tmp_path, waiter).read_bytes()
+            )
+            admitted = tm.not_none(ticket.admitted_at)
             (tmp_path / "waiter.release").write_text("", encoding="utf-8")
             tm.that(tm.ok(waiter.wait(timeout=_WAIT_SECONDS)), eq=0)
-            tm.that(waited >= budget_seconds, eq=True)
+            tm.that(
+                admitted - ticket.enqueued_at >= timedelta(seconds=budget_seconds),
+                eq=True,
+            )
         finally:
             helper.join(timeout=_WAIT_SECONDS)
 
@@ -1085,7 +1108,9 @@ class TestsFlextInfraGateAdmission:
             try:
                 TestsFlextInfraGateAdmission._await(tmp_path / "waiter.started")
                 ticket = m.Infra.GateTicket.model_validate_json(
-                    cls._ticket_of(tmp_path, waiter).read_bytes()
+                    TestsFlextInfraGateAdmission._ticket_of(
+                        tmp_path, waiter
+                    ).read_bytes()
                 )
                 admitted = tm.not_none(ticket.admitted_at)
                 deadline = tm.not_none(ticket.deadline_at)
@@ -1103,20 +1128,6 @@ class TestsFlextInfraGateAdmission:
                 )
 
         @classmethod
-        def _ticket_of(cls, tmp_path: Path, process: p.Cli.ManagedProcess) -> Path:
-            """Find the ticket one holder process owns.
-
-            Returns:
-                The ticket path written by ``process``.
-
-            """
-            for path in TestsFlextInfraGateAdmission._tickets(tmp_path):
-                record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
-                if record.pid == process.pid:
-                    return path
-            pytest.fail(f"process {process.pid} wrote no ticket")
-
-        @classmethod
         @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_a_process_outside_the_owner_ancestry_obeys_the_queue(
             cls, tmp_path: Path
@@ -1125,7 +1136,7 @@ class TestsFlextInfraGateAdmission:
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
             owner = TestsFlextInfraGateAdmission._gate(environment, "owner")
             TestsFlextInfraGateAdmission._await(tmp_path / "owner.started")
-            owner_ticket = cls._ticket_of(tmp_path, owner)
+            owner_ticket = TestsFlextInfraGateAdmission._ticket_of(tmp_path, owner)
             background_root = tmp_path / "background"
             background_root.mkdir()
             background = tm.ok(
