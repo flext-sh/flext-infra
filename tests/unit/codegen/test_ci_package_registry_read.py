@@ -60,12 +60,13 @@ class TestsFlextInfraCiPackageRegistryRead:
     def test_undeclared_consumer_stays_contents_only(self) -> None:
         """An undeclared consumer reads no packages.
 
-        Beyond contents, the proof job lists CI runs and the ci job manages
+        Beyond contents, the candidate job lists CI runs and the ci job manages
         its own Actions caches (operator order 2026-12-13).
         """
         permissions = self._job_permissions(packages_read=False)
 
-        tm.that(permissions["proof"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["candidate"], eq={"actions": "read", "contents": "read"})
+        tm.that(permissions["proof"], eq={})
         tm.that(permissions["ci"], eq={"actions": "write", "contents": "read"})
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
