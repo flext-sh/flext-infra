@@ -1529,6 +1529,9 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
+        # Renders nested lists at the two-space indent MD007 enforces; plain
+        # Python-Markdown needs four columns per level.
+        - mdx-truly-sane-lists>=1.3
         # Qualify the resolved checker against FLEXT generic type aliases
         # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
         # owns any required adaptation before integration.
@@ -1759,6 +1762,7 @@ Infra:
         - ".claude/shell-snapshots/"
         - ".claude/worktrees/"
         - ".claude/settings.local.json.bak"
+        - ".harnesskit/"
         - ".trigger-tree/"
       # Provider surfaces are REAL files, so the ArgoCD symlink hazard that
       # once justified blocking `.agents/` in non-root checkouts no longer

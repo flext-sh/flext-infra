@@ -20,15 +20,16 @@ from flext_infra import c, config, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraRopeProject
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.codegen import FlextInfraStagedPackage
-from flext_infra.codemod import FlextInfraCodemodRename, FlextInfraCodemodSemanticRoots
+from flext_infra.codemod import FlextInfraCodemodRename
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
+from flext_infra.codemod._semantic_apply import FlextInfraCodemodSemanticApplyRoots
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraCodemodSemanticApply(
     FlextInfraCodemodRename,
-    FlextInfraCodemodSemanticRoots,
+    FlextInfraCodemodSemanticApplyRoots,
 ):
     """Plan semantic cutovers, preflight the batch, then publish guarded files."""
 
@@ -624,7 +625,6 @@ class FlextInfraCodemodSemanticApply(
                     path.rsplit(".", 1)[-1],
                     binding,
                     imports=False,
-                    in_hierarchy=False,
                 )
                 sites.update(
                     (consumer, occurrence.offset)
