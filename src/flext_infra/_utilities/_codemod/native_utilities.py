@@ -394,9 +394,16 @@ class FlextInfraUtilitiesCodemodNative:
         """
         selected = frozenset(rule_ids)
         owner = FlextInfraUtilitiesCodemodRules
-        plan = owner.codemod_compose_rule_plan(
+        composed = owner.codemod_compose_rule_plan(
             root, {root: None}, catalogs=catalogs, snapshot=snapshot
-        ).unwrap()
+        )
+        if composed.failure:
+            # A generated-only selection has no authored provider to compose:
+            # the catalog is empty and its renderers produce the documents.
+            if composed.error_code != c.ErrorCode.NOT_FOUND:
+                raise ValueError(composed.error or "catalog composition failed")
+            return ()
+        plan = composed.value
         documents = {
             path: parsed
             for _rules, read in catalogs.values()
