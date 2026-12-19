@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(validate): split near-limit slow runner tests (#3351)
 - fix(validate): grade the pre-discovery snapshot after the origin gate (#3350)
 - fix(gitignore): never track the HarnessKit session directory (#3349)
 - fix(markdown): declare the rumdl flavor so mkdocs.yml never selects MkDocs (#3345)
