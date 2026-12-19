@@ -162,8 +162,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
         project = u.Tests.project_spec(repository.distribution)
         overlay = m.Infra.RepositoryPolicyOverlaySpec(
             project=repository.distribution,
-            beads_enabled=False,
-            ci_enabled=True,
+            ci_enabled=False,
         )
         legacy = m.Infra.WorkspaceManifestSpec.model_validate({
             "version": (c.Infra.WORKSPACE_MANIFEST_VERSION),
@@ -179,8 +178,7 @@ class TestsFlextInfraRepositoryDeclarationDelta:
             declaration.project,
             eq=m.Infra.ProjectSpec.model_validate_json(project.model_dump_json()),
         )
-        tm.fail(declaration.beads_enabled)
-        tm.ok(declaration.ci_enabled)
+        tm.fail(declaration.ci_enabled)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

@@ -2399,10 +2399,8 @@ interpreter and verify its environment directly. A validated
 including guarded `.envrc` publication. It must not construct a
 `CodegenConformRequest` in `APPLY` mode or use a `generation_only` flag. Planning,
 publication, physical CAS and staged validation retain one shared implementation.
-Only Conform owns mode, declaration migration, conformance observation, Beads
-identity seeding and routes. Declaration migration validates the composed repository's
-required Beads identity before publishing its declaration or retiring the legacy
-manifest. Preserve the existing family names; this contract does not establish
+Only Conform owns mode, declaration migration and conformance observation.
+Preserve the existing family names; this contract does not establish
 implementation or runtime acceptance.
 Outside approval contexts, a declared `_custom-check` replaces the complete check
 handler. In CI, it must wrap `_builtin-check`; `_custom-check-full` must similarly
@@ -2918,21 +2916,18 @@ manifest and writes its lock. Installing the recorded release belongs to setup.
 Generation projects the declared Mise configuration without resolving a lock or
 regenerating unrelated project files.
 
-When Beads tracking is configured, `config/beads.yaml` owns the repository's ledger
-identity and declared wrapper for ownership reads. The generated `.beads/metadata.json`
-and `.beads/config.yaml` carry that identity and the catalog's storage contract.
-Gas City participation is opt-in only (operator order 2026-12-12): it is never a
-default, a prerequisite of setup, check, tests or CI, or a tool that setup
-installs or detects. A repository that uses Gas City declares
-`repository.gascity_enabled: true` in its own `config/codegen.yaml`. Without that
-declaration the projection carries only the bd keys (`issue_prefix`,
-`export.auto`, `backup.enabled`, `types.custom`), `.beads/metadata.json` records
-the storage mode, and bd owns its repository-local Dolt server with its own
-defaults. For an opted-in Gas City participant, the projection also declares an
-inherited city endpoint (`gc.endpoint_origin`, `gc.endpoint_status`), keeps
-`dolt.mode: server` and disables repository auto-start. Gas City then owns the
-endpoint mirror and server lifecycle; the client uses native discovery. The
-declared identity and endpoint mirror do not prove a live connection.
+flext-infra generates nothing for Beads or Gas City (operator order
+2026-12-17: "flext-infra nunca, nunca, pode gerar alguma coisa de gascity e
+beads, isso é papel de ai-hub somente"). Codegen declares no artifact under
+`.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
+no Gas City participation flag, and never creates, rewrites, retires or
+changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
+`config/beads.yaml` stay exactly as committed; ai-hub owns their projection.
+flext-infra also pins no `bd` or `gc` tool in `.mise.toml` and renders no
+Beads, Dolt or Gas City line in `.gitignore`: ai-hub enables both runtime
+components per environment and writes their ignore lines to the checkout's
+`.git/info/exclude` (ai-hub#2734). The only remaining knowledge is read-side:
+source scans skip a `.beads` directory.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host

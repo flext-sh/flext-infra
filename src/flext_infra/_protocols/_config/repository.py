@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 
     from flext_infra import c, t
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigTemplates,
     )
@@ -457,11 +456,6 @@ class FlextInfraProtocolsConfigRepository:
             ...
 
         @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
         def project(self) -> FlextInfraProtocolsConfigRepository.ProjectSpec | None:
             """Structural member projected from the owning model.
 
@@ -484,15 +478,6 @@ class FlextInfraProtocolsConfigRepository:
         @property
         def publishes_release(self) -> bool:
             """Whether conform renders release-protocol artifacts."""
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Whether the repository consumes the Gas City runtime contract; gates the
-            gc tool projection and the inherited Dolt endpoint keys at render time.
-            """
             ...
 
         @property
