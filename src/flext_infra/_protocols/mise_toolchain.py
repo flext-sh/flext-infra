@@ -126,6 +126,16 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
+        def gascity_dolt_mode(self) -> Literal["embedded", "server"]:
+            """Structural member projected from the owning model.
+
+            Storage mode for a Gas City rig (repository.gascity_enabled): rendered
+            instead of dolt_mode so the rig keeps the city's shared ledger. Change
+            toolchain.beads.gascity_dolt_mode.
+            """
+            ...
+
+        @property
         def export_auto(self) -> bool:
             """Rendered as export.auto. Override toolchain.beads.export_auto."""
             ...

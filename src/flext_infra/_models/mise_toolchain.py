@@ -151,6 +151,16 @@ class FlextInfraModelsMiseToolchain:
                 ),
             ),
         ]
+        gascity_dolt_mode: Annotated[
+            Literal["embedded", "server"],
+            m.Field(
+                description=(
+                    "Storage mode for a Gas City rig (repository.gascity_enabled): "
+                    "rendered instead of dolt_mode so the rig keeps the city's "
+                    "shared ledger. Change toolchain.beads.gascity_dolt_mode."
+                ),
+            ),
+        ]
         export_auto: Annotated[
             bool,
             m.Field(

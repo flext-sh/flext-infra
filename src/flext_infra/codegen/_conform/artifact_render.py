@@ -918,7 +918,11 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                     custom_issue_types=tuple(
                         dict.fromkeys((*project_types, *required_types)),
                     ),
-                    dolt_mode=beads.dolt_mode,
+                    dolt_mode=(
+                        beads.gascity_dolt_mode
+                        if target.gascity_enabled
+                        else beads.dolt_mode
+                    ),
                     export_auto=beads.export_auto,
                     backup_enabled=beads.backup_enabled,
                     dolt_disable_event_flush=beads.dolt_disable_event_flush,
@@ -938,7 +942,11 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             return r[p.BaseModel].ok(
                 m.Infra.BeadsMetadataRenderSpec(
                     database=target.beads.database,
-                    dolt_mode=codegen.toolchain.beads.dolt_mode,
+                    dolt_mode=(
+                        codegen.toolchain.beads.gascity_dolt_mode
+                        if target.gascity_enabled
+                        else codegen.toolchain.beads.dolt_mode
+                    ),
                     project_id=cls._beads_project_id(render_inputs.target.root),
                 ),
             )

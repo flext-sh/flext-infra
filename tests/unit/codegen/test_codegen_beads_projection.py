@@ -363,7 +363,15 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.that(parsed["dolt.auto-start"], eq=False)
         tm.that(parsed["gc.endpoint_origin"], eq=beads.endpoint_origin)
         tm.that(parsed["gc.endpoint_status"], eq=beads.endpoint_status)
-        tm.that(parsed["dolt.mode"], eq=beads.dolt_mode)
+        tm.that(parsed["dolt.mode"], eq=beads.gascity_dolt_mode)
+        rendered_metadata = u.Tests.planned_text(
+            u.Tests.governed_project_plan(root),
+            c.Infra.BEADS_METADATA_RELPATH,
+        )
+        if rendered_metadata is None:
+            pytest.fail("an opted-in identity must produce the Beads marker")
+        metadata = u.Tests.json_payload(rendered_metadata)
+        tm.that(metadata["dolt_mode"], eq=beads.gascity_dolt_mode)
         tm.that(
             parsed["dolt"],
             eq={"disable-event-flush": beads.dolt_disable_event_flush},
