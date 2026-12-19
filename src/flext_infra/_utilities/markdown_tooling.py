@@ -59,7 +59,11 @@ class FlextInfraUtilitiesMarkdownTooling(FlextInfraUtilitiesBase):
             else [*sorted(name for name, value in rules.items() if value is not False)]
         )
         exclude: list[t.JsonValue] = [*sorted(dict.fromkeys(excludes))]
-        global_options: t.JsonDict = {"exclude": exclude, "disable": disabled}
+        global_options: t.JsonDict = {
+            "flavor": markdown.flavor,
+            "exclude": exclude,
+            "disable": disabled,
+        }
         if markdown.extend_enable:
             extend: list[t.JsonValue] = [*sorted(markdown.extend_enable)]
             global_options["extend-enable"] = extend
