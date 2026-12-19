@@ -277,15 +277,12 @@ class FlextInfraUtilitiesGateAdmission:
         gate: str,
         repository: Path,
         budget: p.Infra.RouteBudgetSpec | None,
-        *,
-        wait_seconds: float | None = None,
     ) -> Generator[p.Infra.GateTicket]:
         """Admit one heavy route, then bound it by its budget from admission on.
 
         The gate's admission class (``gate_admission_ticket_class``) selects
-        its capacity and FIFO. The queue wait is the class's declared
-        ``admission_wait_seconds`` unless ``wait_seconds`` is given, and its
-        expiry raises ``TimeoutError`` naming the holders. A holder
+        its capacity and FIFO. The queue wait does not expire: a waiter stays
+        queued until a slot is free (operator, 2026-12-18). A holder
         whose heartbeat is older than its run budget is hung: it is expired
         and swept (``_sweep``).
 
@@ -307,8 +304,7 @@ class FlextInfraUtilitiesGateAdmission:
         if inherited is not None:
             yield cls._inherited_ticket(Path(inherited))
             return
-        declared_wait = cls._class_wait(gate)
-        wait = declared_wait if wait_seconds is None else wait_seconds
+        cls._validate_route_class(gate)
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -341,7 +337,7 @@ class FlextInfraUtilitiesGateAdmission:
         )
         heartbeat.start()
         try:
-            admitted = cls._await_admission(root, ticket, (reclaimed, renewals), wait)
+            admitted = cls._await_admission(root, ticket, (reclaimed, renewals))
             os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
             with u.Cli.process_deadline_scope(
                 None
@@ -675,16 +671,16 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
-        A second enqueue of the same gate for the same repository while a
-        live ticket exists is refused at once, naming that ticket (ADR-032
-        amendment 2026-12-10).
+        A second enqueue for the same repository while a live ticket exists is
+        refused at once, whatever the gate, naming that ticket (ADR-032
+        amendment 2026-12-10; operator 2026-12-18: one queued process per lane).
 
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If a live ticket of the same gate and repository
-                exists, or the gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same repository exists, or the
+                gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
@@ -692,16 +688,15 @@ class FlextInfraUtilitiesGateAdmission:
                 (
                     record
                     for record in cls._sweep(root).values()
-                    if record.gate == gate
-                    and Path(record.repository).resolve() == repository.resolve()
+                    if Path(record.repository).resolve() == repository.resolve()
                 ),
                 None,
             )
             if duplicate is not None:
                 suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
-                    f"gate admission: {gate} for {repository} already has live "
-                    f"ticket {duplicate.sequence:020d}{suffix} "
+                    f"gate admission: {duplicate.gate} for {repository} already has "
+                    f"live ticket {duplicate.sequence:020d}{suffix} "
                     f"({cls._holder_label(duplicate)}); a second enqueue is refused"
                 )
                 raise RuntimeError(msg)
@@ -741,22 +736,17 @@ class FlextInfraUtilitiesGateAdmission:
         root: Path,
         ticket: Path,
         lease: tuple[threading.Event, list[BaseException]],
-        wait_seconds: float,
     ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
-        renewal failures.
+        renewal failures. The wait does not expire: it ends when the ticket is
+        admitted or reclaimed (operator, 2026-12-18).
 
         Returns:
             The admitted ticket.
 
-        Raises:
-            TimeoutError: If ``wait_seconds`` expires first; the message names
-                each holder's gate, pid, checkout and age.
-
         """
-        deadline = time.monotonic() + wait_seconds
         reported = ""
         while True:
             with cls._queue_lock(root):
@@ -814,10 +804,6 @@ class FlextInfraUtilitiesGateAdmission:
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    cls._expiry_message(state, mine, holders, wait_seconds)
-                )
             time.sleep(config.Infra.gate_admission.poll_seconds)
 
     @staticmethod
@@ -872,21 +858,19 @@ class FlextInfraUtilitiesGateAdmission:
         return granted
 
     @classmethod
-    def _class_wait(cls, gate: str) -> int:
-        """Read the declared admission wait of a gate's class.
-
-        Returns:
-            ``interactive.admission_wait_seconds`` for an interactive gate,
-            else the execution budget's ``admission_wait_seconds``.
+    def _validate_route_class(cls, gate: str) -> None:
+        """Refuse batch traffic under the interactive commit-hook marker.
 
         Raises:
             ValueError: If the commit hook's marker is set for a batch gate:
                 batch traffic never takes an interactive slot.
 
         """
-        kind = cls.gate_admission_ticket_class(gate)
-        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
-            return config.Infra.gate_admission.interactive.admission_wait_seconds
+        if (
+            cls.gate_admission_ticket_class(gate)
+            is c.Infra.GateAdmissionClass.INTERACTIVE
+        ):
+            return
         if cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE:
             variable = config.Infra.codegen.make.admission.hook_admission.variable
             msg = (
@@ -895,7 +879,6 @@ class FlextInfraUtilitiesGateAdmission:
                 f"tests run under {variable}"
             )
             raise ValueError(msg)
-        return config.Infra.execution_budget.admission_wait_seconds
 
     @classmethod
     def _class_queue(
@@ -936,32 +919,6 @@ class FlextInfraUtilitiesGateAdmission:
         if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
             return spec.interactive.capacity
         return spec.capacity
-
-    @classmethod
-    def _expiry_message(
-        cls,
-        state: str,
-        mine: m.Infra.GateTicket,
-        holders: Sequence[m.Infra.GateTicket],
-        wait_seconds: float,
-    ) -> str:
-        """Describe an expired wait by its route and every holder's age.
-
-        Returns:
-            The queue state followed by the waiting route and each holder's
-            gate, pid, checkout and age since admission.
-
-        """
-        now = datetime.now(UTC)
-        ages = ", ".join(
-            f"{cls._holder_label(record)} age {int((now - started).total_seconds())}s"
-            for record in holders
-            for started in (record.admitted_at or record.enqueued_at,)
-        )
-        return (
-            f"{state} (wait of {wait_seconds}s expired for route {mine.gate} in "
-            f"{mine.repository}; holder ages: {ages})"
-        )
 
     @classmethod
     def _may_pass_blocked_waiters(
