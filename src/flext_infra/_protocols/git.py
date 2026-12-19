@@ -668,6 +668,15 @@ class FlextInfraProtocolsGit(
             """Relative paths to restore; empty restores all."""
             ...
 
+        @property
+        def staged(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Reset the index and the worktree to HEAD instead of restoring the
+            worktree from the index.
+            """
+            ...
+
 
 __all__: list[str] = [
     "FlextInfraProtocolsGit",
