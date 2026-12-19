@@ -15,6 +15,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
@@ -104,6 +105,16 @@ def queue(tmp_path: Path) -> Generator[Path]:
         directory.mkdir(parents=True)
         yield directory
     FlextInfraConfig.reset_for_testing()
+
+
+def _close_all_later(locks: list[int], delay: float = 1.0) -> None:
+    """Close every planted liveness lock from one timer."""
+
+    def close() -> None:
+        for lock in locks:
+            os.close(lock)
+
+    threading.Timer(delay, close).start()
 
 
 def _start_ticks(pid: int) -> int:
@@ -470,7 +481,7 @@ class TestsFlextInfraGateAdmissionBudget:
     ) -> None:
         """A heartbeat past the budget records expired_at; the freed slot is swept."""
         child = cls._child(tmp_path)
-        budget, grace = 10, 30
+        budget, grace = 1, 1
         ticket, lock = cls._plant_holder(
             queue,
             1,
