@@ -282,3 +282,43 @@ class TestsFlextInfraSemanticRenameSeed:
             ),
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_ungoverned_module_is_left_out_of_a_package_rename(
+        tmp_path: Path,
+    ) -> None:
+        """The Git-owned inventory decides what a campaign may rename."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        origin = package / "parts"
+        origin.mkdir()
+        (origin / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
+        governed = origin / "service.py"
+        governed.write_text("class Original:\n    pass\n", encoding=c.DEFAULT_ENCODING)
+        ungoverned = origin / "scratch.py"
+        ungoverned.write_text("VALUE = 1\n", encoding=c.DEFAULT_ENCODING)
+        selections = m.Infra.SemanticRenameSelections(
+            decisions=(
+                m.Infra.SemanticRenameSelection(
+                    qualified_name=f"{package.name}.parts",
+                    replacement_name="_parts",
+                    reason="Explicit package naming decision",
+                ),
+            )
+        )
+        with infra.rope_workspace(root) as workspace:
+            artifact = tm.ok(
+                FlextInfraCodemodSemanticApply.build_rename_plan(
+                    root, workspace, selections
+                )
+            )
+        tm.that(artifact.candidate.updates.get(ungoverned), eq=None)
+        moved = package / "_parts" / ungoverned.name
+        tm.that(
+            tuple(
+                path.read_text(encoding=c.DEFAULT_ENCODING)
+                for path in (ungoverned, moved)
+                if path.exists()
+            ),
+            eq=("VALUE = 1\n",),
+        )
