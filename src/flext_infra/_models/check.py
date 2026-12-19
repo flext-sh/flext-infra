@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, ClassVar
 
@@ -700,6 +701,62 @@ class FlextInfraModelsCheck:
                     for target, result in zip(self.targets, self.results, strict=True)
                 )
             )
+
+    class QualityGateMetric(m.ContractModel):
+        """One gate's derived metric row in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        passed: Annotated[bool, m.Field(description="Whether every run passed")]
+        findings: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed native findings")
+        ]
+        duration_ms: Annotated[
+            t.NonNegativeInt, m.Field(description="Summed execution milliseconds")
+        ]
+
+    class QualityLedgerEntry(m.ContractModel):
+        """One compact quality-metric row appended per checker invocation.
+
+        Every field is derived from the published ``CheckReportSummary``: the
+        ledger measures recorded outcomes, it never re-runs a gate or invents
+        a threshold.
+        """
+
+        recorded_at: Annotated[
+            datetime, m.Field(description="When the invocation finished")
+        ]
+        root: Annotated[t.NonEmptyStr, m.Field(description="Absolute project root")]
+        phase: Annotated[c.Infra.CheckPhase, m.Field(description="Checker phase")]
+        projects: Annotated[t.NonNegativeInt, m.Field(description="Projects reached")]
+        gates: Annotated[
+            tuple[FlextInfraModelsCheck.QualityGateMetric, ...],
+            m.Field(description="Per-gate aggregate, ordered by gate name"),
+        ]
+
+    class QualityGateTrend(m.ContractModel):
+        """Latest versus previous metric of one gate in the quality ledger."""
+
+        gate: Annotated[t.NonEmptyStr, m.Field(description="Gate name")]
+        latest: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric,
+            m.Field(description="Most recent recorded metric"),
+        ]
+        previous: Annotated[
+            FlextInfraModelsCheck.QualityGateMetric | None,
+            m.Field(description="Metric recorded before the latest, if any"),
+        ] = None
+
+        @m.computed_field
+        @property
+        def finding_delta(self) -> int:
+            """Latest minus previous findings, the previous as zero when absent.
+
+            Returns:
+                The resulting ``int``.
+
+            """
+            previous = 0 if self.previous is None else self.previous.findings
+            return self.latest.findings - previous
 
     class SarifReport(m.ArbitraryTypesModel):
         """Complete SARIF 2.1.0 report; serializes and validates the same JSON."""
