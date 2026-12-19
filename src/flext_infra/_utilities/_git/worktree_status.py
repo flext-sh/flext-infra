@@ -38,10 +38,50 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     GIT_OPTIONAL_LOCKS=c.ParserBooleanToken.ZERO
                 ),
             ):
-                cls._observe_counts(repo, integration_branch, observed)
+                status = repo.git.status(
+                    "--porcelain=v2",
+                    "--branch",
+                    "--ahead-behind",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+                ahead = cls._ahead_from_status(status)
+                if ahead is None:
+                    ahead = int(
+                        repo.git.rev_list(
+                            "--count",
+                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                            "--",
+                            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                        )
+                    )
         except (GitCommandError, OSError, ValueError):
-            return observed.get("dirty"), None
-        return observed.get("dirty"), observed.get("ahead")
+            return None, None
+        return cls._dirty_count(status), ahead
+
+    @staticmethod
+    def _ahead_from_status(status: str) -> int | None:
+        """Read the ahead count a branch header declares, if any.
+
+        Returns:
+            The declared ahead count, or None when the header omits it.
+
+        """
+        for line in status.splitlines():
+            if line.startswith("# branch.ab +"):
+                return int(line.split()[2])
+        return None
+
+    @staticmethod
+    def _dirty_count(status: str) -> int:
+        """Count the changed entries of a porcelain v2 status.
+
+        Returns:
+            The number of non-header entries.
+
+        """
+        return sum(
+            1 for line in status.splitlines() if line and not line.startswith("# ")
+        )
 
     @staticmethod
     def _observe_counts(

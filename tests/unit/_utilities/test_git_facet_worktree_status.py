@@ -226,6 +226,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         )
         tm.that(stale.dirty, eq=True)
 
+
+class TestsFlextInfraGitFacetWorktreeStatusFailures:
+    """Prove the worktree facet fails closed and retires only clean lanes."""
+
     @staticmethod
     def test_missing_git_binary_fails_closed(tmp_path: Path) -> None:
         """A Git binary that leaves PATH after first use must Result.fail.

@@ -1028,6 +1028,20 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
+    class ModConvergenceRequest(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def apply(self) -> bool:
+            """Publish the planned changes."""
+            ...
+
+        @property
+        def max_passes(self) -> int:
+            """Publication rounds before declaring convergence."""
+            ...
+
+    @runtime_checkable
     class ModCommand(FlextInfraProtocolsMixins.ScopeMixin, Protocol):
         """Structural data contract projected from the owning model."""
 

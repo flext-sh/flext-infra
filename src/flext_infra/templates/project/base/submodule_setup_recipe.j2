@@ -62,7 +62,7 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 	checkouts=".$$managed"
 {%- endmacro %}
 
-{% macro submodule_setup_recipe(target, timeout_command, timeout_kill_after_seconds, submodule_timeout_seconds, submodule_jobs) -%}
+{% macro submodule_setup_recipe(target, timeout_command, timeout_kill_after_seconds, submodule_timeout_seconds, submodule_jobs, owned_locks=none) -%}
 .PHONY: {{ target }}
 
 # === SECTION: submodule setup (managed) ===
@@ -126,7 +126,7 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 			continue; \
 		fi; \
 		kept="$${kept} $${path}"; \
-		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
+		if [ -n "$$(git -C "$${member}" status --porcelain{% if owned_locks %} -- .{% for lock in owned_locks %} ":(exclude){{ lock }}"{% endfor %}{% endif %})" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
@@ -138,7 +138,7 @@ override GOVERNED_CHECKOUTS = $(GOVERNED_SUBMODULES); \
 		set -- $${moved}; \
 		GIT_TERMINAL_PROMPT=0 {{ timeout_command }} --signal=TERM --kill-after={{ timeout_kill_after_seconds }}s "$$(( ($$# + {{ submodule_jobs }} - 1) / {{ submodule_jobs }} * {{ submodule_timeout_seconds }} ))s" \
 			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --jobs "{{ submodule_jobs }}" -- "$$@"; \
+			submodule update --checkout{% if owned_locks %} --force{% endif %} --jobs "{{ submodule_jobs }}" -- "$$@"; \
 	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \

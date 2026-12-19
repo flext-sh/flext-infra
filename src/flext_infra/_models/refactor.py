@@ -1056,6 +1056,22 @@ class FlextInfraModelsRefactor(
             default=None, description="Selected callback owner when applicable"
         )
 
+    class ModConvergenceRequest(FlextInfraModelsBase.FrozenArbitrary):
+        """Typed convergence policy of one selected mod owner."""
+
+        apply: Annotated[
+            bool,
+            m.Field(default=False, description="Publish the planned changes"),
+        ] = False
+        max_passes: Annotated[
+            int,
+            m.Field(
+                default=1,
+                ge=1,
+                description="Publication rounds before declaring convergence",
+            ),
+        ] = 1
+
     class ModCommand(FlextInfraModelsMixins.ScopeMixin, m.ContractModel):
         """CLI request for the shared AST, semantic, and text codemod cascade.
 
