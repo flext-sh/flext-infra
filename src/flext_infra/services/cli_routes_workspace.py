@@ -496,6 +496,18 @@ class FlextInfraWorkspaceRoutes:
                     None,
                 ),
                 (
+                    "publish-shell-activation",
+                    (
+                        "Publish the managed shell activation that puts the locked "
+                        "Mise "
+                        "and "
+                        "direnv on PATH and loads the checkout environment by default"
+                    ),
+                    m.Infra.WorkspaceRequest,
+                    FlextInfraWorkspaceSetupIntegration.publish_shell_activation,
+                    None,
+                ),
+                (
                     c.Infra.VERB_TEST,
                     "Run native persistent incremental tests",
                     m.Infra.WorkspaceTestsRequest,

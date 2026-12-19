@@ -1,6 +1,6 @@
 {
-  "backend": "dolt",
   "database": "dolt",
-  "dolt_database": "flext",
-  "dolt_mode": "server"
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "flext"
 }

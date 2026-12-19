@@ -1022,9 +1022,7 @@ class TestsFlextInfraGateAdmission:
                 admitted = tm.not_none(ticket.admitted_at)
                 deadline = tm.not_none(ticket.deadline_at)
                 # The blocker outlived the first poll: the wait was real.
-                tm.that(
-                    admitted - ticket.enqueued_at >= timedelta(seconds=1), eq=True
-                )
+                tm.that(admitted - ticket.enqueued_at >= timedelta(seconds=1), eq=True)
                 tm.that(
                     deadline - admitted,
                     eq=timedelta(seconds=budget_seconds + 1),
