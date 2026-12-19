@@ -281,8 +281,8 @@ class FlextInfraUtilitiesGateAdmission:
         """Admit one heavy route, then bound it by its budget from admission on.
 
         The gate's admission class (``gate_admission_ticket_class``) selects
-        its capacity and FIFO. The queue wait does not expire: a waiter stays
-        queued until a slot is free (operator, 2026-12-18). A holder
+        its capacity and FIFO. The queue wait has no deadline: a queued route
+        obeys the queue until it is admitted. A holder
         whose heartbeat is older than its run budget is hung: it is expired
         and swept (``_sweep``).
 
@@ -304,7 +304,7 @@ class FlextInfraUtilitiesGateAdmission:
         if inherited is not None:
             yield cls._inherited_ticket(Path(inherited))
             return
-        cls._validate_route_class(gate)
+        cls._refuse_batch_under_hook(gate)
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -740,8 +740,9 @@ class FlextInfraUtilitiesGateAdmission:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
-        renewal failures. The wait does not expire: it ends when the ticket is
-        admitted or reclaimed (operator, 2026-12-18).
+        renewal failures. The wait has no deadline: a queued route obeys the
+        queue until it is admitted, and the admitted route's own budget bounds
+        its execution.
 
         Returns:
             The admitted ticket.
@@ -858,8 +859,8 @@ class FlextInfraUtilitiesGateAdmission:
         return granted
 
     @classmethod
-    def _validate_route_class(cls, gate: str) -> None:
-        """Refuse batch traffic under the interactive commit-hook marker.
+    def _refuse_batch_under_hook(cls, gate: str) -> None:
+        """Refuse batch traffic inside the commit hook's interactive context.
 
         Raises:
             ValueError: If the commit hook's marker is set for a batch gate:
@@ -867,11 +868,10 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         if (
-            cls.gate_admission_ticket_class(gate)
-            is c.Infra.GateAdmissionClass.INTERACTIVE
+            cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE
+            and cls.gate_admission_ticket_class(gate)
+            is not c.Infra.GateAdmissionClass.INTERACTIVE
         ):
-            return
-        if cls.gate_admission_class() is c.Infra.GateAdmissionClass.INTERACTIVE:
             variable = config.Infra.codegen.make.admission.hook_admission.variable
             msg = (
                 f"gate {gate} is batch traffic and cannot take an interactive "
