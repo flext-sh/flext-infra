@@ -308,7 +308,19 @@ class FlextInfraUtilitiesGateAdmission:
             yield cls._inherited_ticket(Path(inherited))
             return
         declared_wait = cls._class_wait(gate)
-        wait = declared_wait if wait_seconds is None else wait_seconds
+        # Background gates obey the queue: their timeout is the route budget
+        # armed after admission, never the queue wait (operator order
+        # 2026-12-18). An interactive gate keeps its declared wait.
+        wait: float | None = (
+            wait_seconds
+            if wait_seconds is not None
+            else (
+                declared_wait
+                if cls.gate_admission_ticket_class(gate)
+                is c.Infra.GateAdmissionClass.INTERACTIVE
+                else None
+            )
+        )
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -675,16 +687,16 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
-        A second enqueue of the same gate for the same repository while a
-        live ticket exists is refused at once, naming that ticket (ADR-032
-        amendment 2026-12-10).
+        A second enqueue for the same repository while a live ticket exists is
+        refused at once, whatever its gate, naming that ticket (operator order
+        2026-12-18: one queued process per lane).
 
         Returns:
             The ticket path and its held liveness lock.
 
         Raises:
-            RuntimeError: If a live ticket of the same gate and repository
-                exists, or the gate admission liveness lock is already held.
+            RuntimeError: If a live ticket of the same repository exists, or
+                the gate admission liveness lock is already held.
 
         """
         with cls._queue_lock(root):
@@ -692,15 +704,14 @@ class FlextInfraUtilitiesGateAdmission:
                 (
                     record
                     for record in cls._sweep(root).values()
-                    if record.gate == gate
-                    and Path(record.repository).resolve() == repository.resolve()
+                    if Path(record.repository).resolve() == repository.resolve()
                 ),
                 None,
             )
             if duplicate is not None:
                 suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
-                    f"gate admission: {gate} for {repository} already has live "
+                    f"gate admission: {repository} already has live "
                     f"ticket {duplicate.sequence:020d}{suffix} "
                     f"({cls._holder_label(duplicate)}); a second enqueue is refused"
                 )
@@ -741,22 +752,26 @@ class FlextInfraUtilitiesGateAdmission:
         root: Path,
         ticket: Path,
         lease: tuple[threading.Event, list[BaseException]],
-        wait_seconds: float,
+        wait_seconds: float | None,
     ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
-        renewal failures.
+        renewal failures. ``wait_seconds`` bounds the wait only when given:
+        a background gate waits for its turn, and a hung holder is swept by
+        heartbeat instead of expiring the waiter.
 
         Returns:
             The admitted ticket.
 
         Raises:
-            TimeoutError: If ``wait_seconds`` expires first; the message names
-                each holder's gate, pid, checkout and age.
+            TimeoutError: If ``wait_seconds`` is given and expires first; the
+                message names each holder's gate, pid, checkout and age.
 
         """
-        deadline = time.monotonic() + wait_seconds
+        deadline = (
+            None if wait_seconds is None else time.monotonic() + wait_seconds
+        )
         reported = ""
         while True:
             with cls._queue_lock(root):
@@ -814,7 +829,7 @@ class FlextInfraUtilitiesGateAdmission:
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if time.monotonic() >= deadline:
+            if deadline is not None and time.monotonic() >= deadline:
                 raise TimeoutError(
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
