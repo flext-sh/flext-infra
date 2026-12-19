@@ -515,7 +515,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
         listed = snapshot.python_files.get(member) if cacheable else None
         if listed is None:
             nested = tuple(
-                other
+                f"{other.as_posix().rstrip('/')}/"
                 for other in snapshot.members
                 if other != member and other.is_relative_to(member)
             )
@@ -529,7 +529,7 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                     source_project=view,
                 )
                 if path.suffix == c.Infra.EXT_PYTHON
-                and not any(path.is_relative_to(other) for other in nested)
+                and not path.as_posix().startswith(nested)
             )
             if cacheable:
                 snapshot.python_files[member] = listed

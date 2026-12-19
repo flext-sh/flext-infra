@@ -749,11 +749,7 @@ class FlextInfraUtilitiesGateAdmission:
         renewal failures.
 
         Returns:
-            The admitted ticket.
-
-        Raises:
-            TimeoutError: If ``wait_seconds`` expires first; the message names
-                each holder's gate, pid, checkout and age.
+            The admitted ticket; queueing never expires the verb's budget.
 
         """
         deadline = time.monotonic() + wait_seconds
@@ -815,9 +811,11 @@ class FlextInfraUtilitiesGateAdmission:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
             if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    cls._expiry_message(state, mine, holders, wait_seconds)
-                )
+                # Queueing never spends the verb's budget: the wait window
+                # only paces the re-report, so the timeout that ends a gate
+                # is the verb's own, armed after admission (operator order
+                # 2026-12-18).
+                deadline = time.monotonic() + wait_seconds
             time.sleep(config.Infra.gate_admission.poll_seconds)
 
     @staticmethod
@@ -936,32 +934,6 @@ class FlextInfraUtilitiesGateAdmission:
         if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
             return spec.interactive.capacity
         return spec.capacity
-
-    @classmethod
-    def _expiry_message(
-        cls,
-        state: str,
-        mine: m.Infra.GateTicket,
-        holders: Sequence[m.Infra.GateTicket],
-        wait_seconds: float,
-    ) -> str:
-        """Describe an expired wait by its route and every holder's age.
-
-        Returns:
-            The queue state followed by the waiting route and each holder's
-            gate, pid, checkout and age since admission.
-
-        """
-        now = datetime.now(UTC)
-        ages = ", ".join(
-            f"{cls._holder_label(record)} age {int((now - started).total_seconds())}s"
-            for record in holders
-            for started in (record.admitted_at or record.enqueued_at,)
-        )
-        return (
-            f"{state} (wait of {wait_seconds}s expired for route {mine.gate} in "
-            f"{mine.repository}; holder ages: {ages})"
-        )
 
     @classmethod
     def _may_pass_blocked_waiters(
