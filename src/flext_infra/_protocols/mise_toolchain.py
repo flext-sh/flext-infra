@@ -116,7 +116,7 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def dolt_mode(self) -> t.NonEmptyStr:
+        def dolt_mode(self) -> Literal["embedded", "server"]:
             """Structural member projected from the owning model.
 
             Rendered as dolt_mode in .beads/metadata.json and, for a Gas City rig,

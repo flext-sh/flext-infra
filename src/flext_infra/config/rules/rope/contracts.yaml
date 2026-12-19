@@ -391,6 +391,7 @@ rules:
 # The facade that plans composition must itself expose the composition surface.
 # A missing base is materialized by Rope; an existing one is a fixed point.
 - id: facade-surface-composition
+  enforce: [ENFORCE-080]
   operation: materialize-facade-surface
   phase: contract-normalization
   pattern: '${facade}'
