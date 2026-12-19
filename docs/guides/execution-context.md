@@ -3487,10 +3487,14 @@ prefix for these verbs.
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
   2026-12-12); the load ceiling still applies. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A waiter that
-  has not been admitted after `admission_wait_seconds` (operator decision: the
-  timeout is kept) fails with a
+  has not been admitted after `admission_wait_seconds` fails with a
   typed `TimeoutError` naming its route and each holder's gate, pid, checkout and
-  age. Every limit (`admission_wait_seconds`, `capacity`, `load_per_cpu_ceiling`,
+  age; that bound belongs to an interactive gate only (operator decision: the
+  interactive timeout is kept). A background gate obeys the queue: it waits for
+  its turn with no queue deadline, and its timeout is the route budget armed after
+  admission (operator order 2026-12-18). One repository holds at most one live
+  ticket whatever its gate, so a second enqueue of the same lane is refused at
+  once. Every limit (`admission_wait_seconds`, `capacity`, `load_per_cpu_ceiling`,
   the budget) is declared in config, has no model default and is overridden through
   the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside

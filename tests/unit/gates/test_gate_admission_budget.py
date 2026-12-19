@@ -15,6 +15,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
@@ -389,6 +390,38 @@ class TestsFlextInfraGateAdmissionBudget:
                     cls._wait_for_slot(tmp_path, load)
         finally:
             os.close(lock)
+
+    @classmethod
+    def test_a_second_gate_of_the_same_lane_is_refused(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """One queued process per lane: another gate cannot enqueue beside it."""
+        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        _, lock = cls._plant_holder(queue, 1, pid=os.getpid())
+        try:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                RuntimeError, match="a second enqueue is refused"
+            ):
+                with u.Infra.gate_admitted(
+                    "check", queue.parent, None, wait_seconds=_WAIT_SECONDS
+                ):
+                    pass
+        finally:
+            os.close(lock)
+
+    @classmethod
+    def test_a_background_gate_waits_instead_of_expiring(
+        cls, queue: Path, tmp_path: Path
+    ) -> None:
+        """Without a queue deadline the waiter admits once the holder releases."""
+        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        _, lock = cls._plant_holder(queue, 1, pid=os.getpid())
+        solta = threading.Timer(0.3, os.close, args=(lock,))
+        solta.start()
+        try:
+            cls._wait_for_slot(tmp_path, _IDLE, wait_seconds=None)
+        finally:
+            solta.cancel()
 
     @classmethod
     def test_wait_expiry_names_each_holder_pid_gate_and_age(
