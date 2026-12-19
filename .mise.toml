@@ -61,6 +61,7 @@ python = "3.13"
 "github:microsoft/waza" = { version = "latest", version_prefix = "v" }
 "aqua:j178/prek" = "latest"
 "gh" = "latest"
-"github:gastownhall/beads" = { version = "1.4.0-rc.4", bin = "bd" }
+"github:gastownhall/beads" = { version = "1.4.0", bin = "bd" }
+"github:dolthub/dolt" = { version = "2.7.8", bin = "dolt" }
 "github:rtk-ai/rtk" = { version = "latest", version_prefix = "v" }
 # End SECTION: tools
