@@ -620,6 +620,16 @@ class FlextInfraModelsCodemod:
                 msg = "missing-keyword proof requires a call target"
                 raise ValueError(msg)
             if (
+                self.operation
+                == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE
+                and (self.scope is None or not self.bindings)
+            ):
+                msg = (
+                    "facade surface materialization requires a declared scope "
+                    "and one base expression per required surface"
+                )
+                raise ValueError(msg)
+            if (
                 self.call_target is not None
                 and f"${{{self.call_target}}}" not in self.pattern
             ):

@@ -248,6 +248,10 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.ok(refreshed)
         tm.ok(refreshed.value)
 
+
+class TestsFlextInfraGitWorktreeRemoval:
+    """Exercise lane removal, retention, ancestry and staging on real repositories."""
+
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "private_commit", [False, True]

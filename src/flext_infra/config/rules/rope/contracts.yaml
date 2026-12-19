@@ -388,3 +388,17 @@ rules:
   pattern: '${receiver} = ${factory}(${callback}, ${prototype})'
   goal: '${receiver} = ${factory}(${callback}, ${prototype})'
   arguments: {}
+# The facade that plans composition must itself expose the composition surface.
+# A missing base is materialized by Rope; an existing one is a fixed point.
+- id: facade-surface-composition
+  operation: materialize-facade-surface
+  phase: contract-normalization
+  pattern: '${facade}'
+  goal: '${facade}'
+  arguments: {}
+  scope:
+    targets:
+    - distribution: flext-infra
+      module: flext_infra._utilities._semantic_cutover.facade_base_cst
+  bindings:
+    FlextInfraUtilitiesSemanticComposition: flext_infra._utilities._semantic_cutover.composition.FlextInfraUtilitiesSemanticComposition
