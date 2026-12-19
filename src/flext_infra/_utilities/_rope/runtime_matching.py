@@ -270,9 +270,6 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
             "create_finder",
         )
 
-        def include_occurrence(_: t.Infra.RopeOccurrence) -> bool:
-            return True
-
         finder = create_finder(
             rope_project,
             name,

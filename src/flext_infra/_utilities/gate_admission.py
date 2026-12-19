@@ -662,7 +662,7 @@ class FlextInfraUtilitiesGateAdmission:
             if current <= 1:
                 return False
             try:
-                stat = Path("/proc", str(current), "stat").read_text(
+                stat = Path(c.Infra.PROC_ROOT, str(current), "stat").read_text(
                     encoding=c.DEFAULT_ENCODING
                 )
             except (FileNotFoundError, ProcessLookupError):
@@ -1128,7 +1128,9 @@ class FlextInfraUtilitiesGateAdmission:
             The start time in clock ticks since boot.
 
         """
-        stat = Path("/proc", str(pid), "stat").read_text(encoding=c.DEFAULT_ENCODING)
+        stat = Path(c.Infra.PROC_ROOT, str(pid), "stat").read_text(
+            encoding=c.DEFAULT_ENCODING
+        )
         # Field 2 (comm) may hold spaces and parentheses: split after the last
         # ")" so the remaining fields start at field 3.
         return int(stat.rsplit(")", 1)[1].split()[c.Infra.PROC_STAT_START_INDEX])
@@ -1168,7 +1170,9 @@ class FlextInfraUtilitiesGateAdmission:
         pending = [pid]
         while pending:
             parent = pending.pop()
-            for children in Path("/proc", str(parent), "task").glob("*/children"):
+            for children in Path(c.Infra.PROC_ROOT, str(parent), "task").glob(
+                "*/children"
+            ):
                 try:
                     text = children.read_text(encoding=c.DEFAULT_ENCODING)
                 except (FileNotFoundError, ProcessLookupError):
@@ -1260,7 +1264,7 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         found: list[tuple[int, int]] = []
-        for entry in Path("/proc").iterdir():
+        for entry in Path(c.Infra.PROC_ROOT).iterdir():
             if not entry.name.isdecimal():
                 continue
             try:

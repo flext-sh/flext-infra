@@ -833,33 +833,7 @@ class FlextInfraUtilitiesSemanticContracts(
             c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES,
             c.Infra.RopeContractOperation.NORMALIZE_OPAQUE_MUTABLE_PORTS,
         }:
-            workspace = context[3]
-            checker = workspace.model_envelope_checker
-            if checker is None:
-                message = "model-envelope admission requires its native checker"
-                raise RuntimeError(message)
-            stage = tuple(sorted(context[1].items()))
-            findings = context[4].get(stage)
-            if findings is None:
-                findings = context[4][stage] = checker(context[1])
-            transform = (
-                cls.model_envelope_changes
-                if rule.operation
-                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
-            )
-            return transform(
-                project,
-                rule,
-                cls._contract_scope_resources(project, rule, tuple(context[1])),
-                findings,
-                (
-                    workspace.model_protocol_identities
-                    if rule.operation
-                    == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                    else workspace.model_protocol_routes
-                ),
-            )
+            return cls._envelope_member_changes(project, rule, context)
         if rule.annotation_member_source is not None:
             return cls._annotation_member_changes(
                 project, rule, sources, tuple(context[1])
@@ -931,6 +905,77 @@ class FlextInfraUtilitiesSemanticContracts(
         return members
 
     @classmethod
+    def _envelope_member_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        context: tuple[
+            MutableMapping[tuple[str, str], t.Infra.RopeImplementationPaths],
+            Mapping[Path, str],
+            Mapping[str, Path],
+            p.Infra.RopeWorkspaceDsl,
+            MutableMapping[tuple[tuple[Path, str], ...], Sequence[p.Infra.Issue]],
+        ],
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Plan model-envelope or opaque-port edits from the staged findings.
+
+        Returns:
+            Native content changes produced by the operation's transform.
+
+        Raises:
+            RuntimeError: The workspace declares no model-envelope checker.
+
+        """
+        workspace = context[3]
+        checker = workspace.model_envelope_checker
+        if checker is None:
+            message = "model-envelope admission requires its native checker"
+            raise RuntimeError(message)
+        stage = tuple(sorted(context[1].items()))
+        findings = context[4].get(stage)
+        if findings is None:
+            findings = context[4][stage] = checker(context[1])
+        transform = (
+            cls.model_envelope_changes
+            if rule.operation == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+            else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
+        )
+        return transform(
+            project,
+            rule,
+            cls._contract_scope_resources(project, rule, tuple(context[1])),
+            findings,
+            (
+                workspace.model_protocol_identities
+                if rule.operation
+                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+                else workspace.model_protocol_routes
+            ),
+        )
+
+    @classmethod
+    def _require_bound_surfaces(
+        cls,
+        rule: p.Infra.RopeContractRule,
+        path: Path,
+        module: p.Infra.RopePyModule,
+        additions: Sequence[str],
+    ) -> None:
+        """Require every surface expression to be bound in its facade module.
+
+        Raises:
+            ValueError: A surface expression is unbound in the module.
+
+        """
+        defined = module.get_scope().get_defined_names()
+        for addition in additions:
+            if addition.partition(".")[0] not in defined:
+                message = (
+                    f"{rule.id}: surface expression is unbound in {path}: {addition}"
+                )
+                raise ValueError(message)
+
+    @classmethod
     def _declared_surface_changes(
         cls,
         project: p.Infra.RopeProject,
@@ -989,14 +1034,7 @@ class FlextInfraUtilitiesSemanticContracts(
             )
             if not additions:
                 continue
-            defined = module.get_scope().get_defined_names()
-            for addition in additions:
-                if addition.partition(".")[0] not in defined:
-                    message = (
-                        f"{rule.id}: surface expression is unbound in {path}: "
-                        f"{addition}"
-                    )
-                    raise ValueError(message)
+            cls._require_bound_surfaces(rule, path, module, additions)
             declaration_node = next(
                 item
                 for item in ast.walk(module.get_ast())
