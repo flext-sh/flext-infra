@@ -11,6 +11,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import config
+from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -145,21 +146,19 @@ class TestsFlextInfraPytestCollectionManifest:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_real_markdown_first_cause_and_monitor_cleanup(
-        cached_runner_project: Path,
-    ) -> None:
-        """SDK fallback cannot hide TypeError or leak monitoring into a warm run."""
-        declaration = cached_runner_project / c.PYPROJECT_FILENAME
+    def _failing_markdown_runner(project: Path) -> FlextInfraPytestRunner:
+        """Declare a markdown source whose first attempt raises TypeError.
+
+        Returns:
+            The runner selecting only that markdown source.
+
+        """
+        declaration = project / c.PYPROJECT_FILENAME
         declaration.write_text(
             declaration.read_text(encoding="utf-8") + 'addopts = ["--markdown-docs"]\n',
             encoding="utf-8",
         )
-        source = (
-            cached_runner_project
-            / u.Tests.PytestRunner.runner_for(cached_runner_project).target
-            / "sample.md"
-        )
+        source = project / u.Tests.PytestRunner.runner_for(project).target / "sample.md"
         source.write_text(
             "```python\nfrom pathlib import Path\n"
             "marker = Path('first-attempt.txt')\n"
@@ -168,21 +167,56 @@ class TestsFlextInfraPytestCollectionManifest:
             "    raise TypeError('original first-attempt failure')\n```\n",
             encoding="utf-8",
         )
-        runner = u.Tests.PytestRunner.runner_for(
+        return u.Tests.PytestRunner.runner_for(
+            project,
+            target_selection=(str(source.relative_to(project)),),
+        )
+
+    @staticmethod
+    def _markdown_receipt(
+        project: Path,
+        runner: FlextInfraPytestRunner,
+    ) -> m.Infra.PytestMarkdownReconciliation:
+        """Read the markdown reconciliation receipt of the runner's latest run.
+
+        Returns:
+            The published reconciliation receipt.
+
+        """
+        latest = (project / runner.reports / "latest.txt").read_text().strip()
+        return m.Infra.PytestMarkdownReconciliation.model_validate_json(
+            (
+                project / runner.reports / latest / "markdown-reconciliation.json"
+            ).read_text(),
+        )
+
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def failed_markdown_project(cached_runner_project: Path) -> Path:
+        """Perform the failing first markdown run and return its project.
+
+        Returns:
+            The project whose markdown source already failed its first run.
+
+        """
+        TestsFlextInfraPytestCollectionManifest._failing_markdown_runner(
             cached_runner_project,
-            target_selection=(str(source.relative_to(cached_runner_project)),),
+        ).execute().unwrap()
+        return cached_runner_project
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_real_markdown_first_cause_survives_sdk_fallback(
+        cached_runner_project: Path,
+    ) -> None:
+        """SDK fallback retries the markdown item but keeps the first TypeError."""
+        runner = TestsFlextInfraPytestCollectionManifest._failing_markdown_runner(
+            cached_runner_project,
         )
         tm.ok(runner.execute().unwrap() != 0)
-        latest = (
-            (cached_runner_project / runner.reports / "latest.txt").read_text().strip()
-        )
-        receipt = m.Infra.PytestMarkdownReconciliation.model_validate_json(
-            (
-                cached_runner_project
-                / runner.reports
-                / latest
-                / "markdown-reconciliation.json"
-            ).read_text(),
+        receipt = TestsFlextInfraPytestCollectionManifest._markdown_receipt(
+            cached_runner_project,
+            runner,
         )
         (attempt,) = receipt.diagnostics.markdown_attempts
         tm.that(attempt.attempts, eq=2)
@@ -192,22 +226,27 @@ class TestsFlextInfraPytestCollectionManifest:
             contains="original first-attempt failure",
         )
         tm.ok(bool(receipt.violations))
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_real_markdown_warm_run_has_no_leaked_monitoring(
+        failed_markdown_project: Path,
+    ) -> None:
+        """A warm run after a failed first attempt passes in one clean attempt."""
+        source = (
+            failed_markdown_project
+            / u.Tests.PytestRunner.runner_for(failed_markdown_project).target
+            / "sample.md"
+        )
         source.write_text("```python\nassert 1 == 1\n```\n", encoding="utf-8")
         warm = u.Tests.PytestRunner.runner_for(
-            cached_runner_project,
-            target_selection=(str(source.relative_to(cached_runner_project)),),
+            failed_markdown_project,
+            target_selection=(str(source.relative_to(failed_markdown_project)),),
         )
         tm.that(warm.execute().unwrap(), eq=0)
-        latest = (
-            (cached_runner_project / warm.reports / "latest.txt").read_text().strip()
-        )
-        receipt = m.Infra.PytestMarkdownReconciliation.model_validate_json(
-            (
-                cached_runner_project
-                / warm.reports
-                / latest
-                / "markdown-reconciliation.json"
-            ).read_text(),
+        receipt = TestsFlextInfraPytestCollectionManifest._markdown_receipt(
+            failed_markdown_project,
+            warm,
         )
         tm.that(receipt.violations, eq=())
         tm.fail(receipt.cache_hit)
