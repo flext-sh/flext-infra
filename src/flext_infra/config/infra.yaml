@@ -64,12 +64,6 @@ Infra:
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
-    # A waiting gate fails with a typed error naming the route and the holder
-    # after this. It can be shorter than a healthy holder's run budget (a
-    # check budget exceeds it); the TimeoutError is intended: a waiter never
-    # blocks unbounded behind a long run, and the operator retries once the
-    # holder, named in the message, finishes.
-    admission_wait_seconds: 900
   # Heavy gates (check, tests, tests-full, mod and ai-hub's
   # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
@@ -98,9 +92,6 @@ Infra:
     capacity: 1
     interactive:
       capacity: 1
-      # A commit-hook gate waits only behind another lane's commit-hook gate,
-      # never behind batch convergence, so its bounded wait is shorter.
-      admission_wait_seconds: 600
     heartbeat_seconds: 10
     poll_seconds: 2
     # Each route arms its budget only after it is admitted. Generation keeps a

@@ -31,7 +31,7 @@ class TestsFlextInfraExecutionBudget:
         tm.that(budget.memory_gib, gt=0)
         tm.that(budget.max_parallel, gt=0)
         tm.that(budget.load_per_cpu_ceiling, gt=0)
-        tm.that(budget.admission_wait_seconds, gt=0)
+        tm.that(budget.nice_floor, gt=0)
         tm.that(Path(budget.load_source).is_absolute(), eq=True)
 
     @staticmethod
