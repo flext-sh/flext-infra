@@ -5546,9 +5546,16 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
-The SSH gate-receipt owner signs a clean original producer receipt (see below). It
-does not invoke Make and creates no Git object or ref. An unborn repository has no tree
-and therefore no proof. The receipt retains the
+Pass `FLEXT_ATTEST_HEAD=<full commit SHA>` to the required Make gates to sign
+their original clean receipts locally during capture. The producer checks both
+observations of the commit and tree before signing. WIP verifies the tags and
+publishes the status for the same repository and PR head.
+
+The SSH gate-attestation owner publishes a clean original producer receipt as a v4
+tag (see above). It does not invoke Make. The tag points at the exact receipt blob
+stored in the repository, never at a commit. An unborn repository has no tree and
+therefore no proof. Republishing an existing tag first verifies it as a trusted signed
+attestation of the same blob before reusing and pushing it. The receipt retains the
 actual process outcome, portable operation intent and diagnostic classification. It
 binds the exact argv digest; command bytes and the working directory remain in private
 execution checkpoints, outside the CI artifact allowlist.
