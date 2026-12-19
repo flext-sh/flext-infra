@@ -1,4 +1,4 @@
-"""``u.Infra.Pytest`` publishes pytest's own functions with their own contracts.
+"""The pytest runner lazy entry keeps pytest's own contracts and plugin lookup.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT

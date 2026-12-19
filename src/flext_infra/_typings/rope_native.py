@@ -1,37 +1,55 @@
 """Native Rope SDK aliases independent of structural protocol declarations.
 
+Each alias value reads the engine's own class through the
+``FlextInfraRefactorEngine`` lazy entry, and a PEP 695 alias evaluates its value
+only on first read of ``__value__``: composing ``t`` imports no engine module
+(FLEXT ADR-018, no pre-discovery).
+
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
 """
 
 from __future__ import annotations
 
-from rope.base.builtins import BuiltinModule
-from rope.base.prefs import ImportPrefs, ImportStyle
-from rope.base.project import Project
-from rope.base.pycore import PyCore
-from rope.base.pyobjects import PyObject
-from rope.base.pyobjectsdef import PyModule, PyPackage
-from rope.base.resources import Resource
-from rope.base.sourcebindings import SourceBindingIndex, SourceStringMapping
-from rope.refactor.similarfinder import ExpressionMatch, StatementMatch
+import flext_infra
 
 
 class FlextInfraTypesRopeNative:
     """SDK identities consumed by native adapters and structural declarations."""
 
-    type RopeNativeCore = PyCore
-    type RopeNativeObject = PyObject
-    type RopeNativeProject = Project
-    type RopeNativeImportStyle = ImportStyle
-    type RopeNativeImportPrefs = ImportPrefs
-    type RopeNativeSourceModule = PyModule
-    type RopeNativeParsedModule = PyModule | PyPackage
-    type RopeNativeSemanticModule = BuiltinModule | RopeNativeParsedModule
-    type RopeNativeResource = Resource
-    type RopeNativeMatch = ExpressionMatch | StatementMatch
-    type RopeNativeBindingIndex = SourceBindingIndex
-    type RopeNativeStringMapping = SourceStringMapping
+    type RopeNativeCore = flext_infra.FlextInfraRefactorEngine.nodes.base.pycore.PyCore
+    type RopeNativeObject = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.pyobjects.PyObject
+    )
+    type RopeNativeProject = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.project.Project
+    )
+    type RopeNativeImportStyle = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.prefs.ImportStyle
+    )
+    type RopeNativeImportPrefs = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.prefs.ImportPrefs
+    )
+    type RopeNativeSourceModule = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.pyobjectsdef.PyModule
+    )
+    type RopeNativeParsedModule = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.pyobjectsdef.PyModule
+        | flext_infra.FlextInfraRefactorEngine.nodes.base.pyobjectsdef.PyPackage
+    )
+    type RopeNativeSemanticModule = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.builtins.BuiltinModule
+        | RopeNativeParsedModule
+    )
+    type RopeNativeResource = (
+        flext_infra.FlextInfraRefactorEngine.nodes.base.resources.Resource
+    )
+    type RopeNativeMatch = (
+        flext_infra.FlextInfraRefactorEngine.nodes.refactor.similarfinder.ExpressionMatch
+        | flext_infra.FlextInfraRefactorEngine.nodes.refactor.similarfinder.StatementMatch
+    )
+    type RopeNativeBindingIndex = flext_infra.FlextInfraRefactorEngine.nodes.base.sourcebindings.SourceBindingIndex
+    type RopeNativeStringMapping = flext_infra.FlextInfraRefactorEngine.nodes.base.sourcebindings.SourceStringMapping
 
 
 __all__: list[str] = ["FlextInfraTypesRopeNative"]
