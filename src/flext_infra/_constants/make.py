@@ -149,6 +149,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19
+    # Field 4 (ppid) of /proc/<pid>/stat, counted from field 3 after comm.
+    PROC_STAT_PPID_INDEX: ClassVar[int] = 1
     # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_GROUP_INDEX: ClassVar[int] = 2
     PROC_CPUINFO: ClassVar[str] = "/proc/cpuinfo"

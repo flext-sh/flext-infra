@@ -57,6 +57,9 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
 )
+from flext_infra._utilities._semantic_cutover.base_addition import (
+    FlextInfraUtilitiesSemanticBaseAddition,
+)
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
 )
@@ -869,6 +872,10 @@ class FlextInfraUtilitiesSemanticContracts(
             return FlextInfraUtilitiesSemanticDelegations.materialize_delegations(
                 project, sources, tuple(context[1]), rule.id
             )
+        if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE:
+            return cls._declared_surface_changes(
+                project, rule, tuple(context[1]), context[3]
+            )
         resources = cls._contract_scope_resources(project, rule, tuple(context[1]))
         members: list[p.Infra.RopeChangeContents] = []
         for (
@@ -922,6 +929,93 @@ class FlextInfraUtilitiesSemanticContracts(
                 ).unwrap()
             )
         return members
+
+    @classmethod
+    def _declared_surface_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        paths: Sequence[Path],
+        workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Insert each declared surface missing from a scoped facade ancestry.
+
+        The surface expression and its native identity come from the rule's
+        bindings; the facade class is the one declaration of each scoped module.
+        Presence is decided on the native MRO, never on a base's spelling.
+
+        Returns:
+            Native content changes for facade declarations whose MRO lacks a
+            declared surface.
+
+        Raises:
+            ValueError: A scoped source declares no single facade class or does
+                not bind a declared surface identity.
+
+        """
+        payload = FlextInfraUtilitiesDeclarationPayload
+        surfaces = {
+            expression: payload.identity_name(project, identity)
+            for expression, identity in rule.bindings.items()
+        }
+        changes: list[p.Infra.RopeChangeContents] = []
+        for resource in cls._contract_scope_resources(project, rule, paths):
+            path = Path(resource.real_path).resolve()
+            if path.suffix != c.Infra.EXT_PYTHON:
+                continue
+            semantic = workspace.semantic(path)
+            if len(semantic.class_infos) != 1:
+                message = (
+                    f"{rule.id}: facade module must declare exactly one class: {path}"
+                )
+                raise ValueError(message)
+            declaration = semantic.class_infos[0].name
+            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+            )
+            binding = module.get_scope().get_defined_names().get(declaration)
+            owner = binding.get_object() if binding is not None else None
+            if owner is None or not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+                message = (
+                    f"{rule.id}: facade declaration is not a native class: "
+                    f"{declaration}"
+                )
+                raise ValueError(message)
+            ancestry = payload.class_ancestry(owner)
+            additions = tuple(
+                expression
+                for expression, surface in surfaces.items()
+                if surface.get_object() not in ancestry
+            )
+            if not additions:
+                continue
+            defined = module.get_scope().get_defined_names()
+            for addition in additions:
+                if addition.partition(".")[0] not in defined:
+                    message = (
+                        f"{rule.id}: surface expression is unbound in {path}: "
+                        f"{addition}"
+                    )
+                    raise ValueError(message)
+            declaration_node = next(
+                item
+                for item in ast.walk(module.get_ast())
+                if isinstance(item, ast.ClassDef) and item.name == declaration
+            )
+            changes.append(
+                FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                    resource,
+                    module.source_code,
+                    (
+                        FlextInfraUtilitiesSemanticBaseAddition.class_base_addition(
+                            module.source_code.splitlines(keepends=True),
+                            declaration_node,
+                            additions,
+                        ),
+                    ),
+                )
+            )
+        return changes
 
     @classmethod
     def _annotation_member_changes(

@@ -64,19 +64,20 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return result.fail(str(exc), exception=exc)
         if not entries:
             return result.ok((entries, frozenset()))
-        classified = FlextInfraUtilitiesGitSemanticPaths._nonempty_text_paths(request)
-        if classified.failure:
-            return result.from_failure(classified)
-        return result.ok((entries, classified.value))
+        return FlextInfraUtilitiesGitSemanticPaths._tracked_text(entries, request)
 
     @staticmethod
-    def _nonempty_text_paths(request: m.Cli.RunRequest) -> p.Result[frozenset[str]]:
-        """Classify nonempty text paths in the same checkout scope.
+    def _tracked_text(
+        entries: tuple[p.Infra.GitWorktreeIndexEntry, ...],
+        request: m.Cli.RunRequest,
+    ) -> p.Result[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]:
+        """Classify which tracked entries hold nonempty text.
 
         Returns:
-            The nonempty text paths, or the classification failure.
+            Stage-zero entries and the nonempty text paths.
 
         """
+        result = r[tuple[tuple[p.Infra.GitWorktreeIndexEntry, ...], frozenset[str]]]
         classified = u.Cli.run(
             [c.Infra.GIT, "grep", "--threads=1", "-I", "-l", "-z", "-e", "", "--"],
             request,
@@ -91,9 +92,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             or outcome.raw_return_code not in {0, 1}
             or grep.stderr.strip()
         ):
-            return r[frozenset[str]].fail(
-                f"git grep text classification failed (exit "
-                f"{outcome.raw_return_code}): "
+            return result.fail(
+                "git grep text classification failed "
+                f"(exit {outcome.raw_return_code}): "
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
         return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})

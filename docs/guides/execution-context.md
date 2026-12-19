@@ -3489,7 +3489,9 @@ prefix for these verbs.
   corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
   is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
   and the workspace conflicts until it is admitted, and the route's own budget bounds
-  the admitted execution from admission on. Every limit (`capacity`,
+  the admitted execution from admission on. One lane holds at most one live ticket,
+  whatever its gate: a second enqueue for the same checkout is refused at once,
+  naming the live ticket. Every limit (`capacity`,
   `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
   is overridden through the standard config layers. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
@@ -3539,8 +3541,12 @@ prefix for these verbs.
   `budget_seconds - grace_seconds` the kernel one-shot timer fires, the process
   supervisor stops the owned children, and the route exits 124. Tests keep the
   deadline of their native pytest runner and arm no route budget.
-- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` and
-  neither queues nor arms a second budget.
+- A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` while
+  the ticket's owner covers it (is the process or a real ancestor), and then neither
+  queues nor arms a second budget. A detached or background process is no longer
+  covered: it enqueues normally and obeys the queue (ADR-032 amendment 2026-12-18).
+  The wait itself has no deadline (operator order 2026-12-18), so a background verb
+  waits in the queue instead of dying on it.
 - A dead holder frees its slot when the next waiter looks at the queue: no process
   holds its liveness lock. A live holder is not reclaimed while its heartbeat is
   younger than its run budget. The owner renews its heartbeat for its whole declared
@@ -5546,9 +5552,16 @@ by the operation; a missing report remains an artifact error, never a manufactur
 complete execution. Uploading reports does not change the native command status or
 authorize cache publication from an incomplete run.
 
-The SSH gate-receipt owner signs a clean original producer receipt (see below). It
-does not invoke Make and creates no Git object or ref. An unborn repository has no tree
-and therefore no proof. The receipt retains the
+Pass `FLEXT_ATTEST_HEAD=<full commit SHA>` to the required Make gates to sign
+their original clean receipts locally during capture. The producer checks both
+observations of the commit and tree before signing. WIP verifies the tags and
+publishes the status for the same repository and PR head.
+
+The SSH gate-attestation owner publishes a clean original producer receipt as a v4
+tag (see above). It does not invoke Make. The tag points at the exact receipt blob
+stored in the repository, never at a commit. An unborn repository has no tree and
+therefore no proof. Republishing an existing tag first verifies it as a trusted signed
+attestation of the same blob before reusing and pushing it. The receipt retains the
 actual process outcome, portable operation intent and diagnostic classification. It
 binds the exact argv digest; command bytes and the working directory remain in private
 execution checkpoints, outside the CI artifact allowlist.

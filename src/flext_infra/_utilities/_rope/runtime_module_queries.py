@@ -518,15 +518,17 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         offset: int,
         *,
         resources: Sequence[t.Infra.RopeResource] | None,
-        **options: Unpack[t.Infra.RopeOccurrenceOptions],
+        options: p.Infra.RopeOccurrenceOptions | None = None,
     ) -> Sequence[t.Infra.RopeLocation]:
+        policy = options or m.Infra.RopeOccurrenceOptions()
         finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
         raw_locations = finder(
             rope_project,
             resource,
             offset,
             resources=resources,
-            **options,
+            in_hierarchy=policy.in_hierarchy,
+            unsure=policy.unsure,
         )
         if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
             msg = "rope find_occurrences returned non-sequence locations"
