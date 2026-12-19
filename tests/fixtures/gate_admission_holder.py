@@ -115,6 +115,27 @@ class TestsFlextInfraGateAdmissionHolder:
         return lock
 
     @classmethod
+    def _health_mode(cls, mode: Mode, root: Path) -> bool:
+        """Handle the health modes.
+
+        Returns:
+            True when the mode was handled.
+
+        """
+        if mode is cls.Mode.CONVERGE_HEALTH:
+            u.Infra.gate_health_record(root, "check", success=False)
+            u.Infra.gate_health_refuse(root, gates=("check",))
+            return True
+        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.FULL_HEALTH}:
+            u.Infra.gate_health_record(root, "tests", success=False)
+            u.Infra.gate_health_refuse(
+                root,
+                gates=("check",) if mode is cls.Mode.GEN_HEALTH else ("check", "tests"),
+            )
+            return True
+        return False
+
+    @classmethod
     def main(cls, arguments: Sequence[str]) -> int:
         """Admit, hold until released, and leave with the mode's status.
 
@@ -129,28 +150,18 @@ class TestsFlextInfraGateAdmissionHolder:
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
             )
             return 0
-        if mode is cls.Mode.CONVERGE_HEALTH:
-            u.Infra.gate_health_record(root, "check", success=False)
-            u.Infra.gate_health_refuse(root, gates=("check",))
-            return 0
-        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.FULL_HEALTH}:
-            u.Infra.gate_health_record(root, "tests", success=False)
-            u.Infra.gate_health_refuse(
-                root,
-                gates=("check",) if mode is cls.Mode.GEN_HEALTH else ("check", "tests"),
-            )
+        if cls._health_mode(mode, root):
             return 0
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),
-            grace_seconds=(
-                int(budget_text) - 1 if mode is cls.Mode.COUNT else 1
-            ),
+            grace_seconds=(int(budget_text) - 1 if mode is cls.Mode.COUNT else 1),
         )
         if repeat:
             u.Infra.gate_repeat_refuse(
                 name, root, config.Infra.gate_admission.repeat.check
             )
-        with u.Infra.gate_admitted(name, root, budget) as ticket:
+        repository = Path(os.environ.get("GATE_HOLDER_REPOSITORY", str(root)))
+        with u.Infra.gate_admitted(name, repository, budget) as ticket:
             (root / f"{name}.started").write_text(str(time.time()), encoding="utf-8")
             if mode is cls.Mode.COUNT:
                 # Record every expiry signal the holder receives.
