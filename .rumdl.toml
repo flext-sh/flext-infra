@@ -7,9 +7,6 @@ exclude = ["**/*.bak", "**/*.bkp", "**/*.bkp.*", "**/*.egg-info/**", "**/*.orig"
 disable = ["MD036", "MD041", "MD042", "MD051", "MD057"]
 extend-enable = ["MD060"]
 
-[per-file-flavor]
-"docs/**/*.md" = "mkdocs"
-
 [MD003]
 style = "atx"
 
