@@ -942,7 +942,6 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             removal.parameter,
             target.get_parameters()[removal.parameter],
             imports=False,
-            in_hierarchy=False,
         )
         scope_start, scope_end = target.get_scope().get_region()
         index = target.get_module().get_source_binding_index()

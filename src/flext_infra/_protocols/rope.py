@@ -728,7 +728,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopePyModule:
+        def provider(self) -> FlextInfraProtocolsRopeRuntime.RopeSourceModule:
             """Native provider elected for the captured source."""
             ...
 
@@ -1078,6 +1078,20 @@ class FlextInfraProtocolsRope:
         class_chain: Sequence[str]
         child_scope: FlextInfraProtocolsRope.RopeScopeDsl | None
         rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl
+
+    @runtime_checkable
+    class RopeOccurrenceOptions(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def in_hierarchy(self) -> bool:
+            """Search the definition's class hierarchy too."""
+            ...
+
+        @property
+        def unsure(self) -> bool:
+            """Include the occurrences Rope reports as unsure."""
+            ...
 
 
 __all__: list[str] = ["FlextInfraProtocolsRope"]

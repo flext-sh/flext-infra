@@ -1006,7 +1006,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             declaration[1].pyobject.get_name(),
             declaration[2],
             imports=True,
-            in_hierarchy=False,
         )
         protected = (
             declaration[1].get_start(),
@@ -1783,7 +1782,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 name,
                 binding,
                 imports=False,
-                in_hierarchy=False,
             )
             if any(
                 not occurrence.is_defined() and first <= occurrence.offset < last

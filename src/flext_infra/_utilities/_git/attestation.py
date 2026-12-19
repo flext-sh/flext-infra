@@ -997,6 +997,59 @@ class FlextInfraUtilitiesGitAttestation(FlextInfraUtilitiesGitAttestationEvidenc
             for remote in (proof.repository, proof.after_repository)
         )
 
+    @classmethod
+    def _verified_tag_receipt(
+        cls,
+        root: Path,
+        tree: str,
+        tag: str,
+        *,
+        oid: str | None = None,
+        allowed_signers: Path | None = None,
+    ) -> p.Result[p.Infra.GateCommandEvidence]:
+        if oid is None:
+            resolved = cls._git_output(
+                root,
+                "--no-replace-objects",
+                "rev-parse",
+                "--verify",
+                f"refs/tags/{tag}",
+            )
+            if resolved.failure:
+                return r[p.Infra.GateCommandEvidence].from_failure(resolved)
+            oid = resolved.value.strip()
+        trust = (
+            ("-c", f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}={allowed_signers}")
+            if allowed_signers is not None
+            else ()
+        )
+        signature = cls._git_output(
+            root,
+            "--no-replace-objects",
+            "-c",
+            cls._SIGNING_FORMAT_OPTION,
+            *trust,
+            "verify-tag",
+            oid,
+        )
+        if signature.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(signature)
+        content = cls._git_output(root, "--no-replace-objects", "cat-file", "blob", oid)
+        if content.failure:
+            return r[p.Infra.GateCommandEvidence].from_failure(content)
+        raw = content.value.encode()
+        accepted = cls._tree_receipt(raw, tree)
+        if accepted.failure:
+            return accepted
+        expected = cls.gate_attestation_tag(
+            tree, accepted.value.gate, u.Cli.sha256_bytes(raw)
+        )
+        if expected != tag:
+            return r[p.Infra.GateCommandEvidence].fail(
+                f"receipt blob does not match its tag name; expected {expected}",
+            )
+        return accepted
+
     @staticmethod
     def _tree_receipt(
         content: bytes,
