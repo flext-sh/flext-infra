@@ -3301,6 +3301,15 @@ generation and `make upg`, then setup; never a manual installer or source overri
 
 ## Runtime environment
 
+For a focused run, pass test paths or node IDs in `make tests TESTS=...`.
+Only a nonempty selection on `make.admission.light_test_verb` runs outside
+both FIFO classes. The test runner keeps its deadlines, CPU and memory
+limits, exit status and receipts. A parent ticket stays with the parent.
+An empty selection runs global incremental Testmon through normal admission.
+Full and harness routes always retain admission. To distinguish waiting
+from runner cost, set `FLEXT_INFRA_PROFILE=1` on the same Make invocation
+and compare the configured tests profile with the original test receipt.
+
 Code in a checkout runs in the environment of its `RUNTIME_ROOT`. The generated Makefile
 exports `RUNTIME_ROOT`, and flext-infra reads it as a typed declaration: the
 `fresh-import` validation runs its probes with the platform-specific
