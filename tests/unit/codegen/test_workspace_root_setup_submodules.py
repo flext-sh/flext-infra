@@ -425,6 +425,36 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_setup_exempts_the_invoking_checkout_from_the_dirty_refusal(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The member being committed is skipped, never refused as a dirty one."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        initialized = self._run_setup(workspace, env)
+        tm.that(
+            u.Cli.process_succeeded(initialized.outcome),
+            eq=True,
+            msg=initialized.stdout + initialized.stderr,
+        )
+        child = workspace / "flext-core"
+        (child / "lane.txt").write_text("unsaved work\n", encoding="utf-8")
+        exempt = {**env, "FLEXT_INVOKING_CHECKOUT": str(child.resolve())}
+
+        progressed = self._run_setup(workspace, exempt)
+
+        tm.that(
+            u.Cli.process_succeeded(progressed.outcome),
+            eq=True,
+            msg=progressed.stdout + progressed.stderr,
+        )
+        tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_refuses_relocated_git_index(self, tmp_path: Path) -> None:
         """A relocated index is refused before any gitlink is materialized."""
         workspace = self._create_uninitialized_workspace(
