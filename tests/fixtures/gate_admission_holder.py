@@ -168,6 +168,21 @@ class TestsFlextInfraGateAdmissionHolder:
             while not (root / f"{name}.release").exists():
                 time.sleep(0.1)
             if mode is cls.Mode.NESTED:
+                for verb in (
+                    c.Infra.VERB_TEST,
+                    c.Infra.VERB_TEST_FULL,
+                    c.Infra.VERB_TEST_HARNESS,
+                ):
+                    with u.Infra.gate_admitted_tests(
+                        verb, root, selection=True
+                    ) as nested:
+                        if nested is None and c.Infra.GATE_ADMISSION_TICKET_ENV not in os.environ:
+                            (root / f"{verb}.light").touch()
+                    with u.Infra.gate_admitted_tests(
+                        verb, root, selection=False
+                    ) as heavy:
+                        if heavy is not None and heavy.pid == ticket.pid:
+                            (root / f"{verb}.inherited").touch()
                 with u.Infra.gate_admitted(f"{name}-inner", root, budget):
                     (root / f"{name}.nested").write_text("", encoding="utf-8")
             (root / f"{name}.ended").write_text(str(time.time()), encoding="utf-8")
