@@ -371,6 +371,28 @@ class TestsFlextInfraCodegenBeadsProjection:
         tm.fail("dolt.disable-event-flush" in parsed)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_embedded_mode_renders_marker_without_server_keys(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """The SSOT default is embedded: the marker carries no server keys."""
+        root = self._project(
+            tmp_path / "project",
+            database="project_database",
+            issue_prefix="project-prefix",
+        )
+        beads = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain.beads
+        rendered_metadata = u.Tests.planned_text(
+            u.Tests.governed_project_plan(root),
+            c.Infra.BEADS_METADATA_RELPATH,
+        )
+        if rendered_metadata is None:
+            pytest.fail("local identity must produce the declarative Beads marker")
+        metadata = u.Tests.json_payload(rendered_metadata)
+        tm.that(metadata["dolt_mode"], eq=beads.dolt_mode)
+        tm.fail(any(key.startswith("dolt_server") for key in metadata))
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gascity_disabled_renders_standalone_beads_config(
         self,
         tmp_path: Path,
@@ -461,7 +483,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         if rendered_envrc is None:
             pytest.fail("standalone identity must produce the managed .envrc")
         frozen = rendered_envrc.index("readonly MISE_DATA_DIR mise_data_root\n")
-        reader = rendered_envrc.index('\nRUNTIME_ROOT="$(')
+        reader = rendered_envrc.index('\n  RUNTIME_ROOT="$(')
         local = rendered_envrc.index(
             'source_env_if_exists "${PROJECT_ROOT}/.envrc.local"'
         )

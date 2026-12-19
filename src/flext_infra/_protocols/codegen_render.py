@@ -661,6 +661,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def markdown_list_indent(self) -> int:
+            """Nested-list indent declared by the Markdown MD007 rule."""
+            ...
+
+        @property
         def documentation_label(self) -> str:
             """The project documentation title label."""
             ...
