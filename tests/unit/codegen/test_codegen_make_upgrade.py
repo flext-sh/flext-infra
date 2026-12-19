@@ -183,6 +183,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
             )
             tm.ok(waiter.kill())
             tm.ok(waiter.wait(timeout=_LOCK_PROBE_SECONDS))
+            tm.that(waiter.stderr, has=f"provision: {verb} requesting lock")
+            tm.that(waiter.stderr, lacks="locked toolchain")
+            tm.that(waiter.stderr, lacks=str(lock))
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -203,6 +206,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         # Offline, the locked operation stops at its first acquisition: it
         # reached the work inside the lock instead of waiting for itself.
         tm.that(nested.outcome.raw_return_code, eq=2, msg=nested.stderr)
+        tm.that(nested.stderr, lacks="requesting lock")
+        tm.that(nested.stderr, has="provision: setup locked toolchain")
+        tm.that(nested.stderr, lacks="provision: setup complete")
         tm.that(nested.stderr, has="_setup_trust")
 
     @classmethod
@@ -632,6 +638,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         environment = root / c.Infra.ENVIRONMENT_DIRECTORY
         tm.that(upgrade.stdout, has=f"setup: {environment} synchronized with uv.lock")
         tm.that(upgrade.stdout, has="upg-hook-ran")
+        tm.that(upgrade.stderr, has="provision: upg complete")
+        setup = u.Tests.command_receipt(parent / setup_receipt)
+        tm.that(setup.stderr, has="provision: setup complete")
         return (upgrade_source, setup_source)
 
     @staticmethod

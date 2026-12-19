@@ -854,6 +854,11 @@ Generated `setup` and `upg` hold one provision lock per host user,
 `provision.lock` beside the gate-admission queue in the per-user state home,
 for their whole operation. A second provisioning invocation waits for it;
 a nested provisioning call inside the held lock runs without waiting on itself.
+The Make bootstrap writes UTC timestamps to stderr when it requests the lock,
+enters the locked toolchain phase and reaches each subsequent lifecycle phase.
+Compare the request and entry timestamps to separate queue time from work
+under the lock. A nested call reports its phases without a second request.
+These events omit command arguments, credentials and checkout paths.
 uv and Mise run with one job, and setup clones absent gitlinks one at a time.
 Simulated runs (`-n`, `-q`, `-t`) never take the lock. The lock is taken with
 the native `flock` (util-linux or busybox); a host without it fails before any
