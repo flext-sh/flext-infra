@@ -118,7 +118,14 @@ endif
 # primitive, in the form both accept; its absence fails before any effect.
 override export PROVISION_LOCK := $(FLEXT_STATE_HOME)/{{ provision_lock_path }}
 override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(value FLEXT_PROVISION_LOCK_HELD)),$(findstring $(value FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
-override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock="$$PROVISION_LOCK"; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
+override PROVISION_EVENT = date -u '+%Y-%m-%dT%H:%M:%SZ provision: $(1)' >&2
+override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),set -eu; \
+	lock="$$PROVISION_LOCK"; \
+	if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; \
+	if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; \
+	mkdir -p "$${lock%/*}"; \
+	$(call PROVISION_EVENT,$(patsubst _provision-%,%,$@) requesting lock); \
+	FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
 # Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
 override export UV_CONCURRENT_INSTALLS := 1
 override export UV_CONCURRENT_DOWNLOADS := 1
@@ -675,7 +682,9 @@ _provision-setup:
 	+@$(PROVISION_LOCKED) _setup_locked
 _setup_locked: _setup_trust
 	+@$(HOST_MISE_SCOPE) $(SELF_MAKE) _setup_provision
+	@$(call PROVISION_EVENT,setup complete)
 _setup_trust: _builtin_require_workspace
+	@$(call PROVISION_EVENT,setup locked toolchain)
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_ACQUISITION)
@@ -698,6 +707,7 @@ _provision-upg:
 	+@$(PROVISION_LOCKED) _upg_locked
 _upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
+	@$(call PROVISION_EVENT,upg complete)
 {% endif %}
 else
 _provision-upg: _builtin_require_workspace
@@ -726,6 +736,7 @@ endif
 # Native workspace discovery requires the shipped member manifests. Prepare
 # absent gitlinks with the existing WIP-preserving owner before recursive parsing.
 _setup_native_prepare: _builtin_setup_submodules
+	@$(call PROVISION_EVENT,setup environment)
 	+@$(SELF_MAKE) _setup_lifecycle
 
 _setup_lifecycle: _builtin_require_workspace
@@ -745,6 +756,7 @@ _setup_lifecycle: _builtin_require_workspace
 # Setup never generates or mutates project source: check owns source
 # generation and quality verdicts after provisioning.
 _setup_activated:
+	@$(call PROVISION_EVENT,setup hooks)
 	+@set -eu; \
 	case " $(CUSTOM_DECLARED_TARGETS) " in \
 		*" post-setup "*) $(SELF_MAKE) post-setup ;; \
@@ -770,7 +782,10 @@ _builtin-help:
 # initializes only uninitialized governed gitlinks and never touches an
 # initialized checkout.
 {{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs) }}
-_builtin_setup_submodules: _builtin_require_workspace
+.PHONY: _provision_submodules
+_builtin_setup_submodules: _provision_submodules
+_provision_submodules: _builtin_require_workspace
+	@$(call PROVISION_EVENT,submodules)
 
 .PHONY: _builtin_require_interpreter
 _builtin_require_interpreter: _builtin_require_workspace
@@ -846,6 +861,7 @@ _builtin_require_environment: _builtin_require_interpreter
 # Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
+	@$(call PROVISION_EVENT,upg locked toolchain)
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
@@ -870,6 +886,7 @@ _upg_toolchain: _builtin_require_workspace
 # same WIP-preserving alignment runs before any member lock is written (ADR-038
 # decisions 4 and 6: the gitlink is the remote-commit authority).
 _upg_lifecycle: _builtin_setup_submodules
+	@$(call PROVISION_EVENT,upg resolution)
 	+@set -eu; \
 	$(MISE_NETWORK_ADMISSION) \
 	mise_bin="$(MISE)"; \
