@@ -476,13 +476,25 @@ Infra:
         # (Corte C, ai-hub aihub-2ozpq: forks exterminated). Exact: it must
         # match the schema the shared ledgers run (v74, no migration).
         selector: github:gastownhall/beads
-        version: 1.4.0-rc.4
+        version: 1.4.0
         form: table
         bin: bd
         version_probe:
           binary: bd
           arguments: [ version ]
           pattern: "^bd version {version} "
+      # The embedded bd store restores and syncs from the Git origin's
+      # refs/dolt/data through the dolt CLI (`bd bootstrap` fails with "dolt
+      # CLI not found" without it). Same upstream pin as ai-hub's catalog.
+      - name: dolt
+        selector: github:dolthub/dolt
+        version: 2.7.8
+        form: table
+        bin: dolt
+        version_probe:
+          binary: dolt
+          arguments: [ version ]
+          pattern: "^dolt version {version}"
       # Command and output economy layer the agents run (agents ADR-0016;
       # FLEXT ADR-025 amendment 2026-12-12). Releases are `v`-tagged.
       - name: rtk
@@ -585,8 +597,9 @@ Infra:
         # dolt.auto-start: false, dolt.mode and the nested event-flush switch.
         # Without that declaration the projection carries only the bd keys and
         # no Gas City endpoint is presumed. Never edit the projection
-        # `.beads/config.yaml`.
-        dolt_mode: server
+        # `.beads/config.yaml`. Embedded is the default; `server` is selected
+        # only by an explicit Gas City opt-in (deferred).
+        dolt_mode: embedded
         export_auto: false
         backup_enabled: false
         dolt_disable_event_flush: true
@@ -1590,6 +1603,9 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
+        # Renders nested lists at the two-space indent MD007 enforces; plain
+        # Python-Markdown needs four columns per level.
+        - mdx-truly-sane-lists>=1.3
         # Qualify the resolved checker against FLEXT generic type aliases
         # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
         # owns any required adaptation before integration.

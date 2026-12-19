@@ -312,6 +312,12 @@ class FlextInfra(
             if planned.failure:
                 return r[bool].from_failure(planned)
             authored.update(rule.id for rule in planned.value.rules)
+        if not frozenset(rule_ids).issubset(authored):
+            for project in u.Infra.governed_project_roots(root):
+                with u.Infra.codemod_workspace_snapshot(project) as snapshot:
+                    native = u.Infra.codemod_rule_plan(snapshot)
+                if not native.failure:
+                    authored.update(rule.id for rule in native.value.rules)
         unknown = sorted(
             rule_id
             for rule_id in rule_ids
