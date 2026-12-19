@@ -147,6 +147,9 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     GATE_ADMISSION_WARNED_FILE: ClassVar[str] = "pressure-warned"
     GATE_ADMISSION_LIVENESS_SUFFIX: ClassVar[str] = ".lock"
     GATE_ADMISSION_HEARTBEAT_DIVISOR: ClassVar[int] = 4
+    # Cap of the adaptive queue poll: a waiter whose reported state stopped
+    # changing sleeps up to this many base intervals before sweeping again.
+    GATE_ADMISSION_POLL_BACKOFF_FACTOR: ClassVar[int] = 4
     # Field 22 (starttime) of /proc/<pid>/stat, counted from field 3 after comm.
     PROC_STAT_START_INDEX: ClassVar[int] = 19
     # Field 5 (pgrp) of /proc/<pid>/stat, counted from field 3 after comm.

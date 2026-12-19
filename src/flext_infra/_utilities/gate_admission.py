@@ -51,6 +51,11 @@ if os.name != "nt":
     import fcntl
 
 
+_TICKET_CACHE: dict[Path, tuple[tuple[int, int], m.Infra.GateTicket]] = {}
+"""Per-process ticket cache keyed by (mtime_ns, size), so a sweep parses a
+ticket only when its content changed."""
+
+
 class FlextInfraUtilitiesGateAdmission:
     """Admit heavy gates through one per-host FIFO queue."""
 
@@ -284,8 +289,10 @@ class FlextInfraUtilitiesGateAdmission:
 
         The gate's admission class (``gate_admission_ticket_class``) selects
         its capacity and FIFO. The queue wait is the class's declared
-        ``admission_wait_seconds`` unless ``wait_seconds`` is given, and its
-        expiry raises ``TimeoutError`` naming the holders. A holder
+        ``admission_wait_seconds`` unless ``wait_seconds`` is given. Batch
+        traffic waits without a queue deadline (operator order 2026-12-18,
+        flext-lat8r); only interactive traffic expires with ``TimeoutError``
+        naming the holders. A holder
         whose heartbeat is older than its run budget is hung: it is expired
         and swept (``_sweep``).
 
@@ -307,8 +314,7 @@ class FlextInfraUtilitiesGateAdmission:
         if inherited is not None:
             yield cls._inherited_ticket(Path(inherited))
             return
-        declared_wait = cls._class_wait(gate)
-        wait = declared_wait if wait_seconds is None else wait_seconds
+        queue_wait = cls._queue_wait_seconds(gate, wait_seconds)
         cls._preflight_toolchain()
         root = cls.gate_admission_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -341,7 +347,9 @@ class FlextInfraUtilitiesGateAdmission:
         )
         heartbeat.start()
         try:
-            admitted = cls._await_admission(root, ticket, (reclaimed, renewals), wait)
+            admitted = cls._await_admission(
+                root, ticket, (reclaimed, renewals), queue_wait
+            )
             os.environ[c.Infra.GATE_ADMISSION_TICKET_ENV] = str(ticket)
             with u.Cli.process_deadline_scope(
                 None
@@ -361,6 +369,30 @@ class FlextInfraUtilitiesGateAdmission:
                 ticket.unlink(missing_ok=True)
             cls._liveness_path(ticket).unlink(missing_ok=True)
             os.close(liveness)
+
+    @classmethod
+    def _queue_wait_seconds(cls, gate: str, wait_seconds: float | None) -> float | None:
+        """Return the queue deadline of one route, validating its class first.
+
+        The declared wait belongs to interactive traffic. Batch traffic waits
+        until admitted unless the caller passes its own bound (operator order
+        2026-12-18, flext-lat8r). ``_class_wait`` still runs first, so batch
+        traffic under the interactive marker keeps failing loud.
+
+        Returns:
+            The caller's wait when given, the declared wait for interactive
+            traffic, or ``None`` for batch traffic.
+
+        """
+        declared = cls._class_wait(gate)
+        if wait_seconds is not None:
+            return wait_seconds
+        if (
+            cls.gate_admission_ticket_class(gate)
+            is c.Infra.GateAdmissionClass.INTERACTIVE
+        ):
+            return declared
+        return None
 
     @staticmethod
     def _preflight_toolchain() -> None:
@@ -675,9 +707,10 @@ class FlextInfraUtilitiesGateAdmission:
         owner keeps its terminal session, so interactive Ctrl-C still reaches
         its group.
 
-        A second enqueue of the same gate for the same repository while a
-        live ticket exists is refused at once, naming that ticket (ADR-032
-        amendment 2026-12-10).
+        A second enqueue for the same lane while a live ticket exists is
+        refused at once, naming that ticket, whatever the gate: one queued
+        process per lane (operator order 2026-12-18, flext-lat8r; ADR-032
+        amendment 2026-12-10 kept the same-gate rule).
 
         Returns:
             The ticket path and its held liveness lock.
@@ -692,17 +725,17 @@ class FlextInfraUtilitiesGateAdmission:
                 (
                     record
                     for record in cls._sweep(root).values()
-                    if record.gate == gate
-                    and Path(record.repository).resolve() == repository.resolve()
+                    if Path(record.repository).resolve() == repository.resolve()
                 ),
                 None,
             )
             if duplicate is not None:
                 suffix = c.Infra.GATE_ADMISSION_TICKET_SUFFIX
                 msg = (
-                    f"gate admission: {gate} for {repository} already has live "
-                    f"ticket {duplicate.sequence:020d}{suffix} "
-                    f"({cls._holder_label(duplicate)}); a second enqueue is refused"
+                    f"gate admission: lane {repository} already has live "
+                    f"ticket {duplicate.sequence:020d}{suffix} for {duplicate.gate} "
+                    f"({cls._holder_label(duplicate)}); one queued process per lane "
+                    "is allowed"
                 )
                 raise RuntimeError(msg)
             counter = root / c.Infra.GATE_ADMISSION_SEQUENCE_FILE
@@ -741,48 +774,56 @@ class FlextInfraUtilitiesGateAdmission:
         root: Path,
         ticket: Path,
         lease: tuple[threading.Event, list[BaseException]],
-        wait_seconds: float,
+        wait_seconds: float | None,
     ) -> m.Infra.GateTicket:
         """Wait in FIFO order until a slot is free for this ticket.
 
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
-        renewal failures.
+        renewal failures. Batch traffic passes no ``wait_seconds`` and waits
+        until admitted; interactive traffic keeps its declared deadline.
 
         Returns:
             The admitted ticket.
 
         Raises:
-            TimeoutError: If ``wait_seconds`` expires first; the message names
-                each holder's gate, pid, checkout and age.
+            TimeoutError: If a declared ``wait_seconds`` expires first; the
+                message names each holder's gate, pid, checkout and age.
 
         """
-        deadline = time.monotonic() + wait_seconds
+        deadline = None if wait_seconds is None else time.monotonic() + wait_seconds
         reported = ""
+        unchanged_polls = 0
         while True:
             with cls._queue_lock(root):
                 cls._verify_lease(ticket, *lease)
                 live = cls._sweep(root, own=ticket)
                 mine = live[ticket]
                 kind = cls.gate_admission_ticket_class(mine.gate)
-                holders, waiting = cls._class_queue(live.values(), kind)
-                capacity = cls._class_capacity(kind)
+                holders, _ = cls._class_queue(live.values(), kind)
+                order = cls._waiting_order(kind, live.values())
                 # Workspace conflicts read every holder, whatever its class.
+                admitted_records = cls._admitted_records(tuple(live.values()))
                 blocked = next(
                     (
                         record
-                        for record in cls._admitted_records(tuple(live.values()))
+                        for record in admitted_records
                         if cls._workspace_conflict(mine, record)
                     ),
                     None,
                 )
-                eligible = (
-                    len(holders) < capacity
-                    and blocked is None
-                    and cls._may_pass_blocked_waiters(
+                first_in_line = (
+                    order[0].sequence == mine.sequence
+                    if kind is c.Infra.GateAdmissionClass.BATCH
+                    else cls._may_pass_blocked_waiters(
                         mine,
-                        waiting,
-                        cls._admitted_records(tuple(live.values())),
+                        order,
+                        admitted_records,
                     )
+                )
+                eligible = (
+                    len(holders) < cls._class_capacity(kind)
+                    and blocked is None
+                    and first_in_line
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
@@ -798,10 +839,10 @@ class FlextInfraUtilitiesGateAdmission:
                             f"gate admission: {mine.gate} admitted\n", error=True
                         )
                     return cls._grant(ticket, mine)
-                position = [record.sequence for record in waiting].index(mine.sequence)
             state = (
-                f"gate admission: {mine.gate} waiting, position {position + 1} "
-                f"in the {kind} class, capacity {capacity}, "
+                f"gate admission: {mine.gate} waiting, position "
+                f"{[record.sequence for record in order].index(mine.sequence) + 1} "
+                f"in the {kind} class, capacity {cls._class_capacity(kind)}, "
                 "holders: "
                 + ", ".join(cls._holder_label(record) for record in holders)
                 + ("" if hot is None else f"; {hot} above the admission ceiling")
@@ -814,11 +855,22 @@ class FlextInfraUtilitiesGateAdmission:
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            if time.monotonic() >= deadline:
+                unchanged_polls = 0
+            else:
+                unchanged_polls += 1
+            if (
+                deadline is not None
+                and wait_seconds is not None
+                and time.monotonic() >= deadline
+            ):
                 raise TimeoutError(
                     cls._expiry_message(state, mine, holders, wait_seconds)
                 )
-            time.sleep(config.Infra.gate_admission.poll_seconds)
+            time.sleep(
+                cls._poll_delay(
+                    config.Infra.gate_admission.poll_seconds, unchanged_polls
+                )
+            )
 
     @staticmethod
     def _verify_lease(
@@ -923,6 +975,29 @@ class FlextInfraUtilitiesGateAdmission:
                 key=lambda record: record.sequence,
             ),
         )
+
+    @classmethod
+    def _waiting_order(
+        cls,
+        kind: c.Infra.GateAdmissionClass,
+        live: Iterable[m.Infra.GateTicket],
+    ) -> list[m.Infra.GateTicket]:
+        """Order the waiters one class sees, host-wide for batch traffic.
+
+        Returns:
+            Interactive: this class's waiters by sequence. Batch: every waiter
+            on the host by sequence, so no class or weight jumps the queue
+            (operator order 2026-12-18, flext-lat8r).
+
+        """
+        waiters = (record for record in live if record.admitted_at is None)
+        if kind is c.Infra.GateAdmissionClass.INTERACTIVE:
+            waiters = (
+                record
+                for record in waiters
+                if cls.gate_admission_ticket_class(record.gate) is kind
+            )
+        return sorted(waiters, key=lambda record: record.sequence)
 
     @staticmethod
     def _class_capacity(kind: c.Infra.GateAdmissionClass) -> int:
@@ -1050,7 +1125,7 @@ class FlextInfraUtilitiesGateAdmission:
         tickets = {path for path in entries if path.name.endswith(suffix)}
         live: dict[Path, m.Infra.GateTicket] = {}
         for ticket in sorted(tickets):
-            record = cls._read(ticket)
+            record = cls._cached_read(ticket)
             if ticket == own:
                 live[ticket] = record
                 continue
@@ -1066,6 +1141,9 @@ class FlextInfraUtilitiesGateAdmission:
                 "its owner no longer holds the liveness lock\n",
                 error=True,
             )
+        for stale in tuple(_TICKET_CACHE):
+            if stale not in tickets:
+                del _TICKET_CACHE[stale]
         cls._sweep_orphans(entries, tickets)
         return live
 
@@ -1372,6 +1450,23 @@ class FlextInfraUtilitiesGateAdmission:
         )
 
     @staticmethod
+    def _poll_delay(base: float, unchanged_polls: int) -> float:
+        """Back off the queue poll while the reported state does not change.
+
+        A waiter deep in the queue sweeps the ticket set on every poll. Once
+        its position, holders and eligibility stop changing, polling at the
+        base interval spends CPU without new information. Any state change
+        resets the counter in the caller, so responsiveness at the head is
+        unchanged.
+
+        Returns:
+            ``base`` doubled per unchanged poll, capped by the declared factor.
+
+        """
+        factor = c.Infra.GATE_ADMISSION_POLL_BACKOFF_FACTOR
+        return min(base * (2**unchanged_polls), base * factor)
+
+    @staticmethod
     def _alive(ticket: Path) -> bool:
         """Probe whether a ticket's owner still holds its liveness lock.
 
@@ -1422,6 +1517,28 @@ class FlextInfraUtilitiesGateAdmission:
             yield
         finally:
             os.close(descriptor)
+
+    @classmethod
+    def _cached_read(cls, ticket: Path) -> m.Infra.GateTicket:
+        """Read a ticket once per content change, keyed by mtime and size.
+
+        Every waiter sweeps the whole queue on every poll. Without the cache
+        each sweep re-read and re-parsed every ticket, even when nothing the
+        sweep reads had changed. A changed file misses the cache, so a
+        decision never uses stale content.
+
+        Returns:
+            The cached record while the file is unchanged, else a fresh read.
+
+        """
+        stat = ticket.stat()
+        key = (stat.st_mtime_ns, stat.st_size)
+        cached = _TICKET_CACHE.get(ticket)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        record = cls._read(ticket)
+        _TICKET_CACHE[ticket] = (key, record)
+        return record
 
     @staticmethod
     def _read(ticket: Path) -> m.Infra.GateTicket:
