@@ -394,9 +394,16 @@ class FlextInfraUtilitiesCodemodNative:
         """
         selected = frozenset(rule_ids)
         owner = FlextInfraUtilitiesCodemodRules
-        plan = owner.codemod_compose_rule_plan(
+        composed = owner.codemod_compose_rule_plan(
             root, {root: None}, catalogs=catalogs, snapshot=snapshot
-        ).unwrap()
+        )
+        if composed.failure:
+            # A generated-only selection has no authored provider to compose:
+            # the catalog is empty and its renderers produce the documents.
+            if composed.error_code != c.ErrorCode.NOT_FOUND:
+                raise ValueError(composed.error or "catalog composition failed")
+            return ()
+        plan = composed.value
         documents = {
             path: parsed
             for _rules, read in catalogs.values()
@@ -940,6 +947,24 @@ class FlextInfraUtilitiesCodemodNative:
                 producer(snapshot), strict=True
             )
         )
+
+    @classmethod
+    def codemod_partitioned_shapes(
+        cls, snapshot: p.Infra.WorkspaceSnapshot
+    ) -> t.StrTuple:
+        """Name every catalog rule that declares ``metadata.scope.partition``.
+
+        The partitioned renderer may emit exactly these shapes: the catalog's
+        own declarations are their registry.
+
+        Returns:
+            The sorted ids of the partitioned catalog rules.
+
+        """
+        rules, _documents = FlextInfraUtilitiesCodemodRules.codemod_infra_catalog(
+            snapshot
+        ).unwrap()
+        return tuple(sorted(rule.id for rule in rules if rule.partitioned))
 
     @classmethod
     def codemod_native_rules(
