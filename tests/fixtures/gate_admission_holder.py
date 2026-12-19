@@ -114,6 +114,22 @@ class TestsFlextInfraGateAdmissionHolder:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return lock
 
+    @staticmethod
+    def _options(arguments: Sequence[str], root: Path) -> tuple[bool, Path]:
+        """Split the optional flags declared after the budget.
+
+        One live ticket per lane: a case that runs several holders at once
+        gives each its own repository, the way separate lanes would.
+
+        Returns:
+            Whether the repeat limit applies, and the ticket repository.
+
+        """
+        repeat = "--repeat" in arguments
+        if "--repository" in arguments:
+            return repeat, Path(arguments[arguments.index("--repository") + 1])
+        return repeat, root
+
     @classmethod
     def main(cls, arguments: Sequence[str]) -> int:
         """Admit, hold until released, and leave with the mode's status.
@@ -122,8 +138,9 @@ class TestsFlextInfraGateAdmissionHolder:
             Zero, or ``FAILURE_STATUS`` in fail mode.
 
         """
-        name, root_text, mode_text, budget_text, *repeat = arguments
+        name, root_text, mode_text, budget_text, *options = arguments
         root, mode = Path(root_text), cls.Mode(mode_text)
+        repeat, repository = cls._options(options, root)
         if mode is cls.Mode.LOAD_RATIO:
             (root / f"{name}.ratio").write_text(
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
@@ -142,15 +159,13 @@ class TestsFlextInfraGateAdmissionHolder:
             return 0
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),
-            grace_seconds=(
-                int(budget_text) - 1 if mode is cls.Mode.COUNT else 1
-            ),
+            grace_seconds=(int(budget_text) - 1 if mode is cls.Mode.COUNT else 1),
         )
         if repeat:
             u.Infra.gate_repeat_refuse(
-                name, root, config.Infra.gate_admission.repeat.check
+                name, repository, config.Infra.gate_admission.repeat.check
             )
-        with u.Infra.gate_admitted(name, root, budget) as ticket:
+        with u.Infra.gate_admitted(name, repository, budget) as ticket:
             (root / f"{name}.started").write_text(str(time.time()), encoding="utf-8")
             if mode is cls.Mode.COUNT:
                 # Record every expiry signal the holder receives.
