@@ -1,16 +1,8 @@
-# Release v0.12.18
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.19
 
 ## Scope
 
-- Release version: 0.12.18
+- Release version: 0.12.19
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,17 @@
 
 ## Pull requests since last release
 
+- docs(config): declare every remaining lint exemption as an axiom (#3334)
+- fix(infra): model-field boundary refusals are typed failures (#3333)
+- docs(infra): mark the tests-staticmethod sed entry as superseded (#3332)
+- fix(infra): canonicalize own-package import aliases inside the fixed point (#3331)
+- refactor(infra): declare settings configuration through the FLEXT typings owner
+  (#3330)
+- docs(infra): mark the ast-grep catalog references as superseded (#3329)
+- fix(infra): compare checkpoint remote endpoints by repository identity (#3328)
+- perf(infra): index one package directory once for every publication lookup (#3326)
+- chore(release): v0.12.18 (#3325)
+- chore(wip): flext-udurb work-in-progress save (#3321)
 - chore(wip): adopt flext-infra member tip in the lane (#3323)
 - chore(release): v0.12.17 (#3320)
 - fix(config): admitir placeholder\_patterns como documento JSON no DocsAuditPolicySpec
