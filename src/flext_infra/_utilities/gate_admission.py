@@ -656,9 +656,11 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         current = os.getpid()
-        while current > 1:
+        while True:
             if current == owner_pid:
                 return True
+            if current <= 1:
+                return False
             try:
                 stat = Path("/proc", str(current), "stat").read_text(
                     encoding=c.DEFAULT_ENCODING
@@ -666,7 +668,6 @@ class FlextInfraUtilitiesGateAdmission:
             except (FileNotFoundError, ProcessLookupError):
                 return False
             current = int(stat.rsplit(")", 1)[1].split()[c.Infra.PROC_STAT_PPID_INDEX])
-        return False
 
     @classmethod
     def _inherited_ticket(cls, ticket: Path) -> m.Infra.GateTicket | None:

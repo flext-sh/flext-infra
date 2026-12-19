@@ -2,7 +2,7 @@
 
 Every case starts real holder processes (``tests.fixtures.gate_admission_holder``)
 that admit themselves against a queue inside ``tmp_path``. Real waits are kept
-to one admission poll each. The module is process-bound: 33 cases measured
+to one admission poll each. The module is process-bound: 34 cases measured
 206-225 s at the 2 vCPU budget against the native runner's 240 s suite clock.
 The margin is declared here, never bought by raising the limit; a case that
 cannot fit is a defect of the case or of its holder startup, not a reason to
@@ -1119,3 +1119,77 @@ class TestsFlextInfraGateAdmission:
                 if background.poll() is None:
                     tm.ok(background.kill())
                     tm.ok(background.wait(timeout=_WAIT_SECONDS))
+
+        @classmethod
+        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        def test_a_descendant_in_a_new_session_inherits_its_ancestor_ticket(
+            cls, tmp_path: Path
+        ) -> None:
+            """Ancestry decides inheritance: a setsid child stays covered."""
+            environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
+            queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+            queue.mkdir(parents=True)
+            now = datetime.now(UTC)
+            ticket = queue / f"{1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"
+            ticket.write_text(
+                m.Infra.GateTicket(
+                    sequence=1,
+                    pid=os.getpid(),
+                    gate="suite",
+                    repository=str(tmp_path),
+                    enqueued_at=now,
+                    admitted_at=now,
+                    heartbeat_at=now,
+                ).model_dump_json(),
+                encoding="utf-8",
+            )
+            (queue / c.Infra.GATE_ADMISSION_SEQUENCE_FILE).write_text(
+                "1", encoding="utf-8"
+            )
+            lock = os.open(
+                queue / f"{ticket.name}{c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX}",
+                os.O_RDWR | os.O_CREAT | os.O_CLOEXEC,
+                0o600,
+            )
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
+            try:
+                child = tm.ok(
+                    u.Cli.process_start(
+                        [
+                            sys.executable,
+                            "-m",
+                            "tests.fixtures.gate_admission_holder",
+                            "descendant",
+                            str(tmp_path),
+                            TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
+                            "3600",
+                        ],
+                        cwd=Path.cwd(),
+                        start_new_session=True,
+                        options=m.Cli.ProcessOptions(
+                            env={
+                                **environment,
+                                c.Infra.GATE_ADMISSION_TICKET_ENV: str(ticket),
+                            },
+                            remove_env_keys=[
+                                ci.variable,
+                                ci.remote_variable,
+                                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
+                            ],
+                        ),
+                    )
+                )
+                try:
+                    # The same repository as the ticket: a lost cover refuses here.
+                    TestsFlextInfraGateAdmission._await(
+                        tmp_path / "descendant.started", child
+                    )
+                    (tmp_path / "descendant.release").write_text("", encoding="utf-8")
+                    tm.that(tm.ok(child.wait(timeout=_WAIT_SECONDS)), eq=0)
+                finally:
+                    if child.poll() is None:
+                        tm.ok(child.kill())
+                        tm.ok(child.wait(timeout=_WAIT_SECONDS))
+            finally:
+                os.close(lock)
