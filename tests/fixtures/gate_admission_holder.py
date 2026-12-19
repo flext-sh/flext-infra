@@ -44,6 +44,7 @@ class TestsFlextInfraGateAdmissionHolder:
         FULL_HEALTH = "full-health"
         CONVERGE_HEALTH = "converge-health"
         LOAD_RATIO = "load-ratio"
+        WAIT = "wait"
 
     FAILURE_STATUS = 7
     HANG_SECONDS = 600
@@ -150,6 +151,15 @@ class TestsFlextInfraGateAdmissionHolder:
             u.Infra.gate_repeat_refuse(
                 name, root, config.Infra.gate_admission.repeat.check
             )
+        if mode is cls.Mode.WAIT:
+            # Queue without any wait deadline: record only once admitted.
+            with u.Infra.gate_admitted(
+                u.Infra.gate_admission_commit_gate(name), root, budget
+            ):
+                (root / f"{name}.admitted").write_text(
+                    str(time.time()), encoding="utf-8"
+                )
+            return 0
         with u.Infra.gate_admitted(name, root, budget) as ticket:
             (root / f"{name}.started").write_text(str(time.time()), encoding="utf-8")
             if mode is cls.Mode.COUNT:
