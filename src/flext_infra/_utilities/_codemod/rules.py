@@ -982,13 +982,36 @@ class FlextInfraUtilitiesCodemodRules(
                 providers.append((root_name, local_config))
         if generated is not None:
             providers.append(generated)
-        return cls._compose(
-            tuple(providers),
-            root_name,
-            runtime_closure,
-            root,
-            partial(cls._provider_catalog, snapshot, catalogs),
+        return cls._required_plan(
+            cls._compose(
+                tuple(providers),
+                root_name,
+                runtime_closure,
+                root,
+                partial(cls._provider_catalog, snapshot, catalogs),
+            ),
+            ast_grep_declared=bool(discovered) or local_config.is_file(),
         )
+
+    @staticmethod
+    def _required_plan(
+        composed: p.Result[p.Infra.CodemodRulePlan],
+        *,
+        ast_grep_declared: bool,
+    ) -> p.Result[p.Infra.CodemodRulePlan]:
+        """Refuse an empty election only when the project declared ast-grep rules.
+
+        Returns:
+            The composed plan, or the declared-catalog failure.
+
+        """
+        if composed.failure:
+            return composed
+        if not composed.value.rules and ast_grep_declared:
+            return r[p.Infra.CodemodRulePlan].fail(
+                "no provider rules discovered", error_code=c.ErrorCode.NOT_FOUND
+            )
+        return composed
 
     @staticmethod
     def codemod_rule_filter(rule_ids: Sequence[str]) -> str:
@@ -1202,6 +1225,9 @@ class FlextInfraUtilitiesCodemodRules(
     ) -> p.Result[p.Infra.CodemodRulePlan]:
         """Elect every provider rule once, honouring each rule's declared scope.
 
+        An empty election is a valid plan: the caller decides whether the
+        project declared any rule engine that must have produced rules.
+
         Returns:
             The resulting ``p.Result[p.Infra.CodemodRulePlan]``.
 
@@ -1225,10 +1251,6 @@ class FlextInfraUtilitiesCodemodRules(
             if ruleset.failure:
                 return r[p.Infra.CodemodRulePlan].from_failure(ruleset)
             rulesets.extend(ruleset.value)
-        if not selected:
-            return r[p.Infra.CodemodRulePlan].fail(
-                "no provider rules discovered", error_code=c.ErrorCode.NOT_FOUND
-            )
         return r[p.Infra.CodemodRulePlan].ok(
             m.Infra.CodemodRulePlan.model_validate({
                 "provider_order": (tuple(provider_order)),

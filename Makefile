@@ -979,7 +979,7 @@ _setup_provision: _bootstrap_setup_tools
 
 else
 _provision-setup: _builtin_require_workspace
-	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" setup
+	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" FLEXT_INVOKING_CHECKOUT="$(PROJECT_ROOT)" setup
 	@$(if $(IN_CI),:,$(DIRENV) allow "$(PROJECT_ROOT)")
 endif
 
@@ -1111,20 +1111,34 @@ _builtin_setup_submodules:
 		esac; \
 	done; \
 	IFS=' '; \
+	kept=""; \
 	for path in $${moved}; do \
 		member="$${root}/$${path}"; \
-		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
+		if [ -n "$${FLEXT_INVOKING_CHECKOUT:-}" ] && [ "$${member}" -ef "$${FLEXT_INVOKING_CHECKOUT}" ]; then \
+			continue; \
+		fi; \
+		if [ -f "$${root}/.git" ]; then \
+			printf 'note: linked lane keeps its member WIP; not advancing it: %s\n' "$${path}" >&2; \
+			continue; \
+		fi; \
+		if git -C "$${member}" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then \
+			printf 'note: governed member keeps an in-progress merge; not advancing it: %s\n' "$${path}" >&2; \
+			continue; \
+		fi; \
+		kept="$${kept} $${path}"; \
+		if [ -n "$$(git -C "$${member}" status --porcelain -- . ":(exclude)mise.lock" ":(exclude)uv.lock")" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
 			printf 'ERROR: governed member HEAD is on no ref; preserve it on a branch first: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 	done; \
+	moved="$${kept}"; \
 	if [ -n "$${moved}" ]; then \
 		set -- $${moved}; \
 		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \
 			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --jobs "1" -- "$$@"; \
+			submodule update --checkout --force --jobs "1" -- "$$@"; \
 	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
