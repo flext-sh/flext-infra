@@ -8,64 +8,64 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 <!-- TOC START -->
 
 - [Runtime is the authority](#runtime-is-the-authority)
-    - [Post-install cold atomic resource ownership](#post-install-cold-atomic-resource-ownership)
-    - [Native-bootstrap task route: flext-0029c](#native-bootstrap-task-route-flext-0029c)
-    - [Catalog, Templates, and Semantic Refactoring Boundaries](#catalog-templates-and-semantic-refactoring-boundaries)
+  - [Post-install cold atomic resource ownership](#post-install-cold-atomic-resource-ownership)
+  - [Native-bootstrap task route: flext-0029c](#native-bootstrap-task-route-flext-0029c)
+  - [Catalog, Templates, and Semantic Refactoring Boundaries](#catalog-templates-and-semantic-refactoring-boundaries)
 - [Canonical architecture checkpoints](#canonical-architecture-checkpoints)
-    - [Mod Service, Workspace Sessions, and Receipt Verification](#mod-service-workspace-sessions-and-receipt-verification)
-    - [Governance, Layer-0 Config, and Toolchain Repair](#governance-layer-0-config-and-toolchain-repair)
-    - [Facade Projection and Model-to-Protocol Generation](#facade-projection-and-model-to-protocol-generation)
-    - [Provider Election, Source Bindings, and Native Module Resolution](#provider-election-source-bindings-and-native-module-resolution)
-    - [Recursive Component Composition and Holder Election](#recursive-component-composition-and-holder-election)
+  - [Mod Service, Workspace Sessions, and Receipt Verification](#mod-service-workspace-sessions-and-receipt-verification)
+  - [Governance, Layer-0 Config, and Toolchain Repair](#governance-layer-0-config-and-toolchain-repair)
+  - [Facade Projection and Model-to-Protocol Generation](#facade-projection-and-model-to-protocol-generation)
+  - [Provider Election, Source Bindings, and Native Module Resolution](#provider-election-source-bindings-and-native-module-resolution)
+  - [Recursive Component Composition and Holder Election](#recursive-component-composition-and-holder-election)
 - [Namespace migration](#namespace-migration)
-    - [Independent Native Checks and Testmon Execution (ADR-029)](#independent-native-checks-and-testmon-execution-adr-029)
+  - [Independent Native Checks and Testmon Execution (ADR-029)](#independent-native-checks-and-testmon-execution-adr-029)
 - [New projects](#new-projects)
 - [Environment activation](#environment-activation)
-    - [Shell activation published by setup (2026-12-19)](#shell-activation-published-by-setup-2026-12-19)
-    - [Make Activation, Packaged Resources, and Hatch Wheel Packaging](#make-activation-packaged-resources-and-hatch-wheel-packaging)
-    - [Producer Authentication and Cold-Import Verification](#producer-authentication-and-cold-import-verification)
-    - [Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs](#editor-settings-pyrefly-analysis-and-tooling-yaml-pairs)
-    - [Mise PATH Composition and Beads Server Environment](#mise-path-composition-and-beads-server-environment)
+  - [Shell activation published by setup (2026-12-19)](#shell-activation-published-by-setup-2026-12-19)
+  - [Make Activation, Packaged Resources, and Hatch Wheel Packaging](#make-activation-packaged-resources-and-hatch-wheel-packaging)
+  - [Producer Authentication and Cold-Import Verification](#producer-authentication-and-cold-import-verification)
+  - [Editor Settings, Pyrefly Analysis, and Tooling YAML Pairs](#editor-settings-pyrefly-analysis-and-tooling-yaml-pairs)
+  - [Mise PATH Composition and Beads Server Environment](#mise-path-composition-and-beads-server-environment)
 - [Dependency locks](#dependency-locks)
-    - [Member Lock Composition and Upgrade Guard (ADR-030)](#member-lock-composition-and-upgrade-guard-adr-030)
-    - [Development Groups, Typing Policy, and Git Requirement Lines](#development-groups-typing-policy-and-git-requirement-lines)
-    - [Deptry Detection, Dependency Repair, and Cold Initialization](#deptry-detection-dependency-repair-and-cold-initialization)
+  - [Member Lock Composition and Upgrade Guard (ADR-030)](#member-lock-composition-and-upgrade-guard-adr-030)
+  - [Development Groups, Typing Policy, and Git Requirement Lines](#development-groups-typing-policy-and-git-requirement-lines)
+  - [Deptry Detection, Dependency Repair, and Cold Initialization](#deptry-detection-dependency-repair-and-cold-initialization)
 - [Runtime environment](#runtime-environment)
-    - [Heavy-gate admission (ADR-032)](#heavy-gate-admission-adr-032)
-    - [Check engine contract](#check-engine-contract)
+  - [Heavy-gate admission (ADR-032)](#heavy-gate-admission-adr-032)
+  - [Check engine contract](#check-engine-contract)
 - [Setup orchestration and shared capabilities](#setup-orchestration-and-shared-capabilities)
 - [Mise toolchain](#mise-toolchain)
-    - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
-    - [Member guide projections](#member-guide-projections)
-    - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
+  - [Self-Managed Mise and Reality Proof (mise-proof)](#self-managed-mise-and-reality-proof-mise-proof)
+  - [Member guide projections](#member-guide-projections)
+  - [Generation Staging, Transaction Journals, and Modernization](#generation-staging-transaction-journals-and-modernization)
 - [SonarCloud exclusions](#sonarcloud-exclusions)
 - [Bootstrap credentials](#bootstrap-credentials)
 - [Evidence and checkpoints](#evidence-and-checkpoints)
-    - [Publication Receipts and Pytest Profiles](#publication-receipts-and-pytest-profiles)
-    - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
-    - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
-    - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
-    - [Runtime Verb Costs Measured 2026-12-12](#runtime-verb-costs-measured-2026-12-12)
-    - [Candidate File-Effect Composition and Constant/Model Normalization](#candidate-file-effect-composition-and-constantmodel-normalization)
-    - [Lazy Initializer Ownership and Transaction Failure Recovery](#lazy-initializer-ownership-and-transaction-failure-recovery)
+  - [Publication Receipts and Pytest Profiles](#publication-receipts-and-pytest-profiles)
+  - [Architecture Checkpoints and AST Rule Catalogs](#architecture-checkpoints-and-ast-rule-catalogs)
+  - [Rope Superclass Resolution, Lazy-Init Planners, and Candidate Overlays](#rope-superclass-resolution-lazy-init-planners-and-candidate-overlays)
+  - [cProfile Thread Isolation and Performance Diagnosis](#cprofile-thread-isolation-and-performance-diagnosis)
+  - [Runtime Verb Costs Measured 2026-12-12](#runtime-verb-costs-measured-2026-12-12)
+  - [Candidate File-Effect Composition and Constant/Model Normalization](#candidate-file-effect-composition-and-constantmodel-normalization)
+  - [Lazy Initializer Ownership and Transaction Failure Recovery](#lazy-initializer-ownership-and-transaction-failure-recovery)
 - [Check gate partitions](#check-gate-partitions)
-    - [File Gate, Type Diagnosis, and Stage Partitioning](#file-gate-type-diagnosis-and-stage-partitioning)
-    - [CI Setup, Early Bootstrap Receipts, and Git Reference Migration](#ci-setup-early-bootstrap-receipts-and-git-reference-migration)
-    - [Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-receipts-and-smells-enforcement)
+  - [File Gate, Type Diagnosis, and Stage Partitioning](#file-gate-type-diagnosis-and-stage-partitioning)
+  - [CI Setup, Early Bootstrap Receipts, and Git Reference Migration](#ci-setup-early-bootstrap-receipts-and-git-reference-migration)
+  - [Testmon/Toolchain Caching, SSH Gate Receipts, and Smells Enforcement](#testmontoolchain-caching-ssh-gate-receipts-and-smells-enforcement)
 - [Census consumer evidence](#census-consumer-evidence)
 - [Abstraction-boundary project identity](#abstraction-boundary-project-identity)
 - [Service foundation](#service-foundation)
-    - [Core, CLI, and Infra ownership](#core-cli-and-infra-ownership)
+  - [Core, CLI, and Infra ownership](#core-cli-and-infra-ownership)
 - [Import normalization](#import-normalization)
 - [Codemod scanner contract](#codemod-scanner-contract)
-    - [ast-grep Scanner, Binding Inference, and Source Previews](#ast-grep-scanner-binding-inference-and-source-previews)
-    - [Journal Footprint, Child Profiling, and CLI Route Selection](#journal-footprint-child-profiling-and-cli-route-selection)
-    - [SARIF Receipts, Pytest Deadlines, and Duplication Assessment](#sarif-receipts-pytest-deadlines-and-duplication-assessment)
+  - [ast-grep Scanner, Binding Inference, and Source Previews](#ast-grep-scanner-binding-inference-and-source-previews)
+  - [Journal Footprint, Child Profiling, and CLI Route Selection](#journal-footprint-child-profiling-and-cli-route-selection)
+  - [SARIF Receipts, Pytest Deadlines, and Duplication Assessment](#sarif-receipts-pytest-deadlines-and-duplication-assessment)
 - [Workspace snapshot and analysis engine](#workspace-snapshot-and-analysis-engine)
-    - [Single-Project Repository Snapshot and Memoized Facts (ADR-028)](#single-project-repository-snapshot-and-memoized-facts-adr-028)
-    - [Profiling a root verb](#profiling-a-root-verb)
+  - [Single-Project Repository Snapshot and Memoized Facts (ADR-028)](#single-project-repository-snapshot-and-memoized-facts-adr-028)
+  - [Profiling a root verb](#profiling-a-root-verb)
 - [Related Documentation](#related-documentation)
-    - [Workspace settings type correction (2026-11-02)](#workspace-settings-type-correction-2026-11-02)
+  - [Workspace settings type correction (2026-11-02)](#workspace-settings-type-correction-2026-11-02)
 
 <!-- TOC END -->
 
@@ -367,12 +367,12 @@ Use the following order in the exact candidate's installed locked runtime:
       --what lazy-init --module flext_infra.workspace
     ```
 
-    The required destination is
-    `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
-    the complete path cohort, including any selected descendants and coupled
-    dependencies. Preserve that cohort; do not replace it with a manually
-    predicted file list or edit the initializer. The separate
-    `codegen lazy-init` command checks drift and does not publish.
+   The required destination is
+   `src/flext_infra/workspace/__init__.py`. The native generation receipt owns
+   the complete path cohort, including any selected descendants and coupled
+   dependencies. Preserve that cohort; do not replace it with a manually
+   predicted file list or edit the initializer. The separate
+   `codegen lazy-init` command checks drift and does not publish.
 
 3. Once that native cohort exists in the bootstrap checkout, migrate the
    authored consumers to their existing package aliases:

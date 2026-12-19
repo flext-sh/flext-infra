@@ -257,6 +257,7 @@ class FlextInfraProtocolsDepsToolConfig:
         findings_exit_codes: tuple[int, ...]
         default_enabled: bool
         extend_enable: t.StrTuple
+        flavor: str
         rules: t.Infra.SettingsPairs
         native_settings: t.Infra.SettingsPairs
 
