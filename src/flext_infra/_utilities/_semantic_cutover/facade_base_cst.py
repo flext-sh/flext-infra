@@ -285,9 +285,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
 
         A module matches when it rebinds a top-level letter ``L = C`` (an
         annotated rebind included) to a family facade class ``C`` (``Flext*``
-        or ``TestsFlext*``) whose bases
-        name the binding ``B`` that a from-import bound for ``L``. A consumer
-        facade outside the family keeps its letter base.
+        or ``TestsFlext*``) whose bases name the binding ``B`` that a
+        from-import bound for ``L``. A consumer facade outside the family
+        keeps its letter base.
 
         Returns:
             The editable sources whose facade extends its parent's letter.
@@ -299,45 +299,68 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
             tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
                 source, filename=str(path)
             )
-            imported: dict[str, set[str]] = {}
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom):
-                    for alias in node.names:
-                        imported.setdefault(alias.name, set()).add(
-                            alias.asname or alias.name
-                        )
-                        if alias.asname is not None:
-                            imported.setdefault(alias.asname, set()).add(alias.asname)
-            bases = {
-                node.name: {
-                    base.id for base in node.bases if isinstance(base, ast.Name)
-                }
-                for node in ast.walk(tree)
-                if isinstance(node, ast.ClassDef)
-            }
-            rebinds: tuple[tuple[ast.expr, ast.expr | None], ...] = (
-                *(
-                    (statement.targets[0], statement.value)
-                    for statement in tree.body
-                    if isinstance(statement, ast.Assign) and len(statement.targets) == 1
-                ),
-                *(
-                    (statement.target, statement.value)
-                    for statement in tree.body
-                    if isinstance(statement, ast.AnnAssign)
-                ),
-            )
+            imported = cls._from_import_bindings(tree)
+            bases = cls._class_name_bases(tree)
             if any(
-                isinstance(letter, ast.Name)
-                and isinstance(facade, ast.Name)
-                and family.match(facade.id)
-                and imported.get(letter.id, set()).intersection(
-                    bases.get(facade.id, set())
-                )
-                for letter, facade in rebinds
+                family.match(facade)
+                and imported.get(letter, set()).intersection(bases.get(facade, set()))
+                for letter, facade in cls._letter_rebinds(tree)
             ):
                 selected.append(path)
         return tuple(selected)
+
+    @staticmethod
+    def _from_import_bindings(tree: ast.Module) -> Mapping[str, set[str]]:
+        """Map each from-imported name and alias to the local names it binds.
+
+        Returns:
+            Every imported name or alias with the bindings it introduced.
+
+        """
+        imported: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            for alias in node.names:
+                imported.setdefault(alias.name, set()).add(alias.asname or alias.name)
+                if alias.asname is not None:
+                    imported.setdefault(alias.asname, set()).add(alias.asname)
+        return imported
+
+    @staticmethod
+    def _class_name_bases(tree: ast.Module) -> Mapping[str, set[str]]:
+        """Map each declared class to the plain names its bases spell.
+
+        Returns:
+            Every class name with its identifier bases.
+
+        """
+        return {
+            node.name: {base.id for base in node.bases if isinstance(base, ast.Name)}
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef)
+        }
+
+    @staticmethod
+    def _letter_rebinds(tree: ast.Module) -> tuple[tuple[str, str], ...]:
+        """Return each top-level ``name = Name`` binding, annotated or not.
+
+        Returns:
+            The bound name and the identifier it rebinds, in source order.
+
+        """
+        return tuple(
+            (target.id, value.id)
+            for target, value in (
+                (statement.targets[0], statement.value)
+                if isinstance(statement, ast.Assign)
+                else (statement.target, statement.value)
+                for statement in tree.body
+                if (isinstance(statement, ast.Assign) and len(statement.targets) == 1)
+                or isinstance(statement, ast.AnnAssign)
+            )
+            if isinstance(target, ast.Name) and isinstance(value, ast.Name)
+        )
 
     @classmethod
     def facade_import_base_edits(
