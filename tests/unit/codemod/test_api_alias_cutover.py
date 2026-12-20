@@ -228,7 +228,7 @@ class TestsFlextInfraApiAliasCutover:
                 "    pass\n\n"
                 "sample = FlextSample\n"
                 "facade = sample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample", "facade"]\n'
             ),
             consumer: consumer_source,
         }
@@ -310,7 +310,7 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: (
                 f"import {module}\n"
@@ -440,7 +440,7 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: consumer_source,
         }
@@ -497,7 +497,7 @@ class TestsFlextInfraApiAliasCutover:
                 "class FlextSample:\n"
                 "    pass\n\n"
                 "sample = FlextSample\n"
-                '__all__ = ["FlextSample", "sample"]\n'
+                '__all__ = ["FlextSample"]\n'
             ),
             consumer: (
                 "import builtins\n"
@@ -519,3 +519,28 @@ class TestsFlextInfraApiAliasCutover:
                 sources=sources,
             )
         tm.fail(planned, has="reflective")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_published_alias_is_a_declared_facade_alias(tmp_path: Path) -> None:
+        """A name the owner publishes in its own ``__all__`` is never retired."""
+        owner = tmp_path / "flext-sample/src/flext_sample/api.py"
+        consumer = tmp_path / "flext-sample/tests/test_api.py"
+        sources = {
+            owner: (
+                "class FlextSample:\n"
+                "    pass\n\n"
+                "sample = FlextSample\n"
+                '__all__ = ["FlextSample", "sample"]\n'
+            ),
+            consumer: "from flext_sample.api import sample\n\nfacade = sample\n",
+        }
+        u.Tests.initialize_git_repo(tmp_path)
+        with infra.rope_workspace(tmp_path) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
+                import_normalizer=u.Infra.normalize_import_source,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.that(tm.ok(planned), eq=())

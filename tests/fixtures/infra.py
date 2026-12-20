@@ -40,22 +40,6 @@ def semantic_cutover_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
 
 
 @pytest.fixture(scope="session")
-def codemod_rule_plan_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
-    """Compose one codemod rule plan per worker, at session setup.
-
-    The first composition probes the target interpreter (~1.4 s cold) and
-    parses the governed rule catalog (~0.5 s); both are memoized per process
-    and a warm composition costs ~0.1 s. Session setup belongs to the suite
-    deadline, so no ordinary item budget pays that one-time cost
-    (docs/guides/testing.md, execution budgets).
-    """
-    root, _package = u.Tests.create_lazy_init_workspace(
-        tmp_path_factory.mktemp("rule-plan-runtime")
-    )
-    tm.ok(u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={}))
-
-
-@pytest.fixture(scope="session")
 def import_normalization_runtime(tmp_path_factory: pytest.TempPathFactory) -> None:
     """Normalize one lazy-package checkout per worker, at session setup.
 

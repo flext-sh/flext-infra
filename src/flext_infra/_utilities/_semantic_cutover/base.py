@@ -122,6 +122,9 @@ class FlextInfraUtilitiesSemanticCutoverBase(
             c.Infra.SemanticCutoverPhase.COMPAT_ALIAS: lambda: cls._plan_alias_cutover(
                 rope_workspace, sources, import_normalizer
             ),
+            c.Infra.SemanticCutoverPhase.FACADE_BASE: lambda: cls._plan_facade_bases(
+                rope_workspace, sources
+            ),
             c.Infra.SemanticCutoverPhase.MODEL_FIELDS: lambda: cls._plan_model_fields(
                 sources, source_project=rope_workspace.rope_project
             ),

@@ -45,9 +45,6 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "codemod_rule_plan_runtime"
-    )
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(

@@ -261,6 +261,7 @@ class FlextInfraConstantsRefactor:
         CONSTANT_CONSUMERS = FlextInfraConstantsCensus.CensusRule.CONSTANT_CONSUMERS
         CONTRACT_NORMALIZATION = "contract-normalization"
         COMPAT_ALIAS = "compat-alias"
+        FACADE_BASE = "facade-base"
         MODEL_FIELDS = "model-fields"
 
     RK_FORBIDDEN_IMPORTS: ClassVar[str] = "forbidden_imports"
@@ -303,6 +304,14 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # A module-level ``NAME = NEW`` binding between these identifier shapes
+    # is a compatibility alias unless the module's own ``__all__`` publishes
+    # NAME; dunder and private names never match.
+    COMPAT_ALIAS_NAME_PATTERN: ClassVar[str] = r"^[A-Za-z][A-Za-z0-9_]+$"
+    COMPAT_ALIAS_TARGET_PATTERN: ClassVar[str] = r"^[A-Za-z]\w*$"
+    # FLEXT family facades (Pattern-B peers) whose letter rebind the
+    # facade-base phase rewires; a Pattern-A consumer keeps its letter base.
+    FACADE_FAMILY_CLASS_PATTERN: ClassVar[str] = r"^(?:Tests)?Flext[A-Z]"
     # Line prefix ``refactor mod --check`` prints before each source an
     # unpublished Rope candidate would write; the codemod gate reads it.
     CODEMOD_PENDING_PUBLICATION_PREFIX: ClassVar[str] = (

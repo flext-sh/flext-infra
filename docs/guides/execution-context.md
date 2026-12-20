@@ -1026,6 +1026,18 @@ This uses the existing generated exports and source-derived lazy members, withou
 another import mechanism. Runtime qualification still exercises the complete
 phase and its unchanged-source second pass.
 
+The compat-alias and facade-base phases select their own targets natively from the
+planned sources; no scanner finding feeds them. The compat-alias phase retires a
+top-level `NAME = NEW` binding between two identifiers in a `src` module unless the
+module's own `__all__` publishes `NAME`: a published name is that module's declared
+facade alias. Dunder and private names never match. The facade-base phase selects a
+FLEXT family facade (`Flext*` or `TestsFlext*`) that extends a letter it imported and
+rebinds that letter to itself, annotated rebinds included, then closes the import base
+and the MRO composition in one candidate. A consumer facade outside the family keeps
+its letter base (flext-core ENFORCE-046). The name shapes are the
+`COMPAT_ALIAS_NAME_PATTERN`, `COMPAT_ALIAS_TARGET_PATTERN` and
+`FACADE_FAMILY_CLASS_PATTERN` constants.
+
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
 not a module identity: declarations, proposed imports, C3 references and codemod
