@@ -34,7 +34,6 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -45,7 +44,6 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             The planned file plans, or the first planning failure.
 
         """
-        del preflight
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         project = rope_workspace.rope_project
         files: list[p.Infra.CodegenFilePlan] = []
@@ -116,7 +114,6 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
     def apply(
         cls,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Publish the planned nesting and consumers with their lazy exports.
@@ -131,7 +128,7 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                 rope_workspace.snapshot
             ).items()
         }
-        planned = cls().plan(root, preflight, rope_workspace, sources=sources)
+        planned = cls().plan(root, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)
         if not planned.value:

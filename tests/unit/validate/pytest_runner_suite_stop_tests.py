@@ -11,6 +11,7 @@ import sqlite3
 import time
 from collections.abc import Sequence
 from contextlib import closing
+from importlib import metadata
 from pathlib import Path
 
 import flext_infra
@@ -170,7 +171,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             TypeError: If the declaration is not a literal positive integer.
 
         """
-        distribution = u.Infra.codemod_environment_distributions()["pytest-testmon"]
+        distribution = metadata.distribution("pytest-testmon")
         installed_files = tm.not_none(distribution.files)
         (batch_owner,) = (
             entry

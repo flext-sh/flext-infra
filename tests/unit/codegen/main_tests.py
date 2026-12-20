@@ -13,7 +13,6 @@ import sys
 from collections.abc import Sequence
 from difflib import unified_diff
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from typing_extensions import TypeForm
 
@@ -21,9 +20,6 @@ import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.services import FlextInfraCliRouteService
 from tests import c, m, t, tm, u
-
-if TYPE_CHECKING:
-    pass
 
 
 class TestsFlextInfraCodegenMain:

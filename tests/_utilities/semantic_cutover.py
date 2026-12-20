@@ -62,31 +62,6 @@ class TestsFlextInfraUtilitiesSemanticCutover:
         ast.parse(source, filename=str(path))
         return source
 
-    @staticmethod
-    def semantic_cutover_finding(
-        module_path: Path,
-        repository_root: Path,
-        source: str,
-        phase: c.Infra.SemanticCutoverPhase,
-    ) -> p.Infra.ModOccurrence:
-        """Build the finding that selects one semantic phase.
-
-        Returns:
-            The resulting ``m.Infra.ModOccurrence``.
-
-        """
-        rule_id = c.Infra.SEMANTIC_CUTOVER_RULE_IDS[phase][0]
-        return m.Infra.ModOccurrence(
-            rule_file=f"{rule_id}.yml",
-            rule_id=rule_id,
-            repository="flext-sample",
-            file=module_path.relative_to(repository_root),
-            range={},
-            text=source,
-            actionable=True,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
-
     @classmethod
     def semantic_cutover_plan(
         cls,
@@ -108,17 +83,10 @@ class TestsFlextInfraUtilitiesSemanticCutover:
         module_path = repository_root / relative
         module_path.parent.mkdir(parents=True, exist_ok=True)
         TestsFlextInfraUtilitiesGit.initialize_git_repo(repository_root)
-        finding = cls.semantic_cutover_finding(
-            module_path,
-            repository_root,
-            source,
-            phase,
-        )
         return flext_infra_u.Infra.plan_semantic_cutover(
             phase,
             rope_workspace=infra.rope_workspace(repository_root),
             sources={module_path: source},
-            findings=(finding,),
         )
 
     @classmethod

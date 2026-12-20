@@ -45,7 +45,7 @@ endif
 # wrapping one is a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
 # verb refuses on load: heavy routes wait in the per-host FIFO gate queue
 # (ADR-032), pointed at the ADR-0044 host pressure snapshot when it exists, and
-# every other verb always starts; a mod without RULES or LAWS is the full form,
+# every other verb always starts; a mod without RULES is the full form,
 # named mod-full; check-full and a check without CHECK_PHASE=primary use the
 # full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
@@ -56,7 +56,7 @@ CHECK_PHASE ?= primary
 override FLEXT_STATE_HOME := $(or $(value XDG_STATE_HOME),$(value HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)),mod,mod-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
@@ -322,7 +322,7 @@ project_root="$(MAKEFILE_ROOT)"; \
 reader_root="$(BOOTSTRAP_ROOT)"; \
 scope="$$(git -C "$${reader_root}" rev-parse --show-toplevel)"; \
 scope="$$(cd "$${scope}" && pwd -P)"; \
-unset MISE_SYSTEM_CONFIG_FILE MISE_ENV MISE_ENV_FILE MISE_PYTHON_UV_VENV_AUTO UV_PROJECT UV_WORKING_DIR UV_CONFIG_FILE UV_PROJECT_ENVIRONMENT UV_PYTHON UV_PYTHON_DOWNLOADS UV_NO_CONFIG UV_NO_SOURCES UV_NO_SOURCES_PACKAGE UV_NO_DEV UV_NO_GROUP UV_NO_DEFAULT_GROUPS UV_NO_EDITABLE UV_NO_INSTALL_PROJECT UV_NO_INSTALL_WORKSPACE UV_NO_INSTALL_LOCAL UV_FROZEN UV_LOCKED VIRTUAL_ENV PYTHONHOME PYTHONPATH PYTHONDONTWRITEBYTECODE; \
+unset MISE_SYSTEM_CONFIG_FILE MISE_ENV MISE_ENV_FILE MISE_PYTHON_UV_VENV_AUTO UV_PROJECT UV_WORKING_DIR UV_CONFIG_FILE UV_PROJECT_ENVIRONMENT UV_PYTHON UV_PYTHON_DOWNLOADS UV_NO_CONFIG UV_NO_SOURCES UV_NO_SOURCES_PACKAGE UV_NO_DEV UV_NO_GROUP UV_NO_DEFAULT_GROUPS UV_NO_EDITABLE UV_NO_INSTALL_PROJECT UV_NO_INSTALL_WORKSPACE UV_NO_INSTALL_LOCAL UV_FROZEN UV_LOCKED UV_NATIVE_TLS VIRTUAL_ENV PYTHONHOME PYTHONPATH PYTHONDONTWRITEBYTECODE; \
 MISE_CONFIG_DIR="$${reader_root}/.mise"; \
 MISE_SYSTEM_CONFIG_DIR="$${MISE_CONFIG_DIR}"; \
 MISE_GLOBAL_CONFIG_FILE="$${MISE_CONFIG_DIR}/config.toml"; \
@@ -515,9 +515,9 @@ override UV_PROJECT_ENVIRONMENT := $(RUNTIME_VENV)
 override VIRTUAL_ENV := $(RUNTIME_VENV)
 override MISE_BIN := $(MISE_DATA_ROOT)/installs/github-jdx-mise/2026.12.1/bin
 override PATH := $(RUNTIME_BIN):$(MISE_BIN):$(SANITIZED_CALLER_PATH)
-unexport UV MISE_PYTHON_UV_VENV_AUTO UV_PROJECT UV_WORKING_DIR UV_CONFIG_FILE UV_PROJECT_ENVIRONMENT UV_PYTHON UV_PYTHON_DOWNLOADS UV_NO_CONFIG UV_NO_SOURCES UV_NO_SOURCES_PACKAGE UV_NO_DEV UV_NO_GROUP UV_NO_DEFAULT_GROUPS UV_NO_EDITABLE UV_NO_INSTALL_PROJECT UV_NO_INSTALL_WORKSPACE UV_NO_INSTALL_LOCAL UV_FROZEN UV_LOCKED VIRTUAL_ENV PYTHONHOME PYTHONPATH PYTHONDONTWRITEBYTECODE
+unexport UV MISE_PYTHON_UV_VENV_AUTO UV_PROJECT UV_WORKING_DIR UV_CONFIG_FILE UV_PROJECT_ENVIRONMENT UV_PYTHON UV_PYTHON_DOWNLOADS UV_NO_CONFIG UV_NO_SOURCES UV_NO_SOURCES_PACKAGE UV_NO_DEV UV_NO_GROUP UV_NO_DEFAULT_GROUPS UV_NO_EDITABLE UV_NO_INSTALL_PROJECT UV_NO_INSTALL_WORKSPACE UV_NO_INSTALL_LOCAL UV_FROZEN UV_LOCKED UV_NATIVE_TLS VIRTUAL_ENV PYTHONHOME PYTHONPATH PYTHONDONTWRITEBYTECODE
 # Native tool invocations run without the same caller-owned variables.
-override NATIVE_ENV_UNSET := env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE
+override NATIVE_ENV_UNSET := env -u MISE_PYTHON_UV_VENV_AUTO -u UV_PROJECT -u UV_WORKING_DIR -u UV_CONFIG_FILE -u UV_PROJECT_ENVIRONMENT -u UV_PYTHON -u UV_PYTHON_DOWNLOADS -u UV_NO_CONFIG -u UV_NO_SOURCES -u UV_NO_SOURCES_PACKAGE -u UV_NO_DEV -u UV_NO_GROUP -u UV_NO_DEFAULT_GROUPS -u UV_NO_EDITABLE -u UV_NO_INSTALL_PROJECT -u UV_NO_INSTALL_WORKSPACE -u UV_NO_INSTALL_LOCAL -u UV_FROZEN -u UV_LOCKED -u UV_NATIVE_TLS -u VIRTUAL_ENV -u PYTHONHOME -u PYTHONPATH -u PYTHONDONTWRITEBYTECODE
 export FLEXT_INFRA_PYTHON UV_PROJECT_ENVIRONMENT VIRTUAL_ENV PATH RUNTIME_ROOT
 
 # Tool provisioning belongs to setup and upgrade, never to generation: upgrade
@@ -578,7 +578,7 @@ export MISE_LOCKED=1; \
 	mise_shims_parent="$$(dirname "$(MISE_SHIMS_DIR)")"; \
 	mkdir -p "$${mise_shims_parent}"; \
 	printf 'Signature: 8a477f597d28d172789f06886806bc55\n# Mise shims regenerated by make setup.\n' > "$${mise_shims_parent}/CACHEDIR.TAG"; \
-	"$$mise_reader" -C "$(PROJECT_ROOT)" install --yes "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh" "github:gastownhall/beads" "github:rtk-ai/rtk";
+	"$$mise_reader" -C "$(PROJECT_ROOT)" install --yes "python" "github:jdx/mise" "uv" "github:direnv/direnv" "taplo" "gitleaks" "aqua:boyter/scc" "github:qltysh/qlty" "github:kucherenko/jscpd" "github:microsoft/waza" "aqua:j178/prek" "gh" "github:rtk-ai/rtk";
 endef
 
 override define MISE_STAGED_TRAP
@@ -864,8 +864,8 @@ VERB_ARGUMENTS_setup := FLEXT
 VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
 VERB_ARGUMENTS_upg := UPG_PACKAGES
 
-VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
-VERB_ARGUMENTS_mod := LAWS RULES
+VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
+VERB_ARGUMENTS_mod := RULES
 
 VERB_DESCRIPTION_check := Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).
 VERB_ARGUMENTS_check := CHECK_PHASE
@@ -1054,6 +1054,7 @@ _setup_activated:
 	esac
 ifneq ($(CI),Y)
 	@$(PROJECT_FLEXT_INFRA) workspace install-hooks --repository-root "$(PROJECT_ROOT)"
+	@$(PROJECT_FLEXT_INFRA) workspace publish-shell-activation --repository-root "$(PROJECT_ROOT)"
 endif
 
 _builtin-help:
@@ -1291,6 +1292,7 @@ endif
 			fi; \
 		else \
 			printf 'upg: %s: resolving distinct Mise manifest\n' "$$member"; \
+			"$$mise_reader" trust "$$member/.mise.toml"; \
 			$(call MISE_LOCK_CONVERGE,$$mise_reader,"$$member") \
 			resolved="$$resolved $$checkout"; \
 		fi; \
@@ -1484,12 +1486,11 @@ _builtin_gen_all: _builtin_require_interpreter
 	fi; \
 	$(if $(IN_CI),:,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
 
-# Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
-# RULES ids select the rule catalog. CONSUMER_ROOTS adds read-only checkouts.
+# Structural rewrites run one focus at a time (ADR-028 Decision 18 item 2):
+# one RULES id selects a concrete owner; multiple RULES ids select declared
+# text rules. CONSUMER_ROOTS adds read-only checkouts.
 _builtin_mod_apply: _builtin_require_environment
 	@set -efu; set --; \
-	for law in $${LAWS:-}; do set -- "$$@" --laws "$$law"; done; \
 	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
 	for rule in $${RULES:-}; do set -- "$$@" "$$rule_flag" "$$rule"; done; \
 	for root in $${CONSUMER_ROOTS:-}; do set -- "$$@" --consumer-roots "$$root"; done; \

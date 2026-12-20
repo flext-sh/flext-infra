@@ -7,16 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-import json
 import sys
 from pathlib import Path
 
 import flext_infra
-from flext_infra.codemod import (
-    FlextInfraModGateEngine,
-    FlextInfraModReplacements,
-    FlextInfraModTextGateEngine,
-)
+from flext_infra.codemod import FlextInfraModTextGateEngine
 from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -334,102 +329,6 @@ class TestsFlextInfraSymbolicTextCutover:
             proof=("First.ERROR", "outer"),
             scope_name="observed",
         )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "binding", ["same", "absent", "independent"]
-    )
-    def test_packaged_cutover_preserves_json_and_same_spelling_owners(
-        mod_workspace: Path,
-        binding: str,
-    ) -> None:
-        """The real legacy payload survives while proven code references migrate."""
-        tests = mod_workspace / "tests"
-        codegen = tests / "unit" / "codegen"
-        codegen.mkdir(parents=True)
-        (tests / "__init__.py").write_text(
-            "from tests.utilities import TestsFlextInfraUtilities as u\n",
-            encoding="utf-8",
-        )
-        (tests / "utilities.py").write_text(
-            "class TestsFlextInfraUtilities:\n"
-            "    class CodegenTestSupport:\n"
-            "        class Ci:\n"
-            "            value = 'owned'\n",
-            encoding="utf-8",
-        )
-        consumer = codegen / "consumer.py"
-        imports = "from tests import c, r, u, utilities\n"
-        separate = (
-            "class SeparateFacade:\n    pass\nu = SeparateFacade\n"
-            if binding == "independent"
-            else ""
-        )
-        source = (
-            '"""utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"""\n'
-            "from __future__ import annotations\n"
-            "import json\n"
-            "from typing import Annotated, Literal\n"
-            f"{imports}{separate}"
-            "from flext_infra import c\n"
-            '\npayload = \'{"status": "TOOL_ERROR"}\'\n'
-            'spelling = "utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"\n'
-            'tag: Literal["utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"]\n'
-            "meta: Annotated[str, "
-            '"utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci"]\n'
-            "identity_metadata: Annotated[str, "
-            "utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci]\n"
-            "owned = utilities.TestsFlextInfraUtilities.CodegenTestSupport.Ci.value\n"
-            'outcome = c.Infra.ToolOutcome.ERROR == "TOOL_ERROR"\n'
-            "class Other:\n"
-            "    class TestsFlextInfraUtilities:\n"
-            "        class CodegenTestSupport:\n"
-            "            class Ci:\n"
-            "                value = 'independent'\n"
-            "def independent(utilities):\n"
-            "    return utilities.TestsFlextInfraUtilities."
-            "CodegenTestSupport.Ci.value\n"
-            "print(json.dumps([json.loads(payload), owned, independent(Other), "
-            "spelling, __doc__, outcome]))\n"
-        )
-        consumer.write_text(source, encoding="utf-8")
-        u.Tests.git_bootstrap(mod_workspace, ("add", "tests"))
-        scanned = tm.ok(FlextInfraModGateEngine.scan(mod_workspace, fix=False))
-        ids = {"codegen-test-public-utility-namespace", "gate-tool-error-typed-code"}
-        selected = FlextInfraModGateEngine.recounted(
-            tuple(entry for entry in scanned.entries if entry.rule_id in ids)
-        )
-        # The provider's c lives outside this synthetic closed project. Its
-        # NoProject inference is explicitly unsupported, never a guessed fixer.
-        tm.that(selected.actionable, eq=1 if binding == "same" else 0)
-        binding_findings = tuple(
-            entry
-            for entry in scanned.entries
-            if entry.rule_id == "codegen-test-public-utility-binding-required"
-        )
-        tm.that(len(binding_findings), eq=0 if binding == "same" else 1)
-        tm.ok(all(not entry.actionable for entry in binding_findings))
-        tm.that(consumer.read_text(encoding="utf-8"), eq=source)
-        tm.ok(FlextInfraModReplacements.publish(mod_workspace, selected))
-        published = consumer.read_bytes()
-        output = tm.ok(
-            u.Cli.run(
-                (sys.executable, "-m", "tests.unit.codegen.consumer"),
-                m.Cli.RunRequest(cwd=mod_workspace),
-            )
-        )
-        observed = json.loads(output.stdout)
-        tm.that(observed[0], eq={"status": "TOOL_ERROR"})
-        tm.that(observed[1:3], eq=["owned", "independent"])
-        tm.that(observed[3], eq=observed[4])
-        tm.that(observed[5], eq=str(c.Infra.ToolOutcome.ERROR) == "TOOL_ERROR")
-        remaining = tm.ok(FlextInfraModGateEngine.scan(mod_workspace, fix=False))
-        tm.that(
-            tuple(entry for entry in remaining.entries if entry.rule_id in ids),
-            empty=True,
-        )
-        tm.that(consumer.read_bytes(), eq=published)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

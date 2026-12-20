@@ -13,7 +13,7 @@ from typing import override
 
 import libcst as cst
 
-from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -229,81 +229,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                 ),
             )
             .code
-        )
-
-    @classmethod
-    def _plan_facade_bases(
-        cls,
-        workspace: p.Infra.RopeWorkspaceDsl,
-        sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Close distinct import-base and MRO-composition laws in one candidate.
-
-        Returns:
-            Original-to-final source edits covering declarations and consumers.
-
-        """
-        if not findings:
-            return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(())
-        import_findings = tuple(
-            finding
-            for finding in findings
-            if finding.rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
-            == "facade-base-by-class-name"
-        )
-        imported = cls._plan_facade_import_bases(
-            workspace.repository_root, sources, import_findings
-        )
-        if imported.failure:
-            return imported
-        working = dict(sources)
-        changes: dict[Path, list[str]] = {}
-        for edit in imported.value:
-            working[edit.file_path] = edit.updated_source
-            changes.setdefault(edit.file_path, []).extend(edit.changes)
-        composed = cls.plan_facade_composition(workspace, working)
-        if composed.failure:
-            return composed
-        for edit in composed.value:
-            working[edit.file_path] = edit.updated_source
-            changes.setdefault(edit.file_path, []).extend(edit.changes)
-        # One edit per file keeps each law's own evidence; the summary label
-        # only stands in when neither phase reported a change for the file.
-        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
-            tuple(
-                m.Infra.SemanticMigrationEdit(
-                    file_path=path,
-                    original_source=source,
-                    updated_source=working[path],
-                    changes=tuple(changes.get(path, ()))
-                    or ("closed facade import and composition laws",),
-                )
-                for path, source in sources.items()
-                if working[path] != source
-            )
-        )
-
-    @classmethod
-    def _plan_facade_import_bases(
-        cls,
-        root: Path,
-        sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
-    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan the class-name base for every facade the detector selected.
-
-        Returns:
-            The resulting ``p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]``.
-
-        """
-        selected = frozenset((root / finding.file).resolve() for finding in findings)
-        return cls.facade_import_base_edits(
-            root,
-            sources,
-            tuple(
-                path for path, _ in cls._editable_sources(sources) if path in selected
-            ),
         )
 
     @classmethod

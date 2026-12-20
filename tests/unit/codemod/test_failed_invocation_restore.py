@@ -10,7 +10,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import FlextInfraCli
-from flext_infra.codemod import FlextInfraCodemodAstScan, FlextInfraCodemodSemanticApply
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, t, tm, u
 
@@ -20,93 +20,17 @@ class TestsFlextInfraFailedInvocationProgress:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("copies", [1, 2])
-    def test_selected_apply_preserves_authenticated_module_absence(
-        mod_workspace: Path, capsys: t.Tests.CaptureFixture[str], copies: int
-    ) -> None:
-        """Whole-module native absence survives selected token publication."""
-        tm.ok(u.Tests.create_python_environment(mod_workspace))
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                "repair-marker": (
-                    "id: repair-marker\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                ),
-            },
-        )
-        sample = mod_workspace / "accounting.py"
-        tm.ok(u.Cli.atomic_write_text_file(sample, "marker = dict()\n" * copies))
-        exit_code = FlextInfraCli.infra_main([
-            "refactor",
-            "ast",
-            "--repository-root",
-            str(mod_workspace),
-            "--apply",
-        ])
-        capture = capsys.readouterr()
-        console = capture.out + capture.err
-        tm.that(exit_code, eq=0, msg=console)
-        tm.that(
-            sample.read_text(encoding=c.DEFAULT_ENCODING), eq="marker = {}\n" * copies
-        )
-        tm.that(console, has="mechanical fixed point verified")
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "codemod_rule_plan_runtime"
-    )
-    def test_rule_plan_elects_two_exact_ids_without_prefix_matches(
-        mod_workspace: Path,
-    ) -> None:
-        """Plan election only: exact IDs elect exactly those rules.
-
-        Scan-level exact election is covered at the CLI by the guards of the
-        selected-apply test above.
-        """
-        selected = ("selection.first", "selection.second")
-        neighbours = ("selection.first-extra", "selectionXfirst")
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                name: (
-                    f"id: {name}\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: value = dict()\n"
-                )
-                for name in (*selected, *neighbours)
-            },
-        )
-        with u.Infra.codemod_workspace_snapshot(mod_workspace) as snapshot:
-            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot, rule_ids=selected))
-        tm.that(plan.selected_rule_ids, eq=selected)
-        elected = {rule.id for rule in plan.rules}
-        tm.that(set(selected) <= elected, eq=True)
-        for neighbour in neighbours:
-            tm.that(neighbour in elected, eq=False)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "codemod_rule_plan_runtime"
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("selection", "diagnostic"),
-        [
-            ("missing-rule-id", "unknown codemod rule IDs"),
-            ("known,known", "duplicate codemod rule IDs"),
-        ],
-    )
-    def test_mod_invalid_selection_fails_before_scan_or_effects(
+    def test_mod_unknown_selection_fails_before_effects(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
-        selection: str,
-        diagnostic: str,
     ) -> None:
-        """Invalid selections neither publish scan evidence nor rewrite source."""
-        u.Tests.declare_rules(
-            mod_workspace,
-            {"known": "id: known\nlanguage: Python\nrule:\n  pattern: dict()\n"},
+        """An unknown selection neither publishes evidence nor rewrites source."""
+        catalog = mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH
+        catalog.parent.mkdir(parents=True, exist_ok=True)
+        catalog.write_text(
+            "rules:\n  - id: known\n    include: ['guide.md']\n"
+            "    find: 'old-marker'\n    replace: 'new-marker'\n",
+            encoding=c.DEFAULT_ENCODING,
         )
         sample = mod_workspace / "sample.py"
         before = sample.read_bytes()
@@ -115,110 +39,19 @@ class TestsFlextInfraFailedInvocationProgress:
             "mod",
             "--repository-root",
             str(mod_workspace),
-            *(
-                arg
-                for rule_id in selection.split(",")
-                for arg in ("--rule-ids", rule_id)
-            ),
+            "--rule-ids",
+            "missing-rule-id",
         ])
         capture = capsys.readouterr()
         console = capture.out + capture.err
         tm.that(exit_code, ne=0, msg=console)
-        tm.that(console, has=diagnostic)
+        tm.that(console, has="unknown text rule IDs")
         tm.that(console, lacks="mod: start")
-        tm.that(console, lacks="validate ast-grep rule fixtures")
         tm.that(sample.read_bytes(), eq=before)
         tm.that(
             (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).exists(),
             eq=False,
         )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
-    def test_default_ast_scan_and_apply_reject_warning_findings_without_fix(
-        mod_workspace: Path,
-        capsys: t.Tests.CaptureFixture[str],
-        *,
-        apply: bool,
-    ) -> None:
-        """Mechanical quiescence cannot accept a warning-level no-fix finding."""
-        rule_id = "no-fix-warning"
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                rule_id: (
-                    f"id: {rule_id}\nlanguage: Python\nseverity: warning\n"
-                    'rule:\n  pattern: value = "unresolved"\n'
-                ),
-            },
-        )
-        sample = mod_workspace / "sample.py"
-        stem = u.derive_class_stem(mod_workspace.name.replace("_", "-"))
-        source = (
-            '"""Warning-only fixture."""\n\n'
-            "from __future__ import annotations\n\n\n"
-            f"class {stem}Sample:\n"
-            '    """A deliberately unresolved native finding."""\n\n'
-            '    value = "unresolved"\n'
-        )
-        tm.ok(u.Cli.atomic_write_text_file(sample, source))
-        exit_code = FlextInfraCli.infra_main([
-            "refactor",
-            "ast",
-            "--repository-root",
-            str(mod_workspace),
-            *(["--apply"] if apply else []),
-        ])
-        capture = capsys.readouterr()
-        tm.that(exit_code, ne=0, msg=capture.out + capture.err)
-        tm.that(capture.out + capture.err, lacks="mechanical fixed point verified")
-        evidence = m.Infra.ModScanEvidence.model_validate_json(
-            (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).read_bytes(),
-        )
-        entries = tuple(entry for entry in evidence.entries if entry.rule_id == rule_id)
-        tm.that(len(entries), eq=1)
-        tm.fail(entries[0].actionable)
-        tm.that(
-            entries[0].classification, eq=c.Infra.ModScanFindingClass.DETECTION_ONLY
-        )
-        tm.that(entries[0].severity, eq="warning")
-        tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_failed_mechanical_cycle_retains_accepted_rewrite(
-        mod_workspace: Path,
-    ) -> None:
-        """A real syntax cycle fails without restoring its initial source."""
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                name: (
-                    f"id: {name}\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n"
-                    f"  pattern: value = {before}()\n"
-                    f"fix: value = {after}()\n"
-                )
-                for name, before, after in (
-                    ("start", "dict", c.Action.LIST),
-                    ("forward", c.Action.LIST, "tuple"),
-                    ("cycle", "tuple", c.Action.LIST),
-                )
-            },
-        )
-        module = mod_workspace / "sample.py"
-        tm.ok(u.Cli.atomic_write_text_file(module, "value = dict()\n"))
-
-        outcome = FlextInfraCodemodAstScan(
-            repository_root=mod_workspace,
-            apply_changes=True,
-        ).execute()
-
-        tm.fail(outcome, has="made no progress")
-        retained = module.read_text(encoding="utf-8")
-        tm.that(retained, lacks="value = dict()")
-        tm.that(retained, has="value = list()")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

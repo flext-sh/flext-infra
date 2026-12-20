@@ -127,58 +127,39 @@ class TestsFlextInfraRepositoryLocalTopology:
         )
         tm.that(workspace.repository.uv_link_mode, eq="clone")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
-    @staticmethod
-    def declared_beads_repository(tmp_path: Path) -> Path:
-        """Construct the real checkout before timing repository-policy behavior.
-
-        Returns:
-            The governed repository with its native Git and Beads declarations.
-
-        """
-        return TestsFlextInfraRepositoryLocalTopology._self_named_governed_root(
-            tmp_path,
-            "without-beads",
-        )
-
-    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_declared_beads_free_repository_loads_without_ledger(
-        declared_beads_repository: Path,
-    ) -> None:
-        """An explicit standalone policy needs no Beads or Gas City identity."""
-        root = declared_beads_repository
-        observed = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        u.Tests.override_repository_declaration(
-            root,
-            {"beads_enabled": False, "gascity_enabled": False},
-        )
-        (root / "config" / c.Infra.BEADS_CONFIG_FILENAME).unlink()
-        ledger = root / c.Infra.BEADS_DIRNAME
-        if ledger.is_dir():
-            shutil.rmtree(ledger)
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        tm.that(workspace.name, eq=observed.name)
-        tm.that(workspace.beads, none=True)
-        tm.fail(workspace.gascity_enabled)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_overlay_omitting_beads_policy_keeps_beads_enabled(
+    def test_repository_loads_without_any_ledger_input(
         self,
         tmp_path: Path,
     ) -> None:
-        """A declaration that omits beads_enabled keeps the default participation."""
-        root = self._self_named_governed_root(tmp_path, "overlay-default-beads")
+        """No Beads input participates in the workspace contract."""
+        root = self._self_named_governed_root(tmp_path, "without-beads")
         observed = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
-        u.Tests.override_repository_declaration(
-            root,
-            {"ci_enabled": False},
-        )
+        (root / "config" / "beads.yaml").unlink()
+        ledger = root / c.Infra.BEADS_DIRNAME
+        if ledger.is_dir():
+            shutil.rmtree(ledger)
 
         workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
 
-        tm.that(workspace.beads, eq=observed.beads)
-        tm.that(workspace.gascity_enabled, eq=observed.gascity_enabled)
+        tm.that(workspace, eq=observed)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "retired_key", ["beads_enabled", "gascity_enabled"]
+    )
+    def test_repository_declaration_rejects_retired_ledger_switches(
+        self,
+        tmp_path: Path,
+        retired_key: str,
+    ) -> None:
+        """Beads and Gas City switches are not flext-infra policy (2026-12-17)."""
+        root = self._self_named_governed_root(tmp_path, f"retired-{retired_key}")
+        u.Tests.override_repository_declaration(root, {retired_key: False})
+
+        result = FlextInfraWorkspaceDetector.load_workspace_spec(root)
+
+        tm.fail(result, has=retired_key)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_repository_declaration_cannot_declare_identity(
@@ -272,8 +253,7 @@ class TestsFlextInfraRepositoryLocalTopology:
 
         tm.that(mode, eq=c.Infra.MakeProfile.STANDALONE)
         tm.that(workspace.repository.name, eq="child")
-        tm.that(workspace.name, eq="child-workspace")
-        tm.that(u.Tests.required_beads(workspace).workspace, eq="child-workspace")
+        tm.that(workspace.name, eq="child")
         tm.that(workspace.subprojects, empty=True)
         tm.that(resolved, eq=child.resolve())
 
@@ -289,15 +269,6 @@ class TestsFlextInfraRepositoryLocalTopology:
         member = u.Tests.WorktreeFixture.copied_member(
             parent,
             "fixture-parent",
-            workspace="parent-workspace",
-            database="parent-database",
-            issue_prefix="parent-prefix",
-        )
-        # A composed project follows the workspace ledger through its own
-        # declared identity. The ``.beads -> ../.beads`` link that used to
-        # carry it is prohibited, and both conform and the detector reject it.
-        u.Tests.WorktreeFixture.write_beads_project(
-            member,
             workspace="parent-workspace",
             database="parent-database",
             issue_prefix="parent-prefix",
@@ -419,7 +390,7 @@ class TestsFlextInfraRepositoryLocalTopology:
         self,
         tmp_path: Path,
     ) -> None:
-        """A composed project keeps its own coordinates and the root ledger."""
+        """A composed project keeps its own coordinates."""
         member = self._attached_member(tmp_path)
 
         workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(member))
@@ -429,7 +400,6 @@ class TestsFlextInfraRepositoryLocalTopology:
         tm.that(workspace.repository.path, eq=Path())
         tm.that(workspace.repository.role, eq=c.Infra.MakeProfile.STANDALONE)
         tm.ok(workspace.repository.editable)
-        tm.that(tm.not_none(workspace.beads).workspace, eq="parent-workspace")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_composed_self_load_accepts_a_self_coordinate_manifest(

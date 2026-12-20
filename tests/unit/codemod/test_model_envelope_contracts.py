@@ -163,15 +163,6 @@ class TestsFlextInfraModelEnvelopeContracts:
         ).unwrap()
         u.Tests.provision_checkout(root)
         u.Tests.copy_tracked_mise_seeds(root)
-        u.Tests.declare_rules(
-            root,
-            {
-                "fixture-unused": (
-                    "id: fixture-unused\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: fixture_old($A)\nfix: fixture_new($A)\n"
-                )
-            },
-        )
         u.Cli.ensure_dir(root / ".reports").unwrap()
         checked = FlextInfraGatesPyrefly(repository_root=root).check(
             root,

@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 import flext_infra
-from tests import c, config, t, tm, u
+from tests import c, config, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
@@ -18,140 +18,16 @@ from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 class TestsFlextInfraCodegenCiMatrixArtifacts(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove generated dependency, distro and host workflow artifacts."""
 
-    _binding_prefix = (
-        f"{c.Infra.CODEMOD_IMPORT_HEADER_SHAPE}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
-    )
-
-    @staticmethod
-    def _native_owner(attribute: str) -> type:
-        """Return the public ``u.Infra`` base that declares ``attribute``."""
-        return next(owner for owner in u.Infra.__mro__ if attribute in vars(owner))
-
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fresh_render_projects_no_generated_ast_grep_rules(
         rendered_project: Path,
     ) -> None:
-        """Generated ast-grep utilities and rules live only in memory.
-
-        ``make mod`` renders them for its cascade, so a fresh render publishes
-        none of them, while the same project still renders them in memory.
-        """
+        """A fresh render publishes none of the retired ast-grep projections."""
         root = rendered_project.absolute()
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            rendered = u.Infra.codemod_native_generated(
-                snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
-            )
-        tm.that(len(rendered.utilities), gt=0)
         for retired in config.Infra.codegen.retired_projections:
             if isinstance(retired, str) and retired.startswith("config/rules/ast-grep"):
                 tm.that((root / retired).exists(), eq=False)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_rendering_key_is_independent_of_the_checkout_directory_name(
-        rendered_project: Path,
-        tmp_path: Path,
-    ) -> None:
-        """Identical content in a differently named checkout shares one rendering."""
-        source = rendered_project.absolute()
-        renamed = tmp_path / f"{source.name}-renamed-checkout"
-        u.Tests.reflink_copy_tree(source, renamed)
-        keys: list[str] = []
-        for root in (source, renamed):
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                u.Infra.codemod_native_generated(
-                    snapshot, root, config.Infra.codegen.ast_grep, catalogs={}
-                )
-                keys.extend(digest for _, digest in snapshot.codemod_renderings)
-        tm.that(len(keys), eq=2)
-        tm.that(keys[0], eq=keys[1])
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_selected_static_rule_skips_generated_scope_producers(
-        mod_workspace: Path,
-        monkeypatch: t.Tests.MonkeyPatch,
-    ) -> None:
-        """An authored selection does not build generated scope facts."""
-        root = mod_workspace.absolute()
-
-        def fail_scope_producers(*_args: object, **_kwargs: object) -> object:
-            msg = "static authored selection must not build generated scopes"
-            raise AssertionError(msg)
-
-        with monkeypatch.context() as selected:
-            selected.setattr(
-                TestsFlextInfraCodegenCiMatrixArtifacts._native_owner(
-                    "codemod_native_scopes"
-                ),
-                "codemod_native_scopes",
-                classmethod(fail_scope_producers),
-            )
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                plan = tm.ok(
-                    u.Infra.codemod_rule_plan(
-                        snapshot,
-                        rule_ids=("pydantic-field-positional-default",),
-                    )
-                )
-
-        selected_rule = "pydantic-field-positional-default"
-        tm.that(plan.selected_rule_ids, eq=(selected_rule,))
-        tm.that(
-            tuple(
-                rule.id
-                for rule in plan.rules
-                if not rule.id.startswith(
-                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
-                )
-            ),
-            eq=(selected_rule,),
-        )
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            unknown = u.Infra.codemod_rule_plan(
-                snapshot, rule_ids=("missing-static-rule",)
-            )
-        tm.ok(unknown.failure)
-        tm.that(unknown.error, has="unknown codemod rule IDs: missing-static-rule")
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_selected_partition_retains_scopes_and_unselected_rendering_is_full(
-        mod_workspace: Path,
-    ) -> None:
-        """A real generated partition retains the native scopes it consumes."""
-        root = mod_workspace.absolute()
-        spec = config.Infra.codegen.ast_grep
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-            generated_rule_id = next(
-                rule.id for rule in plan.rules if rule.partition_of is not None
-            )
-            selected = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=(generated_rule_id,), catalogs={}
-            )
-            default = u.Infra.codemod_native_generated(
-                snapshot, root, spec, catalogs={}
-            )
-            explicit_none = u.Infra.codemod_native_generated(
-                snapshot, root, spec, rule_ids=None, catalogs={}
-            )
-
-        tm.that(
-            tuple(
-                identity
-                for identity in selected.rules
-                if not identity.startswith(
-                    TestsFlextInfraCodegenCiMatrixArtifacts._binding_prefix
-                )
-            ),
-            eq=(generated_rule_id,),
-        )
-        tm.that(selected.scopes, empty=False)
-        tm.that(selected.scopes, eq=default.scopes)
-        tm.that(len(default.rules), gt=len(selected.rules))
-        tm.that(explicit_none, eq=default)
 
     class TestsRenovateCooldown:
         """Prove the supply-chain cooldown projected into Renovate."""

@@ -114,7 +114,7 @@ class FlextInfraProtocolsGateAdmission:
 
         @property
         def selection(self) -> tuple[t.NonEmptyStr, ...]:
-            """LAWS/RULES selection; empty when unselected."""
+            """RULES selection; empty when unselected."""
             ...
 
         @property

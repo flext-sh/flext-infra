@@ -1251,48 +1251,6 @@ class FlextInfraUtilitiesCodegenNamespace:
         inserted.extend(after)
         return "\n".join(inserted) + ("\n" if source.endswith("\n") else "")
 
-    @classmethod
-    def classify_violation_outcomes(
-        cls,
-        *,
-        project_path: Path,
-        initial_violations: Sequence[p.Infra.CensusViolation],
-        remaining_violations: Sequence[p.Infra.CensusViolation],
-    ) -> tuple[
-        tuple[p.Infra.CensusViolation, ...], tuple[p.Infra.CensusViolation, ...]
-    ]:
-        """Split initial violations into fixed and still-skipped groups.
-
-        Returns:
-            The resulting ``tuple[tuple[p.Infra.CensusViolation, ...],
-                tuple[p.Infra.CensusViolation, ...]]``.
-
-        """
-        if not initial_violations:
-            return ((), ())
-        source_cache: MutableMapping[str, Sequence[str]] = {}
-        remaining_keys = frozenset(
-            cls._build_violation_key(
-                violation=violation,
-                project_path=project_path,
-                source_cache=source_cache,
-            )
-            for violation in remaining_violations
-        )
-        fixed: MutableSequence[p.Infra.CensusViolation] = []
-        skipped: MutableSequence[p.Infra.CensusViolation] = []
-        for violation in initial_violations:
-            key = cls._build_violation_key(
-                violation=violation,
-                project_path=project_path,
-                source_cache=source_cache,
-            )
-            if violation.fixable and key not in remaining_keys:
-                fixed.append(violation)
-                continue
-            skipped.append(violation)
-        return (tuple(fixed), tuple(skipped))
-
     @staticmethod
     def _read_source_lines(project_path: Path, module: str) -> Sequence[str]:
         """Read source lines.

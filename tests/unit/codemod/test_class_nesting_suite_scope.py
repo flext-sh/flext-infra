@@ -14,7 +14,7 @@ from types import ModuleType
 import flext_infra
 from flext_infra import config
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, infra, m, p, tm, u
+from tests import c, infra, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -582,16 +582,9 @@ class TestsFlextInfraClassNestingSuiteScope:
         )
         path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         u.Tests.initialize_git_repo(root)
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence] = (
-            m.Infra.ModOccurrenceReport(
-                files=frozenset(),
-                entries=(),
-            )
-        )
         with infra.rope_workspace(root) as rope:
             applied = FlextInfraCodemodSemanticApply.apply(
                 root,
-                report,
                 rope,
                 workspace_factory=infra.rope_workspace,
             )

@@ -113,6 +113,7 @@ class TestsFlextInfraUtilitiesGit:
     @staticmethod
     def commit_git_changes(repo_root: Path, message: str) -> None:
         """Commit the current real fixture changes with deterministic identity."""
+        TestsFlextInfraUtilitiesGit.configure_git_identity(repo_root)
         TestsFlextInfraUtilitiesGit.git_bootstrap(repo_root, ("add", "-A"))
         tm.ok(
             u.Infra.git_commit(

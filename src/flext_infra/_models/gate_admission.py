@@ -84,7 +84,7 @@ class FlextInfraModelsGateAdmission:
         ] = "success"
         selection: Annotated[
             tuple[t.NonEmptyStr, ...],
-            m.Field(description="LAWS/RULES selection; empty when unselected"),
+            m.Field(description="RULES selection; empty when unselected"),
         ] = ()
         repository: Annotated[
             t.NonEmptyStr, m.Field(description="Checkout root the run acted on")

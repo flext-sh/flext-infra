@@ -112,7 +112,6 @@ class FlextInfraCodemodLoopPhaseCensusInline:
     def plan(
         cls,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -123,7 +122,6 @@ class FlextInfraCodemodLoopPhaseCensusInline:
             The cure file plans, or the first refusal.
 
         """
-        del preflight
         objects = tuple(
             item
             for module in rope_workspace.modules()
@@ -147,7 +145,6 @@ class FlextInfraCodemodLoopPhaseCensusInline:
     def apply(
         cls,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Publish the inline cure of the current source state.
@@ -162,7 +159,7 @@ class FlextInfraCodemodLoopPhaseCensusInline:
             resource = rope_workspace.resource(path)
             if resource is not None:
                 sources[path] = resource.read()
-        return cls.plan(root, preflight, rope_workspace, sources=sources).flat_map(
+        return cls.plan(root, rope_workspace, sources=sources).flat_map(
             lambda plans: (
                 u.Infra.publish_codegen_plans(root, plans).map(lambda _: True)
                 if plans

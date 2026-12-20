@@ -9,13 +9,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import flext_infra
-from flext_infra import FlextInfraSettings, infra
+from flext_infra import infra
 from flext_infra.codemod import FlextInfraModTextGateEngine
 from flext_infra.services import FlextInfraCliModProgress, FlextInfraRefactorRoutes
 from tests import FlextInfraConfig, c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
 
@@ -33,48 +32,37 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
     @staticmethod
-    def test_an_empty_ast_grep_election_is_legal_for_a_rope_project(
-        tmp_path: Path,
-    ) -> None:
-        """A project with only rope contracts plans no ast-grep rule."""
-        root = tmp_path / "rope-only"
-        (root / "src" / "rope_only").mkdir(parents=True)
-        (root / "pyproject.toml").write_text(
-            '[project]\nname = "rope-only"\nversion = "0.1.0"\n',
-            encoding="utf-8",
-        )
-
-        planned = tm.ok(
-            u.Infra.codemod_compose_rule_plan(root, {root: None}, catalogs={})
-        )
-
-        tm.that(planned.rules, eq=())
-
-    @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_unknown_rule_id_fails_before_any_run(cls, tmp_path: Path) -> None:
-        """A rule ID no governed catalog declares is refused by name."""
-        root = cls._project(tmp_path)
+    def test_unknown_rule_id_fails_before_any_run(
+        authored_selection: tuple[Path, str],
+    ) -> None:
+        """A rule ID no declared text rule carries is refused by name."""
+        root, _rule_id = authored_selection
 
         result = infra.mod_selection(
             m.Infra.ModCommand(repository_root=root, rule_ids=("no-such-rule-id",))
         )
 
-        tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
+        tm.fail(result, has="unknown text rule IDs: no-such-rule-id")
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def authored_selection(tmp_path: Path) -> tuple[Path, str]:
-        """Prepare a real repository and an authored rule ID from its catalog.
+        """Prepare a real repository and a declared text rule ID.
 
         Returns:
-            The checkout and the selected catalog rule ID.
+            The checkout and the declared text rule ID.
 
         """
         root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-            authored = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-        return root, authored.rules[0].id
+        catalog = root / c.Infra.CODEMOD_TEXT_RULES_RELPATH
+        catalog.parent.mkdir(parents=True, exist_ok=True)
+        catalog.write_text(
+            "rules:\n  - id: change-marker\n    include: ['guide.md']\n"
+            "    find: 'old-marker'\n    replace: 'new-marker'\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        return root, "change-marker"
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -121,59 +109,6 @@ class TestsFlextInfraModSelectionPreflight:
             FlextInfraRefactorRoutes.execute_mod(
                 m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
             )
-
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
-    @staticmethod
-    def generated_rule_checkout(tmp_path: Path) -> Generator[tuple[Path, str]]:
-        """Elect the checkout runtime and prove the generated ID has no authored match.
-
-        Yields:
-            The checkout and generated rule ID whose selection remains unplanned.
-
-        """
-        root = TestsFlextInfraModSelectionPreflight._project(tmp_path)
-        u.Tests.provision_runtime_environment(root)
-        u.Tests.declare_rules(
-            root,
-            {
-                "independent-rule": (
-                    "id: independent-rule\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                ),
-            },
-        )
-        prior = FlextInfraSettings.fetch_global().Infra.runtime_root
-        FlextInfraSettings.update_global(Infra={"RUNTIME_ROOT": str(root)})
-        try:
-            generated = f"renderer{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}fixture"
-            authored = u.Infra.codemod_compose_rule_plan(
-                root, {root: None}, rule_ids=(generated,), catalogs={}
-            )
-            tm.fail(authored)
-            tm.that(authored.error_code, eq=c.ErrorCode.NOT_FOUND)
-            yield root, generated
-        finally:
-            FlextInfraSettings.update_global(
-                Infra={"RUNTIME_ROOT": None if prior is None else str(prior)}
-            )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_generated_id_is_deferred_when_authored_catalogue_has_no_match(
-        generated_rule_checkout: tuple[Path, str],
-    ) -> None:
-        """Singular selection leaves generation to its established native plan."""
-        root, generated = generated_rule_checkout
-        environment = tm.ok(u.Infra.codemod_target_environment(root))
-        tm.that(environment.prefix, eq=root / c.Infra.ENVIRONMENT_DIRECTORY)
-        _, _, (operation,) = tm.ok(
-            infra.prepare_mod(
-                m.Infra.ModCommand(repository_root=root, rule_id=generated),
-                FlextInfraCliModProgress(),
-                require_valid_selection=True,
-            )
-        )
-        tm.ok(operation[2])
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

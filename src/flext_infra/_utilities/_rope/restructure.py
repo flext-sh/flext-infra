@@ -7,11 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from typing import override
 
 from flext_cli import u
 from rope.base.project import Project
 from rope.refactor.restructure import Restructure
-from rope.refactor.similarfinder import Match
+from rope.refactor.similarfinder import CodeTemplate, Match
 from rope.refactor.wildcards import DefaultWildcard
 from typing_extensions import TypeForm
 
@@ -36,6 +37,21 @@ class FlextInfraRopeRestructure(Restructure):
 
         def matches(self, suspect: p.AttributeProbe, arg: Sequence[str]) -> bool:
             return any(self._wildcard.matches(suspect, choice) for choice in arg)
+
+    class _BracketedGoal(CodeTemplate):
+        """Keep a multiline captured expression parseable at its new site.
+
+        Rope copies a wildcard's own expression region, which excludes the
+        enclosing parentheses that let an implicit concatenation span lines.
+        Wildcards capture expressions only, so brackets are always valid.
+        """
+
+        @override
+        def substitute(self, mapping: Mapping[str, str]) -> str:
+            return super().substitute({
+                name: f"({text})" if "\n" in text else text
+                for name, text in mapping.items()
+            })
 
     def __init__(
         self,
@@ -82,6 +98,7 @@ class FlextInfraRopeRestructure(Restructure):
             import_filter=self._admit_imports,
         )
         self.import_policy = request.imports
+        self.template = self._BracketedGoal(self.goal)
 
     def _admit_match(
         self,

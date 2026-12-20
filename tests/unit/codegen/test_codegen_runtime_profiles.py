@@ -139,7 +139,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
             path: path.read_bytes()
             for path in (
                 member / "config" / c.Infra.WORKSPACE_MANIFEST_FILENAME,
-                member / "config" / c.Infra.BEADS_CONFIG_FILENAME,
+                member / "config" / "beads.yaml",
                 *((request_root / c.Infra.GITMODULES,) if composed else ()),
             )
         }
@@ -237,7 +237,6 @@ class TestsFlextInfraCodegenRuntimeProfiles:
         )
         tm.that(first.workspace.repository, eq=before.repository)
         tm.that(first.workspace.subprojects, eq=before.subprojects)
-        tm.that(first.workspace.beads, eq=before.beads)
         tm.that({item.path for item in first.files}, eq={pyproject})
         generated = tm.ok(infra.codegen_generate(request))
         tm.that(generated.written_files, eq=(pyproject,))
