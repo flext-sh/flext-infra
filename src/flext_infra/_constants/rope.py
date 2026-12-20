@@ -92,6 +92,12 @@ class FlextInfraConstantsRope:
     PYDANTIC_MODEL_IDENTITY: ClassVar[str] = "pydantic.BaseModel"
     "Qualified identity every relocated payload model must inherit."
 
+    FLEXT_MODELS_BASE_MODULE: ClassVar[str] = "flext_core._models.base"
+    "flext-core module that defines the model presets; Rope never follows lazy facades."
+
+    FLEXT_ARBITRARY_TYPES_MODEL: ClassVar[str] = "FlextModelsBase.ArbitraryTypesModel"
+    "Preset that a model-namespace class must inherit, resolved in its defining module."
+
     PYDANTIC_SETTINGS_IDENTITY: ClassVar[str] = "pydantic_settings.BaseSettings"
     "Qualified identity that excludes a settings model from payload relocation."
 

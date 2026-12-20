@@ -27,6 +27,36 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
     """Modules elect one owner and their consumers follow the moved identities."""
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_model_namespace_preset_resolves_through_the_defining_module(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """A model namespace on the lazy ``m`` preset plans without a module named m."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = (
+            package / u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
+        )
+        tm.ok(u.Cli.ensure_dir(family))
+        tm.ok(u.Cli.atomic_write_text_file(family / "__init__.py", ""))
+        module = family / "release.py"
+        source = (
+            '"""Release models."""\n\n'
+            "from __future__ import annotations\n\n"
+            "from flext_core import m\n\n\n"
+            "class Release(m.ArbitraryTypesModel):\n"
+            '    """Release namespace."""\n\n'
+            "    class Item(m.ArbitraryTypesModel):\n"
+            '        """One release item."""\n\n'
+            "        name: str\n\n\n"
+            '__all__: list[str] = ["Release"]\n'
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+
+        updated, _residue = self._plan(root, {module: source})
+
+        compile(updated.get(module.resolve(), source), str(module), "exec")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("stem", "source", "expected"),
         [
