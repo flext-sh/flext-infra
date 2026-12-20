@@ -223,15 +223,17 @@ class FlextInfraUtilitiesRopeModulePatch:
         return selected[0]
 
     @staticmethod
-    def _empty_branch_bodies(source: str) -> frozenset[str]:
+    def _empty_branch_bodies(module: p.Infra.RopeSourceModule) -> frozenset[str]:
         """Name the empty statements that form a whole ``if`` body.
+
+        Reads the tree Rope already parsed for the module.
 
         Returns:
             ``pass`` and/or ``...`` when some branch holds only that statement.
 
         """
         bodies: set[str] = set()
-        for node in ast.walk(ast.parse(source)):
+        for node in ast.walk(module.get_ast()):
             if not isinstance(node, ast.If) or len(node.body) != 1:
                 continue
             only = node.body[0]
@@ -257,11 +259,13 @@ class FlextInfraUtilitiesRopeModulePatch:
         """
         project = module.pycore.project
         source = module.source_code
+        # Rope evaluates every branch condition before it compares the branch
+        # body, inferring whole call chains per ``if``; only a module that holds
+        # this empty branch can match the pattern. Removing one kind of empty
+        # branch never creates the other, so the module's own tree decides both.
+        bodies = cls._empty_branch_bodies(module)
         for statement in ("pass", "..."):
-            # Rope evaluates every branch condition before it compares the
-            # branch body, inferring whole call chains per ``if``; only a
-            # module that holds this empty branch can match the pattern.
-            if statement not in cls._empty_branch_bodies(source):
+            if statement not in bodies:
                 continue
             with cls.candidate_module(module, source) as candidate:
                 changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(

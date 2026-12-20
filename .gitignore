@@ -18,6 +18,11 @@
 .claude/settings.local.json.bak
 .harnesskit/
 .trigger-tree/
+.crewmarshal/
+.forge/
+.githubclip/
+.hordev/
+.solofounder/
 
 # WHITELIST: Governed agent projections (every repository role)
 !.agents/

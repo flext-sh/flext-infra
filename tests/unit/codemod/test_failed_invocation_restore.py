@@ -115,7 +115,7 @@ class TestsFlextInfraFailedInvocationProgress:
     def test_formatter_exception_preserves_preexisting_accepted_progress(
         mod_workspace: Path,
     ) -> None:
-        """A later formatter failure leaves accepted and unrelated files intact."""
+        """A refused broken candidate leaves accepted and unrelated files intact."""
         accepted = mod_workspace / "accepted.py"
         unrelated = mod_workspace / "unrelated.py"
         source = 'value = "accepted"\n'
@@ -123,20 +123,22 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.ok(u.Cli.atomic_write_text_file(accepted, source))
         tm.ok(u.Cli.atomic_write_text_file(unrelated, newer))
 
-        # A broken candidate is a caller defect the formatter preflight
-        # raises as SyntaxError (FlextInfraUtilitiesProtectedEditLinting).
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
-            FlextInfraCodemodSemanticApply.publish_planned_edits(
-                mod_workspace,
-                (
-                    m.Infra.SemanticMigrationEdit(
-                        file_path=accepted,
-                        original_source=source,
-                        updated_source="value = (\n",
-                        changes=("real formatter rejection",),
-                    ),
+        # The publisher plans the lazy-init projection over the candidates
+        # first, so the native parser refuses a broken one as a failed Result
+        # before any byte is published.
+        outcome = FlextInfraCodemodSemanticApply.publish_planned_edits(
+            mod_workspace,
+            (
+                m.Infra.SemanticMigrationEdit(
+                    file_path=accepted,
+                    original_source=source,
+                    updated_source="value = (\n",
+                    changes=("real parser rejection",),
                 ),
-            )
+            ),
+        )
+
+        tm.fail(outcome, has="rejected by the parser")
 
         tm.that(accepted.read_text(encoding="utf-8"), eq=source)
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)
