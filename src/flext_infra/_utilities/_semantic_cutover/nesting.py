@@ -26,6 +26,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
 )
+from flext_infra._utilities._promoted.workspace import (
+    FlextInfraUtilitiesPromotedWorkspace,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -412,9 +415,42 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         target = runtime.expression_name(module.get_scope(), ast.unparse(call.func))
         if target is None:
             return False
-        holder, _line = target.get_definition_location()
-        return holder is module and FlextInfraUtilitiesRopeRuntimeTypes.py_function(
-            target.get_object()
+        holder, line = target.get_definition_location()
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.py_function(target.get_object())
+            if holder is module
+            else cls._promoted_entrypoint(project, holder, line)
+        )
+
+    @staticmethod
+    def _promoted_entrypoint(
+        project: p.Infra.RopeProject,
+        holder: p.Infra.RopeParsedModule | None,
+        line: int | None,
+    ) -> bool:
+        """Admit the guard that runs the promoted command entrypoint.
+
+        Returns:
+            Whether the guard target is defined where the canonical promoted
+            entrypoint is defined.
+
+        """
+        entrypoint = FlextInfraUtilitiesPromotedWorkspace.promoted_main
+        owner = project.find_module(entrypoint.__module__)
+        if owner is None:
+            return False
+        owner_class, member = entrypoint.__qualname__.split(".")
+        canonical = (
+            project
+            .get_pymodule(owner)
+            .get_attribute(owner_class)
+            .get_object()
+            .get_attribute(member)
+        )
+        resource = None if holder is None else holder.get_resource()
+        return resource is not None and (owner.real_path, line) == (
+            resource.real_path,
+            canonical.get_definition_location()[1],
         )
 
     @staticmethod
