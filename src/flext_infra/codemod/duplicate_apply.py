@@ -163,6 +163,12 @@ class FlextInfraCodemodDuplicateApply(
                     f"duplicate declaration is outside its selected "
                     f"target: {group.name}"
                 )
+            if not group.value_identical and not group.semantic_candidate:
+                # A shared name with different payloads is a homonym, not a
+                # duplicate: the census classifies it as "payloads differ" and
+                # there is no cure to plan, because deleting either binding
+                # would change the program.
+                continue
             planned = cls._plan_group(
                 rope_workspace,
                 group,
