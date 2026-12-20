@@ -150,10 +150,7 @@ class FlextInfraCodemodDuplicateApply(
         deletions: list[p.Infra.DuplicateDeletion] = []
         bindings = 0
         for group in groups:
-            if any(
-                not Path(item.file_path).resolve().is_relative_to(root)
-                for item in group.definitions
-            ):
+            if not cls._definitions_within(root, group):
                 return r[
                     tuple[
                         m.Infra.DuplicateCureOutcome,
@@ -163,6 +160,12 @@ class FlextInfraCodemodDuplicateApply(
                     f"duplicate declaration is outside its selected "
                     f"target: {group.name}"
                 )
+            if not group.value_identical and not group.semantic_candidate:
+                # A shared name with different payloads is a homonym, not a
+                # duplicate: the census classifies it as "payloads differ" and
+                # there is no cure to plan, because deleting either binding
+                # would change the program.
+                continue
             planned = cls._plan_group(
                 rope_workspace,
                 group,
@@ -210,6 +213,19 @@ class FlextInfraCodemodDuplicateApply(
         ))
 
     # -------------------------------------------------------------- planning
+
+    @staticmethod
+    def _definitions_within(root: Path, group: p.Infra.DuplicateGroup) -> bool:
+        """Return whether every definition of one group lives under the target.
+
+        Returns:
+            Whether every definition path resolves inside ``root``.
+
+        """
+        return all(
+            Path(item.file_path).resolve().is_relative_to(root)
+            for item in group.definitions
+        )
 
     @classmethod
     def _plan_group(
