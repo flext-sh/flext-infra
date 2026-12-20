@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(import-law): repair normalizer root causes and self-facade utilities (#3385)
+- fix(mod): detect compat aliases and facade letter rebinds natively (#3382)
 - fix(mod): read Rope's own tree for empty branches; repair slow-test residue (#3381)
 - feat(check): fail commit hook and CI on stale projections (ADR-037 amendment) (#3384)
 - fix(nesting): resolve the model preset in its defining module (#3383)
