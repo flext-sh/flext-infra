@@ -269,6 +269,29 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_phase_failure_names_the_unresolved_group(
+        self,
+        duplicate_project: Path,
+    ) -> None:
+        """A refused group fails the phase naming the object and every copy."""
+        root, package = self._workspace(duplicate_project)
+        first = package / "first.py"
+        second = package / "second.py"
+        first.write_text(
+            self._module("First module") + "LIMIT = 42\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        second.write_text(
+            self._module("Second module") + "LIMIT = 99\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with infra.rope_workspace(root) as rope:
+            outcome = FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope)
+        tm.fail(outcome, has="LIMIT: definitions are not value-identical")
+        tm.fail(outcome, has=f"{first}:")
+        tm.fail(outcome, has=f"{second}:")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_different_homonyms_are_planned_never_written(
         self,
         duplicate_project: Path,
