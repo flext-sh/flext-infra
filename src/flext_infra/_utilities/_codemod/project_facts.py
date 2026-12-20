@@ -95,7 +95,86 @@ class FlextInfraUtilitiesCodemodProjectFacts:
                 "no catalog rules in scope", error_code=c.ErrorCode.NOT_FOUND
             )
         plan = cls._native_rule_plan(root, elected, inputs)
-        return cls._select_native_rules(plan, rule_ids)
+        composed = cls._with_generated_rules(snapshot, root, plan, rule_ids=rule_ids)
+        if composed.failure:
+            return r[p.Infra.CodemodRulePlan].from_failure(composed)
+        return cls._select_native_rules(composed.value, rule_ids)
+
+    @classmethod
+    def _with_generated_rules(
+        cls,
+        snapshot: p.Infra.WorkspaceSnapshot,
+        root: Path,
+        plan: p.Infra.CodemodRulePlan,
+        *,
+        rule_ids: Sequence[str] | None,
+    ) -> p.Result[p.Infra.CodemodRulePlan]:
+        """Add the generated native documents an exact selection names.
+
+        The native plan elects the authored catalogs and the Rope contracts.
+        A selection may also name a generated document (an import-header,
+        module-member or relocate-facade rule); its shape owns no catalog file,
+        so it is rendered here from the project's sources of truth and staged as
+        the generated provider, exactly as the native cascade consumes it.
+
+        Returns:
+            The plan extended by the generated rules, or the unchanged native
+            plan when the selection names none.
+
+        """
+        if rule_ids is None:
+            return r[p.Infra.CodemodRulePlan].ok(plan)
+        catalogs: t.Infra.CodemodCatalogLedger = {}
+        generated = FlextInfraUtilitiesCodemodNative.codemod_generated_provider(
+            snapshot,
+            root,
+            config.Infra.codegen.ast_grep,
+            rule_ids=rule_ids,
+            catalogs=catalogs,
+        )
+        if generated is None:
+            return r[p.Infra.CodemodRulePlan].ok(plan)
+        composed = FlextInfraUtilitiesCodemodRules.codemod_compose_rule_plan(
+            root, {root: generated}, snapshot=snapshot, catalogs=catalogs
+        )
+        if composed.failure:
+            return r[p.Infra.CodemodRulePlan].from_failure(composed)
+        existing = {rule.id for rule in plan.rules}
+        added = tuple(rule for rule in composed.value.rules if rule.id not in existing)
+        if not added:
+            return r[p.Infra.CodemodRulePlan].ok(plan)
+        added_ids = {rule.id for rule in added}
+        return r[p.Infra.CodemodRulePlan].ok(
+            plan.model_copy(
+                update={
+                    "provider_order": (
+                        *plan.provider_order,
+                        *composed.value.provider_order,
+                    ),
+                    "rules": (*plan.rules, *added),
+                    "rulesets": (
+                        *plan.rulesets,
+                        *(
+                            ruleset.model_copy(
+                                update={
+                                    field: tuple(
+                                        rule_id
+                                        for rule_id in getattr(ruleset, field)
+                                        if rule_id in added_ids
+                                    )
+                                    for field in ("rule_ids", "fixable_rule_ids")
+                                }
+                            )
+                            for ruleset in composed.value.rulesets
+                        ),
+                    ),
+                    "project_rule_ids": {
+                        project: (*rules, *sorted(added_ids))
+                        for project, rules in plan.project_rule_ids.items()
+                    },
+                }
+            )
+        )
 
     @staticmethod
     def _plan_request_defect(
@@ -1422,22 +1501,6 @@ class FlextInfraUtilitiesCodemodProjectFacts:
             elif isinstance(value, list):
                 pending.extend(value)
         return tuple(sorted(found))
-
-    @classmethod
-    def codemod_partitioned_shapes(
-        cls, snapshot: p.Infra.WorkspaceSnapshot
-    ) -> t.StrTuple:
-        """Name every catalog rule that declares ``metadata.scope.partition``.
-
-        The partitioned renderer may emit exactly these shapes: the catalog's
-        own declarations are their registry.
-
-        Returns:
-            The sorted ids of the partitioned catalog rules.
-
-        """
-        rules, _documents = cls._infra_catalog(snapshot)
-        return tuple(sorted(rule.id for rule in rules if rule.partitioned))
 
     @staticmethod
     def _infra_catalog(
