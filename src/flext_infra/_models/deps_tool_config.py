@@ -26,64 +26,6 @@ class FlextInfraModelsDepsToolConfig(
 ):
     """Models for tool configuration loaded from YAML."""
 
-    class ModStageConfig(m.ArbitraryTypesModel):
-        """One ordered stage of the native ``make mod`` cascade."""
-
-        name: Annotated[t.NonEmptyStr, m.Field(description="Stage identity")]
-        kind: Annotated[
-            t.DocumentInput[c.Infra.ModStageKind],
-            m.Field(description="Native ast-grep apply or Ruff import repair"),
-        ]
-        shapes: Annotated[
-            t.StrTuple,
-            m.Field(
-                description=(
-                    "Generated rule shapes (id prefix before '--') a native "
-                    "stage owns; empty for the catalog stage, which owns "
-                    "every other native rule"
-                ),
-            ),
-        ] = ()
-        select: Annotated[
-            t.StrTuple,
-            m.Field(description="Ruff rule codes the ruff stage repairs"),
-        ] = ()
-
-        @m.field_validator("shapes", "select", mode="before")
-        @classmethod
-        def _freeze_yaml_selection(
-            cls, value: t.Infra.SettingsContainerInput
-        ) -> t.Infra.SettingsContainerInput:
-            """Freeze YAML arrays while retaining strict element validation.
-
-            Returns:
-                The array as a tuple, or the original non-array input.
-
-            """
-            return tuple(value) if isinstance(value, list) else value
-
-        @m.model_validator(mode="after")
-        def _validate_kind_fields(self) -> Self:
-            """Keep each stage's fields to its kind.
-
-            Returns:
-                The validated stage.
-
-            Raises:
-                ValueError: If a native stage selects Ruff codes, or a ruff
-                    stage claims shapes or selects nothing.
-
-            """
-            if self.kind == c.Infra.ModStageKind.NATIVE and self.select:
-                msg = f"native stage {self.name} cannot select Ruff codes"
-                raise ValueError(msg)
-            if self.kind == c.Infra.ModStageKind.RUFF and (
-                self.shapes or not self.select
-            ):
-                msg = f"ruff stage {self.name} requires select and no shapes"
-                raise ValueError(msg)
-            return self
-
     class ModPhasesConfig(m.ArbitraryTypesModel):
         """Component selection for ``make mod`` phases (toggles are data)."""
 
@@ -92,65 +34,6 @@ class FlextInfraModelsDepsToolConfig(
             alias="import-alignment",
             description="Run the rope-native import-alignment phase of make mod.",
         )
-        pass_cap: int = m.Field(
-            alias="pass-cap",
-            gt=0,
-            description=(
-                "Most passes of the native stage sequence before the cascade must reach"
-                " its fixed point; reaching it fails."
-            ),
-        )
-        stages: Annotated[
-            t.DocumentInput[
-                tuple[
-                    FlextInfraModelsDepsToolConfig.ModStageConfig,
-                    ...,
-                ]
-            ],
-            m.Field(
-                min_length=1,
-                description=(
-                    "Ordered native cascade stages of make mod: ast-grep "
-                    "stages apply natively, the ruff stage repairs imports."
-                ),
-            ),
-        ]
-
-        @m.model_validator(mode="after")
-        def _validate_stages(self) -> Self:
-            """Require unique stage names, one catalog stage and one ruff stage.
-
-            Returns:
-                The validated phases.
-
-            Raises:
-                ValueError: If a stage name repeats, the catalog or ruff stage
-                    is not declared exactly once, or a shape is claimed twice.
-
-            """
-            names = [stage.name for stage in self.stages]
-            if len(set(names)) != len(names):
-                msg = "make mod stage names must be unique"
-                raise ValueError(msg)
-            native = [
-                stage
-                for stage in self.stages
-                if stage.kind == c.Infra.ModStageKind.NATIVE
-            ]
-            if sum(not stage.shapes for stage in native) != 1:
-                msg = "make mod requires exactly one native catalog stage"
-                raise ValueError(msg)
-            shapes = [shape for stage in native for shape in stage.shapes]
-            if len(set(shapes)) != len(shapes):
-                msg = "make mod stage shapes must be claimed once"
-                raise ValueError(msg)
-            if (
-                sum(stage.kind == c.Infra.ModStageKind.RUFF for stage in self.stages)
-                != 1
-            ):
-                msg = "make mod requires exactly one ruff import-fix stage"
-                raise ValueError(msg)
-            return self
 
     class ModConfig(m.ArbitraryTypesModel):
         """Declarative policy for the unified modernize verb ``mod``."""
@@ -158,13 +41,6 @@ class FlextInfraModelsDepsToolConfig(
         phases: FlextInfraModelsDepsToolConfig.ModPhasesConfig = m.Field(
             description="Phase toggles read from config/tooling.yaml.",
         )
-        scan_threads: Annotated[
-            t.PositiveInt,
-            m.Field(
-                default=4,
-                description="Bounded thread budget for ast-grep scan execution.",
-            ),
-        ] = 4
 
     class PytestWorkerCeiling(m.ArbitraryTypesModel):
         """Tagged per-project pytest worker ceiling: absolute or CPU fraction.

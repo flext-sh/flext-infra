@@ -367,6 +367,8 @@ class FlextInfraProtocolsBase:
 
         def emit(self, message: str) -> None: ...
 
+        def emit_pending(self, path: Path) -> None: ...
+
         def emit_rename(
             self, report: (FlextInfraProtocolsRefactor.ApplyRenamesReport)
         ) -> None: ...
@@ -395,7 +397,6 @@ class FlextInfraProtocolsBase:
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],
@@ -410,7 +411,6 @@ class FlextInfraProtocolsBase:
         def apply(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
         ) -> p.Result[bool]: ...
 
@@ -553,7 +553,6 @@ class FlextInfraProtocolsBase:
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],

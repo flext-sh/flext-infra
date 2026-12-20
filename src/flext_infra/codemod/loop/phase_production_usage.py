@@ -75,7 +75,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -86,7 +85,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             Authenticated file plans for the existing mod publisher.
 
         """
-        del preflight
         return _ProductionUsageAnalysis(
             root, rope_workspace, sources, self._consumer_roots
         ).plans()
@@ -248,7 +246,7 @@ class _ProductionUsageAnalysis:
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
         for consumer in sorted(roots - members):
-            for target in u.Infra.ast_grep_scan_targets(consumer):
+            for target in u.Infra.governed_scan_targets(consumer):
                 path = consumer / target
                 if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
                     continue

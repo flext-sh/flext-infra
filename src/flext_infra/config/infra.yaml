@@ -126,10 +126,10 @@ Infra:
         lighter: make tests (incremental Testmon selection)
       mod_full:
         window_seconds: 7200
-        lighter: make mod LAWS=<law ids> or make mod RULES=<rule ids>
+        lighter: make mod RULES=<rule ids>
       mod_selection:
         window_seconds: 300
-        lighter: make mod with a different LAWS or RULES selection
+        lighter: make mod with a different RULES selection
   # Mod evidence references exact native scan bytes kept in
   # .reports/refactor/native/<sha256>. After each evidence publication, an
   # artifact that no published evidence references and that is older than

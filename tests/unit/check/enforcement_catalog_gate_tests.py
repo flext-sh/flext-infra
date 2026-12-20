@@ -6,12 +6,10 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from pathlib import Path
 
 import flext_infra
-from flext_infra import config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.gates import FlextInfraGatesEnforcementCatalog
 from tests import c, m, t, tm, u
@@ -139,18 +137,3 @@ class TestsFlextInfraEnforcementCatalogGate:
         catalog = tm.ok(u.Infra.enforcement_catalog(provider))
         owners = {claim.owner for claim in catalog.claims if claim.id == "ENFORCE-900"}
         tm.that(owners, eq={"fixture-claimed-fix"})
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_accessor_prefix_util_projects_the_tooling_policy(
-        tmp_path: Path,
-    ) -> None:
-        """The generated util matches exactly the declared accessor prefixes."""
-        produced = u.Infra.accessor_prefix_constraints(tmp_path)
-        tm.that(tuple(produced), eq=(c.Infra.ACCESSOR_PREFIX_UTIL_ID,))
-        pattern = re.compile(
-            str(produced[c.Infra.ACCESSOR_PREFIX_UTIL_ID]["regex"]),
-        )
-        prefixes = config.Infra.tooling.accessor_policy.forbidden_prefixes
-        tm.ok(all(pattern.match(f"{prefix}value") for prefix in prefixes))
-        tm.fail(any(pattern.match(f"x{prefix}value") for prefix in prefixes))

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodDuplicateApply, FlextInfraModGateEngine
+from flext_infra.codemod import FlextInfraCodemodDuplicateApply
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
 from tests import c, m, p, t, tm, u
 
@@ -258,14 +258,10 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
         with infra.rope_workspace(root) as rope:
             first = tm.ok(
-                FlextInfraCodemodLoopPhaseDuplicateApply.apply(
-                    root, tm.ok(FlextInfraModGateEngine.scan(root, fix=False)), rope
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
             )
             second = tm.ok(
-                FlextInfraCodemodLoopPhaseDuplicateApply.apply(
-                    root, tm.ok(FlextInfraModGateEngine.scan(root, fix=False)), rope
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
             )
         tm.ok(first)
         tm.fail(second)

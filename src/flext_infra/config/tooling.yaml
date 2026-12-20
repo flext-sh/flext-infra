@@ -767,28 +767,6 @@ Infra:
         set_: configure_/apply_/update_
         is_: a noun/adjective (success, expired, connected, ...)
     mod:
-      scan_threads: 4
       phases:
         # Component toggles for make mod (rule: toggles are data, not flags).
         import-alignment: true
-        # Native cascade: every fixable rule that is neither an owned-path rule
-        # nor a Rope relocation applies
-        # through ast-grep's own `scan --update-all` over the project's staged
-        # sgconfig (.reports/codemod/native/<stage>/sgconfig.yml), stage by
-        # stage in this order; the sequence repeats in one staged preview
-        # until no byte changes, at most pass-cap times, then publishes once.
-        pass-cap: 8
-        stages:
-        # Generated canonical import headers settle before any catalog rule.
-        - name: header
-          kind: native
-          shapes: [ import-header ]
-        # Every other native rule of the elected catalog.
-        - name: catalog
-          kind: native
-        # Last: prune the imports the rewrites left unused, order them, and
-        # let Ruff fold a negated identity or membership test (`not (x is
-        # None)`) that a negated rewrite produced.
-        - name: import-fix
-          kind: ruff
-          select: [ F401, I001, E713, E714 ]

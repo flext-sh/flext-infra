@@ -13,7 +13,7 @@ from pathlib import Path
 import flext_infra
 from flext_infra import infra
 from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.codemod import FlextInfraCodemodSemanticApply, FlextInfraModGateEngine
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, p, r, tm, u
 from tests.unit.codemod.declaration_relocation_support import (
@@ -282,22 +282,15 @@ class TestsFlextInfraDeclarationRelocationGroups:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_real_scan_selects_the_immutable_declaration_phase(tmp_path: Path) -> None:
-        """Test real scan selects the immutable declaration phase."""
+    def test_declaration_phase_plans_without_publishing(tmp_path: Path) -> None:
+        """The declaration phase plans the seeded moves and leaves sources intact."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
-        preflight = FlextInfraModGateEngine.scan(root, fix=False).unwrap()
         phase = c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
-        rule_ids = c.Infra.SEMANTIC_CUTOVER_RULE_IDS[phase]
-        tm.that(
-            any(finding.rule_id in rule_ids for finding in preflight.entries),
-            eq=True,
-        )
         with infra.rope_workspace(root) as rope:
             planned = u.Infra.plan_semantic_cutover(
                 phase,
                 rope_workspace=rope,
                 sources=sources,
-                findings=preflight.entries,
             )
             tm.ok(planned)
             tm.that(len(planned.value), eq=3)
@@ -452,20 +445,9 @@ class TestsFlextInfraDeclarationRelocationGroups:
             == u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY).directory
         )
         tm.that(sources[origin], lacks="from __future__ import annotations")
-        preflight = FlextInfraModGateEngine.authored(
-            FlextInfraModGateEngine.scan(root, fix=False).unwrap(),
-        )
-        tm.that(
-            any(
-                finding.rule_id == "require-future-annotations"
-                for finding in preflight.entries
-            ),
-            eq=True,
-        )
         with infra.rope_workspace(root) as rope:
             findings = FlextInfraCodemodSemanticApply.relocation_findings(
                 root,
-                preflight,
                 rope,
             )
             planned = u.Infra.plan_semantic_cutover(
@@ -477,7 +459,6 @@ class TestsFlextInfraDeclarationRelocationGroups:
             tm.that(planned.value, empty=True)
             applied = FlextInfraCodemodSemanticApply.apply(
                 root,
-                preflight,
                 rope,
                 workspace_factory=infra.rope_workspace,
             )

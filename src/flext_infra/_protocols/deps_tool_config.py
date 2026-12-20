@@ -30,31 +30,10 @@ class FlextInfraProtocolsDepsToolConfig:
     """Own the structural contracts declared by its model source."""
 
     @runtime_checkable
-    class ModStageConfig(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        name: t.NonEmptyStr
-        kind: c.Infra.ModStageKind
-        shapes: t.StrTuple
-        select: t.StrTuple
-
-    @runtime_checkable
     class ModPhasesConfig(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
         import_alignment: bool
-        pass_cap: int
-
-        @property
-        def stages(
-            self,
-        ) -> tuple[FlextInfraProtocolsDepsToolConfig.ModStageConfig, ...]:
-            """Structural member projected from the owning model.
-
-            Ordered native cascade stages of make mod: ast-grep stages apply
-            natively, the ruff stage repairs imports.
-            """
-            ...
 
     @runtime_checkable
     class ModConfig(FlextCliProtocols.BaseModel, Protocol):
@@ -64,8 +43,6 @@ class FlextInfraProtocolsDepsToolConfig:
         def phases(self) -> FlextInfraProtocolsDepsToolConfig.ModPhasesConfig:
             """Phase toggles read from config/tooling.yaml."""
             ...
-
-        scan_threads: t.PositiveInt
 
     @runtime_checkable
     class PytestWorkerCeiling(FlextCliProtocols.BaseModel, Protocol):

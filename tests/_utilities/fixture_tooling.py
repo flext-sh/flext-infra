@@ -824,25 +824,6 @@ class TestsFlextInfraUtilitiesToolingFixture:
         path.chmod(0o755)
 
     @staticmethod
-    def declare_rules(root: Path, rules: Mapping[str, str]) -> None:
-        """Point ``root`` at a local ast-grep catalog holding exactly ``rules``.
-
-        Each key names one rule file and each value is its YAML body.
-        """
-        config_path = root / c.Infra.CODEMOD_CONFIG_RELPATH
-        rules_root = config_path.parent / c.Cli.RULES_DIR_NAME
-        tm.ok(u.Cli.ensure_dir(rules_root))
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                config_path,
-                f"{c.Infra.CODEMOD_SCOPE_KEY}: {c.Infra.CODEMOD_SCOPE_UNIVERSAL}\n"
-                f"ruleDirs:\n  - {c.Cli.RULES_DIR_NAME}\ntestConfigs: []\n",
-            ),
-        )
-        for name, body in rules.items():
-            tm.ok(u.Cli.atomic_write_text_file(rules_root / f"{name}.yml", body))
-
-    @staticmethod
     def system_path_without_mise(
         root: Path, *, search_path: Sequence[str] | None = None
     ) -> Path:

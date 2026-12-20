@@ -127,12 +127,12 @@ class FlextInfraProtocolsConfigStatic:
 
         @property
         def mod_full(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod without LAWS or RULES."""
+            """Window of make mod without RULES."""
             ...
 
         @property
         def mod_selection(self) -> FlextInfraProtocolsConfigStatic.GateRepeatWindow:
-            """Window of make mod repeating one LAWS/RULES selection."""
+            """Window of make mod repeating one RULES selection."""
             ...
 
     @runtime_checkable

@@ -15,7 +15,6 @@ import pytest
 import flext_infra
 from flext_infra import config
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from flext_infra.validate import FlextInfraNamespaceValidator
 from tests import c, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -40,8 +39,8 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         u.Tests.initialize_git_repo(member)
 
         governed = u.Infra.governed_project_roots(root)
-        parent_targets = u.Infra.ast_grep_scan_targets(root)
-        child_targets = u.Infra.ast_grep_scan_targets(member)
+        parent_targets = u.Infra.governed_scan_targets(root)
+        child_targets = u.Infra.governed_scan_targets(member)
 
         tm.that(governed, has=member.resolve())
         tm.that(parent_targets, has=parent_source.relative_to(root).as_posix())
@@ -171,7 +170,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = u.Infra.ast_grep_scan_targets(
+        targets = u.Infra.governed_scan_targets(
             project,
             refactor_config=(
                 u.Infra.load_refactor_config(project) if reuse_config else None
@@ -245,7 +244,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
         target_paths = {
             project / target
-            for target in u.Infra.ast_grep_scan_targets(
+            for target in u.Infra.governed_scan_targets(
                 project,
                 refactor_config=m.Infra.RefactorConfigSpec(project_scan_dirs=("src",)),
             )
@@ -274,10 +273,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
                 )
             )
         )
-        inventory = FlextInfraCodemodSemanticApply.source_inventory(
-            project,
-            m.Infra.ModOccurrenceReport(files=frozenset(), entries=()),
-        )
+        inventory = FlextInfraCodemodSemanticApply.source_inventory(project)
 
         tm.that(set(live_paths) - target_paths, empty=True)
         tm.that(target_paths, has=stub)
@@ -299,7 +295,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="outside governed inventory"
         ):
-            u.Infra.ast_grep_scan_targets(project, source_files=(outsiders[0],))
+            u.Infra.governed_scan_targets(project, source_files=(outsiders[0],))
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -411,59 +407,6 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             tm.ok(unwrap_error.value is exception)
         finally:
             blocked.chmod(original_mode)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_namespace_declarations_do_not_suppress_active_source_findings(
-        tmp_path: Path,
-    ) -> None:
-        """Namespace validation reports arbitrary and root modules.
-
-        Reported despite src-only config.
-        """
-        project = u.Tests.mk_project(
-            tmp_path,
-            "namespace-inventory",
-            pyproject=(
-                '[project]\nname = "namespace-inventory"\nversion = "0.1.0"\n'
-                '[tool.flext.namespace]\nscan_dirs = ["src"]\n'
-            ),
-            with_src=True,
-        )
-        config_path = project / c.Infra.CODEMOD_CONFIG_RELPATH
-        rules = config_path.parent / c.Cli.RULES_DIR_NAME
-        rules.mkdir(parents=True, exist_ok=True)
-        config_path.write_text(
-            f"ruleDirs: [{c.Cli.RULES_DIR_NAME}]\n", encoding="utf-8"
-        )
-        rule_id = "active-source-probe"
-        (rules / "active-source.yml").write_text(
-            f"id: {rule_id}\nlanguage: Python\nseverity: error\n"
-            "message: Active source finding\nrule:\n  pattern: probe($VALUE)\n",
-            encoding="utf-8",
-        )
-        paths = (
-            project / "root.py",
-            project / "arbitrary" / c.MergeStrategy.DEEP / "worker.py",
-        )
-        for path in paths:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("probe(1)\n", encoding="utf-8")
-        u.Tests.copy_tracked_mise_seeds(project)
-
-        report = tm.ok(
-            FlextInfraNamespaceValidator(repository_root=project).build_report()
-        )
-
-        tm.fail(report.passed)
-        for path in paths:
-            tm.that(
-                any(
-                    f"[{rule_id}] {path.relative_to(project).as_posix()}:" in violation
-                    for violation in report.violations
-                ),
-                eq=True,
-            )
 
 
 __all__: list[str] = ["TestsFlextInfraCodemodImportCycleSourceScan"]

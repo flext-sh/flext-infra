@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from flext_infra import infra, m, p, r
+from flext_infra import m, p
 from flext_infra.validate import (
     FlextInfraCProfileReport,
     FlextInfraInventoryService,
@@ -23,25 +23,6 @@ from flext_infra.validate import (
 
 class FlextInfraValidationCommandRoutes:
     """Own the complete validate command tuple."""
-
-    @staticmethod
-    def _validate_namespace_command(
-        request: p.Infra.NamespaceValidateCommand,
-    ) -> p.Result[p.Infra.ValidationReport]:
-        """Run namespace validation through the rule engine.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.ValidationReport]``.
-
-        """
-        result = infra.validate_namespace(request)
-        if result.failure:
-            return r[p.Infra.ValidationReport].from_failure(result)
-        report = result.unwrap()
-        if report.passed:
-            return r[p.Infra.ValidationReport].ok(report)
-        details = "\n".join((report.summary, *report.violations))
-        return r[p.Infra.ValidationReport].fail(details)
 
     validate_command_routes: ClassVar[tuple[p.Cli.ResultCommandRoute, ...]] = (
         *tuple(
@@ -99,12 +80,6 @@ class FlextInfraValidationCommandRoutes:
                     "Guard 2/3: lazy-map freshness validator",
                     FlextInfraValidateLazyMapFreshness,
                     FlextInfraValidateLazyMapFreshness.execute,
-                ),
-                (
-                    "namespace",
-                    "Guard: namespace laws of the rule catalog",
-                    m.Infra.NamespaceValidateCommand,
-                    _validate_namespace_command,
                 ),
             )
         ),
