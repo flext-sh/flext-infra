@@ -269,11 +269,11 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_different_homonyms_are_planned_never_written(
+    def test_different_homonyms_are_neither_planned_nor_written(
         self,
         duplicate_project: Path,
     ) -> None:
-        """Two same-name objects with different values stay untouched."""
+        """Two same-name objects with different values are homonyms, not duplicates."""
         root, package = self._workspace(duplicate_project)
         first = package / "first.py"
         second = package / "second.py"
@@ -299,13 +299,13 @@ class TestsFlextInfraCodemodDuplicateApply:
                     apply=True,
                 ),
             )
+            phase = tm.ok(
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
+            )
         tm.that(outcome.edits, empty=True)
         tm.that(outcome.copies_removed, eq=0)
-        tm.that(outcome.plans, length=1)
-        plan = outcome.plans[0]
-        tm.that(plan.origin, eq="census")
-        tm.that(plan.reason, has="value-identical")
-        tm.that(plan.edits[0].action, eq="keep-owner")
+        tm.that(outcome.plans, empty=True)
+        tm.that(phase, eq=False)
         tm.that(
             (first.read_bytes(), second.read_bytes()),
             eq=before,
