@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import deque
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -731,7 +731,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
     def _api_alias_specs(
         cls,
         root: Path,
-        findings: Sequence[p.Infra.ModOccurrence],
         service_aliases: Mapping[Path, Mapping[str, str]],
     ) -> p.Result[
         tuple[Mapping[Path, Mapping[str, str]], Mapping[str, Mapping[str, str]]]
@@ -750,22 +749,6 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             path: dict(aliases) for path, aliases in service_aliases.items()
         }
         specs_by_module: MutableMapping[str, MutableMapping[str, str]] = {}
-        for finding in findings:
-            relative = finding.file
-            statement = cls._finding_statement(finding)
-            if not (
-                isinstance(statement, ast.Assign)
-                and len(statement.targets) == 1
-                and isinstance(statement.targets[0], ast.Name)
-                and isinstance(statement.value, ast.Name)
-            ):
-                return planned.fail(
-                    f"invalid compatibility-alias finding: {finding.text}",
-                )
-            if c.Infra.DEFAULT_SRC_DIR not in relative.parts:
-                return planned.fail(f"API alias owner is outside src: {relative}")
-            alias, target = statement.targets[0].id, statement.value.id
-            specs_by_file.setdefault((root / relative).resolve(), {})[alias] = target
         for path, aliases in specs_by_file.items():
             relative = path.relative_to(root)
             source_index = relative.parts.index(c.Infra.DEFAULT_SRC_DIR)
@@ -784,14 +767,12 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         cls,
         workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
-        findings: Sequence[p.Infra.ModOccurrence],
         import_normalizer: p.Infra.SourceImportNormalizer | None,
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan every authored compat-alias removal and its consumer rewrites.
 
-        The ``ban-compat-alias`` finding is shape-based, so an alias outside
-        ``api.py`` (a model, constants, or facade module) is the same defect:
-        keep the canonical target, delete the local name, and rewire every
+        Every service alias the workspace graph proves is retired: keep the
+        canonical target, delete the local name, and rewire every
         binding-proven consumer in the same cutover.
 
         Returns:
@@ -799,9 +780,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         service_aliases, service_graph = cls._service_aliases(workspace, sources)
-        specs = cls._api_alias_specs(
-            workspace.repository_root, findings, service_aliases
-        )
+        specs = cls._api_alias_specs(workspace.repository_root, service_aliases)
         if specs.failure:
             return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(specs)
         specs_by_file, specs_by_module = specs.value

@@ -877,12 +877,13 @@ class FlextInfraUtilitiesRopeRuntimeModules(
             # Conteúdo candidate inválido no overlay (staging do
             # quoted-move troca conteúdos no mesmo path): resolve pela
             # rota lazy do pacote publicador quando existe; sem rota, a
-            # identidade é ilegível neste ponto fixo — propaga limpa.
+            # identidade é ilegível neste ponto fixo — propaga limpa. Um
+            # módulo explícito pediu exatamente esse fonte: sua falha fica.
             identity = (
                 FlextInfraUtilitiesRopeRuntimeModules._lazy_export_identity(
                     project, module.rpartition(".")[0], attributes
                 )
-                if "." in module
+                if module_name is None and "." in module
                 else None
             )
             if identity is None:

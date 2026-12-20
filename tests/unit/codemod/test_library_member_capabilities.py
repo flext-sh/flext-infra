@@ -61,7 +61,7 @@ class TestsFlextInfraCodemodLibraryMemberCapabilities:
                 repository, session_runtime=session_runtime
             )
         )
-        with u.Infra.codemod_workspace_snapshot(repository) as snapshot:
+        with u.Infra.workspace_snapshot(repository, (repository,)) as snapshot:
             return tuple(u.Infra.facade_library_prefixes(snapshot, repository))
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

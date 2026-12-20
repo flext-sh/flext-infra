@@ -16,7 +16,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import config
-from tests import c, t, tm, u
+from tests import c, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -110,7 +110,7 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         """Native test inputs remain analysed as tests without source exclusions."""
         root = tmp_path / "workspace"
         member = u.Tests.WorktreeFixture.governed_workspace_with_member(root)
-        native_tests = c.Infra.CODEMOD_CONFIG_RELPATH.parent / test_directory
+        native_tests = Path("native-fixtures") / test_directory
         (member / native_tests).mkdir(parents=True)
         declaration = member / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
         declaration.parent.mkdir(parents=True, exist_ok=True)
@@ -155,37 +155,4 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         tm.that(
             workspace_properties["sonar.test.inclusions"],
             eq=f"{c.Infra.DIR_TESTS}/**/*.py",
-        )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_infra_test_scope_matches_the_native_fixture_owner(
-        infra_project_root: Path,
-    ) -> None:
-        """The repository declaration covers exactly its native ast-grep tests."""
-        codegen = tm.ok(u.Infra.load_codegen_inputs(infra_project_root)).spec
-        project = tm.not_none(codegen.repository.project)
-        native_config = (
-            infra_project_root
-            / c.Infra.DEFAULT_SRC_DIR
-            / tm.not_none(project.package_name)
-            / c.Infra.CODEMOD_CONFIG_RELPATH
-        )
-        native = u.Cli.yaml_load_mapping(native_config)
-        test_configs = u.type_adapter(Sequence[t.JsonMapping]).validate_python(
-            native[c.Infra.CODEMOD_TEST_CONFIGS_KEY],
-            strict=True,
-        )
-        test_directories = tuple(
-            (
-                native_config.parent
-                / tm.instance(item[c.Infra.CODEMOD_TEST_DIR_KEY], str)
-            )
-            .relative_to(infra_project_root)
-            .as_posix()
-            for item in test_configs
-        )
-        tm.that(
-            codegen.sonarcloud.additional_test_directories,
-            eq=test_directories,
         )

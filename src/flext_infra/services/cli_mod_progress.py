@@ -7,10 +7,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 from flext_cli import cli
 
-from flext_infra import p
+from flext_infra import c, p
 
 
 class FlextInfraCliModProgress:
@@ -33,6 +34,11 @@ class FlextInfraCliModProgress:
             f"total {now - self._started:.1f}s]"
         )
         self._phase = now
+
+    @staticmethod
+    def emit_pending(path: Path) -> None:
+        """Show one source an unpublished candidate would write, as a bare record."""
+        cli.display_text(f"{c.Infra.CODEMOD_PENDING_PUBLICATION_PREFIX}{path}")
 
     @staticmethod
     def emit_rename(report: p.Infra.ApplyRenamesReport) -> None:

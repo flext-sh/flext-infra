@@ -62,7 +62,7 @@ class FlextInfraValidateTestImportDag(FlextInfraProjectSelectionServiceBase[bool
         ]
         with u.Infra.open_project(project_root) as project:
             source_paths = frozenset(
-                u.Infra.ast_grep_scan_targets(project_root, source_project=project)
+                u.Infra.governed_scan_targets(project_root, source_project=project)
             )
             for resource in u.Infra.python_resources(project):
                 file_path = u.Infra.resource_file_path(project, resource)

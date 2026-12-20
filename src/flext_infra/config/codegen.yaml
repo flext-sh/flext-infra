@@ -145,126 +145,6 @@ Infra:
     loc_cap:
       max_lines: 1000
 
-    # Project SSOT facts rendered as native ast-grep utilities: each producer
-    # is a u.Infra function mapping a project root to {utility id: native
-    # rule}; rules reference them natively (constraints: VAR: {matches: <id>}).
-    # make mod renders utilities and rules in memory and stages them for its
-    # native cascade; nothing is projected into repositories.
-    ast_grep:
-      producers:
-      - codemod_own_package_utilities
-      - codemod_stdlib_module_utilities
-      - codemod_runtime_package_utilities
-      - codemod_generated_module_utilities
-      - codemod_package_export_utilities
-      - codemod_facade_family_package_utilities
-      - codemod_facade_package_utilities
-      - codemod_alias_utilities
-      - codemod_imported_export_utilities
-      - codemod_compose_module_utilities
-      - codemod_requested_utilities
-      # Project file sets a catalog rule scopes itself to through
-      # metadata.scope ({in: [...], not-in: [...]}); the native stage writes
-      # them into that rule's files/ignores.
-      scopes:
-      - codemod_file_scopes
-      - codemod_layout_scopes
-      - codemod_declaration_scopes
-      - codemod_implementation_scopes
-      # Generated native rule documents: each renderer receives the typed
-      # model of its producer and returns {rule id: native rule document}
-      # (the header stage owns import-header, the catalog stage the rest).
-      # `enforce` lists every law a renderer's documents enforce: it is
-      # stamped into each document that claims none of its own (a narrower
-      # document claim must stay inside it) and claimed in the enforcement
-      # catalog, so `refactor mod --laws` selects generated rules natively.
-      renderers:
-      # The letter-binding law (ADR-028 Decision 10): each removal claims the
-      # laws of the rebinding it pairs with. The family rebinding, own-letter
-      # and duplicate-origin removals claim none and receive every law below;
-      # foreign-origin and own-root claim ENFORCE-003 and ENFORCE-080;
-      # module-path claims ENFORCE-003 and ENFORCE-051.
-      - name: codemod_import_header_rules
-        facts: codemod_workspace_export_facts
-        shapes: [ import-header ]
-        enforce: [ ENFORCE-003, ENFORCE-051, ENFORCE-080 ]
-      - name: codemod_module_member_rules
-        facts: codemod_package_export_facts
-        shapes: [ module-member ]
-      # One rule for the constants facade: an inline isinstance set equal to
-      # a tuple-of-classes constant is rewired to it (one rewriter each).
-      # ENFORCE-079 (ban-inline-type-set-outside-constants names this rule as
-      # its rewrite).
-      - name: codemod_type_set_rules
-        shapes: [ type-set ]
-        enforce: [ ENFORCE-079 ]
-      # One rule failing and rewiring every read of a compat-marked name of
-      # any facade letter to the new owner its warnings.deprecated marker names.
-      - name: codemod_compat_rules
-        shapes: [ compat-read ]
-      # Layer-zero import boundary rendered from the import-law classifier:
-      # a layer-zero (lazy loader) module imports neither its own root
-      # facade nor its own modules.
-      - name: codemod_layer_zero_rules
-        shapes:
-        - ban-layer-zero-own-facade-import
-        - ban-layer-zero-own-module-import
-      # Facade boundary (ADR-028): a library import outside the c/t/p/m/u
-      # families; stdlib, own and FLEXT facade packages are derived
-      # (ENFORCE-070/093, c.Infra.CODEMOD_EXTERNAL_IMPORT_SHAPE).
-      - name: codemod_external_import_rules
-        shapes: [ ban-external-import-outside-facade-family ]
-        enforce: [ ENFORCE-070, ENFORCE-093 ]
-      # Typings boundary (ADR-028): a library type named inline outside the
-      # typings family; the library set is derived like the import boundary.
-      - name: codemod_library_type_rules
-        shapes: [ ban-library-type-reference-outside-typings ]
-      # One rule failing a real os.environ/os.getenv read; the project's
-      # layer-zero files and isolated entrypoints are ignored by path.
-      - name: codemod_ambient_environ_rules
-        shapes: [ ban-ambient-environ-read ]
-      # The three facade renderers below share one facade census per
-      # rendering (codemod_facade_census_facts): lineage, member references,
-      # misplaced members and component claims are derived once.
-      # One rule relocating every foreign facade reference to its owner
-      # letter (one rewriter per owner), from the facade-member census.
-      - name: codemod_facade_member_rules
-        facts: codemod_facade_census_facts
-        shapes: [ relocate-facade-member ]
-      # One rule per facade namespace relocating a family class read as a
-      # namespace (`Component.member`) to its letter, from the facade MRO.
-      - name: codemod_facade_component_rules
-        facts: codemod_facade_census_facts
-        shapes: [ relocate-facade-component ]
-      # Facade boundary (ADR-028): a facade member named after a library is
-      # read only inside the families; the library set is derived.
-      - name: codemod_library_member_name_rules
-        shapes: [ ban-library-named-facade-member ]
-      # The facade member-collision law applied to the composition root
-      # (`<package>/api.py`): two unrelated services composed by MRO must not
-      # declare one member; a service extending another overrides it.
-      - name: codemod_composition_root_collision_rules
-        shapes: [ ban-composition-root-member-collision ]
-      # The duplicate retirement and wrong-layer guidance, one document per
-      # declaring letter scoped to that letter's family files.
-      - name: codemod_facade_member_ownership_rules
-        facts: codemod_facade_census_facts
-        shapes: [ retire-foreign-facade-member, facade-member-wrong-layer ]
-      # The catalog rules partitioned per file group (metadata.scope
-      # .partition), rendered per project instead of elected as authored.
-      # Its shapes are those catalog declarations themselves, and each
-      # partition keeps the laws its catalog declaration claims.
-      - name: codemod_partitioned_rules
-        facts: codemod_scope_facts
-        shapes_from: codemod_partitioned_shapes
-        enforce: []
-      # The import-layer direction law: one document per importing layer,
-      # plus the settings-layer bounds, from each module's resolved layer.
-      - name: codemod_reverse_import_rules
-        shapes:
-        - ban-reverse-runtime-import
-        - ban-reverse-runtime-import-settings
-        - ban-runtime-protocols-in-settings
 
     # SINGLE SSOT for every filesystem mode the codegen pipeline emits. Call
     # sites read these rows through config.Infra.codegen.modes; octal mode
@@ -703,9 +583,6 @@ Infra:
       # The public lints verb: read-only Ruff format check, Ruff lint and Pyrefly.
       lints_gates: [ format, lint, pyrefly ]
       scan_threads: 4
-      # Each scan batch persists its cache fragments on completion, so a run
-      # killed by its budget keeps its finished batches for the next run.
-      scan_batch_files: 64
       # Host admission and run limits of every public verb (ADR-032): no verb
       # refuses on load. Heavy routes wait in the per-host FIFO gate queue
       # (Infra.gate_admission, bounded by Infra.execution_budget), whose width
@@ -811,6 +688,9 @@ Infra:
       - UV_NO_INSTALL_LOCAL
       - UV_FROZEN
       - UV_LOCKED
+      # Deprecated by uv (warns on every call); hosts that export it also
+      # provide SSL_CERT_FILE, which uv reads natively.
+      - UV_NATIVE_TLS
       - VIRTUAL_ENV
       - PYTHONHOME
       - PYTHONPATH
@@ -848,7 +728,7 @@ Infra:
         # - CI=Y runs MakeSpec.check_gates_ci, the commit and CI stages
         #   (pyrefly included, so CI is never blind to types);
         # - CI=N and an unset CI (a developer's make check and the pre-push
-        #   hook) run every active gate: pyrefly, the codemod rule set, smells
+        #   hook) run every active gate: pyrefly, smells
         #   and the project's own validators block there.
         # tooling.tools.pytest.ci-excluded-markers defines the slow-test
         # exclusion for CI, not local/pre-push runs.
@@ -976,8 +856,8 @@ Infra:
         description: Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
         arguments: [ UPG_PACKAGES ]
       - name: mod
-        arguments: [ LAWS, RULES ]
-        description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
+        arguments: [ RULES ]
+        description: Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
       - name: check
         description: Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).
         arguments: [ CHECK_PHASE ]
@@ -1199,7 +1079,7 @@ Infra:
       - vendor
       # Fixture materialization and pytest collection roots. Fixtures are
       # scenario data (ADR-028, scenario artifacts): no linter, formatter or type
-      # checker analyzes them, and the codemod gate and make mod leave them
+      # checker analyzes them, and make mod leaves them
       # out. Helpers that tests import live in conftest.py and u.Tests.*, never
       # under these roots. flext-tests derives its fixture-tree location from
       # this owner.
@@ -1349,8 +1229,6 @@ Infra:
       - dist
       - docker
       - dbt_packages
-      - ast-grep-rules
-      - ast-grep-rule-tests
       # Per-project-type extra canonical root files; the profile of a project
       # is resolved by matching its name against profile_project_patterns.
       profile_extra_root_files:
@@ -1529,6 +1407,9 @@ Infra:
         # re-sync; declared here so every projected project keeps it.
         - editables>=0.6
         - pymdown-extensions
+        # Renders nested lists at the two-space indent MD007 enforces; plain
+        # Python-Markdown needs four columns per level.
+        - mdx-truly-sane-lists>=1.3
         # Qualify the resolved checker against FLEXT generic type aliases
         # (nested RootModel bases, inherited model_validate_json); flext-5dbxq.7
         # owns any required adaptation before integration.
@@ -1759,6 +1640,7 @@ Infra:
         - ".claude/shell-snapshots/"
         - ".claude/worktrees/"
         - ".claude/settings.local.json.bak"
+        - ".harnesskit/"
         - ".trigger-tree/"
       # Provider surfaces are REAL files, so the ArgoCD symlink hazard that
       # once justified blocking `.agents/` in non-root checkouts no longer

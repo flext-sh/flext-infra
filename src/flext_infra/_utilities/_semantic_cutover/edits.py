@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import ast
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,17 +36,6 @@ class FlextInfraUtilitiesSemanticCutoverEdits:
                 if not source.startswith(c.Infra.AUTOGEN_MARKER)
             ),
         )
-
-    @staticmethod
-    def _finding_statement(finding: p.Infra.ModOccurrence) -> ast.stmt | None:
-        """Parse the single statement an ast-grep finding reports.
-
-        Returns:
-            The resulting ``ast.stmt | None``.
-
-        """
-        body = ast.parse(finding.text).body
-        return body[0] if len(body) == 1 else None
 
     @staticmethod
     def _semantic_edits(

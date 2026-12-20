@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 import flext_infra
 from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraModGateEngine
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
 from flext_infra.refactor import (
     FlextInfraAccessorMigrationOrchestrator,
@@ -322,7 +321,6 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         (package / "consumer.py").write_text(source, encoding="utf-8")
         u.Tests.provision_checkout(workspace)
         with u.Tests.authenticated_rope_workspace(project) as rope:
-            preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
             phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
             states = tuple(
                 u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
@@ -337,7 +335,6 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             frozen = dict(sources)
             planned = phase.plan(
                 project,
-                preflight,
                 rope,
                 sources=sources,
             ).unwrap()
@@ -350,7 +347,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                 )
             for state in states:
                 tm.that(state.path.read_bytes(), eq=state.content)
-            tm.ok(phase.apply(project, preflight, rope).unwrap())
+            tm.ok(phase.apply(project, rope).unwrap())
         program += (
             "names = ('literal_name',)\n"
             "assert consumer.optional("
@@ -373,7 +370,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         )
         with u.Tests.authenticated_rope_workspace(project) as rope:
             phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-            tm.fail(phase.apply(project, preflight, rope).unwrap())
+            tm.fail(phase.apply(project, rope).unwrap())
         planned = (
             FlextInfraAccessorMigrationOrchestrator(
                 source_preview=infra.source_preview(workspace),
@@ -403,12 +400,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         consumer.write_text(source, encoding="utf-8")
         u.Tests.provision_checkout(workspace)
         with u.Tests.authenticated_rope_workspace(project) as rope:
-            preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
             phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
             with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="accessor receiver"
             ):
-                phase.apply(project, preflight, rope)
+                phase.apply(project, rope)
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
@@ -450,12 +446,11 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                 m.Cli.RunRequest(check=False),
             ).unwrap()
             with u.Tests.authenticated_rope_workspace(project) as rope:
-                preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
                 phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
                 with flext_infra.FlextInfraTestRunner.nodes.raises(
                     ValueError, match="accessor backing field"
                 ):
-                    phase.apply(project, preflight, rope)
+                    phase.apply(project, rope)
             tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod

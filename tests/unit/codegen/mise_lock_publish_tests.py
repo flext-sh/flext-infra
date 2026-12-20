@@ -74,6 +74,9 @@ class TestsFlextInfraMiseLockPublish:
                 )
                 u.Tests.initialize_git_repo(directory)
                 declarations.append(f'[submodule "{checkout}"]\n\tpath = {checkout}\n')
+                # Only this checkout's manifest is trusted beforehand, as the
+                # upgrade's reader does; a member's is the recipe's to trust.
+                continue
             tm.ok(
                 u.Cli.run(
                     [mise, "trust", str(directory / c.Infra.MISE_TOML_FILENAME)],

@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.base import (
         FlextInfraUtilitiesSemanticCutoverBase,
     )
+    from flext_infra._utilities._semantic_cutover.base_addition import (
+        FlextInfraUtilitiesSemanticBaseAddition,
+    )
     from flext_infra._utilities._semantic_cutover.bindings import (
         FlextInfraUtilitiesSemanticCutoverBindings,
     )
@@ -47,9 +50,6 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities._semantic_cutover.delegations import (
         FlextInfraUtilitiesSemanticDelegations,
-    )
-    from flext_infra._utilities._semantic_cutover.dynamic_environment import (
-        FlextInfraUtilitiesSemanticCutoverDynamicEnvironment,
     )
     from flext_infra._utilities._semantic_cutover.edits import (
         FlextInfraUtilitiesSemanticCutoverEdits,
@@ -90,9 +90,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.model_fields_bindings import (
         FlextInfraUtilitiesSemanticCutoverModelFieldsBindings,
     )
-    from flext_infra._utilities._semantic_cutover.module_layout import (
-        FlextInfraUtilitiesSemanticCutoverModuleLayout,
-    )
     from flext_infra._utilities._semantic_cutover.nesting import (
         FlextInfraUtilitiesSemanticCutoverNesting,
     )
@@ -120,22 +117,14 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.private_import_cst import (
         FlextInfraUtilitiesSemanticCutoverPrivateImportCst,
     )
-    from flext_infra._utilities._semantic_cutover.private_imports import (
-        FlextInfraUtilitiesSemanticCutoverPrivateImports,
-    )
-    from flext_infra._utilities._semantic_cutover.test_assertions import (
-        FlextInfraUtilitiesSemanticCutoverTestAssertions,
-    )
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
-    )
-    from flext_infra._utilities._semantic_cutover.test_namespace_imports import (
-        FlextInfraUtilitiesSemanticCutoverTestNamespaceImports,
     )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDeclarationPayload": ".declaration_payload",
+    "FlextInfraUtilitiesSemanticBaseAddition": ".base_addition",
     "FlextInfraUtilitiesSemanticComposition": ".composition",
     "FlextInfraUtilitiesSemanticConstantConsumers": ".constant_consumers",
     "FlextInfraUtilitiesSemanticConstantSources": ".constant_sources",
@@ -144,7 +133,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverBase": ".base",
     "FlextInfraUtilitiesSemanticCutoverBindings": ".bindings",
     "FlextInfraUtilitiesSemanticCutoverClassScope": ".class_scope",
-    "FlextInfraUtilitiesSemanticCutoverDynamicEnvironment": ".dynamic_environment",
     "FlextInfraUtilitiesSemanticCutoverEdits": ".edits",
     "FlextInfraUtilitiesSemanticCutoverExternalModelOwner": ".external_model_owner",
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseCst": ".facade_base_cst",
@@ -152,7 +140,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners": ".facade_owners",
     "FlextInfraUtilitiesSemanticCutoverModelFields": ".model_fields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings": ".model_fields_bindings",
-    "FlextInfraUtilitiesSemanticCutoverModuleLayout": ".module_layout",
     "FlextInfraUtilitiesSemanticCutoverNesting": ".nesting",
     "FlextInfraUtilitiesSemanticCutoverNestingCst": ".nesting_cst",
     "FlextInfraUtilitiesSemanticCutoverNestingModuleAliases": ".nesting_module_aliases",
@@ -160,9 +147,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
     "FlextInfraUtilitiesSemanticCutoverPrivateImportCst": ".private_import_cst",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImports": ".private_imports",
-    "FlextInfraUtilitiesSemanticCutoverTestAssertions": ".test_assertions",
-    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports": ".test_namespace_imports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
@@ -178,6 +162,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
 }
 __all__ = (
     "FlextInfraUtilitiesDeclarationPayload",
+    "FlextInfraUtilitiesSemanticBaseAddition",
     "FlextInfraUtilitiesSemanticComposition",
     "FlextInfraUtilitiesSemanticConstantConsumers",
     "FlextInfraUtilitiesSemanticConstantSources",
@@ -186,7 +171,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverBase",
     "FlextInfraUtilitiesSemanticCutoverBindings",
     "FlextInfraUtilitiesSemanticCutoverClassScope",
-    "FlextInfraUtilitiesSemanticCutoverDynamicEnvironment",
     "FlextInfraUtilitiesSemanticCutoverEdits",
     "FlextInfraUtilitiesSemanticCutoverExternalModelOwner",
     "FlextInfraUtilitiesSemanticCutoverFacadeBaseCst",
@@ -194,7 +178,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverFacadeOwners",
     "FlextInfraUtilitiesSemanticCutoverModelFields",
     "FlextInfraUtilitiesSemanticCutoverModelFieldsBindings",
-    "FlextInfraUtilitiesSemanticCutoverModuleLayout",
     "FlextInfraUtilitiesSemanticCutoverNesting",
     "FlextInfraUtilitiesSemanticCutoverNestingCst",
     "FlextInfraUtilitiesSemanticCutoverNestingModuleAliases",
@@ -202,9 +185,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
     "FlextInfraUtilitiesSemanticCutoverPrivateImportCst",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImports",
-    "FlextInfraUtilitiesSemanticCutoverTestAssertions",
-    "FlextInfraUtilitiesSemanticCutoverTestNamespaceImports",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",

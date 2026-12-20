@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -221,6 +222,60 @@ class FlextInfraUtilitiesRopeModulePatch:
             raise ValueError(msg)
         return selected[0]
 
+    @staticmethod
+    def _empty_branch_bodies(source: str) -> frozenset[str]:
+        """Name the empty statements that form a whole ``if`` body.
+
+        Returns:
+            ``pass`` and/or ``...`` when some branch holds only that statement.
+
+        """
+        bodies: set[str] = set()
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.If) or len(node.body) != 1:
+                continue
+            only = node.body[0]
+            if isinstance(only, ast.Pass):
+                bodies.add("pass")
+            elif (
+                isinstance(only, ast.Expr)
+                and isinstance(only.value, ast.Constant)
+                and only.value.value is Ellipsis
+            ):
+                bodies.add("...")
+        return frozenset(bodies)
+
+    @classmethod
+    def _retire_empty_typing_guards(
+        cls, module: p.Infra.RopeSourceModule, resource: p.Infra.RopeResource
+    ) -> str:
+        """Remove ``TYPE_CHECKING`` branches whose whole body is empty.
+
+        Returns:
+            The module text without its empty typing guards.
+
+        """
+        project = module.pycore.project
+        source = module.source_code
+        for statement in ("pass", "..."):
+            # Rope evaluates every branch condition before it compares the
+            # branch body, inferring whole call chains per ``if``; only a
+            # module that holds this empty branch can match the pattern.
+            if statement not in cls._empty_branch_bodies(source):
+                continue
+            with cls.candidate_module(module, source) as candidate:
+                changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
+                    project,
+                    m.Infra.RopeRestructureRequest(
+                        pattern=f"if ${{guard}}:\n    {statement}",
+                        goal="",
+                        arguments={"guard": "name=typing.TYPE_CHECKING"},
+                        resources=(resource,),
+                    ),
+                )
+                source = cls._changed_source(candidate, changes)
+        return source
+
     @classmethod
     def strip_type_checking_scaffold(
         cls, module: p.Infra.RopeSourceModule
@@ -239,19 +294,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         if resource is None:
             msg = "typing scaffold has no source resource"
             raise ValueError(msg)
-        source = module.source_code
-        for statement in ("pass", "..."):
-            with cls.candidate_module(module, source) as candidate:
-                changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
-                    project,
-                    m.Infra.RopeRestructureRequest(
-                        pattern=f"if ${{guard}}:\n    {statement}",
-                        goal="",
-                        arguments={"guard": "name=typing.TYPE_CHECKING"},
-                        resources=(resource,),
-                    ),
-                )
-                source = cls._changed_source(candidate, changes)
+        source = cls._retire_empty_typing_guards(module, resource)
         if not any(
             layout.module_name == "typing"
             or (

@@ -146,63 +146,12 @@ class FlextInfraProtocolsCodemod:
             ...
 
     @runtime_checkable
-    class AstGrepCapture(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def text(self) -> str:
-            """Exact captured source text."""
-            ...
-
-        @property
-        def start_byte(self) -> int:
-            """Inclusive UTF-8 byte offset."""
-            ...
-
-        @property
-        def end_byte(self) -> int:
-            """Exclusive UTF-8 byte offset."""
-            ...
-
-    @runtime_checkable
     class CodemodBindingSnapshot(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
         @property
         def states(self) -> tuple[p.Cli.AtomicFileState, ...]:
             """Consumer and resolved Python import-owner inputs."""
-            ...
-
-    @runtime_checkable
-    class AstGrepDiagnostic(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        file: str
-        rule_id: str
-        severity: c.Infra.NativeRuleSeverity
-        message: str
-        text: str
-        lines: str
-        line: int
-        column: int
-        end_line: int
-        end_column: int
-        start_byte: int
-        end_byte: int
-
-    @runtime_checkable
-    class AstGrepOwnedPathDiagnostic(AstGrepDiagnostic, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        origin: c.Infra.ModFindingOrigin
-
-    @runtime_checkable
-    class AstGrepReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def root(self) -> tuple[FlextInfraProtocolsCodemod.AstGrepDiagnostic, ...]:
-            """Structural member projected from the owning model."""
             ...
 
     @runtime_checkable
@@ -579,49 +528,6 @@ class FlextInfraProtocolsCodemod:
             self,
         ) -> Sequence[FlextInfraProtocolsCodemod.RopeFixtureDirectory]:
             """Declared native fixture directories owned by this catalog."""
-            ...
-
-    @runtime_checkable
-    class ModFixtureDirectories(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def rule_dirs(self) -> tuple[Path, ...]:
-            """Validated rule directories declared by the ast-grep owner."""
-            ...
-
-        @property
-        def util_dirs(self) -> tuple[Path, ...]:
-            """Validated utility directories declared by the ast-grep owner."""
-            ...
-
-        @property
-        def test_dirs(self) -> tuple[Path, ...]:
-            """Validated fixture directories declared by the ast-grep owner."""
-            ...
-
-    @runtime_checkable
-    class ModRuleBatch(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def inline_rules(self) -> t.NonEmptyStr:
-            """Executable YAML document stream."""
-            ...
-
-        @property
-        def rule_count(self) -> t.PositiveInt:
-            """Discovered rule file count."""
-            ...
-
-        @property
-        def all_ids(self) -> frozenset[str]:
-            """Every validated rule ID."""
-            ...
-
-        @property
-        def fixable_ids(self) -> frozenset[str]:
-            """Rule IDs owning an automatic rewrite."""
             ...
 
 

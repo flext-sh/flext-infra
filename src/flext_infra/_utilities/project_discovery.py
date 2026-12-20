@@ -224,7 +224,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         )
 
     @classmethod
-    def ast_grep_scan_targets(
+    def governed_scan_targets(
         cls,
         repository_root: Path,
         *,
