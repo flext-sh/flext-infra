@@ -1154,7 +1154,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 project, scope, (declaration.name, expected, replacement), rewrites
             )
             exports = cls._test_export_rename_edits(
-                project, resource, offset, replacement, working
+                project, resource, offset, replacement, scope
             )
             for consumer, edits in exports.items():
                 rewrites.setdefault(consumer, []).extend(edits)
