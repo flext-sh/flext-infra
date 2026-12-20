@@ -7,15 +7,12 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_cli import u
-
-from flext_infra import FlextInfraSettings, c, config, m, r
+from flext_infra import FlextInfraSettings, c, m, r
 from flext_infra._utilities import FlextInfraUtilitiesExecutionBudget
 
 if TYPE_CHECKING:
@@ -287,130 +284,6 @@ class FlextInfraUtilitiesBase(FlextInfraUtilitiesExecutionBudget):
             if line.startswith(token):
                 return kind
         return None
-
-    @classmethod
-    def ast_grep_scan_threads(cls, *, remaining: int | None = None) -> int:
-        """Declared ast-grep scan threads, bounded by the width left to this run.
-
-        Returns:
-            The declared ``scan_threads`` as a pool width.
-
-        """
-        declared = getattr(
-            getattr(getattr(config.Infra, "tooling", None), "mod", None),
-            "scan_threads",
-            config.Infra.codegen.make.scan_threads,
-        )
-        return cls.pool_width(declared, remaining=remaining)
-
-    @staticmethod
-    def ast_grep_scan_command(
-        rule_path: Path,
-        *,
-        rule_ids: Sequence[str] = (),
-        targets: Sequence[str] = (".",),
-        flags: Sequence[str] = (),
-        remaining: int | None = None,
-    ) -> Sequence[str]:
-        """Build one ast-grep scan command with explicit cwd-relative targets.
-
-        ``flags`` are extra native scan flags (JSON stream, update-all);
-        ``remaining`` is the width the calling pool left to this scan (its
-        ``share``); omitted, the scan may use the whole execution budget.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        Raises:
-            ValueError: If ast-grep scan targets must be nonempty and cwd-relative; or
-                if ast-grep rule has no owning config; or if ast-grep rule IDs must be
-                nonempty literal IDs.
-
-        """
-        if not targets or any(Path(target).is_absolute() for target in targets):
-            msg = "ast-grep scan targets must be nonempty and cwd-relative"
-            raise ValueError(msg)
-        config_path = next(
-            (
-                ancestor / c.Infra.CODEMOD_CONFIG_FILENAME
-                for ancestor in rule_path.resolve().parents
-                if (ancestor / c.Infra.CODEMOD_CONFIG_FILENAME).is_file()
-            ),
-            None,
-        )
-        if config_path is None:
-            msg = f"ast-grep rule has no owning config: {rule_path}"
-            raise ValueError(msg)
-        command = [
-            c.Infra.SG,
-            c.Infra.SCAN,
-            c.Infra.SG_CONFIG_FLAG,
-            str(config_path),
-        ]
-        command.extend([
-            c.Infra.SG_THREADS_FLAG,
-            str(FlextInfraUtilitiesBase.ast_grep_scan_threads(remaining=remaining)),
-        ])
-        selected_rule_ids = (
-            tuple(rule_ids)
-            if rule_ids
-            else tuple(
-                sorted(FlextInfraUtilitiesBase.ast_grep_rule_contract(rule_path)[0])
-            )
-        )
-        if any(not rule_id or "|" in rule_id for rule_id in selected_rule_ids):
-            msg = "ast-grep rule IDs must be nonempty literal IDs"
-            raise ValueError(msg)
-        rule_pattern = "|".join(
-            re.escape(rule_id) for rule_id in sorted(selected_rule_ids)
-        )
-        command.extend([
-            c.Infra.SG_FILTER_FLAG,
-            f"^(?:{rule_pattern})$",
-        ])
-        command.extend(flags)
-        command.extend(targets)
-        return tuple(command)
-
-    @staticmethod
-    def ast_grep_rule_contract(
-        rule_path: Path,
-    ) -> tuple[frozenset[str], frozenset[str]]:
-        """Return every document ID and the subset carrying an automatic fix.
-
-        Returns:
-            Every document ID and the subset carrying an automatic fix.
-
-        Raises:
-            ValueError: If ast-grep rule file contains no rule documents; or if ast-grep
-                rule document missing required id; or if duplicate ast-grep rule id.
-
-        """
-        rule_ids: set[str] = set()
-        fixable_ids: set[str] = set()
-        for raw_document in rule_path.read_text(encoding=c.DEFAULT_ENCODING).split(
-            "\n---",
-        ):
-            if not any(
-                line.strip() and not line.lstrip().startswith("#")
-                for line in raw_document.splitlines()
-            ):
-                continue
-            parsed = u.Cli.yaml_parse(raw_document).unwrap()
-            rule_id = parsed.get("id")
-            if not isinstance(rule_id, str) or not rule_id:
-                msg = f"ast-grep rule document missing required id: {rule_path}"
-                raise ValueError(msg)
-            if rule_id in rule_ids:
-                msg = f"duplicate ast-grep rule id {rule_id!r}: {rule_path}"
-                raise ValueError(msg)
-            rule_ids.add(rule_id)
-            if "fix" in parsed:
-                fixable_ids.add(rule_id)
-        if not rule_ids:
-            msg = f"ast-grep rule file contains no rule documents: {rule_path}"
-            raise ValueError(msg)
-        return frozenset(rule_ids), frozenset(fixable_ids)
 
     @staticmethod
     def process_exit_result(outcome: p.Cli.ProcessOutcome) -> p.Result[int]:

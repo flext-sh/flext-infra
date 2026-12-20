@@ -189,9 +189,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         Returns ``(workspace, project, package)``. ``declare`` registers the
         project as a real submodule; a scan that must observe an undeclared
         project sets it to ``False``. Workspace and project both carry the
-        tracked Mise seeds, as governed repositories do: the rule engine runs
-        ast-grep through the scanned repository's pinned lock, and a bare
-        fixture resolved only a host-global binary (none on CI runners).
+        tracked Mise seeds, as governed repositories do.
 
         Returns:
             The resulting ``tuple[Path, Path, Path]``.
@@ -232,8 +230,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         """Make a workspace root the Git checkout governed roots are.
 
         The namespace and rule engines scan the workspace root: they open its
-        Git checkout, read its project metadata and run ast-grep through its
-        pinned Mise lock.
+        Git checkout and read its project metadata.
         """
         (workspace / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
         TestsFlextInfraUtilitiesToolingFixture.copy_tracked_mise_seeds(workspace)

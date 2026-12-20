@@ -450,37 +450,20 @@ class TestsFlextInfraSemanticConstantCutover:
             "",
         )
         path.write_text(source, encoding="utf-8")
-        finding = m.Infra.ModOccurrence(
-            rule_file="require-future-annotations.yml",
-            rule_id="require-future-annotations",
-            repository=root.name,
-            file=path.relative_to(root),
-            range={},
-            text=source,
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
-        report = m.Infra.ModOccurrenceReport(
-            files=frozenset({path}),
-            entries=(finding,),
-        )
         with infra.rope_workspace(root) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
-                    report,
                     rope,
                     workspace_factory=infra.rope_workspace,
                 )
             )
         published = path.read_text(encoding="utf-8")
-        tm.that(published, has="from __future__ import annotations")
         tm.that(published, has=f"    class {owner}Member")
         with infra.rope_workspace(root) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
-                    report,
                     rope,
                     workspace_factory=infra.rope_workspace,
                 )
@@ -587,15 +570,3 @@ class TestsFlextInfraSemanticConstantCutover:
         updated = planned.value[0].updated_source
         tm.that(updated, has=f"    TITLE: ClassVar[str] = {value}\n")
         compile(updated, str(path), "exec")
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "rule_id", ["require-uppercase-constant-name", "ban-mutable-constant-value"]
-    )
-    def test_constants_theme_selects_the_constant_consumer_phase(
-        rule_id: str,
-    ) -> None:
-        """A selected constants rule runs the consumer cutover on its own."""
-        phase = c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS
-        tm.that(c.Infra.SEMANTIC_CUTOVER_RULE_IDS[phase], has=rule_id)

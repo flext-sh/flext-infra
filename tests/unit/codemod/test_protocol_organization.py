@@ -64,15 +64,6 @@ class TestsFlextInfraProtocolOrganization:
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
-        u.Tests.declare_rules(
-            root,
-            {
-                "independent-rule": (
-                    "id: independent-rule\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                ),
-            },
-        )
         tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
         process = tm.ok(
             u.Tests.run_isolated_make(

@@ -10,15 +10,8 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import config, infra
-from flext_infra.codemod import (
-    FlextInfraApplyRenames,
-    FlextInfraCodemodBatchApply,
-    FlextInfraModGateEngine,
-)
-from flext_infra.codemod.loop import (
-    FlextInfraCodemodLoopPhaseAccessorRename,
-    FlextInfraCodemodLoopPhaseNamespaceRelocation,
-)
+from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
+from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
 from flext_infra.refactor import FlextInfraAccessorMigrationOrchestrator
 from tests import c, m, p, tm, u
 
@@ -128,82 +121,13 @@ def _apply_accessor(project: Path, *, callback: bool) -> p.Result[bool]:
             m.Infra.AccessorMigrationInput(repository_root=project, apply=True)
         ).map(automated)
     with infra.rope_workspace(project) as rope:
-        preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
         return FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project).apply(
-            project, preflight, rope
+            project, rope
         )
 
 
 class TestsFlextInfraCodemodLoopPhases:
     """Behavior contract for test_mod_loop_phases."""
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_managed_scanner_keeps_resolution_outside_consumer_cwd(
-        tmp_path: Path,
-    ) -> None:
-        """Resolve at the declared owner, then scan a tree with no Mise declaration."""
-        project = u.Tests.create_codegen_project(
-            tmp_path=tmp_path,
-            name="scan-target",
-            pkg_name="scan_target",
-            files={"module.py": "value = 1\n"},
-        )
-        owner = Path(__file__).resolve().parents[3]
-        binary = tm.ok(u.Infra.managed_mise_binary("ast-grep", owner))
-        tm.ok(binary.is_absolute())
-        tm.fail((project / c.Infra.MISE_TOML_FILENAME).exists())
-        report = tm.ok(FlextInfraModGateEngine.scan(project, fix=False))
-        tm.that(
-            any(entry.file.name == "module.py" for entry in report.entries), eq=True
-        )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_namespace_phase_relocates_from_the_loop_scan(
-        tmp_path: Path,
-    ) -> None:
-        """The relocation callback consumes the loop's own preflight scan."""
-        _workspace, project, service_file, _legacy, _foreign = _phase_fixture(
-            tmp_path,
-        )
-        with infra.rope_workspace(project) as rope:
-            preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
-            phase = FlextInfraCodemodLoopPhaseNamespaceRelocation()
-            states = tuple(
-                u.Cli.atomic_read_binary_file_state(path, required=True).unwrap()
-                for path in u.Infra.iter_python_files(
-                    m.Infra.SourceScanRequest(project_roots=(project,)),
-                ).unwrap()
-            )
-            sources = {
-                state.path: tm.not_none(state.content).decode(c.DEFAULT_ENCODING)
-                for state in states
-            }
-            frozen = dict(sources)
-            files = tm.ok(phase.plan(project, preflight, rope, sources=sources))
-            tm.that(files, empty=False)
-            tm.that(sources, eq=frozen)
-            for state in states:
-                tm.that(state.path.read_bytes(), eq=state.content)
-            for plan in files:
-                if plan.path in sources:
-                    tm.that(
-                        plan.before,
-                        eq=next(state for state in states if state.path == plan.path),
-                    )
-                else:
-                    tm.fail(plan.path.exists())
-            changed = phase.apply(project, preflight, rope)
-
-        tm.fail(changed.failure)
-        tm.ok(changed.value)
-        protocols_file = service_file.parent / "_protocols" / "service.py"
-        tm.ok(protocols_file.exists())
-        tm.that(
-            protocols_file.read_text(encoding="utf-8"),
-            has="class ServiceContract(Protocol):",
-        )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -215,10 +139,9 @@ class TestsFlextInfraCodemodLoopPhases:
             tmp_path,
         )
         with infra.rope_workspace(project) as rope:
-            preflight = FlextInfraModGateEngine.scan(project, fix=False).unwrap()
             phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
 
-            changed = phase.apply(project, preflight, rope)
+            changed = phase.apply(project, rope)
 
         tm.fail(changed.failure)
         tm.ok(changed.value)
@@ -340,8 +263,8 @@ class TestsFlextInfraCodemodLoopPhases:
     def test_batch_loop_runs_callback_phases_to_the_fixed_point(
         tmp_path: Path,
     ) -> None:
-        """One shared native session converges with both callbacks wired."""
-        _workspace, project, service_file, legacy_file, foreign_file = _phase_fixture(
+        """One shared native session converges with the accessor callback wired."""
+        _workspace, project, _service, legacy_file, foreign_file = _phase_fixture(
             tmp_path,
         )
         progress = _RecordingProgress()
@@ -358,25 +281,16 @@ class TestsFlextInfraCodemodLoopPhases:
                 rope=rope,
                 rename_inputs=(),
                 phase_callbacks=(
-                    FlextInfraCodemodLoopPhaseNamespaceRelocation(),
                     FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
                 ),
             ).execute()
 
         tm.fail(result.failure)
-        tm.that(
-            (service_file.parent / "_protocols" / "service.py").exists(),
-            eq=True,
-        )
         legacy_source = legacy_file.read_text(encoding="utf-8")
         tm.that(legacy_source, has=f"def {_REPLACEMENT_NAME}(")
         tm.that(
             foreign_file.read_text(encoding="utf-8"),
             has=f"def {_SOURCE_NAME}(",
-        )
-        tm.that(
-            progress.messages,
-            has="mod: phase namespace-relocations changed sources",
         )
         tm.that(
             progress.messages,

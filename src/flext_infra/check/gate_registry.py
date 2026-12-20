@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from flext_infra import c, p, r, t, u
 from flext_infra.gates import (
     FlextInfraGatesBandit,
-    FlextInfraGatesCodemod,
     FlextInfraGatesConflictMarkers,
     FlextInfraGatesCubic,
     FlextInfraGatesDeps,
@@ -137,7 +136,6 @@ class FlextInfraGateRegistry:
             FlextInfraGatesLayout,
             FlextInfraGatesIndexDeclarations,
             FlextInfraGatesSmells,
-            FlextInfraGatesCodemod,
             FlextInfraGatesDirenv,
             FlextInfraGatesDuplication,
             FlextInfraGatesCubic,

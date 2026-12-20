@@ -75,7 +75,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -86,7 +85,6 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
             Authenticated file plans for the existing mod publisher.
 
         """
-        del preflight
         return _ProductionUsageAnalysis(
             root, rope_workspace, sources, self._consumer_roots
         ).plans()

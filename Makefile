@@ -45,7 +45,7 @@ endif
 # wrapping one is a grave offense, so this section owns no SHELL or .SHELLFLAGS override. No
 # verb refuses on load: heavy routes wait in the per-host FIFO gate queue
 # (ADR-032), pointed at the ADR-0044 host pressure snapshot when it exists, and
-# every other verb always starts; a mod without RULES or LAWS is the full form,
+# every other verb always starts; a mod without RULES is the full form,
 # named mod-full; check-full and a check without CHECK_PHASE=primary use the
 # full check form outside the commit stage. Overrides apply when
 # the invocation names exactly one verb.
@@ -56,7 +56,7 @@ CHECK_PHASE ?= primary
 override FLEXT_STATE_HOME := $(or $(value XDG_STATE_HOME),$(value HOME)/.local/state)
 ifeq ($(MAKELEVEL)$(IN_CI),0)
 override ADMISSION_VERBS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL),help)
-override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)$(LAWS)),mod,mod-full),$(verb)))
+override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter mod,$(verb)),$(if $(strip $(RULES)),mod,mod-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter check,$(verb)),$(if $(filter primary,$(CHECK_PHASE))$(filter C,$(CI)),check,check-full),$(verb)))
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
@@ -864,8 +864,8 @@ VERB_ARGUMENTS_setup := FLEXT
 VERB_DESCRIPTION_upg := Resolve declared dependency and tool updates and publish their resolution metadata and locks. Set UPG_PACKAGES to space-separated distribution names to upgrade only those packages.
 VERB_ARGUMENTS_upg := UPG_PACKAGES
 
-VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; LAWS (ENFORCE ids) or RULES (rule ids) diagnose or repair one law (ADR-028 Decision 18 item 2).
-VERB_ARGUMENTS_mod := LAWS RULES
+VERB_DESCRIPTION_mod := Refactor declared source structure through the shared pipeline and publish the complete coherent change; RULES (rule ids) narrows the run to one concrete owner or declared text rules (ADR-028 Decision 18 item 2).
+VERB_ARGUMENTS_mod := RULES
 
 VERB_DESCRIPTION_check := Locally, converge generation, repairs and formatting to a fixed point; then run the selected validation phase (primary by default). Use check-full for complete validation on demand. CI and commit hooks skip convergence (ADR-037).
 VERB_ARGUMENTS_check := CHECK_PHASE
@@ -1485,12 +1485,11 @@ _builtin_gen_all: _builtin_require_interpreter
 	fi; \
 	$(if $(IN_CI),:,$(PROJECT_FLEXT_INFRA) workspace authorize-environments --repository-root "$(PROJECT_ROOT)")
 
-# Structural rewrites run one theme at a time (ADR-028 Decision 18 item 2):
-# LAWS selects ENFORCE law ids. One RULES id selects a concrete owner; multiple
-# RULES ids select the rule catalog. CONSUMER_ROOTS adds read-only checkouts.
+# Structural rewrites run one focus at a time (ADR-028 Decision 18 item 2):
+# one RULES id selects a concrete owner; multiple RULES ids select declared
+# text rules. CONSUMER_ROOTS adds read-only checkouts.
 _builtin_mod_apply: _builtin_require_environment
 	@set -efu; set --; \
-	for law in $${LAWS:-}; do set -- "$$@" --laws "$$law"; done; \
 	rule_flag="$(if $(word 2,$(RULES)),--rule-ids,--rule)"; \
 	for rule in $${RULES:-}; do set -- "$$@" "$$rule_flag" "$$rule"; done; \
 	for root in $${CONSUMER_ROOTS:-}; do set -- "$$@" --consumer-roots "$$root"; done; \

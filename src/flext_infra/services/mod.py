@@ -17,7 +17,6 @@ from flext_infra.codemod import (
     FlextInfraApplyRenames,
     FlextInfraCodemodBatchApply,
     FlextInfraCodemodSemanticApply,
-    FlextInfraModGateEngine,
     FlextInfraModTextGateEngine,
 )
 from flext_infra.codemod.loop import (
@@ -27,7 +26,6 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
-    FlextInfraCodemodLoopPhaseNamespaceRelocation,
 )
 from flext_infra.codemod.loop.phase_production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
@@ -399,7 +397,6 @@ class FlextInfraModHandlers:
             ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
-            "namespace-relocations": FlextInfraCodemodLoopPhaseNamespaceRelocation,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
             "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
             "accessor-rename": partial(
@@ -503,13 +500,10 @@ class FlextInfraModHandlers:
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
-            preflight = FlextInfraModGateEngine.scan(root, fix=False)
-            if preflight.failure:
-                return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(preflight)
             sources = FlextInfraCodemodSemanticApply.source_inventory(
-                root, preflight.value, source_project=rope.rope_project
+                root, source_project=rope.rope_project
             )
-            effects = callback.plan(root, preflight.value, rope, sources=sources)
+            effects = callback.plan(root, rope, sources=sources)
             if effects.failure or not effects.value or artifact_planner is None:
                 return effects
             seed = FlextInfraCodemodSemanticApply.build_source_plan(root)
@@ -549,41 +543,19 @@ class FlextInfraModHandlers:
         root = rope.repository_root
 
         def plan() -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
-            rule_ids = (
-                c.Infra.SEMANTIC_CUTOVER_RULE_IDS.get(phase, ())
-                if phase is not None
-                else ()
-            )
-            preflight = FlextInfraModGateEngine.scan(
-                root,
-                fix=False,
-                selection=rule_ids or None,
-            )
-            if preflight.failure:
-                return r[tuple[p.Infra.CodegenFilePlan, ...]].from_failure(preflight)
-            findings = (
-                tuple(
-                    entry
-                    for entry in preflight.value.entries
-                    if entry.rule_id in rule_ids
-                )
-                if rule_ids
-                else preflight.value.entries
-            )
             sources = FlextInfraCodemodSemanticApply.source_inventory(
-                root, preflight.value, source_project=rope.rope_project
+                root, source_project=rope.rope_project
             )
             edits = (
                 u.Infra.plan_semantic_cutover(
                     phase,
                     rope_workspace=rope,
                     sources=sources,
-                    findings=findings,
                     import_normalizer=u.Infra.normalize_import_source,
                 )
                 if phase is not None
                 else FlextInfraCodemodSemanticApply.plan_semantic_edits(
-                    root, preflight.value, rope, sources
+                    root, rope, sources
                 )
             )
             if edits.failure:
@@ -773,13 +745,11 @@ class FlextInfraModHandlers:
 
     @staticmethod
     def _run_prepared_rule(
-        root: Path,
         operation: t.Infra.ModOperation,
         *,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
-        generated_collision: str | None,
     ) -> p.Result[t.Cli.ResultValue]:
-        """Authenticate the preflight inputs and decide any generated overlap.
+        """Authenticate the preflight inputs before the bound operation runs.
 
         Returns:
             The first catalogue failure or the bound operation's result.
@@ -788,17 +758,6 @@ class FlextInfraModHandlers:
         verified = u.Cli.atomic_verify_binary_file_states(catalogue_inputs)
         if verified.failure:
             return r[t.Cli.ResultValue].from_failure(verified)
-        if generated_collision is not None:
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
-                ast_rules = u.Infra.codemod_rule_plan(
-                    snapshot, rule_ids=(generated_collision,)
-                )
-            if ast_rules.success:
-                return r[t.Cli.ResultValue].fail(
-                    f"ambiguous refactor mod rule selector {generated_collision}"
-                )
-            if ast_rules.error_code != c.ErrorCode.NOT_FOUND:
-                return r[t.Cli.ResultValue].from_failure(ast_rules)
         return operation()
 
     def prepare_mod_rule(
@@ -807,8 +766,6 @@ class FlextInfraModHandlers:
         progress: p.Infra.ModProgress,
     ) -> p.Result[t.Infra.ModOperation]:
         """Elect one concrete owner from the admitted repositories' catalogues.
-
-        Generated AST IDs resolve in the native exact plan after admission.
 
         Returns:
             The prepared operation or the original selection failure.
@@ -836,32 +793,13 @@ class FlextInfraModHandlers:
         if text_rules.failure:
             return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
-        ast_rules = u.Infra.codemod_compose_rule_plan(
-            root, {root: None}, rule_ids=(selector,), catalogs={}
-        )
-        if ast_rules.failure and ast_rules.error_code != c.ErrorCode.NOT_FOUND:
-            return r[t.Infra.ModOperation].from_failure(ast_rules)
         native = FlextInfraModHandlers._selected_native_rules(root, selector, inputs)
         declared = FlextInfraModHandlers._prepare_declared_selection(
             self, request, progress, campaigns.value, inputs
         )
-        batch = partial(
-            FlextInfraModHandlers._execute_batch,
-            self,
-            request,
-            progress,
-            None,
-            expected_rule=next(
-                rule for rule in ast_rules.value.rules if rule.id == selector
-            )
-            if ast_rules.success
-            else None,
-        )
         return FlextInfraModHandlers._select_mod_operation(
-            root,
             selector,
             operations=(
-                r[t.Infra.ModOperation].ok(batch) if ast_rules.success else None,
                 r[t.Infra.ModOperation].ok(
                     partial(
                         FlextInfraModTextGateEngine.run,
@@ -878,9 +816,6 @@ class FlextInfraModHandlers:
                 ),
                 declared,
             ),
-            generated=batch
-            if ast_rules.failure and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR in selector
-            else None,
             catalogue_inputs=tuple(inputs),
         )
 
@@ -922,11 +857,9 @@ class FlextInfraModHandlers:
 
     @staticmethod
     def _select_mod_operation(
-        root: Path,
         selector: str,
         *,
         operations: tuple[p.Result[t.Infra.ModOperation] | None, ...],
-        generated: t.Infra.ModOperation | None,
         catalogue_inputs: tuple[p.Cli.AtomicFileState, ...],
     ) -> p.Result[t.Infra.ModOperation]:
         """Keep the elected operation and its authenticated input states together.
@@ -940,25 +873,18 @@ class FlextInfraModHandlers:
             return r[t.Infra.ModOperation].fail(
                 f"ambiguous refactor mod rule selector {selector}"
             )
-        if declared:
-            selected = declared[0]
-        elif generated is not None:
-            selected = r[t.Infra.ModOperation].ok(generated)
-        else:
+        if not declared:
             return r[t.Infra.ModOperation].fail(
                 f"unknown refactor mod rule selector: {selector}"
             )
+        selected = declared[0]
         if selected.failure:
             return selected
         return r[t.Infra.ModOperation].ok(
             partial(
                 FlextInfraModHandlers._run_prepared_rule,
-                root,
                 selected.value,
                 catalogue_inputs=catalogue_inputs,
-                generated_collision=(
-                    selector if declared and generated is not None else None
-                ),
             )
         )
 
@@ -996,22 +922,15 @@ class FlextInfraModHandlers:
         context: p.Infra.ModExecutionContext,
         request: p.Infra.ModCommand,
         progress: p.Infra.ModProgress,
-        scope: p.Infra.RefactorCsvCampaignsSpec | tuple[str, ...] | None,
-        *,
-        expected_rule: p.Infra.CodemodRule | None = None,
+        campaigns: p.Infra.RefactorCsvCampaignsSpec,
     ) -> p.Result[t.Cli.ResultValue]:
-        """Compose the existing batch once for the selected native scope.
-
-        ``scope`` is the declared campaigns of a rename-plan run, or the
-        request's own exact AST rule IDs. A law theme reaches the batch
-        unexpanded: the batch expands it over its own snapshot.
+        """Compose the batch once over the declared campaigns.
 
         Returns:
             The original executor result over the same captured workspace.
 
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        campaigns = None if isinstance(scope, tuple) else scope
         structural_root = u.Infra.import_project_roots(root)[0].resolve()
         source_preview = context.source_preview(structural_root)
         with context.rope_workspace(root, structural_root) as rope:
@@ -1021,97 +940,59 @@ class FlextInfraModHandlers:
                 source_preview=source_preview,
                 repository_root=root,
                 consumer_roots=request.consumer_roots,
-                rule_id=request.rule_id,
-                expected_rule=expected_rule,
-                rule_ids=(
-                    scope if isinstance(scope, tuple) and request.laws is None else None
-                ),
-                laws=request.laws,
-                rename_plan=(
-                    request.rename_plan or campaigns.semantic_plan
-                    if campaigns is not None
-                    else None
-                ),
+                rename_plan=request.rename_plan or campaigns.semantic_plan,
                 apply_changes=request.apply,
                 check_only=request.check,
                 dry_run=request.dry_run_mode,
                 rename_runner=FlextInfraApplyRenames(),
                 progress=progress,
                 rope=rope,
-                rename_inputs=(
-                    tuple(
-                        FlextInfraModHandlers._campaign_input(
-                            root, declared, apply=request.apply
-                        )
-                        for declared in campaigns.campaigns
+                rename_inputs=tuple(
+                    FlextInfraModHandlers._campaign_input(
+                        root, declared, apply=request.apply
                     )
-                    if campaigns is not None
-                    else ()
+                    for declared in campaigns.campaigns
                 ),
                 phase_callbacks=(
-                    (
-                        FlextInfraCodemodLoopPhaseImportNormalization(),
-                        FlextInfraCodemodLoopPhaseProductionUsage(
-                            request.consumer_roots
-                        ),
-                        facade,
-                        FlextInfraCodemodLoopPhaseNamespaceRelocation(),
-                        FlextInfraCodemodLoopPhaseDuplicateApply(),
-                        FlextInfraCodemodLoopPhaseCensusInline(),
-                        FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
-                    )
-                    if campaigns is not None
-                    else ()
+                    FlextInfraCodemodLoopPhaseImportNormalization(),
+                    FlextInfraCodemodLoopPhaseProductionUsage(request.consumer_roots),
+                    facade,
+                    FlextInfraCodemodLoopPhaseDuplicateApply(),
+                    FlextInfraCodemodLoopPhaseCensusInline(),
+                    FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project),
                 ),
                 artifact_planner=partial(
                     FlextInfraModHandlers._protocol_artifact_files,
                     organization=lambda: facade.protocol_organization,
                     directory=campaigns.rewire_directory,
-                )
-                if campaigns is not None
-                else None,
+                ),
             ).execute()
 
     @staticmethod
-    def _execute_exact(
-        context: p.Infra.ModExecutionContext,
+    def _execute_text_rules(
         root: Path,
         request: p.Infra.ModCommand,
-        progress: p.Infra.ModProgress,
+        rule_ids: tuple[str, ...],
     ) -> p.Result[t.Cli.ResultValue]:
-        """Run one theme over exact rule IDs: its own or its expanded laws.
-
-        Laws expand inside this repository's own plan (static, generated and
-        partitioned rules alike), once, over the batch's own snapshot; the
-        batch accepts a theme its plan does not claim as nothing to check or
-        fix. Exact IDs that all name declarative text rules replay only those
-        rules to their verified fixed point; mixing them with catalog IDs is
-        refused, because each owner proves its own fixed point.
+        """Replay exactly the selected declarative text rules to their fixed point.
 
         Returns:
-            The exact text or batch result over the selected rule IDs.
+            The text owner's result, or the refusal naming unknown rule IDs.
 
         """
-        if request.rule_ids is not None:
-            text_rules = FlextInfraModTextGateEngine.load_rules(root)
-            if text_rules.failure:
-                return r[t.Cli.ResultValue].from_failure(text_rules)
-            selected = frozenset(request.rule_ids)
-            text_ids = selected.intersection(rule.rule_id for rule in text_rules.value)
-            if text_ids == selected:
-                return FlextInfraModTextGateEngine.run(
-                    root, apply=request.apply, rule_ids=request.rule_ids
-                )
-            if text_ids:
-                return r[t.Cli.ResultValue].fail(
-                    "refactor mod --rule-ids mixes text rule IDs with catalog "
-                    "rule IDs: " + ", ".join(sorted(text_ids))
-                )
-        return FlextInfraModHandlers._execute_batch(
-            context,
-            request,
-            progress,
-            request.rule_ids if request.laws is None else None,
+        text_rules = FlextInfraModTextGateEngine.load_rules(root)
+        if text_rules.failure:
+            return r[t.Cli.ResultValue].from_failure(text_rules)
+        unknown = frozenset(rule_ids).difference(
+            rule.rule_id for rule in text_rules.value
+        )
+        if unknown:
+            return r[t.Cli.ResultValue].fail(
+                "refactor mod --rule-ids names no declared text rule: "
+                + ", ".join(sorted(unknown))
+            )
+        return FlextInfraModTextGateEngine.run(
+            root, apply=request.apply, rule_ids=rule_ids
         )
 
     def mod(
@@ -1126,8 +1007,10 @@ class FlextInfraModHandlers:
 
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        if request.laws is not None or request.rule_ids is not None:
-            return FlextInfraModHandlers._execute_exact(self, root, request, progress)
+        if request.rule_ids is not None:
+            return FlextInfraModHandlers._execute_text_rules(
+                root, request, request.rule_ids
+            )
         if request.rule_id is not None:
             prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)
             return (

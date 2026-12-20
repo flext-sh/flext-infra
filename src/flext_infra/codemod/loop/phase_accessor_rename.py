@@ -29,7 +29,6 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
     def apply(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Apply the rename catalog over the captured sources of the planning view.
@@ -44,7 +43,7 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
                 rope_workspace.snapshot
             ).items()
         }
-        planned = self.plan(root, preflight, rope_workspace, sources=sources)
+        planned = self.plan(root, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)
         return u.Infra.publish_codegen_plans(root, planned.value).map(bool)
@@ -97,7 +96,6 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -108,7 +106,6 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
             The accessor file plans, or the first destination read failure.
 
         """
-        del preflight
         return FlextInfraTransformersSemanticPublication.edit_file_plans(
             root, self.plan_edits(root, rope_workspace, sources), owner=self.name
         )

@@ -45,7 +45,6 @@ class _ExternalWriterPhase:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -56,7 +55,7 @@ class _ExternalWriterPhase:
             No effects of its own.
 
         """
-        del root, preflight, rope_workspace, sources
+        del root, rope_workspace, sources
         self.calls += 1
         if self.calls == 1:
             _ = self.target.write_text(self.content, encoding="utf-8")
@@ -65,7 +64,6 @@ class _ExternalWriterPhase:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Publish nothing standalone.
@@ -74,7 +72,7 @@ class _ExternalWriterPhase:
             ``False``: the phase owns no standalone effect.
 
         """
-        del root, preflight, rope_workspace
+        del root, rope_workspace
         return r[bool].ok(value=False)
 
 
@@ -108,7 +106,6 @@ class _OneModuleFailsPhase:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -119,7 +116,7 @@ class _OneModuleFailsPhase:
             The attributed failure, or one coherent two-module change.
 
         """
-        del root, preflight, rope_workspace
+        del root, rope_workspace
         result = r[tuple[p.Infra.CodegenFilePlan, ...]]
         if self.bad in sources:
             failure = e.OperationError(
@@ -137,7 +134,6 @@ class _OneModuleFailsPhase:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Publish nothing standalone.
@@ -146,7 +142,7 @@ class _OneModuleFailsPhase:
             ``False``: the phase owns no standalone effect.
 
         """
-        del root, preflight, rope_workspace
+        del root, rope_workspace
         return r[bool].ok(value=False)
 
 
@@ -163,7 +159,6 @@ class _IndependentFixPhase:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -174,7 +169,7 @@ class _IndependentFixPhase:
             The target's repair plan, or nothing at its fixed point.
 
         """
-        del root, preflight, rope_workspace
+        del root, rope_workspace
         result = r[tuple[p.Infra.CodegenFilePlan, ...]]
         if sources.get(self.target) == self.desired:
             return result.ok(())
@@ -183,7 +178,6 @@ class _IndependentFixPhase:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Publish nothing standalone.
@@ -192,7 +186,7 @@ class _IndependentFixPhase:
             ``False``: the phase owns no standalone effect.
 
         """
-        del root, preflight, rope_workspace
+        del root, rope_workspace
         return r[bool].ok(value=False)
 
 

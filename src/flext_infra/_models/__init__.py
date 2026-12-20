@@ -60,7 +60,7 @@ if TYPE_CHECKING:
         FlextInfraModelsProtocolProjectionCache,
     )
     from flext_infra._models.refactor import FlextInfraModelsRefactor
-    from flext_infra._models.refactor_ast_grep import FlextInfraModelsRefactorGrep
+    from flext_infra._models.refactor_migration import FlextInfraModelsRefactorMigration
     from flext_infra._models.refactor_namespace_enforcer import (
         FlextInfraModelsNamespaceEnforcer,
     )
@@ -113,7 +113,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsPromoted": ".promoted",
     "FlextInfraModelsProtocolProjectionCache": ".protocol_projection_cache",
     "FlextInfraModelsRefactor": ".refactor",
-    "FlextInfraModelsRefactorGrep": ".refactor_ast_grep",
+    "FlextInfraModelsRefactorMigration": ".refactor_migration",
     "FlextInfraModelsRelease": ".release",
     "FlextInfraModelsRope": ".rope",
     "FlextInfraModelsRopeMove": ".rope_move",
@@ -161,7 +161,7 @@ __all__ = (
     "FlextInfraModelsPromoted",
     "FlextInfraModelsProtocolProjectionCache",
     "FlextInfraModelsRefactor",
-    "FlextInfraModelsRefactorGrep",
+    "FlextInfraModelsRefactorMigration",
     "FlextInfraModelsRelease",
     "FlextInfraModelsRope",
     "FlextInfraModelsRopeMove",

@@ -13,12 +13,8 @@ from flext_cli import cli
 
 from flext_infra import c, config, infra, m, p, r, t, u
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeMissingImports
-from flext_infra.codemod import FlextInfraCodemodAstScan, FlextInfraCodemodSemanticApply
-from flext_infra.refactor import (
-    FlextInfraNamespaceEnforcer,
-    FlextInfraRefactorViolationsSweep,
-    FlextInfraWrapperRootNamespaceRefactor,
-)
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
+from flext_infra.refactor import FlextInfraWrapperRootNamespaceRefactor
 from flext_infra.services import FlextInfraCliModProgress
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
 
@@ -191,11 +187,7 @@ class FlextInfraRefactorRoutes:
             The resulting ``p.Result[t.Cli.ResultValue]``.
 
         """
-        selection = (
-            request.laws
-            or request.rule_ids
-            or ((request.rule_id,) if request.rule_id else ())
-        )
+        selection = request.rule_ids or ((request.rule_id,) if request.rule_id else ())
         preflight = infra.mod_selection(request)
         if preflight.failure:
             return r[t.Cli.ResultValue].from_failure(preflight)
@@ -288,12 +280,6 @@ class FlextInfraRefactorRoutes:
             handler=execute_apply_renames,
         ),
         m.Cli.ResultCommandRoute(
-            name="namespace-enforce",
-            help_text="Scan workspace for namespace governance violations",
-            model_cls=m.Infra.RefactorNamespaceEnforceInput,
-            handler=FlextInfraNamespaceEnforcer.execute_command,
-        ),
-        m.Cli.ResultCommandRoute(
             name="missing-imports",
             help_text=(
                 "Repair undefined names with Rope-resolved imports "
@@ -326,9 +312,9 @@ class FlextInfraRefactorRoutes:
         m.Cli.ResultCommandRoute(
             name="mod",
             help_text=(
-                "Converge the complete active catalog to a proven fixed point; "
-                "--laws, --rule-ids, --rule or --rename-plan narrow the focus "
-                "(ADR-028 Decision 18 item 2)"
+                "Converge every mod phase to a proven fixed point; --rule-ids "
+                "replays declared text rules, --rule selects one declared owner "
+                "and --rename-plan consumes a native rename artifact"
             ),
             model_cls=m.Infra.ModCommand,
             handler=execute_mod,
@@ -344,28 +330,6 @@ class FlextInfraRefactorRoutes:
             help_text="Replay text rules in the declared candidate worktree",
             model_cls=m.Infra.ModTextCommand,
             handler=execute_mod_text_candidate,
-        ),
-        m.Cli.ResultCommandRoute(
-            name="ast",
-            help_text=(
-                "Run the ast engine standalone: ast-grep cascade plus "
-                "sed-by-list cascade over the complete governed catalog "
-                "(scan report; --apply reaches the mechanical fixed point)"
-            ),
-            model_cls=FlextInfraCodemodAstScan,
-            handler=FlextInfraCodemodAstScan.execute_command,
-        ),
-        m.Cli.ResultCommandRoute(
-            name=c.Infra.VIOLATIONS_SWEEP_ROUTE_NAME,
-            help_text=(
-                "Run an ordered --repair-verbs canonical Make sequence with "
-                "audit-only --rules focus between full-catalog scans; audit runs "
-                "independently for every discovered project and must preserve "
-                "sources; introduced findings and partial failures remain red"
-            ),
-            model_cls=FlextInfraRefactorViolationsSweep,
-            handler=FlextInfraRefactorViolationsSweep.execute_command,
-            success_message="violations sweep introduced no finding occurrences",
         ),
     )
 

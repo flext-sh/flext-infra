@@ -30,9 +30,6 @@ if TYPE_CHECKING:
     from flext_infra.codemod.loop.phase_import_normalization import (
         FlextInfraCodemodLoopPhaseImportNormalization,
     )
-    from flext_infra.codemod.loop.phase_namespace_relocation import (
-        FlextInfraCodemodLoopPhaseNamespaceRelocation,
-    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -42,7 +39,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodemodLoopPhaseDuplicateApply": ".phase_duplicate_apply",
     "FlextInfraCodemodLoopPhaseFacadeComponents": ".phase_facade_components",
     "FlextInfraCodemodLoopPhaseImportNormalization": ".phase_import_normalization",
-    "FlextInfraCodemodLoopPhaseNamespaceRelocation": ".phase_namespace_relocation",
 }
 __all__ = (
     "FlextInfraCodemodLoopPhaseAccessorRename",
@@ -51,7 +47,6 @@ __all__ = (
     "FlextInfraCodemodLoopPhaseDuplicateApply",
     "FlextInfraCodemodLoopPhaseFacadeComponents",
     "FlextInfraCodemodLoopPhaseImportNormalization",
-    "FlextInfraCodemodLoopPhaseNamespaceRelocation",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)
