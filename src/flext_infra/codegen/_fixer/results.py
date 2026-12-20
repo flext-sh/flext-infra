@@ -6,12 +6,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 from flext_infra import m, p, u
-
-if TYPE_CHECKING:
-    pass
 
 
 class FlextInfraCodegenFixerResults:
