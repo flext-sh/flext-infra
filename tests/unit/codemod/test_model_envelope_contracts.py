@@ -503,3 +503,90 @@ class TestsFlextInfraModelEnvelopeContracts:
                 ),
                 empty=True,
             )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_supplier_internal_tier_is_not_projected_into_consumer(
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+    ) -> None:
+        """A supplier's ``tests`` tier never resolves against the consumer's own."""
+        supplier_root, supplier = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="supplier-pkg", package_name="supplier_pkg"
+        )
+        consumer_root, consumer = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="consumer-pkg", package_name="consumer_pkg"
+        )
+        tier = supplier_root / "tests"
+        sources = {
+            supplier / "models.py": (
+                "from ._models.item import ItemModels\n"
+                "class SupplierModels(ItemModels): pass\n"
+                "m = SupplierModels\n"
+                "__all__ = ['SupplierModels', 'm']\n"
+            ),
+            supplier / "protocols.py": (
+                "class SupplierProtocols: pass\n"
+                "p = SupplierProtocols\n"
+                "__all__ = ['SupplierProtocols', 'p']\n"
+            ),
+            supplier / "_models" / "__init__.py": "",
+            supplier / "_models" / "item.py": (
+                "from flext_core import m\n"
+                "class ItemModels:\n"
+                "    class Item(m.StrictModel):\n        value: str\n"
+                "__all__ = ['ItemModels']\n"
+            ),
+            tier / "__init__.py": "",
+            tier / "models.py": (
+                "from ._models.probe import ProbeModels\n"
+                "class TestsModels(ProbeModels): pass\n"
+                "m = TestsModels\n"
+                "__all__ = ['TestsModels', 'm']\n"
+            ),
+            tier / "protocols.py": (
+                "class TestsProtocols: pass\n"
+                "p = TestsProtocols\n"
+                "__all__ = ['TestsProtocols', 'p']\n"
+            ),
+            tier / "_models" / "__init__.py": "",
+            tier / "_models" / "probe.py": (
+                "from flext_core import m\n"
+                "class ProbeModels:\n"
+                "    class Probe(m.StrictModel):\n        value: str\n"
+                "__all__ = ['ProbeModels']\n"
+            ),
+            consumer / "models.py": (
+                "from supplier_pkg.models import SupplierModels\n"
+                "class ConsumerModels(SupplierModels): pass\n"
+                "m = ConsumerModels\n"
+                "__all__ = ['ConsumerModels', 'm']\n"
+            ),
+            consumer / "protocols.py": (
+                "from supplier_pkg.protocols import SupplierProtocols\n"
+                "class ConsumerProtocols(SupplierProtocols): pass\n"
+                "p = ConsumerProtocols\n"
+                "__all__ = ['ConsumerProtocols', 'p']\n"
+            ),
+            consumer / "_models" / "__init__.py": "",
+            consumer_root / "tests" / "__init__.py": "",
+        }
+        for path, source in sources.items():
+            u.Cli.ensure_dir(path.parent).unwrap()
+            path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with u.Infra.facade_source_project(supplier_root) as binding:
+            projected = u.Infra.protocol_model_sources_from_source(
+                supplier_root, binding[0], package_name="supplier_pkg"
+            ).unwrap()
+        for relative, source in projected.items():
+            u.Cli.ensure_dir((supplier_root / relative).parent).unwrap()
+            (supplier_root / relative).write_text(source, encoding=c.DEFAULT_ENCODING)
+        monkeypatch.syspath_prepend(str(supplier.parent))
+        with u.Infra.facade_source_project(consumer_root) as binding:
+            records = u.Infra.model_protocol_declarations(consumer_root, binding[0])
+        identities = tuple(record[0] for record in records)
+        tm.that(tuple(i for i in identities if i.startswith("tests.")), empty=True)
+        tm.that(
+            tuple(i for i in identities if i.startswith("supplier_pkg.")),
+            empty=False,
+        )
