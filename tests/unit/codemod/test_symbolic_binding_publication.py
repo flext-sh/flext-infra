@@ -36,6 +36,7 @@ class TestsFlextInfraSymbolicBindingPublication:
         tests = tmp_path / "tests"
         (tests / "unit" / "codegen").mkdir(parents=True)
         (tests / "__init__.py").write_text(
+            "from flext_infra import c, r\n"
             "from tests.utilities import TestsFlextInfraUtilities as u\n",
             encoding="utf-8",
         )
@@ -46,6 +47,7 @@ class TestsFlextInfraSymbolicBindingPublication:
             "            value = 'owned'\n",
             encoding="utf-8",
         )
+        u.Tests.initialize_git_repo(tmp_path)
         return tmp_path
 
     @staticmethod
