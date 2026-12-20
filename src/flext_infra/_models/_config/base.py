@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from flext_infra._models._config import (
     FlextInfraModelsConfigArtifact,
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
@@ -31,7 +30,6 @@ class FlextInfraModelsConfig(
     FlextInfraModelsConfigScaffold,
     FlextInfraModelsConfigStatic,
     FlextInfraModelsConfigMake,
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigTemplates,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigWorkspace,

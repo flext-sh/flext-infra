@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum, unique
 from types import MappingProxyType
-from typing import ClassVar, Literal
+from typing import ClassVar
 
 from flext_core import c
 
@@ -112,51 +112,7 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
         SUBMODULE = "submodule"
         INDEPENDENT = "independent"
 
-    BEADS_CONFIG_FILENAME: ClassVar[str] = "beads.yaml"
     BEADS_DIRNAME: ClassVar[str] = ".beads"
-    BEADS_DIRECTORY_MODE: ClassVar[int] = 0o700
-    BEADS_LOCAL_VERSION_FILENAME: ClassVar[str] = ".local_version"
-    BEADS_LAST_TOUCHED_FILENAME: ClassVar[str] = "last-touched"
-    BEADS_RUNTIME_ENTRY_NAMES: ClassVar[frozenset[str]] = frozenset({
-        # Provenance: bd's own `.beads/.gitignore`. These are the live Dolt
-        # server and daemon runtime entries bd writes beside the ledger: they
-        # are projections of ledger truth, never composed output, so the
-        # composed-project verify must tolerate them exactly as it tolerates
-        # the passive `issues.jsonl`/`interactions.jsonl` exports.
-        "dolt",
-        "embeddeddolt",
-        "proxieddb",
-        "bd.sock",
-        "bd.sock.startlock",
-        "sync-state.json",
-        "push-state.json",
-        "daemon.lock",
-        "daemon.log",
-        "daemon.pid",
-        "ephemeral.sqlite3",
-        "ephemeral.sqlite3-journal",
-        "ephemeral.sqlite3-shm",
-        "ephemeral.sqlite3-wal",
-        "dolt-server.activity",
-        "dolt-server-config.yaml",
-        "dolt-server.lock",
-        "dolt-server.log",
-        "dolt-server.pid",
-        "dolt-server.port",
-        "dolt-pprof",
-        "proxied_server_client_info.json",
-        ".env",
-        ".exclusive-lock",
-        ".sync.lock",
-        # The bd client serializes every gate transaction through this marker
-        # beside the ledger (measured: a members' gen failed composition on a
-        # hours-stale zero-byte `dolt.gate.lock` whose holder had died). Same
-        # class as `.exclusive-lock`/`.sync.lock`: a projection of ledger
-        # operation, never composed output.
-        "dolt.gate.lock",
-    })
-    "bd-owned Dolt/daemon runtime entries the composed-project verify tolerates."
-    BEADS_CONFIG_VERSION: ClassVar[Literal[1]] = 1
     CONFORM_NAMESPACE_TABLE: ClassVar[tuple[str, ...]] = (
         "tool",
         "flext",

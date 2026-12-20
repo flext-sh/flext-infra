@@ -392,9 +392,11 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
         return (
             FlextInfraValidateFreshImport._probe_prelude()
+            + "_pre_discovery = {}\n"
             + imports
             + FlextInfraValidateFreshImport._probe_owners()
             + origin_code
+            + c.Infra.FRESH_IMPORT_EAGER_VERDICT_CODE
             + resolutions
         )
 

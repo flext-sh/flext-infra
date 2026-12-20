@@ -133,6 +133,25 @@ class FlextInfraProtocolsGateAdmission:
             ...
 
     @runtime_checkable
+    class GateWaitSample(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def eligible(self) -> bool:
+            """Whether this ticket may take a slot."""
+            ...
+
+        @property
+        def hot(self) -> str | None:
+            """Host pressure above the ceiling when sampled."""
+            ...
+
+        @property
+        def state(self) -> t.NonEmptyStr:
+            """Rendered queue state for diagnostics."""
+            ...
+
+    @runtime_checkable
     class HostPressureSnapshot(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 

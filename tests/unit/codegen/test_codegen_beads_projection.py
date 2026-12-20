@@ -1,4 +1,4 @@
-"""Projection-only contract for repository-owned Beads configuration.
+"""Conform projects nothing for Beads or Gas City; activation stays neutral.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,9 +12,8 @@ import pytest
 
 import flext_infra
 from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, t, tm, u
+from tests import c, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -78,6 +77,76 @@ def governed_beads_project(
 class TestsFlextInfraCodegenBeadsProjection:
     """Keep codegen on its declarative projection boundary."""
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_conform_leaves_beads_and_gas_city_state_untouched(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """flext-infra never projects a Beads or Gas City artifact.
+
+        Operator order of 2026-12-17: Beads and Gas City projections belong to
+        ai-hub only. A Gas City rig's committed ledger files must survive
+        conform byte for byte, and the catalogue declares no destination under
+        ``.beads`` nor the retired identity and policy-script projections.
+        """
+        root = self._project(
+            tmp_path / "project",
+            database="project_database",
+            issue_prefix="project-prefix",
+        )
+        committed = {
+            ".beads/config.yaml": (
+                'issue_prefix: "algar"\n'
+                'issue-prefix: "algar"\n'
+                "dolt.auto-start: false\n"
+                'gc.endpoint_origin: "inherited_city"\n'
+                'gc.endpoint_status: "verified"\n'
+                'dolt.mode: "server"\n'
+                "dolt:\n"
+                "  disable-event-flush: true\n"
+                'types.custom: "stalled-bead-episode"\n'
+            ),
+            ".beads/metadata.json": '{"backend":"dolt","dolt_database":"algar"}\n',
+            "config/beads.yaml": "version: 1\nworkspace: algar\n",
+        }
+        for relative, text in committed.items():
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / relative).write_text(text, encoding="utf-8")
+        retired = {
+            "config/beads.yaml",
+            ".github/scripts/check-beads-policy.sh",
+        }
+
+        plan = u.Tests.governed_project_plan(root)
+
+        touched = sorted(
+            relative.as_posix()
+            for relative in (
+                item.path.relative_to(root) if item.path.is_absolute() else item.path
+                for item in plan.files
+            )
+            if relative.parts[:1] == (".beads",) or relative.as_posix() in retired
+        )
+        tm.that(touched, eq=[])
+        declared = {
+            entry.destination
+            for entry in tm.ok(u.Infra.load_codegen_inputs(root)).spec.templates.entries
+        }
+        tm.that(
+            sorted(
+                path
+                for path in declared
+                if path.startswith(".beads/") or path in retired
+            ),
+            eq=[],
+        )
+        for relative, text in committed.items():
+            tm.that(
+                (root / relative).read_text(encoding="utf-8"),
+                eq=text,
+                msg=relative,
+            )
+
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "distribution",
@@ -130,7 +199,7 @@ class TestsFlextInfraCodegenBeadsProjection:
 
     @staticmethod
     def _standalone_governed_plan(root: Path) -> p.Infra.CodegenPlan:
-        """Plan a standalone fixture with city participation disabled.
+        """Plan a standalone governed fixture.
 
         Returns:
             The governed codegen plan for the standalone project.
@@ -143,12 +212,6 @@ class TestsFlextInfraCodegenBeadsProjection:
                 workspace="fixture-workspace",
                 database="project_database",
                 issue_prefix="project-prefix",
-            ),
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {"Infra": {"codegen": {"repository": {"gascity_enabled": False}}}},
             ),
         )
         return u.Tests.governed_project_plan(root)
@@ -167,87 +230,12 @@ class TestsFlextInfraCodegenBeadsProjection:
             None,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "prefix", [None, ("tracker-wrapper", "read", "beads")]
-    )
-    def test_ownership_policy_roundtrips_through_repository_identity(
-        self,
-        tmp_path: Path,
-        prefix: t.StrTuple | None,
-    ) -> None:
-        """Project the selected command without assuming a particular backend."""
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-            custom_issue_types=("triage",),
-        )
-        identity = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(root))
-        if prefix is not None:
-            tm.ok(
-                u.Cli.yaml_dump(
-                    root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                    {
-                        "Infra": {
-                            "codegen": {
-                                "toolchain": {
-                                    "beads": {"ownership_command_prefix": list(prefix)},
-                                },
-                            },
-                        },
-                    },
-                ),
-            )
-        policy = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain.beads
-        rendered = tm.not_none(
-            u.Tests.planned_text(
-                u.Tests.governed_project_plan(root),
-                "config/beads.yaml",
-            ),
-        )
-        (root / "config" / "beads.yaml").write_text(rendered, encoding="utf-8")
-
-        observed = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(root))
-
-        tm.that(observed.ownership_command_prefix, eq=policy.ownership_command_prefix)
-        tm.that(observed.custom_issue_types, eq=identity.custom_issue_types)
-        tm.that(observed.workspace, eq=identity.workspace)
-        tm.that(observed.database, eq=identity.database)
-        tm.that(observed.issue_prefix, eq=identity.issue_prefix)
-        if prefix is not None:
-            tm.that(observed.ownership_command_prefix, eq=prefix)
-        cwd = tm.not_none(observed.ownership_command_cwd)
-        tm.fail(cwd.is_absolute())
-        tm.that((root / cwd).resolve(), eq=root.resolve())
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "prefix", [None, (), ("",)]
-    )
-    def test_ownership_policy_requires_a_nonempty_command(
-        prefix: t.StrTuple | None,
-    ) -> None:
-        """Missing or empty selected policy never becomes a default backend."""
-        policy = config.Infra.codegen.toolchain.beads
-        payload = policy.model_dump(round_trip=True)
-        if prefix is None:
-            del payload["ownership_command_prefix"]
-        else:
-            payload["ownership_command_prefix"] = prefix
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="ownership_command_prefix"
-        ):
-            type(policy).model_validate(payload)
-
     @staticmethod
     def _project(
         root: Path,
         *,
         database: str,
         issue_prefix: str,
-        custom_issue_types: t.StrTuple = (),
     ) -> Path:
         u.Tests.WorktreeFixture.initialize_governed_project(
             root,
@@ -257,155 +245,36 @@ class TestsFlextInfraCodegenBeadsProjection:
                 database=database,
                 issue_prefix=issue_prefix,
             ),
-            custom_issue_types=custom_issue_types,
         )
         return root
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_local_identity_renders_declarative_beads_routing(
+    def test_mise_manifest_declares_exactly_the_native_tools(
         self,
         tmp_path: Path,
     ) -> None:
-        """Test local identity renders declarative beads routing."""
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-        )
+        """The managed Mise manifest pins exactly the declared tools, never bd.
 
-        plan = u.Tests.governed_project_plan(root)
-        rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
-        rendered_metadata = u.Tests.planned_text(plan, c.Infra.BEADS_METADATA_RELPATH)
-
-        if rendered_config is None:
-            pytest.fail("local identity must produce the declarative Beads config")
-        # `issue_prefix` is the key bd itself resolves (`bd config get
-        # issue_prefix`); a hyphen-only prefix reads as unset, so bd appended its
-        # own key on first write.
-        beads = config.Infra.codegen.toolchain.beads
-        parsed = tm.ok(u.Cli.yaml_parse(rendered_config))
-        tm.that(parsed["issue_prefix"], eq="project-prefix")
-        tm.that(parsed["export.auto"], eq=beads.export_auto)
-        tm.that(parsed["backup.enabled"], eq=beads.backup_enabled)
-        tm.that(rendered_config, has="types.custom:")
-        # Gas City is opt-in only (operator order 2026-12-12): a repository
-        # that declares no participation resolves the model default, and the
-        # projection presumes no city endpoint; bd owns its local Dolt server.
-        tm.that(
-            m.Infra.RepositoryDeltaSpec.model_fields["gascity_enabled"].default,
-            eq=False,
-        )
-        declared = tm.ok(u.Infra.load_codegen_inputs(root)).spec.repository
-        tm.fail(declared.gascity_enabled)
-        for city_key in (
-            "issue-prefix",
-            "dolt.auto-start",
-            "gc.endpoint_origin",
-            "gc.endpoint_status",
-            "dolt.mode",
-            "dolt",
-        ):
-            tm.fail(city_key in parsed, msg=city_key)
-        if rendered_metadata is None:
-            pytest.fail("local identity must produce the declarative Beads marker")
-        metadata = u.Tests.json_payload(rendered_metadata)
-        tm.that(metadata["backend"], eq="dolt")
-        tm.that(metadata["database"], eq="dolt")
-        tm.that(metadata["dolt_database"], eq="project_database")
-        tm.that(
-            metadata["dolt_mode"],
-            eq=config.Infra.codegen.toolchain.beads.dolt_mode,
-        )
-        # A fresh checkout has no checkout-owned identity.toml. Conform owns
-        # the portable routing marker but never mints the ledger identity.
-        tm.fail("project_id" in metadata)
-        tm.that(set(metadata), eq={"backend", "database", "dolt_mode", "dolt_database"})
-        # gc writes this marker as a sorted-key JSON object; the projection uses
-        # the same order so gc's first write after adoption is byte-identical.
-        tm.that(list(metadata), eq=sorted(metadata))
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_gascity_opt_in_renders_city_endpoint_mirror(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Only an explicit opt-in renders the Gas City endpoint mirror.
-
-        gc rewrites a managed rig's config into exactly this key set on every
-        adopt and start, so an opted-in projection carries the same keys and a
-        gc pass changes nothing.
+        bd and gc are AI Hub runtime components (operator order 2026-12-17,
+        ai-hub#2734); flext-infra never projects them.
         """
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {"Infra": {"codegen": {"repository": {"gascity_enabled": True}}}},
-            ),
-        )
-        inputs = tm.ok(u.Infra.load_codegen_inputs(root))
-        tm.ok(inputs.spec.repository.gascity_enabled)
-        beads = inputs.spec.toolchain.beads
-
-        rendered_config = u.Tests.planned_text(
-            u.Tests.governed_project_plan(root),
-            c.Infra.BEADS_CONFIG_RELPATH,
-        )
-
-        if rendered_config is None:
-            pytest.fail("an opted-in identity must produce the Beads config")
-        parsed = tm.ok(u.Cli.yaml_parse(rendered_config))
-        tm.that(parsed["issue_prefix"], eq="project-prefix")
-        tm.that(parsed["issue-prefix"], eq="project-prefix")
-        tm.that(parsed["dolt.auto-start"], eq=False)
-        tm.that(parsed["gc.endpoint_origin"], eq=beads.endpoint_origin)
-        tm.that(parsed["gc.endpoint_status"], eq=beads.endpoint_status)
-        tm.that(parsed["dolt.mode"], eq=beads.dolt_mode)
-        tm.that(
-            parsed["dolt"],
-            eq={"disable-event-flush": beads.dolt_disable_event_flush},
-        )
-        tm.fail("dolt.disable-event-flush" in parsed)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_gascity_disabled_renders_standalone_beads_config(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """A disabled city never moves runtime ownership into generated config."""
         root = tmp_path / "project"
         plan = self._standalone_governed_plan(root)
-        rendered_config = u.Tests.planned_text(plan, c.Infra.BEADS_CONFIG_RELPATH)
         rendered_mise = u.Tests.planned_text(plan, ".mise.toml")
 
-        if rendered_config is None:
-            pytest.fail("standalone identity must produce the declarative Beads config")
-        tm.that(rendered_config, has='issue_prefix: "project-prefix"')
-        tm.that(rendered_config, lacks="issue-prefix:")
-        tm.that(rendered_config, lacks="dolt.auto-start:")
-        # The mode mirror and the event-flush switch are read only by gc; a
-        # standalone ledger carries neither (bd takes the flush switch from its
-        # environment and the mode from metadata.json).
-        tm.that(rendered_config, lacks="dolt.mode:")
-        tm.that(rendered_config, lacks="disable-event-flush")
-        tm.that(rendered_config, lacks="gc.endpoint_origin")
-        tm.that(rendered_config, lacks="gc.endpoint_status")
-        tm.that(rendered_config, lacks="Gas City contract")
         if rendered_mise is None:
             pytest.fail("standalone identity must produce the managed Mise manifest")
-        # City participation changes routing, not the declared native tools.
         toolchain = tm.ok(u.Infra.load_codegen_inputs(root)).spec.toolchain
         declared_tools = {
             "python",
             toolchain.mise_selector,
             *(entry.selector or entry.name for entry in toolchain.tools),
         }
+        rendered_tools = set(u.Tests.toml_table_at(rendered_mise, "tools"))
+        tm.that(rendered_tools, eq=declared_tools)
         tm.that(
-            set(u.Tests.toml_table_at(rendered_mise, "tools")),
-            eq=declared_tools,
+            {tool for tool in rendered_tools if "beads" in tool or "gascity" in tool},
+            eq=set(),
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -461,7 +330,7 @@ class TestsFlextInfraCodegenBeadsProjection:
         if rendered_envrc is None:
             pytest.fail("standalone identity must produce the managed .envrc")
         frozen = rendered_envrc.index("readonly MISE_DATA_DIR mise_data_root\n")
-        reader = rendered_envrc.index('\nRUNTIME_ROOT="$(')
+        reader = rendered_envrc.index('\n  RUNTIME_ROOT="$(')
         local = rendered_envrc.index(
             'source_env_if_exists "${PROJECT_ROOT}/.envrc.local"'
         )
@@ -553,127 +422,3 @@ class TestsFlextInfraCodegenBeadsProjection:
         if entry is None:
             pytest.fail("residue-only .envrc.local must be planned for removal")
         tm.that(entry.desired_content, none=True)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "gascity_enabled", [True, False]
-    )
-    def test_envrc_is_storage_neutral_in_both_workspace_modes(
-        self,
-        tmp_path: Path,
-        *,
-        gascity_enabled: bool,
-    ) -> None:
-        """Workspace association never changes the storage-neutral activation."""
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / "config" / c.Infra.CODEGEN_CONFIG_FILENAME,
-                {
-                    "Infra": {
-                        "codegen": {"repository": {"gascity_enabled": gascity_enabled}},
-                    },
-                },
-            ),
-        )
-
-        rendered_envrc = u.Tests.planned_text(
-            u.Tests.governed_project_plan(root),
-            ".envrc",
-        )
-
-        if rendered_envrc is None:
-            pytest.fail("a governed identity must produce the managed .envrc")
-        tm.that(rendered_envrc, lacks="AGENTS_GAS_CITY_ROOT")
-        tm.that(rendered_envrc, lacks="BEADS_DOLT_")
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_metadata_projection_preserves_a_minted_ledger_identity(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Regenerating must not strip the checkout's own ledger identity.
-
-        Rendering the marker without `project_id` stripped the key on every
-        generation run, and Beads then minted a fresh identity on next access —
-        rig `gmn` lost 2b1a0582-… that way (commit 3e7ba1e).
-        """
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-        )
-        minted = "e9a551fc-a6f8-4e0e-a961-2505f49bc8a3"
-        identity = root / ".beads" / "identity.toml"
-        identity.parent.mkdir(parents=True, exist_ok=True)
-        identity.write_text(f'[project]\nid = "{minted}"\n')
-        (root / c.Infra.BEADS_METADATA_RELPATH).write_text(
-            '{"backend":"dolt"}\n',
-            encoding="utf-8",
-        )
-
-        rendered = u.Tests.planned_text(
-            u.Tests.governed_project_plan(root),
-            c.Infra.BEADS_METADATA_RELPATH,
-        )
-        if rendered is None:
-            pytest.fail("local identity must produce the Beads marker")
-        metadata = u.Tests.json_payload(rendered)
-        tm.that(metadata["project_id"], eq=minted)
-        tm.that(
-            set(metadata),
-            eq={"database", "backend", "dolt_mode", "dolt_database", "project_id"},
-        )
-        tm.that(list(metadata), eq=sorted(metadata))
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_projection_preserves_the_manual_identity_input(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Test projection preserves the manual identity input."""
-        root = self._project(
-            tmp_path / "project",
-            database="project_database",
-            issue_prefix="project-prefix",
-        )
-        identity = root / "config" / "beads.yaml"
-        before = identity.read_bytes()
-
-        _ = u.Tests.governed_project_plan(root)
-
-        tm.that(identity.read_bytes(), eq=before)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_beads_gate_lock_is_tolerated_runtime_state(tmp_path: Path) -> None:
-        """The bd gate serialization marker never fails composed verification.
-
-        The bd client writes ``dolt.gate.lock`` beside the ledger on every gate
-        transaction — the same projection class as ``.exclusive-lock`` and
-        ``.sync.lock``. A composed project whose member holds one (live or left
-        by a dead holder) must still verify; an actual stranger file must not.
-        """
-        route = tmp_path / c.Infra.BEADS_DIRNAME
-        route.mkdir(mode=0o700)
-        (route / Path(c.Infra.BEADS_CONFIG_RELPATH).name).write_text(
-            "{}\n",
-            encoding="utf-8",
-        )
-        (route / "dolt.gate.lock").write_text("", encoding="utf-8")
-
-        state = FlextInfraCodegenConform.beads_route_state(tmp_path)
-
-        tm.fail(state.failure)
-        tm.ok(state.value)
-
-        (route / "stranger.txt").write_text("unexpected\n", encoding="utf-8")
-
-        broken = FlextInfraCodegenConform.beads_route_state(tmp_path)
-
-        tm.ok(broken.failure)
-        tm.ok(broken.error is not None and "stranger.txt" in broken.error)

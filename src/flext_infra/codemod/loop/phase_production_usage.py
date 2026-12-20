@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from time import perf_counter
@@ -69,7 +69,7 @@ class FlextInfraCodemodLoopPhaseProductionUsage:
     _orphans: set[Path]
 
     def __init__(self, consumer_roots: tuple[Path, ...] = ()) -> None:
-        """Bind external roots shared by successive plans."""
+        """Bind the consumer roots whose reads decide fixture orphans."""
         self._consumer_roots = consumer_roots
 
     def plan(
@@ -286,8 +286,7 @@ class _ProductionUsageAnalysis:
             name,
             binding,
             imports=True,
-            in_hierarchy=True,
-            include_unsure=True,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=True, unsure=True),
         )
         for source in self._external[name]:
             if source not in self._consumers:
@@ -364,25 +363,31 @@ class _ProductionUsageAnalysis:
         """Identify complete removable test units in the native module."""
         native = self._module(path)
         module = native.get_ast()
-        if self._is_fixture_module(path, module):
+        fixture_module = (
+            path.parent.name == "fixtures"
+            and not path.stem.startswith(("test", "__"))
+            and path.stem != "conftest"
+            and path not in self._entrypoints
+        )
+        if (
+            fixture_module
+            and any(isinstance(node, ast.TypeAlias) for node in ast.walk(module))
+            and all(self._fixture_declaration(node) for node in module.body)
+        ):
             names = native.get_source_binding_index().direct_definition_names()
             self._fixtures[path] = {path.stem, *names}
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
         for owner in (module, *self._suites[path]):
             for node in owner.body:
-                name = (
-                    _utilities.FlextInfraUtilitiesRefactorCensus.retirable_test_target(
-                        node
-                    )
-                )
+                census = _utilities.FlextInfraUtilitiesRefactorCensus
+                name = census.retirable_test_target(node)
                 if (
                     name
                     and node.end_lineno
                     and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                 ):
-                    first, _ = _rope.FlextInfraUtilitiesRopeHelpers.statement_line_span(
-                        node
-                    )
+                    helpers = _rope.FlextInfraUtilitiesRopeHelpers
+                    first, _ = helpers.statement_line_span(node)
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (first, node.end_lineno, name)
@@ -420,11 +425,8 @@ class _ProductionUsageAnalysis:
             for node in owner.body
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
-        order = (
-            cls.get_consistent_mro()
-            if isinstance(cls, p.Infra.RopeSourceClass)
-            else None
-        )
+        source_class = isinstance(cls, p.Infra.RopeSourceClass)
+        order = cls.get_consistent_mro() if source_class else None
         if not order or len(order) == 1:
             self._contracts.update(methods)
             return False
@@ -434,11 +436,12 @@ class _ProductionUsageAnalysis:
                 return False
             declaration = base.get_ast()
             inherited = base.get_scope().get_defined_names()
-            if (
+            dispatch = (
                 declaration.decorator_list
                 or declaration.keywords
                 or "__init_subclass__" in inherited
-            ):
+            )
+            if dispatch:
                 self._contracts.update(methods)
                 return False
             self._contracts.update(methods.intersection(inherited))
@@ -449,7 +452,7 @@ class _ProductionUsageAnalysis:
         """Collect structural interface and dynamic dispatch names in a Rope module.
 
         Returns:
-            Names reserved by contracts and command dispatch.
+            Every structural and dynamically dispatched contract name.
 
         """
         contracts: set[str] = set()
@@ -622,14 +625,8 @@ class _ProductionUsageAnalysis:
         """Build dependency edges from native scope identities."""
         path, _ = key
         name, offset, _ = self._definitions[key]
-        if name in self._contracts or name in self._registrations:
-            self._unknown.add(key)
-            return
         hits = self._references(path, name, offset)
-        if not hits or any(hit.unsure for hit in hits):
-            self._unknown.add(key)
-            return
-        if self._external_reference(path, name, offset):
+        if self._opaque(key, hits):
             self._unknown.add(key)
             return
         for caller, position in self._dispatch.get(name, ()):
@@ -652,6 +649,25 @@ class _ProductionUsageAnalysis:
                 return
         if key not in self._public and len(local) > 1 and owner is not None:
             self._record_local(key, owner, local)
+
+    def _opaque(
+        self, key: tuple[Path, int], hits: Sequence[p.Infra.RopeLocation]
+    ) -> bool:
+        """Whether every reference of the definition is externally owned.
+
+        Returns:
+            True when the definition is not a live production root.
+
+        """
+        path, _ = key
+        name, offset, _ = self._definitions[key]
+        if name in self._contracts or name in self._registrations:
+            return True
+        return (
+            not hits
+            or any(hit.unsure for hit in hits)
+            or self._external_reference(path, name, offset)
+        )
 
     def _classify_hit(
         self,
@@ -838,8 +854,7 @@ class _ProductionUsageAnalysis:
             resource,
             offset,
             resources=resources,
-            in_hierarchy=True,
-            unsure=True,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=True, unsure=True),
         )
         if not any(hit.resource == resource and hit.offset == offset for hit in hits):
             return ()
