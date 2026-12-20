@@ -121,7 +121,8 @@ class FlextInfraUtilitiesDocsBuild:
 
         """
         reported = (
-            u.Cli.run((c.Infra.GIT, "--version"), m.Cli.RunRequest(cwd=cwd))
+            u.Cli
+            .run((c.Infra.GIT, "--version"), m.Cli.RunRequest(cwd=cwd))
             .map(lambda output: output.stdout.strip())
             .unwrap()
         )

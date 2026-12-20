@@ -831,18 +831,6 @@ class FlextInfraModelsCensus:
                 ),
             ),
         ] = 0
-        duplicate_cure_files: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Files rewritten by the applied duplicate cure"),
-        ] = 0
-        duplicate_cure_copies: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Duplicate copies the applied duplicate cure deleted"),
-        ] = 0
-        duplicate_cure_bindings: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Consumer imports the applied duplicate cure rebound"),
-        ] = 0
         projects: tuple[
             FlextInfraModelsCensus.ProjectReport,
             ...,
@@ -864,13 +852,6 @@ class FlextInfraModelsCensus:
         ] = m.Field(
             default_factory=tuple,
             description="Cross-project duplicate groups",
-        )
-        duplicate_cure_plans: tuple[
-            FlextInfraModelsCensus.DuplicateCurePlan,
-            ...,
-        ] = m.Field(
-            default_factory=tuple,
-            description="Manual assisted-cure plans for structural duplicates",
         )
         unused_count: Annotated[
             t.NonNegativeInt,

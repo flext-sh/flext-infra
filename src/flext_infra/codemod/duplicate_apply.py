@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, MutableSet, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from flext_infra import c, m, p, r, u
 from flext_infra.check import FlextInfraWorkspaceChecker
@@ -43,7 +43,7 @@ class FlextInfraCodemodDuplicateApply(
     byte-identical and the failure loud.
     """
 
-    name: str = "duplicate-apply"
+    name: ClassVar[str] = "duplicate-apply"
 
     # ---------------------------------------------------------------- surface
 
@@ -1014,7 +1014,13 @@ class FlextInfraCodemodDuplicateApply(
                 The resulting ``p.Result[bool]``.
 
             """
-            residue = cls._published_residue(rope_project, edits, deletions)
+            residue = cls._published_residue(
+                rope_project,
+                edits,
+                deletions,
+                source_root=root,
+                published_root=published_root,
+            )
             if residue is not None:
                 return r[bool].fail(residue)
             return FlextInfraWorkspaceChecker(
@@ -1068,22 +1074,34 @@ class FlextInfraCodemodDuplicateApply(
         project: p.Infra.RopeProject,
         edits: Sequence[p.Infra.SemanticMigrationEdit],
         deletions: Sequence[p.Infra.DuplicateDeletion],
+        *,
+        source_root: Path,
+        published_root: Path,
     ) -> str | None:
         """Return the first planned rewrite the published sources contradict.
+
+        The publication validates a previewed candidate tree before any live
+        file changes, so every planned path is read at its place under
+        ``published_root``.
 
         Returns:
             The residue description, or ``None`` when the published bytes
             carry every planned deletion and rebind.
 
         """
+        base = source_root.resolve()
         for deletion in deletions:
-            published = Path(deletion.path).read_text(encoding=c.DEFAULT_ENCODING)
+            published = (
+                published_root / Path(deletion.path).resolve().relative_to(base)
+            ).read_text(encoding=c.DEFAULT_ENCODING)
             module = u.Infra.build_string_module(project, published)
             scope = module.get_scope()
             if deletion.name in scope.get_defined_names():
                 return f"published source still defines the copy: {deletion.path}"
         for edit in edits:
-            published = Path(edit.file_path).read_text(encoding=c.DEFAULT_ENCODING)
+            published = (
+                published_root / Path(edit.file_path).resolve().relative_to(base)
+            ).read_text(encoding=c.DEFAULT_ENCODING)
             if published != edit.updated_source and not cls._normalized_equal(
                 published,
                 edit.updated_source,

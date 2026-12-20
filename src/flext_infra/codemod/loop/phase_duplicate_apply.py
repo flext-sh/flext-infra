@@ -57,6 +57,10 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                 "\n".join(plan.reason for plan in outcome.value.plans),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
+        if outcome.value.edits:
+            # The cure published new sources; the caller's workspace must see
+            # them before it plans again, as the mod loop does after publishing.
+            rope_workspace.refresh()
         return r[bool].ok(value=bool(outcome.value.edits))
 
     @staticmethod
