@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- perf(codemod): look up literal returns by value, not per constant scan (#3390)
 - fix(mod): publish the duplicate cure and verify it on the previewed tree (#3389)
 - test(check): cover CI failing on a stale projection (#3387)
 - fix(protocols): project only supplier packages this project imports (#3388)
