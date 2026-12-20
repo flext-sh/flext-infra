@@ -246,23 +246,16 @@ class FlextInfraUtilitiesRopeModulePatch:
         return frozenset(bodies)
 
     @classmethod
-    def strip_type_checking_scaffold(
-        cls, module: p.Infra.RopeSourceModule
-    ) -> p.Result[str]:
-        """Retire empty typing guards through native semantic restructuring.
+    def _retire_empty_typing_guards(
+        cls, module: p.Infra.RopeSourceModule, resource: p.Infra.RopeResource
+    ) -> str:
+        """Remove ``TYPE_CHECKING`` branches whose whole body is empty.
 
         Returns:
-            The native candidate text on the existing typed result boundary.
-
-        Raises:
-            ValueError: If typing scaffold has no source resource.
+            The module text without its empty typing guards.
 
         """
         project = module.pycore.project
-        resource = module.get_resource()
-        if resource is None:
-            msg = "typing scaffold has no source resource"
-            raise ValueError(msg)
         source = module.source_code
         for statement in ("pass", "..."):
             # Rope evaluates every branch condition before it compares the
@@ -281,6 +274,27 @@ class FlextInfraUtilitiesRopeModulePatch:
                     ),
                 )
                 source = cls._changed_source(candidate, changes)
+        return source
+
+    @classmethod
+    def strip_type_checking_scaffold(
+        cls, module: p.Infra.RopeSourceModule
+    ) -> p.Result[str]:
+        """Retire empty typing guards through native semantic restructuring.
+
+        Returns:
+            The native candidate text on the existing typed result boundary.
+
+        Raises:
+            ValueError: If typing scaffold has no source resource.
+
+        """
+        project = module.pycore.project
+        resource = module.get_resource()
+        if resource is None:
+            msg = "typing scaffold has no source resource"
+            raise ValueError(msg)
+        source = cls._retire_empty_typing_guards(module, resource)
         if not any(
             layout.module_name == "typing"
             or (
