@@ -656,7 +656,7 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         directory: str,
         stem: str,
     ) -> None:
-        """Executable roots preserve behavior; tests reject module execution guards."""
+        """Every root keeps its entry point's runtime behavior, the test tier too."""
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="sample-engine",
@@ -680,16 +680,6 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         )
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(), cwd=root)
 
-        if directory == "tests":
-            with infra.rope_workspace(root) as rope:
-                planned = u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                    rope_workspace=rope,
-                    sources={module: source},
-                )
-            tm.fail(planned, has="unsupported module statements: If")
-            tm.that(module.read_text(), eq=source)
-            return
         updated, residue = self._plan(root, {module: source})
 
         nested = updated[module.resolve()]
