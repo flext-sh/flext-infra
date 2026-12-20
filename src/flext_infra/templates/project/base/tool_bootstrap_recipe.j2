@@ -227,7 +227,9 @@ $(call TOML_LOCK_PREFLIGHT,{{ reader }},{{ lock_path }})
 $(call MISE_LOCK_CONVERGE,{{ mise }},{{ lock_root }})
 {%- endmacro %}
 
-{#- Resolve once per byte-identical manifest within this upgrade. -#}
+{#- Resolve once per byte-identical manifest within this upgrade. A member whose
+    manifest differs is read by the same reader, which trusts exactly that
+    manifest first, as it does this checkout's. -#}
 {% macro mise_lock_publish(mise, project_root, mise_config_filename, mise_lock_filename) -%}
 set -f; \
 	$(GOVERNED_CHECKOUTS); \
@@ -251,6 +253,7 @@ set -f; \
 			fi; \
 		else \
 			printf 'upg: %s: resolving distinct Mise manifest\n' "$$member"; \
+			"{{ mise }}" trust "$$member/{{ mise_config_filename }}"; \
 			{{ mise_lock_changed(mise, '"$$member"') }} \
 			resolved="$$resolved $$checkout"; \
 		fi; \
