@@ -1127,9 +1127,7 @@ _builtin_setup_submodules:
 			continue; \
 		fi; \
 		kept="$${kept} $${path}"; \
-		prepared=$$(git -C "$${root}" ls-files -s -- "$${path}" | cut -d' ' -f2); \
-		head=$$(git -C "$${member}" rev-parse HEAD); \
-		if [ "$${head}" != "$${prepared}" ] && [ -n "$$(git -C "$${member}" status --porcelain -- . ":(exclude)mise.lock" ":(exclude)uv.lock")" ]; then \
+		if [ -n "$$(git -C "$${member}" status --porcelain -- . ":(exclude)mise.lock" ":(exclude)uv.lock")" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
