@@ -60,12 +60,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
                 "version: 1\n",
             ),
         )
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                member / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH,
-                '{"findings": 7}\n',
-            ),
-        )
         u.Tests.commit_git_changes(member, "commit published facts")
         u.Tests.checkout_integration(member)
         tm.ok(
@@ -187,7 +181,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(member_row.unmerged_branches, eq=1)
         tm.that(member_row.lint_findings, eq=None)
         tm.that(member_row.pyrefly_findings, eq=None)
-        tm.that(member_row.codemod_findings, eq=7)
         tm.ok(member_row.agents_doc_present)
         tm.ok(member_row.skills_stamp_present)
         tm.that(
@@ -201,7 +194,6 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(consumer_row.unmerged_branches, eq=0)
         tm.that(consumer_row.lint_findings, eq=None)
         tm.that(consumer_row.pyrefly_findings, eq=None)
-        tm.that(consumer_row.codemod_findings, eq=0)
         tm.fail(consumer_row.agents_doc_present)
         tm.fail(consumer_row.skills_stamp_present)
         tm.fail(consumer_row.beads_config_present)

@@ -45,13 +45,9 @@ class TestsFlextInfraFailedInvocationProgress:
         capture = capsys.readouterr()
         console = capture.out + capture.err
         tm.that(exit_code, ne=0, msg=console)
-        tm.that(console, has="unknown text rule IDs")
+        tm.that(console, has="unknown codemod rule IDs")
         tm.that(console, lacks="mod: start")
         tm.that(sample.read_bytes(), eq=before)
-        tm.that(
-            (mod_workspace / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH).exists(),
-            eq=False,
-        )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

@@ -1276,9 +1276,10 @@ public selector. The current `config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
-as `--rule-ids` and accept declared text rule IDs only, so an unknown ID fails with
-`unknown text rule IDs: ...`. The preflight rejects unknown or ambiguous authored owners
-before queueing; generated IDs resolve in the native plan.
+as `--rule-ids` and accept declared text rule IDs or declared Rope contract IDs; an
+unknown ID fails with `unknown codemod rule IDs: ...`, and a selection mixing text rule
+IDs with Rope contract IDs is refused. The preflight rejects unknown or ambiguous
+authored owners before queueing.
 Preview and staged runtime admission must precede publication through the native
 publisher. A scoped recovery is not complete fleet validation.
 

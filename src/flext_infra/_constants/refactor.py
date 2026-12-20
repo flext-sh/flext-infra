@@ -37,12 +37,6 @@ class FlextInfraConstantsRefactor:
         INFO = "info"
         HINT = "hint"
 
-    MOD_SCAN_REPORT_RELATIVE_PATH: ClassVar[Path] = (
-        Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
-        / "refactor"
-        / "mod-findings.json"
-    )
-    "Canonical single-file evidence snapshot for the latest mod scan."
     MOD_FAILURE_MODULE_KEY: ClassVar[str] = "module_path"
     (
         "``error_data`` key a mod planner sets to attribute its failure to one"
@@ -53,7 +47,7 @@ class FlextInfraConstantsRefactor:
         "``error_data`` key the shared publisher sets when its failure follows"
         " files it already wrote; such a failure is never external drift."
     )
-    MOD_SCAN_REPORT_MODE: ClassVar[int] = 0o644
+    MOD_EVIDENCE_FILE_MODE: ClassVar[int] = 0o644
     "Canonical permission bits for structured mod evidence."
     ACCESSOR_MIGRATION_REPORT_RELATIVE_PATH: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
