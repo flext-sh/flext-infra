@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codemod): never plan differing homonyms as duplicates (#3391)
 - perf(codemod): look up literal returns by value, not per constant scan (#3390)
 - fix(mod): publish the duplicate cure and verify it on the previewed tree (#3389)
 - test(check): cover CI failing on a stale projection (#3387)
