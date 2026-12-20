@@ -310,7 +310,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
                 return reused, (*changes, *literal_changes)
 
-            with FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context():
+            with (
+                FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context(),
+                cls.literal_pattern_context(),
+            ):
                 return cls._semantic_edits(cls._editable_sources(sources), rewrite)
 
     @classmethod
