@@ -24,50 +24,17 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, config, m, p, settings
+from flext_infra import c, config, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
-    FlextInfraUtilitiesMiseBinary,
-    FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProtectedEditLinting,
+    FlextInfraUtilitiesRuntimeOwner,
 )
 from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodRules
 
 
 class FlextInfraUtilitiesCodemodNativeCascade:
     """Stage and run the native ast-grep cascade of ``make mod``."""
-
-    @staticmethod
-    def codemod_tool_resolution(name: str) -> p.Result[Path]:
-        """Resolve one declared tool from the invocation's own runtime owner.
-
-        Consumer scratch directories (staged previews, which live under the
-        primary checkout's Git directory for a linked worktree) never own the
-        invocation's runtime tools, so the owner is the runtime environment of
-        the current invocation. The runner, the cascade and the scan-cache key
-        all resolve through this one owner, so the keyed binary is the run one.
-
-        Returns:
-            The absolute managed executable, never a PATH shim, or the failure.
-
-        """
-        owner_root = FlextInfraUtilitiesProjectDiscovery.runtime_environment_dir(
-            Path.cwd(),
-            runtime_root=settings.fetch_global().Infra.runtime_root,
-        ).parent
-        return FlextInfraUtilitiesMiseBinary.managed_mise_binary(name, owner_root)
-
-    @staticmethod
-    def codemod_tool_binary(name: str) -> Path:
-        """Resolve one declared tool from the invocation's own runtime owner.
-
-        Returns:
-            The absolute managed executable, never a PATH shim.
-
-        """
-        return FlextInfraUtilitiesCodemodNativeCascade.codemod_tool_resolution(
-            name
-        ).unwrap()
 
     @staticmethod
     def codemod_native_eligible(rule: p.Infra.CodemodRule) -> bool:
@@ -366,7 +333,7 @@ class FlextInfraUtilitiesCodemodNativeCascade:
             if stage.kind == c.Infra.ModStageKind.NATIVE
         ):
             return {}
-        binary = cls.codemod_tool_binary(c.Infra.SG)
+        binary = FlextInfraUtilitiesRuntimeOwner.codemod_tool_binary(c.Infra.SG)
         with tempfile.TemporaryDirectory(prefix="mod-native-cascade-") as directory:
             preview = Path(directory)
             for relative, content in originals.items():

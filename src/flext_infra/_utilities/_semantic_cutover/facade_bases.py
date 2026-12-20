@@ -973,7 +973,10 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 qualified, request, lineage, project=native_project
             )
             if target is None and imported in utility_imports:
-                msg = f"self-facade callable owner is unresolved: {qualified}"
+                msg = (
+                    f"self-facade callable owner is unresolved: {qualified} "
+                    f"in {request.path}"
+                )
                 raise ValueError(msg)
             cls._record_obsolete_target(obsolete, imported, target)
             return target

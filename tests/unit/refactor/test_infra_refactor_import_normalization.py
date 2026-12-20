@@ -46,7 +46,7 @@ class TestsFlextInfraRefactorImportNormalization(
         before = (
             "from typing import TYPE_CHECKING\n"
             "if TYPE_CHECKING:\n"
-            "    from demo_pkg_utilities import inspect_value\n"
+            "    from demo_pkg._utilities.inspection import inspect_value\n"
         )
         normalized = tm.ok(
             u.Infra.normalize_import_source(
@@ -213,12 +213,12 @@ class TestsFlextInfraRefactorImportNormalization(
             "value = u()\n"
         )
         module.write_text(source, encoding="utf-8")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="forbidden reverse namespace import"
-        ):
+        tm.fail(
             u.Infra.normalize_import_source(
                 project_root=project, file_path=module, source=source
-            )
+            ),
+            has="forbidden reverse namespace import",
+        )
         tm.that(module.read_text(encoding="utf-8"), eq=source)
 
     @classmethod
@@ -299,7 +299,7 @@ class TestsFlextInfraRefactorImportNormalization(
             encoding="utf-8",
         )
         source = (
-            "from demo_pkg_models import DemoRecord\n\n"
+            "from demo_pkg._models import DemoRecord\n\n"
             "class Bootstrap(DemoRecord):\n    pass\n"
             if own_provider
             else "from flext_cli import m\n\n"
@@ -878,16 +878,16 @@ class TestsFlextInfraNamespaceImportNormalization(
                     ),
                     eq=None,
                 )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="namespace without an owned package init"
-            ):
+            tm.fail(
                 u.Infra.plan_import_normalization(
                     project,
                     (orphan,),
                     sources=sources,
                     declared_files=(),
                     snapshot=snapshot,
-                )
+                ),
+                has="namespace without an owned package init",
+            )
             plans = tm.ok(
                 u.Infra.plan_import_normalization(
                     project,
@@ -914,9 +914,9 @@ class TestsFlextInfraNamespaceImportNormalization(
                 ),
                 eq=(),
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="layer-zero module imports its own namespace"
-            ):
+            # Settings is no layer-zero root (operator decision 2026-11-19):
+            # it imports through the lazy package initializer like any module.
+            plans = tm.ok(
                 u.Infra.plan_import_normalization(
                     project,
                     (settings,),
@@ -926,22 +926,28 @@ class TestsFlextInfraNamespaceImportNormalization(
                     },
                     declared_files=(),
                     snapshot=snapshot,
-                )
+                ),
+            )
+            tm.that(plans, length=1)
+            tm.that(
+                tm.not_none(plans[0].desired_content).decode(c.DEFAULT_ENCODING),
+                has=f"if TYPE_CHECKING:\n    from {package} import DemoEntity\n",
+            )
         tm.that((project / namespace / c.Infra.INIT_PY).exists(), eq=False)
         tm.that(target.read_text(encoding=c.DEFAULT_ENCODING), eq=sources[target])
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("children", "moves"),
+        ("children", "outcome"),
         [
-            (("helpers",), True),
-            (("helpers", "support"), False),
-            (("_support",), False),
+            (("helpers",), "moves"),
+            (("helpers", "support"), "ambiguous"),
+            (("_support",), "unchanged"),
         ],
     )
     def test_root_import_of_child_owned_name_moves_to_the_child_package(
-        cls, tmp_path: Path, children: tuple[str, ...], *, moves: bool
+        cls, tmp_path: Path, children: tuple[str, ...], outcome: str
     ) -> None:
         """A root import of a child-owned name binds through its one public owner."""
         project, _package = cls._project(tmp_path)
@@ -957,6 +963,16 @@ class TestsFlextInfraNamespaceImportNormalization(
                 encoding=c.DEFAULT_ENCODING,
             )
         source = "from tests import DemoHelper, c\n\nvalue = (DemoHelper, c)\n"
+        if outcome == "ambiguous":
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="Ambiguous declared public import tests.DemoHelper"
+            ):
+                u.Infra.normalize_import_source(
+                    project_root=project,
+                    file_path=tests_root / "test_demo.py",
+                    source=source,
+                )
+            return
         normalized = tm.ok(
             u.Infra.normalize_import_source(
                 project_root=project,
@@ -964,7 +980,7 @@ class TestsFlextInfraNamespaceImportNormalization(
                 source=source,
             )
         )
-        if not moves:
+        if outcome == "unchanged":
             tm.that(normalized, eq=source)
             return
         tm.that(normalized, has="from tests import c\n")

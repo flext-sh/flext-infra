@@ -16,8 +16,11 @@ from pathlib import Path, PurePosixPath
 from flext_cli import u
 from packaging.utils import canonicalize_name
 
-import flext_infra
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t
+from flext_infra._utilities import (
+    FlextInfraUtilitiesBase,
+    FlextInfraUtilitiesRuntimeOwner,
+)
 from flext_infra._utilities._codemod import (
     FlextInfraUtilitiesCodemodRulesDistributions,
     FlextInfraUtilitiesCodemodScopes,
@@ -605,8 +608,8 @@ class FlextInfraUtilitiesCodemodRules(
         )
         if not bundle.is_file():
             return
-        binary = flext_infra.u.Infra.codemod_tool_binary(c.Infra.SG)
-        command = flext_infra.u.Infra.ast_grep_scan_command(
+        binary = FlextInfraUtilitiesRuntimeOwner.codemod_tool_binary(c.Infra.SG)
+        command = FlextInfraUtilitiesBase.ast_grep_scan_command(
             bundle, rule_ids=rule_ids, targets=(".",)
         )
         config_path = bundle.parent.parent
