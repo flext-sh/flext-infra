@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- perf(rope): reuse one base resolver per facade and share source inventories (#3358)
 - fix(rope): keep multiline wildcard values parseable and explicit-module syntax
   failures (#3357)
 - test(rope): compare lazy SDK exports to their supplier by object (#3356)
