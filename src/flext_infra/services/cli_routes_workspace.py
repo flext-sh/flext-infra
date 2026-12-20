@@ -221,7 +221,9 @@ class FlextInfraWorkspaceRoutes:
 
         The captured checker completes its declared global prerequisites before
         other gates. The projection verdict and documentation follow; a dirty
-        or changing tree is never a check condition. The commit hook token
+        or changing tree is never a check condition. CI converges nothing, so
+        every CI check, in either phase, also compares the projections and
+        fails when regeneration would change any byte. The commit hook token
         selects only commit-stage gates. The
         first failure stops the verb with its original status or cause. The
         verb joins the host queue first and arms the largest declared gate
@@ -255,6 +257,9 @@ class FlextInfraWorkspaceRoutes:
             make.ci.value,
             make.ci.pre_commit_value,
         }
+        # CI compares the projections it never regenerates; that read-only
+        # counterpart of convergence runs under the same declared budget.
+        projections = complete or u.Infra.env_value(make.ci.variable) == make.ci.value
         # The gate registry bounds the captured gate phase, gate by gate. A
         # complete run then composes conform and documentation phases
         # whose owners carry their own native limits, so the route must not
@@ -273,7 +278,7 @@ class FlextInfraWorkspaceRoutes:
                     (root, *(root / member.path for member in members)),
                 ),
                 grace,
-                converge=converge,
+                converge=converge or projections,
             )
         )
         # A converging check writes the workspace, so its admission gate is a
@@ -367,8 +372,25 @@ class FlextInfraWorkspaceRoutes:
             return r[bool].from_failure(status)
         if status.value:
             u.Cli.framework_exit(status.value)
-        if not complete:
+        # CI converges nothing, so in either phase it fails when regenerating a
+        # projection would change any byte; local checks have just converged.
+        if not complete and u.Infra.env_value(make.ci.variable) != make.ci.value:
             return r[bool].ok(value=True)
+        return cls._verify_outputs(root, make, complete=complete)
+
+    @staticmethod
+    def _verify_outputs(
+        root: Path,
+        make: p.Infra.MakeSpec,
+        *,
+        complete: bool,
+    ) -> p.Cli.ErasedCommandResult:
+        """Compare the projections, then audit documentation when complete.
+
+        Returns:
+            True once every verified output conforms, or the first failure.
+
+        """
         conformed = infra.codegen_conform(
             m.Infra.CodegenConformRequest(
                 root=root,
@@ -378,6 +400,8 @@ class FlextInfraWorkspaceRoutes:
         )
         if conformed.failure:
             return r[bool].from_failure(conformed)
+        if not complete:
+            return r[bool].ok(value=True)
         for service in (FlextInfraDocValidator, FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,

@@ -216,3 +216,37 @@ class TestsFlextInfraCodegenCheckActivation:
             )
         )
         tm.ok(tm.not_none(executions[0].raw_receipt).is_file())
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "provisioned_infra_checkout", ["ci-stale-projection"], indirect=True
+    )
+    def test_ci_check_fails_on_stale_projection_without_writing(
+        provisioned_infra_checkout: tuple[str, Path],
+    ) -> None:
+        """CI converges nothing, so its primary check fails on a stale projection."""
+        _, root = provisioned_infra_checkout
+        make = tm.ok(u.Infra.load_codegen_policy(root)).make
+        projection = root / c.Infra.MARKDOWN_CONFIG_FILENAME
+        stale = projection.read_bytes() + b"\n# stale projection probe\n"
+        projection.write_bytes(stale)
+        u.Tests.commit_git_changes(root, "fixture: stale generated projection")
+
+        process = tm.ok(
+            u.Tests.run_isolated_make(
+                ["--no-print-directory", c.Infra.VERB_CHECK],
+                cwd=root,
+                env={make.ci.variable: make.ci.value},
+            )
+        )
+
+        tm.that(process.outcome.timed_out, eq=False)
+        tm.fail(
+            u.Cli.process_succeeded(process.outcome),
+            msg=process.stdout + process.stderr,
+        )
+        output = process.stdout + process.stderr
+        tm.that(output, has="generated projections are stale")
+        tm.that(output, has=c.Infra.MARKDOWN_CONFIG_FILENAME)
+        tm.that(projection.read_bytes(), eq=stale)

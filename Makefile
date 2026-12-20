@@ -1401,7 +1401,8 @@ _builtin_build_artifacts:
 # until Git trees for the root and declared members stop changing; a workspace
 # still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI=Y converges
-# nothing, so its read-only gates fail when any byte would change.
+# nothing, so its read-only gates fail when any byte would change: in either
+# phase it also compares every projection with its regeneration.
 override CHECK_CONVERGE_MAX_PASSES := 5
 # The workspace root validates ITSELF (operator order 2026-12-10: make check
 # never runs against the whole workspace). Fleet-wide convergence is opt-in:
