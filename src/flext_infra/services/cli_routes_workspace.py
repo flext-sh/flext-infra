@@ -292,7 +292,7 @@ class FlextInfraWorkspaceRoutes:
             result = (
                 r[bool].from_failure(converged)
                 if converged.failure
-                else cls._check_admitted(params, root, inputs)
+                else cls._check_admitted(params, root, inputs, converge=converge)
             )
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
@@ -344,8 +344,16 @@ class FlextInfraWorkspaceRoutes:
         params: p.Infra.GateCaptureRequest,
         root: Path,
         inputs: p.Infra.CodegenInputs,
+        *,
+        converge: bool,
     ) -> p.Cli.ErasedCommandResult:
         """Run the admitted check validations under the armed budget.
+
+        Lock freshness runs first in every context. A context that converges
+        nothing (CI and the commit hook) then compares every projection with
+        its generator's read-only render, so a stale projection fails before
+        any gate spends its budget (ADR-037 amendment 2026-12-20). A complete
+        phase runs that same projection check once, then documentation.
 
         Returns:
             True once every validation passed, or the first failure.
@@ -362,6 +370,16 @@ class FlextInfraWorkspaceRoutes:
         fresh = FlextInfraWorkspaceLockCompleteness.verify_lock(root)
         if fresh.failure:
             return r[bool].from_failure(fresh)
+        if complete or not converge:
+            conformed = infra.codegen_conform(
+                m.Infra.CodegenConformRequest(
+                    root=root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.CHECK,
+                )
+            )
+            if conformed.failure:
+                return r[bool].from_failure(conformed)
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)
@@ -369,15 +387,6 @@ class FlextInfraWorkspaceRoutes:
             u.Cli.framework_exit(status.value)
         if not complete:
             return r[bool].ok(value=True)
-        conformed = infra.codegen_conform(
-            m.Infra.CodegenConformRequest(
-                root=root,
-                scope=c.Infra.CodegenConformScope.SELF,
-                mode=c.Infra.CodegenConformMode.CHECK,
-            )
-        )
-        if conformed.failure:
-            return r[bool].from_failure(conformed)
         for service in (FlextInfraDocValidator, FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,
