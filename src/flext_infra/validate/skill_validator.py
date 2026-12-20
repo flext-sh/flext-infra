@@ -1,7 +1,7 @@
 """Data-driven skill validation service.
 
 Validates workspace skills against rules.yml-based policy gates,
-supporting AST-grep and custom rule types with baseline comparison.
+supporting custom rule scripts with baseline comparison.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -23,7 +23,7 @@ class FlextInfraSkillValidator(
 ):
     """Validates workspace skills using rules.yml policy gates.
 
-    Supports AST-grep rules, custom validator scripts, and baseline
+    Supports custom validator scripts and baseline
     comparison with per-group and total strategies.
     """
 

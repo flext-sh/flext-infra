@@ -683,16 +683,7 @@ class FlextInfraProtocolsConfigMake:
 
         @property
         def scan_threads(self) -> t.PositiveInt:
-            """Bounded thread budget for ast-grep scan execution."""
-            ...
-
-        @property
-        def scan_batch_files(self) -> t.PositiveInt:
-            """Structural member projected from the owning model.
-
-            Sources per ast-grep scan invocation; each completed batch persists its
-            cache fragments before the next starts.
-            """
+            """Bounded thread budget for parallel scan execution."""
             ...
 
         @property

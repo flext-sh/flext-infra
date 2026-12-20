@@ -163,13 +163,6 @@ class FlextInfraCodegenRoutes:
                 "lazy-init complete",
             ),
             (
-                "census",
-                "Count namespace violations across workspace projects",
-                m.Infra.CodegenCommand,
-                infra.codegen_census,
-                None,
-            ),
-            (
                 "scaffold",
                 "Generate missing base modules in src/ and tests/",
                 FlextInfraCodegenScaffolder,

@@ -1,4 +1,4 @@
-"""Fix-forward ast-grep batch application for ``make mod``.
+"""Fix-forward joint phase application for ``make mod``.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -15,8 +15,6 @@ from flext_infra import c, m, p, r, s, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import (
     FlextInfraCodemodSemanticApply,
-    FlextInfraModGateEngine,
-    FlextInfraModReplacements,
     FlextInfraModTextGateEngine,
 )
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
@@ -79,122 +77,16 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         default=None,
         description="Optional native candidate composed before publication",
     )
-    rule_id: str | None = m.Field(
-        default=None,
-        description="Exact catalog rules selected for this isolated transaction",
-    )
-    expected_rule: t.Port[p.Infra.CodemodRule] | None = m.Field(
-        default=None,
-        exclude=True,
-        description="Authored rule declaration elected before admission",
-    )
-    rule_ids: tuple[str, ...] | None = m.Field(
-        default=None,
-        description="Exact ast-grep catalog rules selected for this transaction",
-    )
-    laws: tuple[str, ...] | None = m.Field(
-        default=None,
-        description=(
-            "Theme laws re-expanded against the current plan whenever a source "
-            "the expansion read changes"
-        ),
-    )
     _quarantine: dict[Path, p.Infra.ModModuleQuarantine] = m.PrivateAttr(
         default_factory=dict
     )
     _excluded: dict[str, p.Infra.ModQuarantineExclusion] = m.PrivateAttr(
         default_factory=dict
     )
-    _plan: p.Infra.CodemodRulePlan | None = m.PrivateAttr(default=None)
-    _plan_selection: t.StrTuple | None = m.PrivateAttr(default=None)
-    _plan_states: tuple[p.Cli.AtomicFileState, ...] = m.PrivateAttr(default=())
-    _snapshot: p.Infra.WorkspaceSnapshot | None = m.PrivateAttr(default=None)
-
-    @property
-    def focused(self) -> bool:
-        """Whether the transaction selects rules instead of the complete catalog.
-
-        Returns:
-            Whether a law, plural or single rule selection is declared.
-
-        """
-        return (self.laws, self.rule_ids, self.rule_id) != (None, None, None)
-
-    @property
-    def selected_rule_ids(self) -> t.StrTuple | None:
-        """Exact AST selection of a focused transaction.
-
-        Returns:
-            The law expansion over the current plan, the plural catalog
-            selection, the single selector, or ``None`` for the complete catalog.
-
-        """
-        if self.laws is None:
-            if self.rule_ids is not None:
-                return self.rule_ids
-            return (self.rule_id,) if self.rule_id is not None else None
-        _ = self.selected_plan
-        return self._plan_selection
-
-    @property
-    def selected_plan(self) -> p.Infra.CodemodRulePlan:
-        """Rule plan of the selection, reused while its sources are unchanged.
-
-        Generated rule ids and scopes derive from the current import layout,
-        so a publication or another actor's write plans the selection again.
-
-        Returns:
-            The plan every scan of this transaction runs.
-
-        """
-        plan = self._plan
-        if plan is not None and not self._drifted(self._plan_states):
-            return plan
-        with u.Infra.codemod_workspace_snapshot(self.repository_root) as snapshot:
-            return self._plan_snapshot(snapshot, self._selection(snapshot)).unwrap()
-
-    def _selection(self, snapshot: p.Infra.WorkspaceSnapshot) -> t.StrTuple | None:
-        """Expand the laws over ``snapshot``, or return the declared selection.
-
-        Returns:
-            The exact rule ids, or ``None`` for the complete catalog.
-
-        """
-        if self.laws is None:
-            return self.selected_rule_ids
-        return u.Infra.codemod_law_rule_ids(snapshot, frozenset(self.laws)).unwrap()
-
-    def _plan_snapshot(
-        self, snapshot: p.Infra.WorkspaceSnapshot, selection: t.StrTuple | None
-    ) -> p.Result[p.Infra.CodemodRulePlan]:
-        """Plan ``selection`` over ``snapshot`` and record the states it read.
-
-        Returns:
-            The selection's rule plan, or the planning failure.
-
-        """
-        self._snapshot = snapshot
-        planned = u.Infra.codemod_rule_plan(snapshot, rule_ids=selection)
-        if (
-            planned.success
-            and self.expected_rule is not None
-            and self.expected_rule not in planned.value.rules
-        ):
-            return r[p.Infra.CodemodRulePlan].fail(
-                f"selected ast-grep declaration changed after selection: "
-                f"{self.expected_rule.resource}"
-            )
-        if planned.success:
-            self._plan = planned.value
-            self._plan_selection = selection
-            self._plan_states = tuple(
-                source.state for source in snapshot.sources.values()
-            )
-        return planned
 
     @override
     def execute(self) -> p.Result[t.Cli.ResultValue]:
-        """Inspect or apply the selected rule cascade with visible phases.
+        """Inspect or apply the joint phase cascade with visible phases.
 
         Returns:
             The resulting ``p.Result[t.Cli.ResultValue]``.
@@ -203,86 +95,23 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         validated = u.Infra.validate_consumer_roots(self.consumer_roots)
         if validated.failure:
             return r[t.Cli.ResultValue].from_failure(validated)
-        with u.Infra.codemod_workspace_snapshot(self.repository_root) as snapshot:
-            selection = self._selection(snapshot)
-            if self.laws is not None:
-                laws = ", ".join(sorted(self.laws))
-                if not selection:
-                    self.progress.emit(
-                        f"mod: no planned rule in {self.repository_root} claims {laws}"
-                    )
-                    return r[t.Cli.ResultValue].ok(value=True)
-                self.progress.emit(
-                    f"mod: laws expand to {len(selection)} rule(s) in "
-                    f"{self.repository_root}"
-                )
-            preflight = self._preflight(snapshot, selection)
-        if preflight.failure:
-            return r[t.Cli.ResultValue].from_failure(preflight)
-        rules, pending = preflight.value
         if self.effective_dry_run:
-            return self._execute_dry_run(rules, pending)
-        return self._execute_apply(pending)
+            return self._execute_dry_run()
+        return self._execute_apply()
 
-    def _preflight(
-        self,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        selection: t.StrTuple | None,
-    ) -> p.Result[tuple[tuple[Path, ...], p.Infra.ModScanReport]]:
-        """Plan and scan the current snapshot once; concurrent writers never block it.
-
-        Sessions share the checkout and write concurrently. The preflight is
-        read-only, so a source another actor changes meanwhile is reported and
-        left to the apply loop, which authenticates every input before each
-        effect and voids an iteration on drift (optimistic publication). The
-        preflight never discards and re-captures the whole snapshot, which a
-        busy shared checkout would starve. The law expansion and the plan
-        share ``snapshot``, so the theme's sources are read once, and every
-        later scan reuses the plan until one of them changes.
+    def _execute_dry_run(self) -> p.Result[t.Cli.ResultValue]:
+        """Report every pending effect without applying any phase.
 
         Returns:
-            The discovered rule files and the scan of the captured snapshot.
-
-        """
-        outcome = r[tuple[tuple[Path, ...], p.Infra.ModScanReport]]
-        planned = self._plan_snapshot(snapshot, selection)
-        if planned.failure:
-            return outcome.from_failure(planned)
-        self.progress.emit(f"mod: planned {len(planned.value.rules)} rule(s)")
-        rules = u.Infra.codemod_fixture_resources(planned.value)
-        self.progress.emit("mod: validate ast-grep rule fixtures")
-        FlextInfraModGateEngine.validate_rule_fixtures(
-            self.repository_root,
-            rules,
-            rule_ids=tuple(rule.id for rule in planned.value.rules),
-        ).unwrap()
-        states = tuple(source.state for source in snapshot.sources.values())
-        pending = FlextInfraModGateEngine.scan(
-            self.repository_root,
-            fix=False,
-            selection=planned.value,
-        ).unwrap()
-        self._emit_drift("preflight", self._drifted(states))
-        return outcome.ok((rules, pending))
-
-    def _execute_dry_run(
-        self,
-        rules: Sequence[Path],
-        pending: p.Infra.ModScanReport,
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Report every pending finding without applying any phase.
-
-        Returns:
-            The inspection verdict over the discovered rule cascade.
+            The inspection verdict over the joint phase cascade.
 
         """
         seed_renames = r[int].ok(value=0)
         preview = self._advance_phases(
             self.repository_root,
             self.rope,
-            pending,
             start_state=FlextInfraCodemodSemanticApply.source_fingerprint(
-                self.repository_root, pending
+                self.repository_root
             ),
             text_precondition_pending=True,
             publish=False,
@@ -292,44 +121,32 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         candidate = preview.value.pending
         for path in candidate:
             self.progress.emit_pending(path)
-        if self.rename_plan is None and not self.focused:
+        if self.rename_plan is None:
             seed_renames = self._preview_module_names()
             if seed_renames.failure:
                 return r[t.Cli.ResultValue].from_failure(seed_renames)
         text_pending, cycles = self._catalog_verdicts(validate_receipts=True)
         pending_count = (
-            pending.findings + seed_renames.value + len(cycles) + len(candidate)
+            text_pending.findings + seed_renames.value + len(cycles) + len(candidate)
         )
-        pending_count += text_pending.findings
-        renames_pending = r[int].ok(value=0)
-        error_data: t.JsonDict | None = None
-        if not self.focused:
-            error_data = {"text": text_pending.model_dump(mode="json")}
-            renames_pending = self._pending_renames()
-            if renames_pending.failure:
-                return r[t.Cli.ResultValue].from_failure(renames_pending)
+        renames_pending = self._pending_renames()
+        if renames_pending.failure:
+            return r[t.Cli.ResultValue].from_failure(renames_pending)
         if pending_count or renames_pending.value:
             return r[t.Cli.ResultValue].fail(
-                f"{pending.findings} pending ast-grep finding(s), "
-                f"{pending.actionable} actionable and "
-                f"{pending.detection_only} detection-only and "
-                f"{pending.non_actionable_with_fix} non-actionable with fix, plus "
                 f"{text_pending.findings} pending sed-by-list finding(s) "
                 f"({text_pending.actionable} actionable), "
                 f"{len(candidate)} pending semantic publication(s), "
                 f"{seed_renames.value} pending module rename(s), "
                 f"{len(cycles)} module(s) in runtime import cycles and "
-                f"{renames_pending.value} pending CSV-rename occurrence(s), "
-                f"across {len(rules)} rule file(s)",
-                error_data=error_data,
+                f"{renames_pending.value} pending CSV-rename occurrence(s)",
+                error_data={"text": text_pending.model_dump(mode="json")},
             )
-        self.progress.emit("mod: no pending ast-grep or sed-by-list fixes")
+        self.progress.emit("mod: no pending semantic, sed-by-list or rename fixes")
         return r[t.Cli.ResultValue].ok(value=True)
 
-    def _execute_apply(
-        self, current: p.Infra.ModScanReport
-    ) -> p.Result[t.Cli.ResultValue]:
-        """Converge AST, semantic, and text phases over the same source state.
+    def _execute_apply(self) -> p.Result[t.Cli.ResultValue]:
+        """Converge semantic, callback and text phases over one source state.
 
         Returns:
             The resulting ``p.Result[t.Cli.ResultValue]``.
@@ -337,12 +154,8 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """
         self._quarantine.clear()
         self._excluded.clear()
-        result = self._converge(
-            self.repository_root,
-            current,
-            text_precondition_pending=True,
-        )
-        if result.failure or self.focused:
+        result = self._converge(self.repository_root, text_precondition_pending=True)
+        if result.failure:
             return result
         self.progress.emit("mod: verify the workspace constants census")
         census_runner = FlextInfraRefactorCensus(
@@ -374,321 +187,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             )
         return result
 
-    def _plan_ast_phase(
-        self,
-        root: Path,
-        current: p.Infra.ModScanReport,
-        seed: p.Infra.StageSourcePlan,
-        inputs: MutableMapping[Path, p.Cli.AtomicFileState],
-    ) -> p.Result[p.Infra.StageSourcePlan]:
-        """Compose syntax fixes without publishing the original producer epoch.
-
-        Every fixable rule without engine context applies first through the
-        native ast-grep cascade (header, catalog, Ruff import fix) to its
-        fixed point; the engine then composes only the admitted fixes of the
-        rules that carry project context.
-
-        Returns:
-            The complete all-root candidate with target-only syntax effects,
-            or the first staging, scan or replacement failure.
-
-        The wave loop refuses native residue and repeated states loudly
-        (``_require_wave_progress``).
-
-        Raises:
-            ValueError: If native syntax planning requires its original scan rule plan.
-
-        """
-        rule_plan = current.rule_plan
-        if rule_plan is None:
-            msg = "native syntax planning requires its original scan rule plan"
-            raise ValueError(msg)
-        native_ids = frozenset(
-            rule.id for rule in rule_plan.rules if u.Infra.codemod_native_eligible(rule)
-        )
-        # Native rules and the Ruff stage rewrite file by file: a source with
-        # no native finding and no seeded update has nothing to converge.
-        scope = frozenset(seed.updates) | {
-            root / entry.file
-            for entry in current.entries
-            if entry.rule_id in native_ids and entry.replacement_offsets is not None
-        }
-        plans = self._native_plans(root, rule_plan, inputs, seed, scope)
-        start = (
-            self._preview_ast_candidate(root, plans, inputs, seed)
-            if seed.updates or plans
-            else r[p.Infra.ModScanReport].ok(current)
-        )
-        if start.failure:
-            return r[p.Infra.StageSourcePlan].from_failure(start)
-        after_ast = self.syntax_findings(FlextInfraModGateEngine.authored(start.value))
-        if self.focused:
-            # A focused transaction must not compose unrelated catalog
-            # findings: the wave loop would never settle on rules the
-            # selection could not apply.
-            selected = frozenset(self.selected_rule_ids or ())
-            after_ast = after_ast.model_copy(
-                update={
-                    "entries": tuple(
-                        entry
-                        for entry in after_ast.entries
-                        if entry.rule_id in selected
-                    )
-                }
-            )
-        converged = self._syntax_waves(
-            root,
-            after_ast,
-            native_ids,
-            (plans, inputs, seed),
-        )
-        if converged.failure:
-            return r[p.Infra.StageSourcePlan].from_failure(converged)
-        return self._admitted_syntax(root, plans, inputs, seed)
-
-    def _native_plans(
-        self,
-        root: Path,
-        rule_plan: p.Infra.CodemodRulePlan,
-        inputs: Mapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-        scope: frozenset[Path],
-    ) -> dict[Path, p.Infra.SemanticFilePlan]:
-        """Bind every native-cascade rewrite to its captured input state.
-
-        Returns:
-            One syntax plan per source the native cascade changed.
-
-        """
-        return {
-            path: m.Infra.SemanticFilePlan.model_validate({
-                "project": (u.Infra.project_root(path) or root),
-                "path": (path),
-                "before": (inputs[path]),
-                "desired_content": (content),
-                "desired_mode": (inputs[path].mode),
-                "changes": ((c.Infra.MOD_NATIVE_CASCADE_CHANGE,)),
-            })
-            for path, content in self._native_cascade(
-                rule_plan, inputs, seed, scope
-            ).items()
-        }
-
-    def _syntax_waves(
-        self,
-        root: Path,
-        after_ast: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
-        native_ids: frozenset[str],
-        state: tuple[
-            dict[Path, p.Infra.SemanticFilePlan],
-            MutableMapping[Path, p.Cli.AtomicFileState],
-            p.Infra.StageSourcePlan,
-        ],
-    ) -> p.Result[bool]:
-        """Compose engine replacement waves until no actionable finding remains.
-
-        Returns:
-            ``True`` at the syntax fixed point, or the first wave failure.
-
-        """
-        plans, inputs, seed = state
-        seen: set[tuple[tuple[str, str], ...]] = set()
-        while after_ast.actionable:
-            self._require_wave_progress(after_ast, native_ids, plans, seen)
-            wave = FlextInfraModReplacements.compose(root, after_ast)
-            if wave.failure:
-                return r[bool].from_failure(wave)
-            self._merge_wave(plans, inputs, wave.value)
-            previewed = self._preview_ast_candidate(root, plans, inputs, seed)
-            if previewed.failure:
-                return r[bool].from_failure(previewed)
-            before_ast = after_ast
-            after_ast = self.syntax_findings(
-                FlextInfraModGateEngine.authored(previewed.value)
-            )
-            FlextInfraCodemodBatchApply.validate_fix_match(before_ast, after_ast)
-        return r[bool].ok(value=True)
-
     @staticmethod
-    def syntax_findings(
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
-    ) -> p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding]:
-        """Keep only findings the ast-grep syntax cascade can replace.
-
-        Engine and text rules own their own stage; a finding without native
-        replacement offsets can never converge through this wave.
-
-        Returns:
-            The report restricted to non-generator findings with offsets.
-
-        """
-        return report.model_copy(
-            update={
-                "entries": tuple(
-                    entry
-                    for entry in report.entries
-                    if entry.replacement_offsets is not None
-                    and entry.source_owner != "generator"
-                )
-            }
-        )
-
-    @staticmethod
-    def _require_wave_progress(
-        after_ast: p.Infra.ModOccurrenceReport[p.Infra.ModScanFinding],
-        native_ids: frozenset[str],
-        plans: Mapping[Path, p.Infra.SemanticFilePlan],
-        seen: set[tuple[tuple[str, str], ...]],
-    ) -> None:
-        """Refuse native residue and a repeated syntax candidate state.
-
-        Raises:
-            RuntimeError: If a native-eligible rule still reports an actionable
-                finding, or the syntax cascade repeats a source state.
-
-        """
-        leftovers = tuple(
-            entry
-            for entry in after_ast.entries
-            if entry.actionable and entry.rule_id in native_ids
-        )
-        residue = sorted({entry.rule_id for entry in leftovers})
-        if residue:
-            detail = "\n".join(
-                f"{entry.rule_id} {entry.file}: {entry.text.splitlines()[0][:100]}"
-                for entry in leftovers[:20]
-            )
-            msg = (
-                "native cascade left actionable findings of native rules: "
-                f"{', '.join(residue)}\n{detail}"
-            )
-            raise RuntimeError(msg)
-        state = tuple(
-            sorted(
-                (str(path), plan.desired_content.hex())
-                for path, plan in plans.items()
-                if plan.desired_content is not None
-            )
-        )
-        if state in seen:
-            msg = "mod syntax cascade cycle before semantic publication"
-            raise RuntimeError(msg)
-        seen.add(state)
-
-    @staticmethod
-    def _merge_wave(
-        plans: dict[Path, p.Infra.SemanticFilePlan],
-        inputs: MutableMapping[Path, p.Cli.AtomicFileState],
-        wave: Sequence[p.Infra.SemanticFilePlan],
-    ) -> None:
-        """Fold one wave into the plans, keeping each file's first witness."""
-        for plan in wave:
-            original = plans.get(plan.path)
-            if original is None:
-                inputs.setdefault(
-                    plan.path, m.Cli.AtomicFileState.model_validate(plan.before)
-                )
-                plans[plan.path] = plan.model_copy(update={"before": inputs[plan.path]})
-                continue
-            plans[plan.path] = plan.model_copy(
-                update={
-                    "before": original.before,
-                    "changes": (*original.changes, *plan.changes),
-                }
-            )
-
-    @staticmethod
-    def _admitted_syntax(
-        root: Path,
-        plans: Mapping[Path, p.Infra.SemanticFilePlan],
-        inputs: Mapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-    ) -> p.Result[p.Infra.StageSourcePlan]:
-        """Stage the admitted syntax fixes over the seed candidate.
-
-        Returns:
-            The seed when no syntax plan exists, else the staged candidate, or
-            the admission or staging failure.
-
-        """
-        if not plans:
-            return r[p.Infra.StageSourcePlan].ok(seed)
-        accepted = FlextInfraModReplacements.admit(
-            root, tuple(plans.values()), seed.updates
-        )
-        if accepted.failure:
-            return r[p.Infra.StageSourcePlan].from_failure(accepted)
-        return FlextInfraStagedPackage.plan_sources(
-            seed.workspace,
-            {
-                **seed.updates,
-                **{
-                    plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
-                    for plan in accepted.value
-                    if plan.desired_content is not None
-                },
-            },
-            options=m.Infra.StageSourceOptions.model_validate({
-                "workspaces": (seed.workspaces),
-                "modes": (seed.modes),
-                "inputs": (tuple(inputs.values())),
-            }),
-        )
-
-    @staticmethod
-    def _native_cascade(
-        rule_plan: p.Infra.CodemodRulePlan,
-        inputs: Mapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-        scope: frozenset[Path],
-    ) -> Mapping[Path, bytes]:
-        """Run each governed project's native cascade over the scoped sources.
-
-        Each source belongs to its deepest governed project; the plan carries
-        that project's generated provider beside its catalogs. Only the
-        sources in ``scope`` (a native finding or a seeded update) enter it.
-
-        Returns:
-            Absolute path to new bytes for every source a cascade changed.
-
-        """
-        current: dict[Path, bytes] = {
-            path: state.content
-            for path, state in inputs.items()
-            if path in scope
-            and state.content is not None
-            and path.suffix == c.Infra.EXT_PYTHON
-        }
-        for path, source in seed.updates.items():
-            if source is None:
-                current.pop(path, None)
-            elif path.suffix == c.Infra.EXT_PYTHON:
-                current[path] = source.encode(c.DEFAULT_ENCODING)
-        projects = sorted(
-            rule_plan.project_rule_ids,
-            key=lambda project: len(project.parts),
-            reverse=True,
-        )
-        owned: dict[Path, dict[Path, bytes]] = {project: {} for project in projects}
-        for path, content in current.items():
-            owner = next(
-                (project for project in projects if path.is_relative_to(project)),
-                None,
-            )
-            if owner is not None:
-                owned[owner][path] = content
-        changed: dict[Path, bytes] = {}
-        for project, sources in owned.items():
-            if not sources:
-                continue
-            changed.update(u.Infra.native_cascade(project, rule_plan, sources))
-        return changed
-
-    @staticmethod
-    def _capture_ast_inputs(
+    def _capture_inputs(
         root: Path, inputs: MutableMapping[Path, p.Cli.AtomicFileState]
     ) -> tuple[Path, ...]:
-        """Authenticate every syntax target before composing the first wave.
+        """Authenticate every governed target before planning the iteration.
 
         A source another actor changed or removed after the seed capture is
         external drift of this iteration, never a defect of the run.
@@ -757,64 +260,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 "the apply loop re-authenticates it before any effect"
             )
 
-    def _preview_ast_candidate(
-        self,
-        root: Path,
-        plans: Mapping[Path, p.Infra.SemanticFilePlan],
-        inputs: MutableMapping[Path, p.Cli.AtomicFileState],
-        seed: p.Infra.StageSourcePlan,
-    ) -> p.Result[p.Infra.ModScanReport]:
-        """Bind each wave's authenticated plan to its transactional scan.
-
-        Returns:
-            The full-catalog report for this candidate's staged bytes, or the
-            staging or scan failure (an input changed on disk included).
-
-        """
-        staged = FlextInfraStagedPackage.plan_sources(
-            seed.workspace,
-            {
-                **seed.updates,
-                **{
-                    path: plan.desired_content.decode(c.DEFAULT_ENCODING)
-                    for path, plan in plans.items()
-                    if plan.desired_content is not None
-                },
-            },
-            options=m.Infra.StageSourceOptions.model_validate({
-                "workspaces": (seed.workspaces),
-                "modes": (seed.modes),
-                "inputs": (tuple(inputs.values())),
-            }),
-        )
-        if staged.failure:
-            return r[p.Infra.ModScanReport].from_failure(staged)
-        candidate = staged.value
-        for source in candidate.inputs:
-            inputs.setdefault(source.path, source)
-
-        def scan(
-            view_root: Path, _paths: Mapping[Path, Path]
-        ) -> p.Result[p.Infra.ModScanReport]:
-            del _paths
-            return FlextInfraModGateEngine.scan_candidate(
-                root,
-                view_root,
-                candidate,
-                selection=self.selected_plan,
-            )
-
-        return self.source_preview.preview_sources(
-            candidate.workspace,
-            candidate.updates,
-            scan,
-            options=m.Infra.StageSourceOptions.model_validate({
-                "workspaces": (candidate.workspaces),
-                "modes": (candidate.modes),
-                "inputs": (candidate.inputs),
-            }),
-        ).flat_map(lambda report: report)
-
     def _plan_text_phase(
         self,
         root: Path,
@@ -876,13 +321,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         self,
         root: Path,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
-        current: p.Infra.ModScanReport,
         *,
         start_state: tuple[tuple[str, str], ...],
         text_precondition_pending: bool,
         publish: bool = True,
     ) -> p.Result[p.Infra.ModPhaseAdvance]:
-        """Run the AST, semantic, callback, text, and rename phases once.
+        """Run the semantic, callback, text, and rename phases once.
 
         The iteration captures its inputs from the current disk state and
         rebuilds its planning graph from them. A captured input another actor
@@ -891,15 +335,15 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         module voids the candidate and names the module for quarantine.
 
         Returns:
-            The post-phase scan report plus the fingerprint states the
-            fixed-point check must observe, or the discarded iteration's drift
-            or quarantine, or the first unattributed failure.
+            The fingerprint states the fixed-point check must observe, or the
+            discarded iteration's drift or quarantine, or the first
+            unattributed failure.
 
         """
-        # ``start_state`` is the caller's fingerprint of ``current``: reading
-        # and hashing the whole governed inventory again here observed the
+        # ``start_state`` is the caller's fingerprint of the current sources:
+        # hashing the whole governed inventory again here would observe the
         # same unchanged sources a second time.
-        voided = m.Infra.ModPhaseAdvance(report=current, phase_states=(start_state,))
+        voided = m.Infra.ModPhaseAdvance(phase_states=(start_state,))
         seeded = self._phase_seed(root, rope_workspace)
         if seeded.failure:
             return self._attributed(seeded, voided)
@@ -910,10 +354,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         # The candidate is linearized at the seed capture; a source another
         # session changed since is guarded by the destination compare-and-swap
         # at publication, never by voiding the whole iteration here.
-        self._capture_ast_inputs(root, inputs)
+        self._capture_inputs(root, inputs)
         planned = self._plan_iteration(
             root,
-            current,
             (seeded.value, inputs),
             text_precondition_pending=text_precondition_pending,
         )
@@ -931,7 +374,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     def _plan_iteration(
         self,
         root: Path,
-        current: p.Infra.ModScanReport,
         captured: tuple[
             p.Infra.SemanticSourcePlan,
             MutableMapping[Path, p.Cli.AtomicFileState],
@@ -946,12 +388,11 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             first planning failure.
 
         """
-        seed, inputs = captured
+        seed, _inputs = captured
         filtered_seed = self._without_quarantined(seed)
         if filtered_seed.failure:
             return filtered_seed
         seed = filtered_seed.value
-        current = self._without_quarantined_report(root, current)
         with FlextInfraCodemodSemanticApply.planning_workspace(
             root, seed, self._candidate_sources(seed.candidate)
         ) as graph:
@@ -960,8 +401,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             graph.model_envelope_checker = self.rope.model_envelope_checker
             prepared = self._prepare_phase_seed(
                 root,
-                current,
-                (seed, inputs),
+                seed,
                 graph,
                 text_precondition_pending=text_precondition_pending,
             )
@@ -1035,7 +475,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         return self._finish_phases(
             root,
             rope_workspace,
-            voided.report,
             (publish, accepted.value, list(voided.phase_states)),
         )
 
@@ -1076,37 +515,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                     )
                 }
             )
-        )
-
-    def _without_quarantined_report(
-        self,
-        root: Path,
-        report: p.Infra.ModScanReport,
-    ) -> p.Infra.ModScanReport:
-        """Drop quarantined modules from the next iteration's planning report.
-
-        Quarantine is a planning input, not only a publication filter: keeping a
-        failed module in the scanned findings makes every later joint iteration
-        replan the same failure and never reaches the fixed point.
-
-        Returns:
-            The report without findings whose module is quarantined.
-
-        """
-        if not self._quarantine:
-            return report
-
-        def excluded(entry: p.Infra.ModScanFinding) -> bool:
-            return (root / entry.file).resolve() in self._quarantine
-
-        entries = tuple(entry for entry in report.entries if not excluded(entry))
-        if len(entries) == len(report.entries):
-            return report
-        return report.model_copy(
-            update={
-                "entries": entries,
-                "files": frozenset((root / entry.file).resolve() for entry in entries),
-            }
         )
 
     def _without_quarantined(
@@ -1152,8 +560,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             The publication candidate or its first planning failure.
 
         """
-        if self.focused:
-            return r[p.Infra.SemanticSourcePlan].ok(seed)
         callbacks = self._plan_phase_callbacks(root, seed, graph)
         if callbacks.failure:
             return callbacks
@@ -1285,17 +691,16 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         """Capture the source campaign and its module-naming rename candidate.
 
         A rename spanning a quarantined module is dropped whole, leaving the
-        captured campaign without it. A focused rule selection runs one rule at
-        a time: module naming is a distinct campaign and stays unplanned.
+        captured campaign without it.
 
         Returns:
             The named or plain campaign, or the first capture failure.
 
         """
         built = FlextInfraCodemodSemanticApply.build_source_plan(
-            root, self.consumer_roots, snapshot=self._snapshot
+            root, self.consumer_roots
         )
-        if built.failure or self.focused:
+        if built.failure:
             return built
         named = FlextInfraCodemodSemanticApply.plan_module_names(root, built.value)
         if named.success and not self._coherent(
@@ -1349,46 +754,21 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     def _prepare_phase_seed(
         self,
         root: Path,
-        current: p.Infra.ModScanReport,
-        captured: tuple[
-            p.Infra.SemanticSourcePlan,
-            MutableMapping[Path, p.Cli.AtomicFileState],
-        ],
+        seed: p.Infra.SemanticSourcePlan,
         graph: p.Infra.RopeWorkspaceDsl,
         *,
         text_precondition_pending: bool,
     ) -> p.Result[p.Infra.SemanticSourcePlan]:
-        """Compose syntax, initial text effects and import normalization.
+        """Compose the initial text effects and import normalization.
 
         Returns:
             The prepared seed, or the first planning failure.
 
         """
-        captured_seed, inputs = captured
-        syntax = self._plan_ast_phase(root, current, captured_seed.candidate, inputs)
-        if syntax.failure:
-            return r[p.Infra.SemanticSourcePlan].from_failure(syntax)
-        seed = m.Infra.SemanticSourcePlan(
-            candidate=syntax.value,
-            consumer_roots=captured_seed.consumer_roots,
-        )
-        changed_paths = tuple(
-            plan.path
-            for plan in FlextInfraCodemodSemanticApply.planning_file_plans(
-                root, seed.candidate, {}
-            )
-            if plan.desired_content is not None
-        )
-        if self.focused and not changed_paths:
-            return r[p.Infra.SemanticSourcePlan].ok(seed)
-        text_preparation = (
-            r[p.Infra.SemanticSourcePlan].ok(seed)
-            if self.focused
-            else self._plan_text_phase(
-                root,
-                seed,
-                text_precondition_pending=text_precondition_pending,
-            )
+        text_preparation = self._plan_text_phase(
+            root,
+            seed,
+            text_precondition_pending=text_precondition_pending,
         )
         if text_preparation.failure:
             return text_preparation
@@ -1396,51 +776,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             root,
             text_preparation.value,
             graph,
-            callbacks=(
-                FlextInfraCodemodLoopPhaseImportNormalization(
-                    paths=changed_paths if self.focused else None,
-                ),
-            ),
-        )
-
-    def _selected_phases(self) -> frozenset[c.Infra.SemanticCutoverPhase] | None:
-        """Elect the semantic phases repairing the selected rule families.
-
-        Returns:
-            The claimed phases of a focused selection, or ``None`` for the
-            complete catalog, which composes every phase.
-
-        """
-        selection = self.selected_rule_ids
-        if selection is None:
-            return None
-        families = {
-            rule_id.partition(c.Infra.CODEMOD_GENERATED_ID_SEPARATOR)[0]
-            for rule_id in selection
-        }
-        return frozenset(
-            c.Infra.SemanticCutoverPhase(phase)
-            for phase, rule_ids in c.Infra.SEMANTIC_CUTOVER_RULE_IDS.items()
-            if families.intersection(rule_ids)
-        )
-
-    def _idle(self, current: p.Infra.ModScanReport) -> bool:
-        """Whether a focused iteration has nothing it could plan.
-
-        A focused selection composes only its own actionable findings, the
-        semantic phases its families claim and the declared renames; without
-        any of them the iteration's candidate is the captured sources.
-
-        Returns:
-            Whether the iteration can be skipped for the fixed-point verdict.
-
-        """
-        return (
-            self.focused
-            and not current.actionable
-            and self.rename_plan is None
-            and not self.rename_inputs
-            and not self._selected_phases()
+            callbacks=(FlextInfraCodemodLoopPhaseImportNormalization(),),
         )
 
     def _plan_semantic_phase(
@@ -1451,28 +787,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     ) -> p.Result[p.Infra.SemanticSourcePlan]:
         """Compose all native semantic effects on the prepared candidate.
 
-        A selected theme composes only the semantic phases that repair one of
-        its rule families (the constants family selects the constant-consumer
-        phase); the census constants sweep stays with the complete catalog.
-        A theme claiming no phase returns its seed.
-
         Returns:
-            The staged semantic candidate, or the seed for a phase-less theme.
+            The staged semantic candidate.
 
         """
-        phases = self._selected_phases()
-        if phases is not None and not phases:
-            return r[p.Infra.SemanticSourcePlan].ok(seed)
         outcome = r[p.Infra.SemanticSourcePlan]
         syntax = seed.candidate
-        semantic_preflight = self._preview_ast_candidate(
-            root,
-            {},
-            {state.path: state for state in syntax.inputs},
-            syntax,
-        )
-        if semantic_preflight.failure:
-            return outcome.from_failure(semantic_preflight)
         original = u.Infra.candidate_python_sources(syntax, seed.candidate.inputs)
         working = self._governed_sources(
             root, self._planning_sources(syntax), rope_project=graph.rope_project
@@ -1483,31 +803,24 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             )
         )
         changed: set[Path] = set()
-        if phases is None:
-            constants = FlextInfraCodemodSemanticApply.plan_census_constants(
-                root,
-                graph,
-                sources=working,
-            )
-            if constants.failure:
-                return outcome.from_failure(constants)
-            if self._coherent(
-                "census-constants", [edit.file_path for edit in constants.value]
-            ):
-                FlextInfraCodemodSemanticApply.apply_plan(
-                    working, constants.value, changed
-                )
-            graph.bind_candidate(
-                declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(
-                    root, syntax, working
-                )
-            )
-        semantic = FlextInfraCodemodSemanticApply.plan_semantic_edits(
+        constants = FlextInfraCodemodSemanticApply.plan_census_constants(
             root,
-            FlextInfraModGateEngine.authored(semantic_preflight.value),
             graph,
-            working,
-            phases=phases,
+            sources=working,
+        )
+        if constants.failure:
+            return outcome.from_failure(constants)
+        if self._coherent(
+            "census-constants", [edit.file_path for edit in constants.value]
+        ):
+            FlextInfraCodemodSemanticApply.apply_plan(working, constants.value, changed)
+        graph.bind_candidate(
+            declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(
+                root, syntax, working
+            )
+        )
+        semantic = FlextInfraCodemodSemanticApply.plan_semantic_edits(
+            root, graph, working
         )
         if semantic.failure:
             return outcome.from_failure(semantic)
@@ -1537,13 +850,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         self,
         root: Path,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
-        current: p.Infra.ModScanReport,
         publication: tuple[bool, tuple[Path, ...], list[tuple[tuple[str, str], ...]]],
     ) -> p.Result[p.Infra.ModPhaseAdvance]:
-        """Refresh and scan a published candidate before applying CSV campaigns.
+        """Refresh a published candidate before applying CSV campaigns.
 
         Returns:
-            The post-publication report and its observed fingerprint sequence.
+            The observed fingerprint sequence of the iteration.
 
         """
         outcome = r[p.Infra.ModPhaseAdvance]
@@ -1551,25 +863,18 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if not publish:
             return outcome.ok(
                 m.Infra.ModPhaseAdvance(
-                    report=current,
                     phase_states=tuple(phase_states),
                     pending=published_paths,
                 )
             )
         self.rename_plan = None
         self.progress.emit(f"mod: published {len(published_paths)} source file(s)")
-        # An empty publication leaves every source as the current report
-        # scanned it: rescanning and refingerprinting it observes nothing new.
-        after_ast = current
+        # An empty publication leaves every source as the iteration captured
+        # it: refingerprinting it observes nothing new.
         if published_paths:
             rope_workspace.refresh()
-            after_ast = FlextInfraModGateEngine.scan(
-                root, fix=False, selection=self.selected_plan
-            ).unwrap()
-            phase_states.append(
-                FlextInfraCodemodSemanticApply.source_fingerprint(root, after_ast)
-            )
-            self.progress.emit("mod: rescanned the published sources")
+            phase_states.append(FlextInfraCodemodSemanticApply.source_fingerprint(root))
+            self.progress.emit("mod: refreshed the published sources")
         # Exact optional migration receipts apply once per invocation,
         # not to every internal convergence pass after consuming matches.
         renames = self._apply_renames()
@@ -1578,34 +883,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         u.Cli.atomic_verify_binary_file_states(renames.value).unwrap()
         if renames.value:
             rope_workspace.refresh()
-            after_ast = FlextInfraModGateEngine.scan(
-                root, fix=False, selection=self.selected_plan
-            ).unwrap()
-        return outcome.ok(
-            m.Infra.ModPhaseAdvance(report=after_ast, phase_states=tuple(phase_states))
-        )
+        return outcome.ok(m.Infra.ModPhaseAdvance(phase_states=tuple(phase_states)))
 
-    def _emit_residuals(
-        self,
-        current: p.Infra.ModScanReport,
-        current_text: p.Infra.ModTextReport,
-    ) -> None:
-        """Report residual owners without waiving their final gate failures."""
-        generated = FlextInfraModReplacements.generator_owned(current.entries)
-        if generated:
-            self.progress.emit(
-                f"mod: {len(generated)} generated finding(s) remain for "
-                f"canonical generator repair: {', '.join(generated)}",
-            )
-        if current.detection_only or current.non_actionable_with_fix:
-            detection_rules = sorted({
-                finding.rule_id for finding in current.entries if not finding.actionable
-            })
-            self.progress.emit(
-                f"mod: {current.detection_only} detection-only and "
-                f"{current.non_actionable_with_fix} non-actionable with fix "
-                f"finding(s) remain for owner repair: {', '.join(detection_rules)}",
-            )
+    def _emit_residuals(self, current_text: p.Infra.ModTextReport) -> None:
+        """Report residual text owners without waiving their final gate failure."""
         if current_text.findings:
             text_rules = sorted({entry.rule_id for entry in current_text.entries})
             self.progress.emit(
@@ -1618,23 +899,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     ) -> tuple[p.Infra.ModTextReport, tuple[p.Infra.Issue, ...]]:
         """Observe the whole-catalog text and import-cycle verdicts.
 
-        A selected theme (ADR-028 Decision 18 item 2) checks and fixes only
-        its own rules, so the whole-catalog text verdict does not belong to
-        it. The import law always runs, inside a selected run too: a theme
-        that binds a family's own letter at runtime closes an import cycle
-        (ENFORCE-006/ENFORCE-051), and that cycle blocks its fixed point.
+        A runtime import cycle (ENFORCE-006/ENFORCE-051) blocks the fixed
+        point exactly as it blocks check's verdict.
 
         Returns:
-            The text report (empty for a selected theme) and the runtime
-            import cycles.
+            The text report and the runtime import cycles.
 
         """
         cycles = u.Infra.codemod_import_cycle_issues(self.repository_root)
-        if self.focused:
-            empty = m.Infra.ModTextReport(
-                findings=0, actionable=0, files=frozenset(), entries=()
-            )
-            return empty, cycles
         return (
             FlextInfraModTextGateEngine.scan(
                 self.repository_root, fix=False, validate_receipts=validate_receipts
@@ -1648,14 +920,13 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             tuple[tuple[str, str], ...],
             Sequence[tuple[tuple[str, str], ...]],
         ],
-        current: p.Infra.ModScanReport,
     ) -> str | None:
         """Judge the converged fixed point and report residual owner repairs.
 
         Returns:
-            The fixed-point failure message, or ``None`` when the joint AST,
-            semantic, and text fixed point is verified with zero remaining
-            findings and no runtime import cycle.
+            The fixed-point failure message, or ``None`` when the joint
+            semantic, callback and text fixed point is verified with zero
+            remaining text findings and no runtime import cycle.
 
         """
         before, phase_states = states
@@ -1663,45 +934,28 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             return "mod cross-phase cycle returned to its starting source state"
         current_text, cycles = self._catalog_verdicts(validate_receipts=False)
         self.progress.emit("mod: observed the catalog and import-cycle verdicts")
-        if current.actionable or current_text.actionable:
+        if current_text.actionable:
             return (
                 "mod made no progress with "
-                f"{current.actionable} AST and {current_text.actionable} text "
-                "actionable findings"
+                f"{current_text.actionable} actionable text findings"
             )
-        self._emit_residuals(current, current_text)
+        self._emit_residuals(current_text)
         # ENFORCE-006: the runtime import graph, not a syntax rule, decides a
         # cycle; any cycle at the fixed point blocks, like check's verdict.
         for issue in cycles:
             self.progress.emit(f"mod: {issue.file}: {issue.message}")
         if cycles:
             return f"mod: {len(cycles)} module(s) remain in runtime import cycles"
-        if current.findings or current_text.findings:
+        if current_text.findings:
             return (
-                f"mod: fixed point retains {current.findings} AST finding(s) "
-                f"({current.detection_only} detection-only, "
-                f"{current.non_actionable_with_fix} non-actionable with fix) and "
-                f"{current_text.findings} text finding(s); owner repair required"
+                f"mod: fixed point retains {current_text.findings} text "
+                "finding(s); owner repair required"
             )
         return None
-
-    def _invalidate_capture(self) -> None:
-        """Discard every fact captured before an externally changed source.
-
-        A voided iteration's plan, its source states and the snapshot they were
-        read from describe the bytes before the external change; the next
-        iteration re-captures them from the current disk instead of planning a
-        candidate the publisher can never accept.
-        """
-        self._plan = None
-        self._plan_selection = None
-        self._plan_states = ()
-        self._snapshot = None
 
     def _converge(
         self,
         root: Path,
-        current: p.Infra.ModScanReport,
         *,
         text_precondition_pending: bool,
     ) -> p.Result[t.Cli.ResultValue]:
@@ -1717,32 +971,20 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         iteration = 0
         while True:
             iteration += 1
-            before = fingerprint(root, current)
+            before = fingerprint(root)
             if before in seen:
                 return r[t.Cli.ResultValue].fail(
                     f"mod cross-phase cycle at iteration {iteration}; "
                     f"source state repeats iteration {seen[before]}",
                 )
             seen[before] = iteration
-            self.progress.emit(
-                f"mod: joint iteration {iteration} — "
-                f"{current.actionable} actionable, "
-                f"{current.detection_only} detection-only",
+            self.progress.emit(f"mod: joint iteration {iteration}")
+            advanced = self._advance_phases(
+                root,
+                rope_workspace,
+                start_state=before,
+                text_precondition_pending=text_precondition_pending,
             )
-            idle = self._idle(current)
-            if idle:
-                self.progress.emit("mod: focused selection has nothing to plan")
-                advanced = r[p.Infra.ModPhaseAdvance].ok(
-                    m.Infra.ModPhaseAdvance(report=current, phase_states=(before,))
-                )
-            else:
-                advanced = self._advance_phases(
-                    root,
-                    rope_workspace,
-                    current,
-                    start_state=before,
-                    text_precondition_pending=text_precondition_pending,
-                )
             if advanced.failure:
                 return r[t.Cli.ResultValue].from_failure(advanced)
             advance = advanced.value
@@ -1759,21 +1001,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 else:
                     self._emit_drift(f"joint iteration {iteration}", advance.drifted)
                     rope_workspace.refresh()
-                    self._invalidate_capture()
-                    current = FlextInfraModGateEngine.scan(
-                        root,
-                        fix=False,
-                        selection=self.selected_plan,
-                    ).unwrap()
                 continue
-            current, phase_states = advance.report, advance.phase_states
             text_precondition_pending = False
-            after = before if idle else fingerprint(root, current)
-            if after != before:
+            if fingerprint(root) != before:
                 continue
-            message = self._verdict_message(
-                (before, phase_states), current
-            ) or self._relocation_verdict(root, rope_workspace, current)
+            message = self._verdict_message((
+                before,
+                advance.phase_states,
+            )) or self._relocation_verdict(root, rope_workspace)
             quarantined = self._quarantine_verdict()
             if quarantined is not None:
                 message = (
@@ -1782,8 +1017,8 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             if message is not None:
                 return r[t.Cli.ResultValue].fail(message)
             self.progress.emit(
-                "mod: joint AST, semantic, and text fixed point verified "
-                "with zero AST/text findings",
+                "mod: joint semantic, callback and text fixed point verified "
+                "with zero text findings",
             )
             return r[t.Cli.ResultValue].ok(value=True)
 
@@ -1816,26 +1051,19 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         self,
         root: Path,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
-        current: p.Infra.ModScanReport,
     ) -> str | None:
         """Report each unresolved declaration relocation as its own finding.
 
         An unresolved owner is a finding of that declaration, never a plan
         crash; accepted writes remain available for the next fix-forward pass.
-        The relocation census owns no selected theme, so a selected run skips it.
 
         Returns:
             The failure message naming every unresolved declaration, or
-            ``None`` for a selected theme or when every payload declaration
-            has a resolved owner.
+            ``None`` when every payload declaration has a resolved owner.
 
         """
-        if self.focused:
-            return None
         findings = FlextInfraCodemodSemanticApply.relocation_findings(
-            root,
-            FlextInfraModGateEngine.authored(current),
-            rope_workspace,
+            root, rope_workspace
         )
         for finding in findings:
             self.progress.emit(
@@ -1873,20 +1101,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 self._planning_sources(candidate.candidate),
                 rope_project=graph.rope_project,
             )
-            preflight = self._preview_ast_candidate(
-                root,
-                {},
-                {state.path: state for state in candidate.candidate.inputs},
-                candidate.candidate,
-            )
-            if preflight.failure:
-                return r[p.Infra.SemanticSourcePlan].from_failure(preflight)
             graph.bind_candidate(
                 declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(
                     root, candidate.candidate, sources
                 )
             )
-            planned = callback.plan(root, preflight.value, graph, sources=sources)
+            planned = callback.plan(root, graph, sources=sources)
             if planned.failure:
                 return r[p.Infra.SemanticSourcePlan].from_failure(planned)
             if not self._coherent(callback.name, [plan.path for plan in planned.value]):
@@ -1913,56 +1133,6 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 return r[int].from_failure(report)
             pending += report.value.occurrences
         return r[int].ok(pending)
-
-    @staticmethod
-    def validate_fix_match[FindingT: p.Infra.ModOccurrence](
-        before: p.Infra.ModOccurrenceReport[FindingT],
-        after_apply: p.Infra.ModOccurrenceReport[FindingT],
-    ) -> None:
-        """Reject unresolved rewrites while preserving valid rule cascades.
-
-        Raises:
-            RuntimeError: If fix!=match.
-
-        """
-        # Check that actionable findings were actually resolved
-        before_actionable = {
-            (f.rule_id, f.file.as_posix(), f.text, f.replacement)
-            for f in before.entries
-            if f.actionable
-        }
-        after_apply_actionable = {
-            (f.rule_id, f.file.as_posix(), f.text, f.replacement)
-            for f in after_apply.entries
-            if f.actionable
-        }
-        # Actionable findings should be resolved
-        unresolved = before_actionable & after_apply_actionable
-        if unresolved:
-            rule_ids = {r for r, _, _, _ in unresolved}
-            files = {p for _, p, _, _ in unresolved}
-            msg = (
-                f"fix!=match: ast-grep apply did not resolve {len(unresolved)} "
-                f"actionable findings in rules {sorted(rule_ids)} "
-                f"across files {sorted(files)}"
-            )
-            raise RuntimeError(msg)
-        # A completed rule may enable a later rule in the declared cascade.
-        # Those later-rule findings are consumed by the next fixed-point iteration.
-        new_actionable = after_apply_actionable - before_actionable
-        prior_rule_ids = {rule_id for rule_id, _, _, _ in before_actionable}
-        unexpected = {
-            finding for finding in new_actionable if finding[0] in prior_rule_ids
-        }
-        if unexpected:
-            rule_ids = {r for r, _, _, _ in unexpected}
-            files = {p for _, p, _, _ in unexpected}
-            msg = (
-                f"fix!=match: ast-grep apply introduced {len(unexpected)} new "
-                f"actionable findings in rules {sorted(rule_ids)} "
-                f"across files {sorted(files)}"
-            )
-            raise RuntimeError(msg)
 
 
 __all__: list[str] = ["FlextInfraCodemodBatchApply"]

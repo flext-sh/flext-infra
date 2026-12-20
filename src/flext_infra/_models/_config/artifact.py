@@ -34,7 +34,7 @@ from flext_infra._models._config import (
     FlextInfraModelsConfigWorkspace,
 )
 from flext_infra._protocols._codegen import FlextInfraProtocolsCodegenPipeline
-from flext_infra._typings import FlextInfraTypesAdapters, FlextInfraTypesBase
+from flext_infra._typings import FlextInfraTypesAdapters
 
 
 class FlextInfraModelsConfigArtifact(
@@ -277,101 +277,6 @@ class FlextInfraModelsConfigArtifact(
         max_lines: Annotated[
             int,
             m.Field(ge=1, description="Per-module code-LOC ceiling"),
-        ]
-
-    class CodegenAstGrepRendererSpec(FlextInfraModelsConfigContract.ConfigContract):
-        """One u.Infra renderer of generated native rule documents."""
-
-        name: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "u.Infra renderer mapping a project root to native rule "
-                    "documents keyed by '<shape>' or '<shape>--<qualifier>'"
-                ),
-            ),
-        ]
-        shapes: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(description="Rule shapes the renderer is registered to emit"),
-        ] = ()
-        shapes_from: Annotated[
-            t.NonEmptyStr | None,
-            m.Field(
-                description=(
-                    "u.Infra producer deriving the renderer's shapes from their "
-                    "source of truth, instead of a declared list"
-                ),
-            ),
-        ] = None
-        facts: Annotated[
-            t.NonEmptyStr | None,
-            m.Field(
-                description=(
-                    "u.Infra facts producer whose typed model the stage passes "
-                    "to the renderer, computed once per generation"
-                ),
-            ),
-        ] = None
-        enforce: Annotated[
-            t.DocumentInput[FlextInfraTypesBase.EnforcementIds],
-            m.Field(description="Laws every rendered document enforces (stamped)"),
-        ] = ()
-
-        @m.model_validator(mode="after")
-        def _validate_one_shape_source(self) -> Self:
-            """Require exactly one shape source: a declared list or its producer.
-
-            Returns:
-                The validated renderer declaration.
-
-            Raises:
-                ValueError: If both or neither shape sources are declared.
-
-            """
-            if bool(self.shapes) == (self.shapes_from is not None):
-                msg = (
-                    f"ast-grep renderer {self.name} declares exactly one of "
-                    "shapes or shapes_from"
-                )
-                raise ValueError(msg)
-            return self
-
-    class CodegenAstGrepSpec(FlextInfraModelsConfigContract.ConfigContract):
-        """Native ast-grep utilities and rules rendered in memory from SSOT facts."""
-
-        producers: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                description=(
-                    "u.Infra producer names; each maps a project root to its "
-                    "native utility rules keyed by utility id"
-                ),
-            ),
-        ]
-        renderers: Annotated[
-            t.DocumentInput[
-                tuple[
-                    (FlextInfraModelsConfigArtifact.CodegenAstGrepRendererSpec),
-                    ...,
-                ]
-            ],
-            m.Field(
-                description=(
-                    "Renderers emitting generated native rule documents, run "
-                    "after the utility producers"
-                ),
-            ),
-        ]
-        scopes: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                description=(
-                    "u.Infra file-scope producer names; each maps a project root "
-                    "to project-relative file sets keyed by the selector a "
-                    "catalog rule names under metadata.scope"
-                ),
-            ),
         ]
 
     class RetiredProjectionSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -638,10 +543,6 @@ class FlextInfraModelsConfigArtifact(
         loc_cap: Annotated[
             FlextInfraModelsConfigArtifact.CodegenLocCapSpec,
             m.Field(description="Per-module code-LOC ceiling policy"),
-        ]
-        ast_grep: Annotated[
-            FlextInfraModelsConfigArtifact.CodegenAstGrepSpec,
-            m.Field(description="Generated native ast-grep utility rules"),
         ]
         modes: Annotated[
             FlextInfraModelsConfigArtifact.CodegenModesSpec,

@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_infra.codegen.census import FlextInfraCodegenCensus
     from flext_infra.codegen.conform import FlextInfraCodegenConform
     from flext_infra.codegen.consolidator import FlextInfraCodegenConsolidator
     from flext_infra.codegen.constants_quality_gate import FlextInfraGatesCodegenQuality
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextInfraCodegenCensus": ".census",
     "FlextInfraCodegenConform": ".conform",
     "FlextInfraCodegenConsolidator": ".consolidator",
     "FlextInfraCodegenExecution": ".execution",
@@ -51,7 +49,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraStagedPackage": ".staged_package",
 }
 __all__ = (
-    "FlextInfraCodegenCensus",
     "FlextInfraCodegenConform",
     "FlextInfraCodegenConsolidator",
     "FlextInfraCodegenExecution",
