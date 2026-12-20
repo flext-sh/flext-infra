@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(rope): keep multiline wildcard values parseable and explicit-module syntax
+  failures (#3357)
 - test(rope): compare lazy SDK exports to their supplier by object (#3356)
 - chore(wip): flext-f0noc work-in-progress save (#3354)
 - test(check): write the enforcement catalog fixtures as Rope contracts (#3352)
