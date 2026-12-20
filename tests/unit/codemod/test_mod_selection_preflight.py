@@ -35,7 +35,7 @@ class TestsFlextInfraModSelectionPreflight:
     def test_unknown_rule_id_fails_before_any_run(
         authored_selection: tuple[Path, str],
     ) -> None:
-        """A rule ID no declared text rule carries is refused by name."""
+        """A rule ID no text rule or Rope contract declares is refused by name."""
         root, _rule_id = authored_selection
 
         result = infra.mod_selection(

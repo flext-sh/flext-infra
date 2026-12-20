@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 from collections import deque
 from collections.abc import Mapping, MutableMapping
 from pathlib import Path
@@ -727,11 +728,68 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
             pending.extend(ast.iter_child_nodes(node))
         return upstream, frozenset(reads)
 
+    @staticmethod
+    def _compat_alias_declarations(
+        root: Path,
+        sources: Mapping[Path, str],
+        project: p.Infra.RopeProject,
+    ) -> Mapping[Path, Mapping[str, str]]:
+        """Detect module-level compatibility aliases in ``src`` modules natively.
+
+        A compatibility alias is a top-level ``NAME = NEW`` binding between two
+        identifiers whose module does not publish ``NAME`` in its own
+        ``__all__``: a published name is that module's declared facade alias,
+        not a compatibility name. Dunder and private names never match.
+
+        Returns:
+            Each owning module's ``{alias: canonical target}`` declarations.
+
+        """
+        name_shape = re.compile(c.Infra.COMPAT_ALIAS_NAME_PATTERN)
+        target_shape = re.compile(c.Infra.COMPAT_ALIAS_TARGET_PATTERN)
+        declared: dict[Path, dict[str, str]] = {}
+        for path, source in sorted(sources.items()):
+            if path.suffix != c.Infra.EXT_PYTHON or not path.is_relative_to(root):
+                continue
+            if c.Infra.DEFAULT_SRC_DIR not in path.relative_to(root).parts:
+                continue
+            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                source, filename=str(path)
+            )
+            aliases = {
+                statement.targets[0].id: statement.value.id
+                for statement in tree.body
+                if isinstance(statement, ast.Assign)
+                and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+                and isinstance(statement.value, ast.Name)
+                and name_shape.match(statement.targets[0].id)
+                and target_shape.match(statement.value.id)
+            }
+            if not aliases:
+                continue
+            published = frozenset(
+                FlextInfraUtilitiesRopeAnalysis.public_export_names_source(
+                    FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                        project, source
+                    )
+                )
+            )
+            retired = {
+                alias: target
+                for alias, target in aliases.items()
+                if alias not in published
+            }
+            if retired:
+                declared[path] = retired
+        return declared
+
     @classmethod
     def _api_alias_specs(
         cls,
         root: Path,
         service_aliases: Mapping[Path, Mapping[str, str]],
+        compat_aliases: Mapping[Path, Mapping[str, str]],
     ) -> p.Result[
         tuple[Mapping[Path, Mapping[str, str]], Mapping[str, Mapping[str, str]]]
     ]:
@@ -748,6 +806,8 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         specs_by_file: MutableMapping[Path, MutableMapping[str, str]] = {
             path: dict(aliases) for path, aliases in service_aliases.items()
         }
+        for path, aliases in compat_aliases.items():
+            specs_by_file.setdefault(path, {}).update(aliases)
         specs_by_module: MutableMapping[str, MutableMapping[str, str]] = {}
         for path, aliases in specs_by_file.items():
             relative = path.relative_to(root)
@@ -771,7 +831,8 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
     ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan every authored compat-alias removal and its consumer rewrites.
 
-        Every service alias the workspace graph proves is retired: keep the
+        Every service alias the workspace graph proves and every module-level
+        compatibility alias the native detector selects is retired: keep the
         canonical target, delete the local name, and rewire every
         binding-proven consumer in the same cutover.
 
@@ -780,7 +841,12 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         service_aliases, service_graph = cls._service_aliases(workspace, sources)
-        specs = cls._api_alias_specs(workspace.repository_root, service_aliases)
+        root = Path(workspace.repository_root).resolve()
+        specs = cls._api_alias_specs(
+            root,
+            service_aliases,
+            cls._compat_alias_declarations(root, sources, workspace.rope_project),
+        )
         if specs.failure:
             return r[tuple[p.Infra.SemanticMigrationEdit, ...]].from_failure(specs)
         specs_by_file, specs_by_module = specs.value

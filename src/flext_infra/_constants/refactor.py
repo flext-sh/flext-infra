@@ -37,12 +37,6 @@ class FlextInfraConstantsRefactor:
         INFO = "info"
         HINT = "hint"
 
-    MOD_SCAN_REPORT_RELATIVE_PATH: ClassVar[Path] = (
-        Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
-        / "refactor"
-        / "mod-findings.json"
-    )
-    "Canonical single-file evidence snapshot for the latest mod scan."
     MOD_FAILURE_MODULE_KEY: ClassVar[str] = "module_path"
     (
         "``error_data`` key a mod planner sets to attribute its failure to one"
@@ -53,7 +47,7 @@ class FlextInfraConstantsRefactor:
         "``error_data`` key the shared publisher sets when its failure follows"
         " files it already wrote; such a failure is never external drift."
     )
-    MOD_SCAN_REPORT_MODE: ClassVar[int] = 0o644
+    MOD_EVIDENCE_FILE_MODE: ClassVar[int] = 0o644
     "Canonical permission bits for structured mod evidence."
     ACCESSOR_MIGRATION_REPORT_RELATIVE_PATH: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
@@ -261,6 +255,7 @@ class FlextInfraConstantsRefactor:
         CONSTANT_CONSUMERS = FlextInfraConstantsCensus.CensusRule.CONSTANT_CONSUMERS
         CONTRACT_NORMALIZATION = "contract-normalization"
         COMPAT_ALIAS = "compat-alias"
+        FACADE_BASE = "facade-base"
         MODEL_FIELDS = "model-fields"
 
     RK_FORBIDDEN_IMPORTS: ClassVar[str] = "forbidden_imports"
@@ -303,6 +298,14 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # A module-level ``NAME = NEW`` binding between these identifier shapes
+    # is a compatibility alias unless the module's own ``__all__`` publishes
+    # NAME; dunder and private names never match.
+    COMPAT_ALIAS_NAME_PATTERN: ClassVar[str] = r"^[A-Za-z][A-Za-z0-9_]+$"
+    COMPAT_ALIAS_TARGET_PATTERN: ClassVar[str] = r"^[A-Za-z]\w*$"
+    # FLEXT family facades (Pattern-B peers) whose letter rebind the
+    # facade-base phase rewires; a Pattern-A consumer keeps its letter base.
+    FACADE_FAMILY_CLASS_PATTERN: ClassVar[str] = r"^(?:Tests)?Flext[A-Z]"
     # Line prefix ``refactor mod --check`` prints before each source an
     # unpublished Rope candidate would write; the codemod gate reads it.
     CODEMOD_PENDING_PUBLICATION_PREFIX: ClassVar[str] = (
