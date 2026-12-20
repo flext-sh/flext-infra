@@ -1179,9 +1179,6 @@ class FlextInfraProtocolsCensus:
 
         constant_consumer_files: t.NonNegativeInt
         constant_consumer_bindings: t.NonNegativeInt
-        duplicate_cure_files: t.NonNegativeInt
-        duplicate_cure_copies: t.NonNegativeInt
-        duplicate_cure_bindings: t.NonNegativeInt
 
         @property
         def projects(self) -> tuple[FlextInfraProtocolsCensus.ProjectReport, ...]:
@@ -1194,13 +1191,6 @@ class FlextInfraProtocolsCensus:
         @property
         def duplicates(self) -> tuple[FlextInfraProtocolsCensus.DuplicateGroup, ...]:
             """Cross-project duplicate groups."""
-            ...
-
-        @property
-        def duplicate_cure_plans(
-            self,
-        ) -> tuple[FlextInfraProtocolsCensus.DuplicateCurePlan, ...]:
-            """Manual assisted-cure plans for structural duplicates."""
             ...
 
         unused_count: t.NonNegativeInt

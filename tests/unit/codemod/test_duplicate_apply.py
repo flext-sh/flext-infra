@@ -499,43 +499,15 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_declaration_only_clone_is_filtered_out(
-        self, duplicate_project: Path
-    ) -> None:
-        """A clone without executable python behavior produces no plan."""
-        root, package = self._workspace(duplicate_project)
-        owner = package / "typing_owner.py"
-        clone = package / "typing_mirror.py"
-        block = "from typing import ClassVar\n\nNAME: ClassVar[str] = 'x'\n"
-        owner.write_text(
-            self._module("Owner") + block,
-            encoding=c.DEFAULT_ENCODING,
-        )
-        clone.write_text(
-            self._module("Mirror") + block,
-            encoding=c.DEFAULT_ENCODING,
-        )
-        self._write_jscpd_report(
-            root,
-            self._jscpd_report(owner, clone, owner_span=(3, 4), clone_span=(3, 4)),
-        )
-        with infra.rope_workspace(root) as rope:
-            outcome = tm.ok(
-                FlextInfraCodemodDuplicateApply.census_duplicates(
-                    root,
-                    rope,
-                    (),
-                    apply=True,
-                ),
-            )
-        tm.that(outcome.plans, empty=True)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_census_rule_applies_the_cure_through_the_public_verb(
+    def test_census_routes_the_cure_to_the_mod_phase(
         self,
         duplicate_project: Path,
     ) -> None:
-        """``refactor census --rules duplicate --apply`` cures and reports."""
+        """``refactor census --rules duplicate --apply`` reports and never cures.
+
+        The duplicate cure belongs to the ``make mod`` phase; the census only
+        inventories the group and names that cure.
+        """
         root, package = self._workspace(duplicate_project)
         core = package / "core.py"
         side = package / "side.py"
@@ -556,12 +528,12 @@ class TestsFlextInfraCodemodDuplicateApply:
                 ),
             ),
         )
-        tm.that(report.duplicate_cure_copies, eq=1)
-        tm.that(report.duplicate_cure_files, eq=1)
-        tm.that(report.duplicate_cure_bindings, eq=0)
-        tm.that(report.duplicate_cure_plans, empty=True)
+        planned = report.census_fix_plan.duplicate
+        tm.that(len(planned), eq=1)
+        tm.that(planned[0].cure, eq=FlextInfraCodemodLoopPhaseDuplicateApply.name)
+        tm.ok(planned[0].fixable)
         tm.that(core.read_text(encoding=c.DEFAULT_ENCODING), has=_CORE_CONSTANT)
-        tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
+        tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), has=_SIDE_CONSTANT)
 
     # ------------------------------------------------------------- fixtures
 

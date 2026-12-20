@@ -25,9 +25,7 @@ class TestsFlextInfraDocsGitFloor:
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         shim = bin_dir / c.Infra.GIT
-        shim.write_text(
-            f'#!/bin/sh\necho "git version {version}"\n', encoding="utf-8"
-        )
+        shim.write_text(f'#!/bin/sh\necho "git version {version}"\n', encoding="utf-8")
         shim.chmod(0o755)
         path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
         with u.Tests.env_vars_context(env_vars={"PATH": path}):
