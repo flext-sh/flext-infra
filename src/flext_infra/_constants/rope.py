@@ -97,6 +97,8 @@ class FlextInfraConstantsRope:
 
     ROPE_CONSTRUCTED_CLASS_KIND: ClassVar[str] = "ConstructedClass"
     "Native semantic kind of a class built by a typing factory (NamedTuple, TypedDict)."
+    ROPE_BUILTIN_STR_TYPE: ClassVar[str] = "__builtin__.str"
+    "Rope's qualified type name for a native str literal."
     TYPING_GUARD_MODULE: ClassVar[str] = "typing"
     "Module that owns the static-analysis import guard."
 

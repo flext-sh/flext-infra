@@ -811,6 +811,9 @@ Infra:
       - UV_NO_INSTALL_LOCAL
       - UV_FROZEN
       - UV_LOCKED
+      # Deprecated by uv (warns on every call); hosts that export it also
+      # provide SSL_CERT_FILE, which uv reads natively.
+      - UV_NATIVE_TLS
       - VIRTUAL_ENV
       - PYTHONHOME
       - PYTHONPATH

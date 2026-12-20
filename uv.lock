@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'linux'",
@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "flext-infra"
-version = "0.12.18"
+version = "0.12.19"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
