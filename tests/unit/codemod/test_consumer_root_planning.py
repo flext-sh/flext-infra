@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, codemod, u
-from tests import c, tm, u as tests_u
+from flext_infra import FlextInfraTestRunner, codemod
+from tests import c, tm, u
 
 # Each test builds a workspace and plans its full source closure: the work is
 # inherently slow, so it runs in the full suite, never in the fast selection.
@@ -24,8 +24,8 @@ class TestsFlextInfraConsumerRootPlanning:
         tmp_path: Path,
     ) -> None:
         """A sibling consumer declared without a manifest is still a scope."""
-        root, _package = tests_u.Tests.create_lazy_init_workspace(tmp_path)
-        receiver, _receiver_package = tests_u.Tests.create_lazy_init_workspace(
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        receiver, _receiver_package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="explicit-receiver",
             package_name="explicit_receiver",
@@ -43,8 +43,8 @@ class TestsFlextInfraConsumerRootPlanning:
         tmp_path: Path,
     ) -> None:
         """The planned Rope project resolves a module under the consumer root."""
-        root, package = tests_u.Tests.create_lazy_init_workspace(tmp_path)
-        receiver, receiver_package = tests_u.Tests.create_lazy_init_workspace(
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        receiver, receiver_package = u.Tests.create_lazy_init_workspace(
             tmp_path,
             project_name="explicit-receiver",
             package_name="explicit_receiver",
