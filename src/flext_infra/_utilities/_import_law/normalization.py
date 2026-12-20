@@ -112,7 +112,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         the module. Every engine exception escapes unchanged.
 
         Returns:
-            One plan per rewritten file, or the first planning failure.
+            The declared file effects the rewrites were planned against, then
+            one plan per rewritten file, as one publication cohort; or the
+            first planning failure.
 
         """
         attempt = r.safe(
@@ -142,7 +144,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         """Plan import rewrites against the working sources.
 
         Returns:
-            One plan per rewritten file, or the first planning failure.
+            The declared file effects, then one plan per rewritten file, or the
+            first planning failure.
 
         """
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
@@ -1449,12 +1452,21 @@ class FlextInfraUtilitiesImportLawNormalization(
     ) -> bool:
         """Allow a layer-zero module to import a leaf directly.
 
+        A leaf is a module file. A descendant package re-enters its lazy
+        initializer, so it is never a direct leaf import.
+
         Returns:
-            Whether the target is a non-root descendant of the module's own
+            Whether the target is a non-root module of the module's own
             namespace and the module keeps direct leaf imports.
 
         """
-        return state.scope.direct_imports and target != state.scope.namespace
+        scope = state.scope
+        if not scope.direct_imports or target == scope.namespace:
+            return False
+        initializer = scope.namespace_dir.joinpath(
+            *target.removeprefix(f"{scope.namespace}.").split("."), c.Infra.INIT_PY
+        )
+        return initializer not in (state.sources or {}) and not initializer.is_file()
 
     @classmethod
     def _import_law_validate_import_boundary(
