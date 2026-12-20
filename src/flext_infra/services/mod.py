@@ -170,8 +170,9 @@ class FlextInfraModHandlers:
         if published.failure:
             return outcome.from_failure(published)
         if not request.apply and published.value:
+            selection = request.rule_id or ", ".join(request.rule_ids or ())
             return outcome.fail(
-                f"{request.rule_id}: {len(published.value)} pending semantic file(s)"
+                f"{selection}: {len(published.value)} pending semantic file(s)"
             )
         return outcome.ok(value=True)
 
@@ -711,10 +712,10 @@ class FlextInfraModHandlers:
     @staticmethod
     def _selected_native_rules(
         root: Path,
-        selector: str,
+        selectors: frozenset[str],
         catalogue_inputs: list[p.Cli.AtomicFileState],
     ) -> p.Infra.RopeContractRules:
-        """Capture the selected Rope rule and the catalogue states it relies on.
+        """Capture the selected Rope rules and the catalogue states they rely on.
 
         Returns:
             The matching native declarations.
@@ -731,15 +732,15 @@ class FlextInfraModHandlers:
             catalogue_inputs=catalogue_inputs,
         )
         return m.Infra.RopeContractRules.model_validate({
-            "rules": tuple(rule for rule in rules if rule.id == selector),
+            "rules": tuple(rule for rule in rules if rule.id in selectors),
             "signature_additions": tuple(
-                rule for rule in additions if rule.id == selector
+                rule for rule in additions if rule.id in selectors
             ),
             "signature_removals": tuple(
-                rule for rule in removals if rule.id == selector
+                rule for rule in removals if rule.id in selectors
             ),
             "method_transfers": tuple(
-                rule for rule in transfers if rule.id == selector
+                rule for rule in transfers if rule.id in selectors
             ),
         })
 
@@ -793,7 +794,9 @@ class FlextInfraModHandlers:
         if text_rules.failure:
             return r[t.Infra.ModOperation].from_failure(text_rules)
         inputs.extend(text_inputs)
-        native = FlextInfraModHandlers._selected_native_rules(root, selector, inputs)
+        native = FlextInfraModHandlers._selected_native_rules(
+            root, frozenset({selector}), inputs
+        )
         declared = FlextInfraModHandlers._prepare_declared_selection(
             self, request, progress, campaigns.value, inputs
         )
@@ -969,30 +972,66 @@ class FlextInfraModHandlers:
             ).execute()
 
     @staticmethod
-    def _execute_text_rules(
+    def _execute_selected_rules(
+        context: p.Infra.ModExecutionContext,
         root: Path,
         request: p.Infra.ModCommand,
         rule_ids: tuple[str, ...],
     ) -> p.Result[t.Cli.ResultValue]:
-        """Replay exactly the selected declarative text rules to their fixed point.
+        """Run exactly the selected text rules or Rope contracts to their fixed point.
+
+        Each owner proves its own fixed point, so a selection mixing text rule
+        IDs with Rope contract IDs is refused, as is an ID neither declares.
 
         Returns:
-            The text owner's result, or the refusal naming unknown rule IDs.
+            The elected owner's result, or the mixed or unknown-ID refusal.
+
+        Raises:
+            RuntimeError: When matched Rope contracts prepare no operation.
 
         """
+        outcome = r[t.Cli.ResultValue]
         text_rules = FlextInfraModTextGateEngine.load_rules(root)
         if text_rules.failure:
-            return r[t.Cli.ResultValue].from_failure(text_rules)
-        unknown = frozenset(rule_ids).difference(
-            rule.rule_id for rule in text_rules.value
-        )
-        if unknown:
-            return r[t.Cli.ResultValue].fail(
-                "refactor mod --rule-ids names no declared text rule: "
-                + ", ".join(sorted(unknown))
+            return outcome.from_failure(text_rules)
+        selected = frozenset(rule_ids)
+        text_ids = selected.intersection(rule.rule_id for rule in text_rules.value)
+        if text_ids == selected:
+            return FlextInfraModTextGateEngine.run(
+                root, apply=request.apply, rule_ids=rule_ids
             )
-        return FlextInfraModTextGateEngine.run(
-            root, apply=request.apply, rule_ids=rule_ids
+        inputs: list[p.Cli.AtomicFileState] = []
+        native = FlextInfraModHandlers._selected_native_rules(root, selected, inputs)
+        contract_ids = frozenset(
+            rule.id
+            for rule in (
+                *native.rules,
+                *native.signature_additions,
+                *native.signature_removals,
+                *native.method_transfers,
+            )
+        )
+        if text_ids and contract_ids:
+            return outcome.fail(
+                "refactor mod --rule-ids mixes text rule IDs with Rope contract "
+                "IDs: " + ", ".join(sorted(text_ids))
+            )
+        unknown = selected.difference(text_ids, contract_ids)
+        if unknown:
+            return outcome.fail(
+                "unknown codemod rule IDs: " + ", ".join(sorted(unknown)),
+                error_code=c.ErrorCode.NOT_FOUND,
+            )
+        prepared = FlextInfraModHandlers._prepare_native_rule(
+            context, root, request, native, tuple(inputs)
+        )
+        if prepared is None:
+            message = "a Rope contract selection prepared no operation"
+            raise RuntimeError(message)
+        if prepared.failure:
+            return outcome.from_failure(prepared)
+        return FlextInfraModHandlers._run_prepared_rule(
+            prepared.value, catalogue_inputs=tuple(inputs)
         )
 
     def mod(
@@ -1008,8 +1047,8 @@ class FlextInfraModHandlers:
         """
         root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         if request.rule_ids is not None:
-            return FlextInfraModHandlers._execute_text_rules(
-                root, request, request.rule_ids
+            return FlextInfraModHandlers._execute_selected_rules(
+                self, root, request, request.rule_ids
             )
         if request.rule_id is not None:
             prepared = FlextInfraModHandlers.prepare_mod_rule(self, request, progress)

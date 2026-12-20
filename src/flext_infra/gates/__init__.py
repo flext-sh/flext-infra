@@ -14,6 +14,7 @@ from flext_core.lazy import install_lazy_exports
 if TYPE_CHECKING:
     from flext_infra.gates.bandit import FlextInfraGatesBandit
     from flext_infra.gates.base_gate import FlextInfraGates
+    from flext_infra.gates.codemod import FlextInfraGatesCodemod
     from flext_infra.gates.conflict_markers import FlextInfraGatesConflictMarkers
     from flext_infra.gates.cubic import FlextInfraGatesCubic
     from flext_infra.gates.deps import FlextInfraGatesDeps
@@ -46,6 +47,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraDuplicationReport": ".duplication_report",
     "FlextInfraGates": ".base_gate",
     "FlextInfraGatesBandit": ".bandit",
+    "FlextInfraGatesCodemod": ".codemod",
     "FlextInfraGatesConflictMarkers": ".conflict_markers",
     "FlextInfraGatesCubic": ".cubic",
     "FlextInfraGatesDeps": ".deps",
@@ -75,6 +77,7 @@ __all__ = (
     "FlextInfraDuplicationReport",
     "FlextInfraGates",
     "FlextInfraGatesBandit",
+    "FlextInfraGatesCodemod",
     "FlextInfraGatesConflictMarkers",
     "FlextInfraGatesCubic",
     "FlextInfraGatesDeps",

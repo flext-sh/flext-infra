@@ -12,7 +12,7 @@ import flext_infra
 from flext_infra import config, infra
 from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
-from tests import p, tm, u
+from tests import c, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -77,6 +77,10 @@ class _RecordingProgress:
     def emit(self, message: str) -> None:
         """Record one progress line."""
         self.messages.append(message)
+
+    def emit_pending(self, path: Path) -> None:
+        """Record one pending semantic publication."""
+        self.messages.append(f"{c.Infra.CODEMOD_PENDING_PUBLICATION_PREFIX}{path}")
 
     def emit_rename(self, report: p.Infra.ApplyRenamesReport) -> None:
         """Record one rename campaign summary."""

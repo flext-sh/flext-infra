@@ -230,7 +230,7 @@ class FlextInfra(
         """Validate a mod selection before the route queues (ADR-032 fail early).
 
         ``rule_ids`` must name declared text rules of the repository's
-        text-rule catalog.
+        text-rule catalog or Rope contracts a governed project declares.
 
         Returns:
             Acceptance, the catalog failure, or the unknown-selection failure.
@@ -242,14 +242,24 @@ class FlextInfra(
         text_rules = FlextInfraModTextGateEngine.load_rules(root)
         if text_rules.failure:
             return r[bool].from_failure(text_rules)
-        unknown = sorted(
-            frozenset(request.rule_ids).difference(
-                rule.rule_id for rule in text_rules.value
+        declared = {rule.rule_id for rule in text_rules.value}
+        for project in u.Infra.governed_project_roots(root):
+            additions: list[p.Infra.RopeSignatureAddition] = []
+            removals: list[p.Infra.RopeSignatureRemoval] = []
+            transfers: list[p.Infra.RopeMethodTransfer] = []
+            rules = u.Infra.declared_contract_rules(
+                project,
+                signature_additions=additions,
+                signature_removals=removals,
+                method_transfers=transfers,
             )
-        )
+            declared.update(
+                rule.id for rule in (*rules, *additions, *removals, *transfers)
+            )
+        unknown = sorted(frozenset(request.rule_ids).difference(declared))
         if unknown:
             return r[bool].fail(
-                "unknown text rule IDs: " + ", ".join(unknown),
+                "unknown codemod rule IDs: " + ", ".join(unknown),
                 error_code=c.ErrorCode.NOT_FOUND,
             )
         return r[bool].ok(value=True)

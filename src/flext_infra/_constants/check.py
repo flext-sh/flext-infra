@@ -203,6 +203,13 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 False,
                 FlextInfraConstantsConfig.GateStage.PUSH,
             ),
+            "codemod": (
+                "Flext Codemod Gate",
+                "internal://flext-infra/codemod",
+                False,
+                True,
+                FlextInfraConstantsConfig.GateStage.PUSH,
+            ),
             "layout": (
                 "Flext Project Layout Gate",
                 "internal://flext-infra/layout",

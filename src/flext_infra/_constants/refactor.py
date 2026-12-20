@@ -303,7 +303,13 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
-    "Stable utility matching the project's own top-level import packages."
+    # Line prefix ``refactor mod --check`` prints before each source an
+    # unpublished Rope candidate would write; the codemod gate reads it.
+    CODEMOD_PENDING_PUBLICATION_PREFIX: ClassVar[str] = (
+        "mod: pending semantic publication "
+    )
+    # Issue code of a source a pending Rope publication would rewrite.
+    CODEMOD_PENDING_PUBLICATION_CODE: ClassVar[str] = "pending-semantic-publication"
     CODEMOD_CONFIG_FILENAME: ClassVar[str] = "sgconfig.yml"
     # Static rules are data under the one rule root, config/rules: the
     # rope phase data and text rules. The same relative path names a governed

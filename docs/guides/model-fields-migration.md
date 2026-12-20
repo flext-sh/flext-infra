@@ -3,6 +3,7 @@
 <!-- TOC START -->
 
 - [Model-Field Access Migration (model\_fields)](#model-field-access-migration-model_fields)
+- [Codemod Gate](#codemod-gate)
 - [Request Selection Mixins](#request-selection-mixins)
 - [Declaration-Layer Import Law and Environment Reads](#declaration-layer-import-law-and-environment-reads)
 - [Compatibility-Alias Cutovers (plan\_semantic\_cutover)](#compatibility-alias-cutovers-plan_semantic_cutover)
@@ -28,6 +29,13 @@ by earlier versions of the textual rule. Ambiguous error branches, additional us
 the temporary mapping, and conflicting guard bindings fail without publishing a partial
 rewrite. Other dynamic lookups stay unchanged until their receiver contract is proven;
 they are never blindly rewritten.
+
+## Codemod Gate
+
+The codemod check gate runs `refactor mod --check` over the whole repository and
+blocks on every source an unpublished Rope candidate would write, beside the
+project's runtime import cycles. A check that fails without naming a pending
+source escapes the gate with its native diagnostic.
 
 ## Request Selection Mixins
 

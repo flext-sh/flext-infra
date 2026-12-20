@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from flext_infra import u
 from flext_infra.deps import FlextInfraConfigFixer
 from tests import c, infra, m, p, tm
 from tests._utilities import (
@@ -23,6 +24,23 @@ if TYPE_CHECKING:
 
 class TestsFlextInfraUtilitiesGates:
     """Typed quality-gate execution and enforcement fixture helpers."""
+
+    @staticmethod
+    def declare_repr_contract(root: Path, rule_id: str) -> None:
+        """Declare one project Rope contract rewriting ``repr(x)`` to ``ascii(x)``."""
+        rule = m.Infra.RopeContractRule(
+            id=rule_id,
+            phase=c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
+            pattern="${call}(${value})",
+            goal="ascii(${value})",
+            arguments={"call": "name=__builtins__.repr", "value": "scalar"},
+        )
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH,
+                m.Infra.RopeContractRules(rules=(rule,)).model_dump(mode="json"),
+            )
+        )
 
     @staticmethod
     def reject_inaccessible_config_project(tmp_path: Path) -> None:
