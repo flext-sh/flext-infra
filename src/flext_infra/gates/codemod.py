@@ -46,7 +46,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
             FileNotFoundError: If ``not targets``.
 
         """
-        targets = u.Infra.ast_grep_scan_targets(project_dir)
+        targets = u.Infra.governed_scan_targets(project_dir)
         if not targets:
             raise FileNotFoundError(project_dir)
         return self._execute_check_command(
@@ -80,7 +80,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         return self._execute_check_command(
             project_dir,
             ctx,
-            u.Infra.ast_grep_scan_targets(project_dir, source_files=files),
+            u.Infra.governed_scan_targets(project_dir, source_files=files),
             time.monotonic(),
         )
 

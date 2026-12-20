@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, MutableMapping, Sequence
+from contextlib import closing
 from pathlib import Path
 from typing import override
 
@@ -697,7 +698,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
         """
         drifted: list[Path] = []
-        for target in u.Infra.ast_grep_scan_targets(root):
+        for target in u.Infra.governed_scan_targets(root):
             path = root / target
             paths = (
                 u.Infra.iter_directory_python_files(path, repository_root=root)
@@ -1230,22 +1231,27 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
     @staticmethod
     def _governed_sources(
-        root: Path, sources: Mapping[Path, str]
+        root: Path,
+        sources: Mapping[Path, str],
+        *,
+        rope_project: p.Infra.RopeProject,
     ) -> MutableMapping[Path, str]:
         """Keep only the governed source inventory the scan targets elect.
 
         The candidate carries every staged Python file, but the semantic
         cutover and its phase callbacks edit only the governed inventory:
         scenario data and ignored artifacts are not edit targets, and their
-        presence makes a closed Rope observation reject the plan.
+        presence makes a closed Rope observation reject the plan. Governance
+        is read in the candidate view, so a module an earlier phase created
+        stays governed.
 
         Returns:
             The sources whose resolved path is a governed scan target.
 
         """
-        governed = {
-            (root / target).resolve() for target in u.Infra.ast_grep_scan_targets(root)
-        }
+        with closing(u.Infra.snapshot_project(rope_project, sources)) as candidate:
+            targets = u.Infra.governed_scan_targets(root, source_project=candidate)
+        governed = {(root / target).resolve() for target in targets}
         return {
             path: source
             for path, source in sources.items()
@@ -1468,7 +1474,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if semantic_preflight.failure:
             return outcome.from_failure(semantic_preflight)
         original = u.Infra.candidate_python_sources(syntax, seed.candidate.inputs)
-        working = self._governed_sources(root, self._planning_sources(syntax))
+        working = self._governed_sources(
+            root, self._planning_sources(syntax), rope_project=graph.rope_project
+        )
         graph.bind_candidate(
             declared_files=FlextInfraCodemodSemanticApply.planning_file_plans(
                 root, syntax, working
@@ -1861,7 +1869,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             # One population owns the exclusion: a callback sees exactly the
             # governed inventory the cutover itself plans over.
             sources = self._governed_sources(
-                root, self._planning_sources(candidate.candidate)
+                root,
+                self._planning_sources(candidate.candidate),
+                rope_project=graph.rope_project,
             )
             preflight = self._preview_ast_candidate(
                 root,

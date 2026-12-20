@@ -108,6 +108,8 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         for module in rope_workspace.modules():
             if not FlextInfraRefactorCensusCollectHelpers.production_module(
                 module,
+            ) or FlextInfraRefactorCensusCollectHelpers.generated_module(
+                rope_workspace, module.file_path
             ):
                 continue
             convention = rope_workspace.convention(module.file_path)

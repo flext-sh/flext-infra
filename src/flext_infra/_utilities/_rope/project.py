@@ -561,7 +561,13 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     resolved not in self._hidden
                     and self._states[resolved].content is not None
                 )
-            if self._captured_source(resolved):
+            # A closed observation captures Python sources only: an unrecorded
+            # source is absent, but a manifest under an elected root (such as
+            # the repository's ``pyproject.toml``) keeps its native presence.
+            if resolved.suffix in {
+                c.Infra.EXT_PYTHON,
+                c.Infra.EXT_PYTHON_STUB,
+            } and self._captured_source(resolved):
                 return False
             return resolved not in self._hidden and resolved.is_file()
 

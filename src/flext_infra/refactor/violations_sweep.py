@@ -674,7 +674,7 @@ class FlextInfraRefactorViolationsSweep(s[p.Infra.ViolationsSweepReport]):
             planned = u.Infra.codemod_rule_plan(snapshot)
         if planned.failure:
             return result.from_failure(planned)
-        targets = u.Infra.ast_grep_scan_targets(root)
+        targets = u.Infra.governed_scan_targets(root)
         if not targets:
             return result.fail(
                 "no governed AST source targets; native rules NOT_EXECUTED"
@@ -920,7 +920,7 @@ class FlextInfraRefactorViolationsSweep(s[p.Infra.ViolationsSweepReport]):
             observed_plan = u.Infra.codemod_rule_plan(snapshot)
         if observed_plan.failure:
             return r[bool].from_failure(observed_plan)
-        if plan != observed_plan.value or targets != u.Infra.ast_grep_scan_targets(
+        if plan != observed_plan.value or targets != u.Infra.governed_scan_targets(
             root
         ):
             return r[bool].fail("violations sweep scan rule plan or inventory changed")
