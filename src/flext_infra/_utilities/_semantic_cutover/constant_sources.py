@@ -226,6 +226,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             arguments["frozen"] = "name=__builtin__.frozenset"
         declarations = cls._constant_declaration_bindings(project, public)
         owners: MutableMapping[p.Infra.RopePyName, str | None] = {}
+        located = cls._constant_definition_index(public)
         for path, (module, bindings) in declarations.items():
             source = module.source_code
             literal_regions = {
@@ -275,7 +276,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
                         ):
                             continue
                         canonical = cls._elected_constant_reference(
-                            owners, public, binding, path
+                            owners, located, public, binding, path
                         )
                         if canonical is not None:
                             found.append((expression, canonical))
@@ -424,6 +425,10 @@ class FlextInfraUtilitiesSemanticConstantSources:
     def _elected_constant_reference(
         cls,
         owners: MutableMapping[p.Infra.RopePyName, str | None],
+        located: Mapping[
+            tuple[p.Infra.RopeParsedModule | None, int | None],
+            Mapping[str, p.Infra.RopePyName],
+        ],
         paths: Mapping[str, p.Infra.RopePyName],
         binding: p.Infra.RopePyName,
         path: Path,
@@ -435,8 +440,36 @@ class FlextInfraUtilitiesSemanticConstantSources:
 
         """
         if binding not in owners:
-            owners[binding] = cls._constant_reference(paths, binding, path)
+            owners[binding] = cls._constant_reference(
+                paths, binding, path, located=located
+            )
         return owners[binding]
+
+    @staticmethod
+    def _constant_definition_index(
+        paths: Mapping[str, p.Infra.RopePyName],
+    ) -> Mapping[
+        tuple[p.Infra.RopeParsedModule | None, int | None],
+        Mapping[str, p.Infra.RopePyName],
+    ]:
+        """Group published names by where Rope says each one is defined.
+
+        Two names Rope identifies as one share a definition location, so a
+        binding that is not a class is compared only with its own group.
+
+        Returns:
+            Published references by definition location, in publication order.
+
+        """
+        located: dict[
+            tuple[p.Infra.RopeParsedModule | None, int | None],
+            dict[str, p.Infra.RopePyName],
+        ] = {}
+        for reference, candidate in paths.items():
+            located.setdefault(candidate.get_definition_location(), {})[reference] = (
+                candidate
+            )
+        return located
 
     @classmethod
     def _constant_reference(
@@ -444,6 +477,12 @@ class FlextInfraUtilitiesSemanticConstantSources:
         paths: Mapping[str, p.Infra.RopePyName],
         binding: p.Infra.RopePyName,
         path: Path,
+        *,
+        located: Mapping[
+            tuple[p.Infra.RopeParsedModule | None, int | None],
+            Mapping[str, p.Infra.RopePyName],
+        ]
+        | None = None,
     ) -> str | None:
         """Elect a unique published identity or proven class ancestry owner.
 
@@ -454,9 +493,16 @@ class FlextInfraUtilitiesSemanticConstantSources:
             ValueError: Several published owners have the same native identity.
 
         """
+        # A class may also be owned through ancestry, which no location proves.
+        candidates = (
+            paths
+            if located is None
+            or FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(binding.get_object())
+            else located.get(binding.get_definition_location(), {})
+        )
         references = tuple(
             reference
-            for reference, candidate in paths.items()
+            for reference, candidate in candidates.items()
             if cls._constant_owner_binding(candidate, binding)
         )
         if not references:
