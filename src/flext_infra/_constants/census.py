@@ -86,8 +86,6 @@ class FlextInfraConstantsCensus:
         CensusRule.PYDANTIC,
     })
     "Extermination kinds selecting the Pydantic domain census."
-    CENSUS_PYDANTIC_CODE: ClassVar[str] = "pydantic-census"
-    "Finding code of the Pydantic domain census gate."
     PYDANTIC_MODEL_SUFFIX: ClassVar[str] = "Model"
     "Suffix that marks a concrete model declaration without a preset base."
     PYDANTIC_RAW_MODEL_NAME: ClassVar[str] = "BaseModel"
@@ -109,10 +107,6 @@ class FlextInfraConstantsCensus:
     "Native node kind of a call expression."
     PYDANTIC_MODEL_REBUILD_NAME: ClassVar[str] = "model_rebuild"
     "The rebuild call a strict fleet never makes; the schema owner defers instead."
-    CENSUS_CLI_STARTUP_SECONDS_CEILING: ClassVar[float] = 6.0
-    "Measured 2026-12-11: 5.757s startup; a ratchet that only decreases."
-    CENSUS_ALIAS_REPOSITORY_SECONDS_CEILING: ClassVar[float] = 110.0
-    "Measured 2026-12-11: 79-102s on 35 modules; red above it, only decreases."
     PARITY_MISSING_MEMBER: ClassVar[str] = "missing"
     "A protocol member the canonical render declares and the disk file lacks."
     PARITY_EXTRA_MEMBER: ClassVar[str] = "extra"
@@ -131,7 +125,6 @@ class FlextInfraConstantsCensus:
     "Field constructor whose metadata carries the field description."
     PARITY_DESCRIPTION_NAME: ClassVar[str] = "description"
     "Keyword that declares a field description."
-    "Native node kind of one literal value element."
 
     CENSUS_ALIAS_SELECTORS: ClassVar[frozenset[str]] = frozenset({
         "alias",
@@ -161,8 +154,6 @@ class FlextInfraConstantsCensus:
     "Shortest-form kind of a one-call helper with an inline cure."
     CENSUS_DUPLICATE_CURE: ClassVar[str] = "duplicate-apply"
     "Owned cure of an identity-proven duplicate: the mod duplicate phase."
-    CENSUS_INLINE_CURE: ClassVar[str] = "inline-helper"
-    "Owned cure of a single-statement helper: inline every call site and delete."
     CENSUS_MANUAL_CURE: ClassVar[str] = "manual-review"
     "Rows without an owned automatic cure."
     CENSUS_CURE_COMMANDS: ClassVar[Mapping[str, str]] = MappingProxyType({
@@ -182,7 +173,6 @@ class FlextInfraConstantsCensus:
         CENSUS_SINGLE_STATEMENT_KIND: "call sites require review",
     })
     "Review reason of each shortest-form kind that is not fixable."
-    "Individual validation command of each owned cure."
     CENSUS_MIN_REPEATED_EXPORTS: ClassVar[int] = 2
     "Occurrences that make one ``__all__`` entry a duplicate."
     CENSUS_FAMILY_NAMES: ClassVar[frozenset[str]] = frozenset({

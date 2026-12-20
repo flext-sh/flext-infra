@@ -132,13 +132,11 @@ class FlextInfraModelsConfigStatic:
         ]
         mod_full: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(description="Window of make mod without LAWS or RULES"),
+            m.Field(description="Window of make mod without RULES"),
         ]
         mod_selection: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(
-                description="Window of make mod repeating one LAWS/RULES selection"
-            ),
+            m.Field(description="Window of make mod repeating one RULES selection"),
         ]
 
     class ModEvidenceSpec(FlextInfraModelsConfigContract.ConfigContract):

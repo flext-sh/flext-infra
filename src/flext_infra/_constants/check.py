@@ -425,8 +425,6 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
         GATE = "gate"
         CODEGEN = "codegen"
 
-    ACCESSOR_PREFIX_UTIL_ID: ClassVar[str] = "accessor-forbidden-prefix"
-    "Generated ast-grep util projecting tooling accessor-policy prefixes."
     RUFF_SELECT_ALL: ClassVar[str] = "ALL"
 
     @unique

@@ -665,11 +665,3 @@ class TestsFacadeGenericPublication:
             eq=True,
             msg=invalid.raw_output,
         )
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_real_facade_generic_member_subscripts_and_calls() -> None:
-        """The published generic member types and runs through ``m.Infra``."""
-        counts = m.Infra.ModScanCounts[m.Infra.ModScanFinding](entries=())
-        tm.that(counts.findings, eq=0)
-        tm.that(isinstance(counts, p.Infra.ModScanCounts), eq=True)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import c, config, m, p, r, settings
+from flext_infra import c, config, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesMiseBinary,
     FlextInfraUtilitiesProcess,
@@ -65,36 +65,6 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         if runtime_root is None:
             runtime_root = cls.runtime_owner_root(project_root).unwrap()
         return runtime_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
-
-    @classmethod
-    def codemod_tool_resolution(cls, name: str) -> p.Result[Path]:
-        """Resolve one declared tool from the invocation's own runtime owner.
-
-        Consumer scratch directories (staged previews, which live under the
-        primary checkout's Git directory for a linked worktree) never own the
-        invocation's runtime tools, so the owner is the runtime environment of
-        the current invocation. The runner, the cascade and the scan-cache key
-        all resolve through this one owner, so the keyed binary is the run one.
-
-        Returns:
-            The absolute managed executable, never a PATH shim, or the failure.
-
-        """
-        owner_root = cls.runtime_environment_dir(
-            Path.cwd(),
-            runtime_root=settings.fetch_global().Infra.runtime_root,
-        ).parent
-        return FlextInfraUtilitiesMiseBinary.managed_mise_binary(name, owner_root)
-
-    @classmethod
-    def codemod_tool_binary(cls, name: str) -> Path:
-        """Resolve one declared tool from the invocation's own runtime owner.
-
-        Returns:
-            The absolute managed executable, never a PATH shim.
-
-        """
-        return cls.codemod_tool_resolution(name).unwrap()
 
     @classmethod
     def _local_runtime_root(cls, project_root: Path, git_root: Path) -> p.Result[Path]:

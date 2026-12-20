@@ -33,7 +33,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Cure the trivial duplicate groups of the current source state.
@@ -42,7 +41,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        del preflight
         groups = FlextInfraCodemodLoopPhaseDuplicateApply._duplicate_groups(
             rope_workspace
         )
@@ -64,7 +62,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
     @staticmethod
     def plan(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -75,7 +72,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             The cure file plans, or the first unresolved duplicate plan.
 
         """
-        del preflight
         planned = FlextInfraCodemodDuplicateApply.plan_census(
             root,
             rope_workspace,

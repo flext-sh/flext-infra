@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 class FlextInfraValidateSkillRuleRunner:
-    """Run one rule (ast-grep or custom script) and count its violations.
+    """Run one custom-script rule and count its violations.
 
     Composed into FlextInfraSkillValidator via inheritance; self-contained
     (all inputs passed as arguments, no validator state).

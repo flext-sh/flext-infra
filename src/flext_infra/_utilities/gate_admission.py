@@ -232,7 +232,7 @@ class FlextInfraUtilitiesGateAdmission:
         """Name the admission gate of one ``make mod`` run.
 
         Returns:
-            ``mod`` for a LAWS/RULES selection, otherwise ``mod-full``.
+            ``mod`` for a RULES selection, otherwise ``mod-full``.
 
         """
         if selection:

@@ -397,7 +397,6 @@ class FlextInfraProtocolsBase:
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],
@@ -412,7 +411,6 @@ class FlextInfraProtocolsBase:
         def apply(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
         ) -> p.Result[bool]: ...
 
@@ -555,7 +553,6 @@ class FlextInfraProtocolsBase:
         def plan(
             self,
             root: Path,
-            preflight: FlextInfraProtocolsScan.ModScanReport,
             rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
             *,
             sources: Mapping[Path, str],
