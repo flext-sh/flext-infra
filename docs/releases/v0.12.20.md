@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(protocols): project only supplier packages this project imports (#3388)
 - fix(docs): reject a Git older than the strict build's revision history (#3386)
 - fix(import-law): repair normalizer root causes and self-facade utilities (#3385)
 - fix(mod): detect compat aliases and facade letter rebinds natively (#3382)
