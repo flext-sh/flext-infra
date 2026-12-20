@@ -1642,6 +1642,12 @@ Infra:
         - ".claude/settings.local.json.bak"
         - ".harnesskit/"
         - ".trigger-tree/"
+        # Project-level state the session plugins write beside the sources.
+        - ".crewmarshal/"
+        - ".forge/"
+        - ".githubclip/"
+        - ".hordev/"
+        - ".solofounder/"
       # Provider surfaces are REAL files, so the ArgoCD symlink hazard that
       # once justified blocking `.agents/` in non-root checkouts no longer
       # applies: the catalog owner materializes them via
