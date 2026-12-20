@@ -1006,11 +1006,6 @@ class FlextInfraProtocolsWorkspace:
             ...
 
         @property
-        def codemod_findings(self) -> int:
-            """Mod scan findings from the checkout's receipt; 0 absent."""
-            ...
-
-        @property
         def agents_doc_present(self) -> bool:
             """Whether the checkout declares its AGENTS.md."""
             ...

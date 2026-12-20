@@ -382,15 +382,27 @@ class FlextInfraUtilitiesRopeModulePatch:
             return r[str].fail(
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
-        context = candidate.get_source_binding_index().context_at(fragment.start)
-        existing = context.environment.lookup(original)
-        imported = context.environment.lookup(alias)
-        if existing is not None and not runtime.same_name(existing, imported):
-            return r[str].fail(
-                f"import alias destination is occupied: {original} "
-                f"(alias {alias}) in {resource.real_path}"
-            )
+        index = candidate.get_source_binding_index()
+        imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
+        # Every reference the rename rewrites must still reach the import:
+        # a nearer binding of the original name would capture it.
+        references = (
+            fragment.start,
+            *(
+                location.offset
+                for location in runtime.runtime_find_occurrences(
+                    candidate.pycore.project, resource, offset, resources=(resource,)
+                )
+            ),
+        )
+        for reference in references:
+            existing = index.context_at(reference).environment.lookup(original)
+            if existing is not None and not runtime.same_name(existing, imported):
+                return r[str].fail(
+                    f"import alias destination is occupied: {original} "
+                    f"(alias {alias}) in {resource.real_path}"
+                )
         changes = refactors.rename_changes(
             candidate.pycore.project,
             resource,

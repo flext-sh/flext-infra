@@ -7,17 +7,19 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
 from typing import override
 
 import libcst as cst
 
-from flext_infra import FlextInfraSyntaxTree, c, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, m, p, r, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticComposition,
     FlextInfraUtilitiesSemanticCutoverFacadeOwners,
@@ -229,6 +231,135 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseCst(
                 ),
             )
             .code
+        )
+
+    @classmethod
+    def _plan_facade_bases(
+        cls,
+        workspace: p.Infra.RopeWorkspaceDsl,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
+        """Close the facade import-base and MRO-composition laws in one candidate.
+
+        The import base is planned for every family facade the native
+        detector selects; MRO composition plans only incomplete facades.
+
+        Returns:
+            Original-to-final source edits covering declarations and consumers.
+
+        """
+        root = Path(workspace.repository_root).resolve()
+        imported = cls.facade_import_base_edits(
+            root, sources, cls._facade_letter_rebinds(sources)
+        )
+        if imported.failure:
+            return imported
+        working = dict(sources)
+        changes: dict[Path, list[str]] = {}
+        for edit in imported.value:
+            working[edit.file_path] = edit.updated_source
+            changes.setdefault(edit.file_path, []).extend(edit.changes)
+        composed = cls.plan_facade_composition(workspace, working)
+        if composed.failure:
+            return composed
+        for edit in composed.value:
+            working[edit.file_path] = edit.updated_source
+            changes.setdefault(edit.file_path, []).extend(edit.changes)
+        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(
+            tuple(
+                m.Infra.SemanticMigrationEdit(
+                    file_path=path,
+                    original_source=source,
+                    updated_source=working[path],
+                    changes=tuple(changes.get(path, ()))
+                    or ("closed facade import and composition laws",),
+                )
+                for path, source in sources.items()
+                if working[path] != source
+            )
+        )
+
+    @classmethod
+    def _facade_letter_rebinds(cls, sources: Mapping[Path, str]) -> tuple[Path, ...]:
+        """Select family facades that extend an imported letter and rebind it.
+
+        A module matches when it rebinds a top-level letter ``L = C`` (an
+        annotated rebind included) to a family facade class ``C`` (``Flext*``
+        or ``TestsFlext*``) whose bases name the binding ``B`` that a
+        from-import bound for ``L``. A consumer facade outside the family
+        keeps its letter base.
+
+        Returns:
+            The editable sources whose facade extends its parent's letter.
+
+        """
+        family = re.compile(c.Infra.FACADE_FAMILY_CLASS_PATTERN)
+        selected: list[Path] = []
+        for path, source in cls._editable_sources(sources):
+            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+                source, filename=str(path)
+            )
+            imported = cls._from_import_bindings(tree)
+            bases = cls._class_name_bases(tree)
+            if any(
+                family.match(facade)
+                and imported.get(letter, set()).intersection(bases.get(facade, set()))
+                for letter, facade in cls._letter_rebinds(tree)
+            ):
+                selected.append(path)
+        return tuple(selected)
+
+    @staticmethod
+    def _from_import_bindings(tree: ast.Module) -> Mapping[str, set[str]]:
+        """Map each from-imported name and alias to the local names it binds.
+
+        Returns:
+            Every imported name or alias with the bindings it introduced.
+
+        """
+        imported: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            for alias in node.names:
+                imported.setdefault(alias.name, set()).add(alias.asname or alias.name)
+                if alias.asname is not None:
+                    imported.setdefault(alias.asname, set()).add(alias.asname)
+        return imported
+
+    @staticmethod
+    def _class_name_bases(tree: ast.Module) -> Mapping[str, set[str]]:
+        """Map each declared class to the plain names its bases spell.
+
+        Returns:
+            Every class name with its identifier bases.
+
+        """
+        return {
+            node.name: {base.id for base in node.bases if isinstance(base, ast.Name)}
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef)
+        }
+
+    @staticmethod
+    def _letter_rebinds(tree: ast.Module) -> tuple[tuple[str, str], ...]:
+        """Return each top-level ``name = Name`` binding, annotated or not.
+
+        Returns:
+            The bound name and the identifier it rebinds, in source order.
+
+        """
+        return tuple(
+            (target.id, value.id)
+            for target, value in (
+                (statement.targets[0], statement.value)
+                if isinstance(statement, ast.Assign)
+                else (statement.target, statement.value)
+                for statement in tree.body
+                if (isinstance(statement, ast.Assign) and len(statement.targets) == 1)
+                or isinstance(statement, ast.AnnAssign)
+            )
+            if isinstance(target, ast.Name) and isinstance(value, ast.Name)
         )
 
     @classmethod

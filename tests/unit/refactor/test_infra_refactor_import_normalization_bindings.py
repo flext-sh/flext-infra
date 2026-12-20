@@ -63,6 +63,20 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             ne=layer("demo_pkg._utilities.helper"),
         )
 
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_public_non_layer_segment_ends_the_layer_search() -> None:
+        """A layer directory under a public non-layer package is no layer."""
+        layer = u.Infra.module_import_layer
+        tm.that(
+            layer("demo_pkg.suite._utilities.case"),
+            eq=layer("demo_pkg.suite.case"),
+        )
+        tm.that(
+            layer("demo_pkg.suite._utilities.case"),
+            ne=layer("demo_pkg._utilities.helper"),
+        )
+
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
@@ -114,9 +128,16 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_internal_tier_alias_binds_through_tier_root(cls, tmp_path: Path) -> None:
         """An internal tier imports root aliases from its own root."""
-        project, _ = cls._project(tmp_path)
+        project, _ = cls._inherited_project(tmp_path)
         tier = project / "tests"
         cls._lazy_init(tier, {"r": "flext_tests", "c": ".constants"})
+        (tier / "constants.py").write_text(
+            "from demo_pkg import c as demo_c\n\n\n"
+            "class TestsDemoConstants(demo_c):\n"
+            "    NAME = 'tier-value'\n\n\n"
+            "c = TestsDemoConstants\n__all__ = ['TestsDemoConstants', 'c']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         normalized = cls._normalize(
             project,
             tier / "unit" / "test_demo.py",
@@ -127,11 +148,13 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "\n"
             "\n"
             "def test_demo() -> None:\n"
-            "    assert r.ok(c)\n",
+            "    assert r.ok(c.render('value'))\n",
         )
 
-        tm.that(normalized, has="from tests import c, r\n")
-        tm.that(normalized, has="from tests import c, r, t\n")
+        tm.that(normalized, has="from tests import c\n")
+        tm.that(normalized, has="from tests import r\n")
+        tm.that(normalized, lacks="from demo_pkg import")
+        tm.that(normalized, lacks="from flext_tests import")
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -226,7 +249,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "\n"
             "\n"
             "def run() -> object:\n"
-            "    from demo_pkg_models import DemoRecord\n"
+            "    from demo_pkg._models import DemoRecord\n"
             "\n"
             "    return r.ok(DemoRecord)\n",
         )
@@ -263,7 +286,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             "    assert u.Demo.run(c.Demo.NAME, value)\n",
         )
 
-        tm.that(normalized, has="from tests import c, r, u\n")
+        tm.that(normalized, has="from tests import c, u\n")
         tm.ok(
             u.Infra.normalize_import_source(
                 project_root=project,
@@ -304,7 +327,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
         """A tier facade module never imports the alias it defines from its root."""
         project, _ = cls._project(tmp_path)
         tier = project / "tests"
-        cls._lazy_init(tier, {"c": ".constants"})
+        cls._lazy_init(tier, {"r": "flext_tests", "c": ".constants"})
         target = tier / "constants.py"
         normalized = cls._normalize(
             project,
@@ -648,7 +671,8 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         )
         target = package / "consumer.py"
         target.write_text(
-            "from demo_pkg_utilities import DemoHelper\nvalue = DemoHelper.marker\n",
+            "from demo_pkg._utilities.helper import DemoHelper\n"
+            "value = DemoHelper.marker\n",
             encoding=c.DEFAULT_ENCODING,
         )
         with u.Infra.workspace_snapshot(project, (project,)) as snapshot:
@@ -684,9 +708,12 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                     snapshot=snapshot,
                 )
             )
-            tm.that(planned, length=1)
-            tm.that(planned[0].before, eq=captured[target].state)
-            sources[target] = tm.not_none(planned[0].desired_content).decode(
+            # The cohort is the declared tombstones, then the one rewrite.
+            tm.that(planned[: len(tombstones)], eq=tombstones)
+            rewrites = planned[len(tombstones) :]
+            tm.that(rewrites, length=1)
+            tm.that(rewrites[0].before, eq=captured[target].state)
+            sources[target] = tm.not_none(rewrites[0].desired_content).decode(
                 c.DEFAULT_ENCODING
             )
             tm.that(
@@ -699,11 +726,11 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                         snapshot=snapshot,
                     )
                 ),
-                eq=(),
+                eq=tombstones,
             )
             for path in retired:
                 tm.that(path.read_bytes(), eq=captured[path].state.content)
-        tm.ok(u.Infra.publish_codegen_plans(project, (*tombstones, *planned)))
+        tm.ok(u.Infra.publish_codegen_plans(project, planned))
         for path in retired:
             tm.that(path.exists(), eq=False)
         process = tm.ok(
@@ -730,7 +757,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         project, package = cls._inherited_project(tmp_path)
         target = package / "services" / "worker.py"
         source = (
-            "from upstream_pkg import c, m, p, u\n"
+            "from upstream_pkg import c, m, u\n"
             "\n"
             "def run(value: str) -> str:\n"
             "    return u.render(m.render(c.render(value)))\n"
@@ -740,7 +767,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
         )
         target.write_text(source, encoding=c.DEFAULT_ENCODING)
         normalized = cls._normalize(project, target, source)
-        tm.that(normalized, has="from demo_pkg import c, m, p, u")
+        tm.that(normalized, has="from demo_pkg import c, m, u")
         tm.that(normalized, has="return m")
         target.write_text(normalized, encoding=c.DEFAULT_ENCODING)
         process = tm.ok(
@@ -948,6 +975,7 @@ class TestsFlextInfraInheritedFacadeImportNormalization(
                 (sys.executable, "-c", "from demo_pkg.alpha import Alpha"),
                 m.Cli.RunRequest(
                     cwd=project,
+                    check=False,
                     env={"PYTHONPATH": str(package.parent)},
                 ),
             )
