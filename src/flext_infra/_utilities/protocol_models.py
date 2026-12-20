@@ -9728,10 +9728,38 @@ class FlextInfraUtilitiesModelsProtocol(
         return routes
 
     @classmethod
+    def _supplied_model_package_names(
+        cls, root: Path, source_project: p.Infra.RopeProject
+    ) -> tuple[str, ...]:
+        """Name the model packages of ``root`` this project imports from it.
+
+        A supplier root also declares packages this project never imports from
+        it: another checkout's ``tests`` tier shares its dotted name with this
+        project's own. Only a package whose native election lands inside the
+        root supplies this project.
+
+        Returns:
+            The projected package names elected inside ``root``.
+
+        """
+        anchor = root.resolve()
+        supplied: list[str] = []
+        for package in cls.protocol_model_package_names(root, source_project):
+            elected = source_project.find_module(package)
+            if elected is not None and (
+                Path(elected.real_path).resolve().is_relative_to(anchor)
+            ):
+                supplied.append(package)
+        return tuple(supplied)
+
+    @classmethod
     def model_protocol_declarations(
         cls, repository_root: Path, source_project: p.Infra.RopeProject
     ) -> tuple[tuple[str, str, Path], ...]:
         """Compose native declaration witnesses for selected model suppliers.
+
+        A supplier root contributes only the packages this project imports from
+        it; a same-named package of another checkout is not a supplier.
 
         Returns:
             One canonical declaration record per model, ordered by source identity.
@@ -9760,7 +9788,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     roots.add(root)
         declarations: dict[str, tuple[str, str, Path]] = {}
         for root in sorted(roots):
-            for package in cls.protocol_model_package_names(root, project):
+            for package in cls._supplied_model_package_names(root, project):
                 for record in cls.protocol_model_declarations_from_source(
                     root, project, package_name=package
                 ):
