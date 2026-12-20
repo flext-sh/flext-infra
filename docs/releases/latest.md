@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(mod): read Rope's own tree for empty branches; repair slow-test residue (#3381)
 - feat(check): fail commit hook and CI on stale projections (ADR-037 amendment) (#3384)
 - fix(nesting): resolve the model preset in its defining module (#3383)
 - perf(mod): compare a literal's declaration only with names defined where it is (#3378)
