@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("codemod_rule_plan_runtime")
 class TestsFlextInfraModSelectionPreflight:
     """Unknown authored rule IDs fail at once; catalog IDs are accepted."""
 
@@ -43,7 +42,7 @@ class TestsFlextInfraModSelectionPreflight:
             m.Infra.ModCommand(repository_root=root, rule_ids=("no-such-rule-id",))
         )
 
-        tm.fail(result, has="unknown text rule IDs: no-such-rule-id")
+        tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
