@@ -6,8 +6,17 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence
+from collections.abc import (
+    Generator,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+)
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import c, e, p, t
 from flext_infra._utilities._rope import (
@@ -25,6 +34,33 @@ from flext_infra._utilities._semantic_cutover import (
 
 class FlextInfraUtilitiesSemanticConstantSources:
     """Prove constant providers through native source and declaration identities."""
+
+    _literal_patterns: ClassVar[
+        ContextVar[
+            MutableMapping[tuple[int, str, bool], tuple[tuple[str, str], ...]] | None
+        ]
+    ] = ContextVar("flext_infra_literal_constant_patterns", default=None)
+
+    @classmethod
+    @contextmanager
+    def literal_pattern_context(cls) -> Generator[None]:
+        """Elect literal constant patterns once per immutable census pass.
+
+        Constant declaration modules are never rewritten inside one pass, so a
+        publication's patterns hold for every consumer of that pass.
+
+        Yields:
+            A context whose elected patterns cannot escape to another epoch.
+
+        """
+        if cls._literal_patterns.get() is not None:
+            yield
+            return
+        token = cls._literal_patterns.set({})
+        try:
+            yield
+        finally:
+            cls._literal_patterns.reset(token)
 
     @classmethod
     def _constant_derives_from(
@@ -139,6 +175,35 @@ class FlextInfraUtilitiesSemanticConstantSources:
         )
 
     @classmethod
+    def _pass_literal_constant_patterns(
+        cls,
+        project: p.Infra.RopeProject,
+        public: Mapping[str, p.Infra.RopePyName],
+        *,
+        literal_type: str,
+        frozen: bool,
+    ) -> tuple[tuple[str, str], ...]:
+        """Reuse the pass's elected patterns for one publication mapping.
+
+        Returns:
+            Literal source expressions and their unique public references.
+
+        """
+        elected = cls._literal_patterns.get()
+        if elected is None:
+            return cls._literal_constant_patterns(
+                project, public, literal_type=literal_type, frozen=frozen
+            )
+        key = (id(public), literal_type, frozen)
+        patterns = elected.get(key)
+        if patterns is None:
+            patterns = cls._literal_constant_patterns(
+                project, public, literal_type=literal_type, frozen=frozen
+            )
+            elected[key] = patterns
+        return patterns
+
+    @classmethod
     def _literal_constant_patterns(
         cls,
         project: p.Infra.RopeProject,
@@ -160,6 +225,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
         if frozen:
             arguments["frozen"] = "name=__builtin__.frozenset"
         declarations = cls._constant_declaration_bindings(project, public)
+        owners: MutableMapping[p.Infra.RopePyName, str | None] = {}
         for path, (module, bindings) in declarations.items():
             source = module.source_code
             literal_regions = {
@@ -208,7 +274,9 @@ class FlextInfraUtilitiesSemanticConstantSources:
                             end=statement.end_offset,
                         ):
                             continue
-                        canonical = cls._constant_reference(public, binding, path)
+                        canonical = cls._elected_constant_reference(
+                            owners, public, binding, path
+                        )
                         if canonical is not None:
                             found.append((expression, canonical))
         return tuple(found)
@@ -351,6 +419,24 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 resource, qualified
             ),
         )
+
+    @classmethod
+    def _elected_constant_reference(
+        cls,
+        owners: MutableMapping[p.Infra.RopePyName, str | None],
+        paths: Mapping[str, p.Infra.RopePyName],
+        binding: p.Infra.RopePyName,
+        path: Path,
+    ) -> str | None:
+        """Elect a binding's public owner once for every literal it declares.
+
+        Returns:
+            The unique published reference, or no constant publication.
+
+        """
+        if binding not in owners:
+            owners[binding] = cls._constant_reference(paths, binding, path)
+        return owners[binding]
 
     @classmethod
     def _constant_reference(
