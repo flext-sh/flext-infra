@@ -11,7 +11,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import codemod, infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply, FlextInfraModGateEngine
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.services import FlextInfraCliModProgress
 from tests import c, m, p, tm, u
 
@@ -84,7 +84,7 @@ class TestsFlextInfraSemanticPublication:
                 '"""Scenario data."""\nVALUE = 1\n',
             ),
         )
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+        with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
             seed = tm.ok(
                 codemod.FlextInfraCodemodSemanticApply.build_source_plan(
                     root,
@@ -474,69 +474,6 @@ class TestsFlextInfraSemanticPublication:
             has="fields=edits",
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((*originals, observed_driver)))
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("needs_ast", [False, True])
-    def test_source_campaign_applies_ast_without_a_rename_artifact(
-        self,
-        tmp_path: Path,
-        *,
-        needs_ast: bool,
-    ) -> None:
-        """A source campaign applies without a rename artifact, with or without AST.
-
-        The repeat of the same campaign is a no-op.
-
-        """
-        u.Tests.run_native_callable(
-            self._scenario_source_campaign,
-            tmp_path,
-            needs_ast=needs_ast,
-        )
-
-    @staticmethod
-    def _scenario_source_campaign(tmp_path: Path, *, needs_ast: bool) -> None:
-        """The public pipeline accepts real automatic work and its no-op repeat."""
-        mod_progress = FlextInfraCliModProgress()
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.provision_checkout(root)
-        u.Tests.provision_runtime_environment(root)
-        u.Tests.declare_rules(
-            root,
-            {
-                "source-campaign": (
-                    "id: source-campaign\n"
-                    "language: Python\n"
-                    "rule:\n"
-                    "  pattern: 'value: int = 1'\n"
-                    "fix: 'value: int = 2'\n"
-                    "severity: warning\n"
-                )
-            },
-        )
-        source = package / "service.py"
-        notice = u.Infra.copyright_notice(root)
-        source.write_text(
-            f'"""Automatic source campaign.\n\n{notice}\n"""\n\n'
-            "from __future__ import annotations\n\n"
-            f"value: int = {1 if needs_ast else 2}\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        before = tm.ok(FlextInfraModGateEngine.scan(root, fix=False))
-        tm.that(bool(before.actionable), eq=needs_ast)
-        request = m.Infra.ModCommand(repository_root=root)
-        tm.ok(infra.mod(request, mod_progress))
-        tm.that(
-            u.Tests.run_lazy_init_probe(
-                f"from {package.name}.service import value\nprint(value)\n",
-                python_paths=(str(package.parent),),
-            ),
-            eq=["2"],
-        )
-        tm.that(tm.ok(FlextInfraModGateEngine.scan(root, fix=False)).findings, eq=0)
-        published = tm.ok(u.Cli.atomic_read_binary_file_state(source, required=True))
-        tm.ok(infra.mod(request, mod_progress))
-        tm.ok(u.Cli.atomic_verify_binary_file_states((published,)))
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

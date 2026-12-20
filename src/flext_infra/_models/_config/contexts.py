@@ -15,7 +15,6 @@ from flext_cli import m
 from flext_infra import c, p, t
 from flext_infra._models import FlextInfraModelsDepsToolConfig
 from flext_infra._models._config import (
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
     FlextInfraModelsConfigRepository,
@@ -424,14 +423,6 @@ class FlextInfraModelsConfigContexts(FlextInfraModelsConfigRepository):
             tuple[t.NonEmptyStr, ...],
             m.Field(description="Configured read-only PATH additions for direnv"),
         ] = ()
-        beads: Annotated[
-            FlextInfraModelsConfigBeads.BeadsProjectSpec | None,
-            m.Field(description="Repository-local Beads identity when enabled"),
-        ] = None
-        ownership_command_prefix: Annotated[
-            tuple[t.NonEmptyStr, ...],
-            m.Field(min_length=1, description="Configured Beads ownership command"),
-        ]
 
     class ProjectRenderPackageContext(ProjectRenderDependencyContext):
         """Package identity, namespace and entry points of a rendered project."""

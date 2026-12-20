@@ -15,6 +15,7 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
@@ -104,6 +105,16 @@ def queue(tmp_path: Path) -> Generator[Path]:
         directory.mkdir(parents=True)
         yield directory
     FlextInfraConfig.reset_for_testing()
+
+
+def _close_all_later(locks: list[int], delay: float = 1.0) -> None:
+    """Close every planted liveness lock from one timer."""
+
+    def close() -> None:
+        for lock in locks:
+            os.close(lock)
+
+    threading.Timer(delay, close).start()
 
 
 def _start_ticks(pid: int) -> int:
@@ -470,7 +481,7 @@ class TestsFlextInfraGateAdmissionBudget:
     ) -> None:
         """A heartbeat past the budget records expired_at; the freed slot is swept."""
         child = cls._child(tmp_path)
-        budget, grace = 10, 30
+        budget, grace = 1, 1
         ticket, lock = cls._plant_holder(
             queue,
             1,
@@ -479,11 +490,11 @@ class TestsFlextInfraGateAdmissionBudget:
             identity=(_start_ticks(child.pid), None),
         )
         try:
-            waiter, started = cls._start_waiter(tmp_path, _IDLE)
-            cls._await_file(started)
+            waiter, _started = cls._start_waiter(tmp_path, _IDLE)
+            cls._await_condition(
+                lambda: cls._read_ticket(ticket).expired_at is not None, "expiry"
+            )
             tm.that(tm.ok(child.wait(timeout=30)) != 0, eq=True)
-            record = m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
-            tm.that(record.expired_at is not None, eq=True)
         finally:
             os.close(lock)
             _release_holder(tmp_path, "waiter")
@@ -536,8 +547,7 @@ class TestsFlextInfraGateAdmissionBudget:
             ),
         )
         try:
-            waiter, started = cls._start_waiter(tmp_path, _IDLE)
-            cls._await_file(started)
+            waiter, _started = cls._start_waiter(tmp_path, _IDLE)
             tm.that(tm.ok(child.wait(timeout=30)) != 0, eq=True)
         finally:
             os.close(lock)
@@ -571,8 +581,7 @@ class TestsFlextInfraGateAdmissionBudget:
             ),
         )
         try:
-            waiter, started = cls._start_waiter(tmp_path, _IDLE)
-            cls._await_file(started)
+            waiter, _started = cls._start_waiter(tmp_path, _IDLE)
             cls._await_dead(holder)
             cls._await_dead(grandchild)
             tm.that(cls._is_dead(sibling), eq=False)
@@ -600,9 +609,8 @@ class TestsFlextInfraGateAdmissionBudget:
         )
         cls._write_ticket(ticket, deadline_at=datetime.now(UTC) - timedelta(seconds=1))
         try:
-            waiter, started = cls._start_waiter(tmp_path, _IDLE)
-            cls._await_file(started)
-            time.sleep(0.5)
+            waiter, _started = cls._start_waiter(tmp_path, _IDLE)
+            cls._await_condition((tmp_path / "log").exists, "expiry signal")
             tm.that((tmp_path / "log").read_text(encoding="utf-8"), eq="x")
             tm.that(cls._read_ticket(ticket).expired_at is not None, eq=True)
         finally:
@@ -678,7 +686,10 @@ class TestsFlextInfraGateAdmissionBudget:
             )
             killed = cls._read_ticket(ticket).killed_at
             tm.that(killed is not None, eq=True)
-            tm.that(cls._is_dead(child.pid), eq=True)
+            # The process object proves the kill; /proc/<pid> alone races
+            # with a pid reused elsewhere on this host. Delivery is not
+            # synchronous with the recorded signal, so it is awaited.
+            cls._await_condition(lambda: child.poll() is not None, "termination")
             time.sleep(0.5)
             tm.that(cls._read_ticket(ticket).killed_at, eq=killed)
         finally:
@@ -873,7 +884,11 @@ class TestsFlextInfraGateAdmissionClasses:
         )
         with _scoped_environment(_hook_marker("interactive")):
             gate = u.Infra.gate_admission_commit_gate(c.Infra.VERB_TEST)
-        waiter, marker = cls._waiting_holder(tmp_path, gate)
+        # One lane holds one ticket: the hook waits in its own lane, so the
+        # batch admit below is a different lane, never a duplicate enqueue.
+        hook_root = tmp_path / "hook-lane"
+        hook_root.mkdir()
+        waiter, marker = cls._waiting_holder(hook_root, gate)
         try:
             time.sleep(_WAIT_SECONDS)
             tm.that(marker.exists(), eq=False)
@@ -999,7 +1014,7 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
 
 class TestsFlextInfraGateAdmissionDuplicate:
-    """Prove the duplicate-enqueue refusal of ADR-032 amendment 2026-12-10."""
+    """Prove the duplicate-enqueue refusal and one ticket per lane (ADR-032)."""
 
     @staticmethod
     def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
@@ -1016,6 +1031,26 @@ class TestsFlextInfraGateAdmissionDuplicate:
                     match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
                 ),
                 u.Infra.gate_admitted(c.Infra.VERB_CHECK, tmp_path, None),
+            ):
+                pass
+        finally:
+            os.close(lock)
+        tm.that(len(list(queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"))), eq=1)
+
+    @staticmethod
+    def test_a_second_gate_of_the_same_lane_is_refused(
+        queue: Path, tmp_path: Path
+    ) -> None:
+        """One lane holds one ticket: another gate of the same checkout is refused."""
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
+        )
+        try:
+            with (
+                flext_infra.FlextInfraTestRunner.nodes.raises(
+                    RuntimeError, match="one queued process per lane"
+                ),
+                u.Infra.gate_admitted(c.Infra.VERB_TEST, tmp_path, None),
             ):
                 pass
         finally:

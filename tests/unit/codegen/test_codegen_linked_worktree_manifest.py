@@ -23,7 +23,7 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_linked_lane_reads_its_local_beads_identity_and_only_writes_lane(
+    def test_linked_lane_keeps_its_ledger_input_and_only_writes_lane(
         tmp_path: Path,
     ) -> None:
         """Use dirty lane-local policy without reading or mutating the primary."""
@@ -94,10 +94,6 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             u.Tests.codegen_file_text(makefile_plan),
             has="MAKE_PROFILE := standalone",
         )
-        beads = tm.not_none(plan.workspace.beads)
-        tm.that(beads.workspace, eq="lane-workspace")
-        tm.that(beads.database, eq="lane-database")
-        tm.that(beads.issue_prefix, eq="lane-prefix")
         tm.ok(all(item.path.is_relative_to(lane) for item in plan.files))
         tm.that(
             tm.ok(FlextInfraWorkspaceDetector.resolve_repository_root(lane)),
@@ -113,61 +109,10 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("beads_content", "expected_error"),
-        [
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                None,
-                "missing required repository-local Beads configuration",
-                id="missing",
-            ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                "version: [\nworkspace: invalid\n",
-                "YAML parse error",
-                id="malformed",
-            ),
-        ],
-    )
-    def test_invalid_local_beads_identity_fails_before_any_write(
-        tmp_path: Path,
-        beads_content: str | None,
-        expected_error: str,
-    ) -> None:
-        """Fail planning atomically when the required local input is invalid."""
-        root = tmp_path / "project"
-        u.Tests.WorktreeFixture.initialize_governed_project(
-            root,
-            "fixture-project",
-            beads=u.Tests.BeadsIdentity(
-                workspace="fixture-workspace",
-                database="fixture-database",
-                issue_prefix="fixture-prefix",
-            ),
-        )
-        beads_path = root / "config" / "beads.yaml"
-        if beads_content is None:
-            beads_path.unlink()
-        else:
-            beads_path.write_text(beads_content, encoding="utf-8")
-        before = u.Tests.WorktreeFixture.repository_snapshot(root)
-
-        result = infra.codegen_conform(
-            u.Tests.conform_request(
-                root,
-                scope=c.Infra.CodegenConformScope.SELF,
-                mode=c.Infra.CodegenConformMode.APPLY,
-            ),
-        )
-
-        tm.fail(result, has=expected_error)
-        tm.that(u.Tests.WorktreeFixture.repository_snapshot(root), eq=before)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_declared_members_keep_their_ledger_identity_and_root_topology(
+    def test_declared_members_keep_their_ledger_input_and_root_topology(
         tmp_path: Path,
     ) -> None:
-        """Conform members while preserving the root and each ledger identity."""
+        """Conform members, preserve the root, and never project a ledger route."""
         root = tmp_path / "workspace"
         u.Tests.WorktreeFixture.initialize_governed_project(
             root,
@@ -197,7 +142,11 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
         )
         protected_bytes = {
             path: path.read_bytes()
-            for path in (gitmodules, u.Infra.workspace_manifest_path(root))
+            for path in (
+                gitmodules,
+                u.Infra.workspace_manifest_path(root),
+                *(root / name / "config" / "beads.yaml" for name in project_names),
+            )
         }
 
         workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
@@ -205,7 +154,6 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             tuple(project.path.as_posix() for project in workspace.subprojects),
             eq=project_names,
         )
-        ledger = tm.not_none(workspace.beads)
 
         applied = tm.ok(
             infra.codegen_conform(
@@ -224,18 +172,10 @@ class TestsFlextInfraCodegenLinkedWorktreeManifest:
             {path.relative_to(root).parts[0] for path in applied.written_files},
             eq=set(project_names),
         )
-        # Every member owns a physical ledger route rendered by generation;
-        # the retired cross-project symlink is never recreated.
+        # Beads belongs to ai-hub (operator order 2026-12-17): generation
+        # renders no ledger route into any member.
         for project_name in project_names:
-            member = root / project_name
-            beads = tm.ok(FlextInfraWorkspaceDetector.load_beads_spec(member))
-            tm.that(beads.workspace, eq=ledger.workspace)
-            tm.that(beads.database, eq=ledger.database)
-            tm.that(beads.issue_prefix, eq=ledger.issue_prefix)
-            route = member / ".beads"
-            tm.ok(route.is_dir())
-            tm.fail(route.is_symlink())
-            tm.ok((route / "config.yaml").is_file())
+            tm.fail((root / project_name / ".beads").exists())
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

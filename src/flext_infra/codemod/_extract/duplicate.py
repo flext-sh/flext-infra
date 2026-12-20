@@ -57,7 +57,6 @@ class FlextInfraCodemodExtractDuplicate:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Extract one safe duplicate statement block per governed project file.
@@ -66,7 +65,7 @@ class FlextInfraCodemodExtractDuplicate:
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        del preflight, rope_workspace
+        del rope_workspace
         changed = False
         for project_root in u.Infra.governed_project_roots(root):
             planned = FlextInfraCodemodExtractDuplicate.plan_project(project_root)

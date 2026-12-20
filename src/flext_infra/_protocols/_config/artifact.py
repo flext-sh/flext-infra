@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
-from flext_infra._typings import FlextInfraTypesBase
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -275,85 +274,6 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
     @runtime_checkable
-    class CodegenAstGrepRendererSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            u.Infra renderer mapping a project root to native rule documents keyed
-            by '<shape>' or '<shape>--<qualifier>'.
-            """
-            ...
-
-        @property
-        def shapes(self) -> tuple[t.NonEmptyStr, ...]:
-            """Rule shapes the renderer is registered to emit."""
-            ...
-
-        @property
-        def shapes_from(self) -> t.NonEmptyStr | None:
-            """Structural member projected from the owning model.
-
-            u.Infra producer deriving the renderer's shapes from their source of
-            truth, instead of a declared list.
-            """
-            ...
-
-        @property
-        def facts(self) -> t.NonEmptyStr | None:
-            """Structural member projected from the owning model.
-
-            u.Infra facts producer whose typed model the stage passes to the
-            renderer, computed once per generation.
-            """
-            ...
-
-        @property
-        def enforce(self) -> FlextInfraTypesBase.EnforcementIds:
-            """Laws every rendered document enforces (stamped)."""
-            ...
-
-    @runtime_checkable
-    class CodegenAstGrepSpec(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def producers(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            u.Infra producer names; each maps a project root to its native utility
-            rules keyed by utility id.
-            """
-            ...
-
-        @property
-        def renderers(
-            self,
-        ) -> tuple[FlextInfraProtocolsConfigArtifact.CodegenAstGrepRendererSpec, ...]:
-            """Structural member projected from the owning model.
-
-            Renderers emitting generated native rule documents, run after the
-            utility producers.
-            """
-            ...
-
-        @property
-        def scopes(self) -> tuple[t.NonEmptyStr, ...]:
-            """Structural member projected from the owning model.
-
-            u.Infra file-scope producer names; each maps a project root to project-
-            relative file sets keyed by the selector a catalog rule names under
-            metadata.scope.
-            """
-            ...
-
-    @runtime_checkable
     class RetiredProjectionSpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol
     ):
@@ -509,11 +429,6 @@ class FlextInfraProtocolsConfigArtifact:
         @property
         def loc_cap(self) -> FlextInfraProtocolsConfigArtifact.CodegenLocCapSpec:
             """Per-module code-LOC ceiling policy."""
-            ...
-
-        @property
-        def ast_grep(self) -> FlextInfraProtocolsConfigArtifact.CodegenAstGrepSpec:
-            """Generated native ast-grep utility rules."""
             ...
 
         @property

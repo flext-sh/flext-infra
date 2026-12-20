@@ -232,16 +232,6 @@ class TestsFlextInfraApiAliasCutover:
             ),
             consumer: consumer_source,
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -252,7 +242,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.ok(planned)
         edits = planned.value
@@ -332,16 +321,6 @@ class TestsFlextInfraApiAliasCutover:
                 f"    return {receiver}.sample\n\n" + unchanged
             ),
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -352,7 +331,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
             tm.ok(planned)
             rewritten = {edit.file_path: edit.updated_source for edit in planned.value}
@@ -369,7 +347,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=rewritten,
-                findings=(finding,),
             )
         tm.ok(converged, eq=())
 
@@ -467,16 +444,6 @@ class TestsFlextInfraApiAliasCutover:
             ),
             consumer: consumer_source,
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -487,7 +454,6 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.fail(planned, has=diagnostic)
 
@@ -541,16 +507,6 @@ class TestsFlextInfraApiAliasCutover:
                 f"    return {reflection.replace('sample_api', receiver)}\n"
             ),
         }
-        finding = m.Infra.ModOccurrence(
-            rule_file="ban-compat-alias.yml",
-            rule_id="ban-compat-alias",
-            repository="flext-sample",
-            file=owner.relative_to(tmp_path),
-            range={},
-            text="sample = FlextSample",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
         # Source discovery inventories a real Git checkout, as in production.
         u.Tests.initialize_git_repo(tmp_path)
 
@@ -561,6 +517,5 @@ class TestsFlextInfraApiAliasCutover:
                 import_normalizer=u.Infra.normalize_import_source,
                 rope_workspace=rope,
                 sources=sources,
-                findings=(finding,),
             )
         tm.fail(planned, has="reflective")

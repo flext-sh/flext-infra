@@ -167,23 +167,6 @@ class FlextInfraModelsWorkspaceSnapshot:
         pyproject_texts: t.Port[dict[tuple[Path, str], str]] = m.Field(
             exclude=True, description="Recovered pyproject text per path and digest"
         )
-        codemod_catalogs: t.Port[dict[tuple[str, Path], t.Infra.CodemodCatalogRead]] = (
-            m.Field(exclude=True, description="Authenticated catalogs in this snapshot")
-        )
-        codemod_utility_catalogs: t.Port[dict[Path, Mapping[str, t.JsonMapping]]] = (
-            m.Field(exclude=True, description="Authenticated utility catalogs")
-        )
-        codemod_renderings: t.Port[
-            dict[
-                tuple[Path, str],
-                p.Infra.CodemodNativeGenerated,
-            ]
-        ] = m.Field(
-            exclude=True,
-            description=(
-                "Native codemod rendering per member root and render-input digest"
-            ),
-        )
 
 
 __all__: list[str] = ["FlextInfraModelsWorkspaceSnapshot"]

@@ -154,7 +154,9 @@ class FlextInfraUtilitiesRopeCore(
         """Resolve the declared source graph containing one import consumer.
 
         Returns:
-            The containing workspace and its members, or the standalone root.
+            The containing workspace and its checked-out members, or the
+            standalone root. A declared submodule that is not checked out has
+            no source, so it is not a member.
 
         Raises:
             ValueError: If the containing workspace declaration is invalid.
@@ -167,7 +169,11 @@ class FlextInfraUtilitiesRopeCore(
             declarations = FlextInfraUtilitiesGit.git_submodule_declarations(parent)
             if declarations.failure:
                 raise ValueError(declarations.error or "invalid .gitmodules")
-            members = tuple(parent / item.path for item in declarations.value)
+            members = tuple(
+                parent / item.path
+                for item in declarations.value
+                if (parent / item.path / c.GIT_DIR_NAME).exists()
+            )
             if members and (
                 resolved == parent
                 or any(resolved.is_relative_to(member.resolve()) for member in members)

@@ -1,4 +1,4 @@
-"""Public utility evidence for the facade-base semantic cutover.
+"""Public utility evidence for the facade import-base edits.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 class TestsFlextInfraFacadeBaseCutover:
-    """Exercise the facade-base phase only through ``u.Infra``."""
+    """Exercise the facade import-base edits only through ``u.Infra``."""
 
     installed: Path
     PARENT_CLASS = "ParentDeclaredModelFacade"
@@ -581,25 +581,6 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             child: child_source,
         }
 
-    @staticmethod
-    def _finding(file_path: Path) -> p.Infra.ModOccurrence:
-        """Build one detector finding for the facade module.
-
-        Returns:
-            The resulting ``m.Infra.ModOccurrence``.
-
-        """
-        return m.Infra.ModOccurrence(
-            rule_file="facade-base-by-class-name.yml",
-            rule_id="facade-base-by-class-name",
-            repository="child",
-            file=file_path,
-            range={},
-            text="m = ChildModels",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
-
     @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
     def _installed(self, installed_dependency_path: Path) -> None:
         """Expose the import root where the parent package is installed."""
@@ -611,7 +592,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         sources: Mapping[Path, str],
         child: Path,
     ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan the facade-base phase for the detector finding in ``child``.
+        """Plan the facade import-base edits for ``child``.
 
         The child project is the scope, as in production: its sources are
         committed checkout files (Git owns the inventory) and the parent is an
@@ -638,11 +619,11 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             package_init.write_text("", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(root)
         with infra.rope_workspace(root) as rope:
-            return u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.FACADE_BASE,
-                rope_workspace=rope,
-                sources=consumer,
-                findings=(self._finding(child.relative_to(root)),),
+            return u.Infra.facade_import_base_edits(
+                root,
+                consumer,
+                (child,),
+                source_project=rope.rope_project,
             )
 
     def _edits(

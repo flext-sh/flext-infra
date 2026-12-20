@@ -310,7 +310,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
                 return reused, (*changes, *literal_changes)
 
-            with FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context():
+            with (
+                FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context(),
+                cls.literal_pattern_context(),
+            ):
                 return cls._semantic_edits(cls._editable_sources(sources), rewrite)
 
     @classmethod
@@ -446,8 +449,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"literal return has ambiguous public constant owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type, returns in returns_by_type.items():
-            for literal, reference in cls._literal_constant_patterns(
-                project, public, literal_type=literal_type
+            for literal, reference in cls._pass_literal_constant_patterns(
+                project, public, literal_type=literal_type, frozen=False
             ):
                 if cls._constant_derives_from(project, public[reference], "enum.Enum"):
                     continue
@@ -545,7 +548,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"frozenset predicate has ambiguous public owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type in ("__builtin__.str", "__builtin__.int"):
-            for expression, reference in cls._literal_constant_patterns(
+            for expression, reference in cls._pass_literal_constant_patterns(
                 project, public, literal_type=literal_type, frozen=True
             ):
                 if cls._constant_derives_from(project, public[reference], "enum.Enum"):
@@ -594,7 +597,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"literal annotation has ambiguous enum owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        for literal, reference in cls._literal_constant_patterns(project, public):
+        for literal, reference in cls._pass_literal_constant_patterns(
+            project, public, literal_type=c.Infra.ROPE_BUILTIN_STR_TYPE, frozen=False
+        ):
             if not cls._constant_derives_from(
                 project, public[reference], "enum.StrEnum"
             ):
@@ -1036,7 +1041,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             name,
             binding,
             imports=False,
-            in_hierarchy=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):

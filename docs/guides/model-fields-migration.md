@@ -3,7 +3,8 @@
 <!-- TOC START -->
 
 - [Model-Field Access Migration (model\_fields)](#model-field-access-migration-model_fields)
-- [Codemod Gate and Mechanical refactor ast Boundaries](#codemod-gate-and-mechanical-refactor-ast-boundaries)
+- [Codemod Gate](#codemod-gate)
+- [Request Selection Mixins](#request-selection-mixins)
 - [Declaration-Layer Import Law and Environment Reads](#declaration-layer-import-law-and-environment-reads)
 - [Compatibility-Alias Cutovers (plan\_semantic\_cutover)](#compatibility-alias-cutovers-plan_semantic_cutover)
 - [Upgrade Interruption, Rule Snapshots, and Proof Presets](#upgrade-interruption-rule-snapshots-and-proof-presets)
@@ -12,9 +13,9 @@
 
 ## Model-Field Access Migration (`model_fields`)
 
-`make mod` owns model-field access migration. The ast-grep rule reports dynamic
-`model_fields` lookup; its semantic phase narrows an untrusted class argument using the
-public `flext-core` model-class guard before accessing required fields.
+`make mod` owns model-field access migration. Its semantic phase narrows an
+untrusted class argument using the public `flext-core` model-class guard before
+accessing required fields.
 
 A boundary that already rejects a missing or empty field mapping retains its original
 rejecting branch. Non-model classes, model instances, and arbitrary objects reach that
@@ -26,31 +27,20 @@ The migration discovers argument and local identities from the function source; 
 no project, filename, or function-name catalog. It also recognizes direct access emitted
 by earlier versions of the textual rule. Ambiguous error branches, additional uses of
 the temporary mapping, and conflicting guard bindings fail without publishing a partial
-rewrite. Other dynamic lookups remain findings until their receiver contract is proven;
+rewrite. Other dynamic lookups stay unchanged until their receiver contract is proven;
 they are never blindly rewritten.
 
-## Codemod Gate and Mechanical `refactor ast` Boundaries
+## Codemod Gate
 
-The codemod check gate blocks on every reported policy finding, whatever its rule
-severity, and reports each finding with its native severity. Failed rule discovery,
-incomplete scans, invalid diagnostics, and other native scanner failures also block,
-with their own failure diagnostics.
+The codemod check gate runs `refactor mod --check` over the whole repository and
+blocks on every source an unpublished Rope candidate would write, beside the
+project's runtime import cycles. A check that fails without naming a pending
+source escapes the gate with its native diagnostic.
 
-The standalone `refactor ast` mechanical circuit remains full-corpus only.
-Its request declares no module or namespace selector, so the native CLI rejects
-those options before execution. Project filters fail before rule planning or
-scanning until both mechanical inventories, publication preconditions, and
-expected-count receipts share an exact resolved target scope.
-Non-text `--output-format` requests also fail
-before scanning rather than returning a text report mislabeled as JSON. This is a
-safety boundary, not implemented bounded selection or structured reporting.
-`--dry-run` and `--check` take precedence over `--apply`: they report findings without
-applying either cascade. Scan evidence publication remains part of the scan contract;
-read-only source mode does not mean an artifact-free invocation.
+## Request Selection Mixins
 
-The namespace enforcement request consumes `--module`. Accessor migration
-consumes `--module` and `--namespace`. These requests compose the shared narrow
-selection mixins explicitly; general read/write scope does not add either
+The accessor migration request consumes `--module` and `--namespace`. It composes the
+shared narrow selection mixins explicitly; general read/write scope does not add either
 option to other commands.
 
 ## Declaration-Layer Import Law and Environment Reads

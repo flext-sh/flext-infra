@@ -1,4 +1,4 @@
-"""Check, dry-run and apply of ``refactor mod`` agree on rule validity and naming.
+"""Check and apply of ``refactor mod`` agree on rule selection and naming.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -19,37 +19,9 @@ class TestsFlextInfraModCheckApplyParity:
     _RULE_ID = "parity-demo"
 
     @classmethod
-    def _declare_catalog(cls, root: Path, *, invalid_fixture: bool) -> None:
-        """Declare one local rule, optionally with a fixture its rule cannot satisfy."""
-        u.Tests.declare_rules(
-            root,
-            {
-                cls._RULE_ID: (
-                    f"id: {cls._RULE_ID}\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: parity_call($A)\nfix: parity_done($A)\n"
-                )
-            },
-        )
-        if not invalid_fixture:
-            return
-        config_path = root / c.Infra.CODEMOD_CONFIG_RELPATH
-        tests = config_path.parent / "tests"
-        tm.ok(u.Cli.ensure_dir(tests))
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                config_path,
-                f"{c.Infra.CODEMOD_SCOPE_KEY}: {c.Infra.CODEMOD_SCOPE_UNIVERSAL}\n"
-                f"ruleDirs:\n  - {c.Cli.RULES_DIR_NAME}\n"
-                "testConfigs:\n  - testDir: tests\n",
-            )
-        )
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                tests / f"{cls._RULE_ID}-test.yml",
-                f"id: {cls._RULE_ID}\nvalid:\n  - other(1)\n"
-                "invalid:\n  - unrelated(1)\n",
-            )
-        )
+    def _declare_catalog(cls, root: Path) -> None:
+        """Declare one project contract the selection can name."""
+        u.Tests.declare_repr_contract(root, cls._RULE_ID)
 
     @staticmethod
     def _run(
@@ -93,26 +65,6 @@ class TestsFlextInfraModCheckApplyParity:
         return root, source
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "options", [("--check",), ()]
-    )
-    def test_invalid_rule_fixture_stops_every_mode_before_the_scan(
-        self,
-        mod_workspace: Path,
-        capsys: t.Tests.CaptureFixture[str],
-        options: tuple[str, ...],
-    ) -> None:
-        """Inspection fails on a rule whose fixture fails, exactly like apply."""
-        self._declare_catalog(mod_workspace, invalid_fixture=True)
-        sample = mod_workspace / "sample.py"
-        before = sample.read_bytes()
-        exit_code, console = self._run(mod_workspace, capsys, *options)
-        tm.that(exit_code, ne=0, msg=console)
-        tm.that(console, has="mod: validate ast-grep rule fixtures")
-        tm.that(console, lacks="mod: ast-grep scan providers")
-        tm.that(sample.read_bytes(), eq=before)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_plans_and_lists_the_module_naming_campaign(
         self,
         tmp_path: Path,
@@ -120,7 +72,7 @@ class TestsFlextInfraModCheckApplyParity:
     ) -> None:
         """Inspection reports each planned module rename and publishes nothing."""
         root, source = self._split_module_workspace(tmp_path)
-        self._declare_catalog(root, invalid_fixture=False)
+        self._declare_catalog(root)
         original = source.read_bytes()
         exit_code, console = self._run(root, capsys, "--check")
         tm.that(exit_code, ne=0, msg=console)
@@ -141,7 +93,7 @@ class TestsFlextInfraModCheckApplyParity:
     ) -> None:
         """One selected rule runs alone: the unselected naming campaign stays out."""
         root, source = self._split_module_workspace(tmp_path)
-        self._declare_catalog(root, invalid_fixture=False)
+        self._declare_catalog(root)
         original = source.read_bytes()
         exit_code, console = self._run(
             root, capsys, *options, "--rule-ids", self._RULE_ID
@@ -150,3 +102,23 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, lacks="mod: rename module", msg=console)
         tm.that(console, lacks="pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_check_reports_a_pending_contract_rewrite_that_apply_publishes(
+        self,
+        mod_workspace: Path,
+        capsys: t.Tests.CaptureFixture[str],
+    ) -> None:
+        """Inspection fails on a pending contract rewrite; apply publishes it."""
+        self._declare_catalog(mod_workspace)
+        sample = mod_workspace / "sample.py"
+        tm.ok(u.Cli.atomic_write_text_file(sample, "VALUE = repr(1)\n"))
+        exit_code, console = self._run(mod_workspace, capsys, "--check")
+        tm.that(exit_code, ne=0, msg=console)
+        tm.that(console, has=f"mod: pending semantic publication {sample}")
+        tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq="VALUE = repr(1)\n")
+        exit_code, console = self._run(mod_workspace, capsys)
+        tm.that(exit_code, eq=0, msg=console)
+        published = sample.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(published, has="ascii(1)")
+        tm.that(published, lacks="repr(1)")
