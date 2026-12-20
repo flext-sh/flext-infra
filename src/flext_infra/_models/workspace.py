@@ -433,6 +433,26 @@ class FlextInfraModelsWorkspace:
             m.Field(gt=1, description="Native wall budget including termination grace"),
         ]
 
+    class GateAttestationVerifyRequest(WorkspaceRequest):
+        """Signed gate receipts proved against one tree, repository and commit."""
+
+        tree: Annotated[
+            t.NonEmptyStr, m.Field(description="Git tree the receipts must prove")
+        ]
+        commit: Annotated[
+            t.NonEmptyStr, m.Field(description="Commit the receipts must name")
+        ]
+        documents: Annotated[
+            tuple[Path, ...],
+            m.Field(min_length=1, description="Signed receipt document files"),
+        ]
+        allowed_signers: Annotated[
+            Path | None,
+            m.Field(
+                description=("Allowed signers file; the native Git setting when absent")
+            ),
+        ] = None
+
     class NativeSetupQualificationRequest(WorkspaceRequest):
         """One pending receipt created by the original setup invocation."""
 
