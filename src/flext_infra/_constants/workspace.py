@@ -269,7 +269,7 @@ print(json.dumps({
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "fleet-gaps.json"
     )
     "Canonical single-file receipt for the latest fleet-gaps report."
-    FLEET_GAPS_REPORT_SCHEMA_VERSION: ClassVar[Literal[1]] = 1
+    FLEET_GAPS_REPORT_SCHEMA_VERSION: ClassVar[Literal[2]] = 2
     "Exact structured fleet-gaps report schema version."
     FLEET_GAPS_FAIL_ON_OPEN_PRS: ClassVar[str] = "open-prs"
     "Fail-on selector for any open pull request in the fleet."

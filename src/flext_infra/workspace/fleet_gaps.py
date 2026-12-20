@@ -201,7 +201,6 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             ),
             "lint_findings": (quality.get((repo_root.resolve(), c.Infra.LINT))),
             "pyrefly_findings": (quality.get((repo_root.resolve(), c.Infra.PYREFLY))),
-            "codemod_findings": (self._codemod_findings(repo_root)),
             "agents_doc_present": ((repo_root / c.Infra.AGENTS_DOC_FILENAME).is_file()),
             "skills_stamp_present": (stamp is not None),
             "skills_stamp_distribution_version": (
@@ -479,23 +478,6 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             and receipt.resolve().is_relative_to(path.parent),
         )
         return all(facts)
-
-    @staticmethod
-    def _codemod_findings(repo_root: Path) -> int:
-        """Read the checkout's mod evidence findings total; absent is zero.
-
-        Returns:
-            The resulting ``int``.
-
-        """
-        report_path = repo_root / c.Infra.MOD_SCAN_REPORT_RELATIVE_PATH
-        if not report_path.is_file():
-            return 0
-        parsed = u.Cli.json_loads(report_path.read_text(encoding=c.DEFAULT_ENCODING))
-        if parsed.failure or not isinstance(parsed.value, dict):
-            return 0
-        findings = parsed.value.get("findings")
-        return findings if isinstance(findings, int) else 0
 
 
 __all__: list[str] = ["FlextInfraWorkspaceFleetGaps"]

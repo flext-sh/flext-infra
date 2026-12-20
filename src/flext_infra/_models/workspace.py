@@ -998,12 +998,6 @@ class FlextInfraModelsWorkspace:
                 "executed",
             ),
         ]
-        codemod_findings: Annotated[
-            int,
-            m.Field(
-                description="Mod scan findings from the checkout's receipt; 0 absent",
-            ),
-        ]
         agents_doc_present: Annotated[
             bool,
             m.Field(description="Whether the checkout declares its AGENTS.md"),

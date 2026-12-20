@@ -120,7 +120,7 @@ class FlextInfraUtilitiesRefactor:
         written = u.Cli.atomic_write_binary_file_guarded(
             before.value,
             content,
-            permission_mode=c.Infra.MOD_SCAN_REPORT_MODE,
+            permission_mode=c.Infra.MOD_EVIDENCE_FILE_MODE,
         )
         if written.failure:
             return r[bool].from_failure(written)
@@ -129,7 +129,7 @@ class FlextInfraUtilitiesRefactor:
             return r[bool].from_failure(published)
         if (
             published.value.content != content
-            or published.value.mode != c.Infra.MOD_SCAN_REPORT_MODE
+            or published.value.mode != c.Infra.MOD_EVIDENCE_FILE_MODE
         ):
             return r[bool].fail(
                 f"published mod evidence differs from planned bytes: {report_path}",

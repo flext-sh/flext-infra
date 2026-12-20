@@ -223,15 +223,17 @@ class FlextInfraUtilitiesRopeModulePatch:
         return selected[0]
 
     @staticmethod
-    def _empty_branch_bodies(source: str) -> frozenset[str]:
+    def _empty_branch_bodies(module: p.Infra.RopeSourceModule) -> frozenset[str]:
         """Name the empty statements that form a whole ``if`` body.
+
+        Reads the tree Rope already parsed for the module.
 
         Returns:
             ``pass`` and/or ``...`` when some branch holds only that statement.
 
         """
         bodies: set[str] = set()
-        for node in ast.walk(ast.parse(source)):
+        for node in ast.walk(module.get_ast()):
             if not isinstance(node, ast.If) or len(node.body) != 1:
                 continue
             only = node.body[0]
@@ -257,11 +259,13 @@ class FlextInfraUtilitiesRopeModulePatch:
         """
         project = module.pycore.project
         source = module.source_code
+        # Rope evaluates every branch condition before it compares the branch
+        # body, inferring whole call chains per ``if``; only a module that holds
+        # this empty branch can match the pattern. Removing one kind of empty
+        # branch never creates the other, so the module's own tree decides both.
+        bodies = cls._empty_branch_bodies(module)
         for statement in ("pass", "..."):
-            # Rope evaluates every branch condition before it compares the
-            # branch body, inferring whole call chains per ``if``; only a
-            # module that holds this empty branch can match the pattern.
-            if statement not in cls._empty_branch_bodies(source):
+            if statement not in bodies:
                 continue
             with cls.candidate_module(module, source) as candidate:
                 changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
@@ -378,15 +382,27 @@ class FlextInfraUtilitiesRopeModulePatch:
             return r[str].fail(
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
-        context = candidate.get_source_binding_index().context_at(fragment.start)
-        existing = context.environment.lookup(original)
-        imported = context.environment.lookup(alias)
-        if existing is not None and not runtime.same_name(existing, imported):
-            return r[str].fail(
-                f"import alias destination is occupied: {original} "
-                f"(alias {alias}) in {resource.real_path}"
-            )
+        index = candidate.get_source_binding_index()
+        imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
+        # Every reference the rename rewrites must still reach the import:
+        # a nearer binding of the original name would capture it.
+        references = (
+            fragment.start,
+            *(
+                location.offset
+                for location in runtime.runtime_find_occurrences(
+                    candidate.pycore.project, resource, offset, resources=(resource,)
+                )
+            ),
+        )
+        for reference in references:
+            existing = index.context_at(reference).environment.lookup(original)
+            if existing is not None and not runtime.same_name(existing, imported):
+                return r[str].fail(
+                    f"import alias destination is occupied: {original} "
+                    f"(alias {alias}) in {resource.real_path}"
+                )
         changes = refactors.rename_changes(
             candidate.pycore.project,
             resource,

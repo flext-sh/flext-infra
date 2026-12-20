@@ -19,10 +19,10 @@ $(shell awk -v reference="{{ reference }}" 'index($$0, reference) { count++ } EN
 {#- Workspace check owns local convergence and verifies the selected phase:
     primary captures prerequisites; complete captures the context's gate
     partition, then checks projections and documentation outside commit hooks.
-    CI compares projections in either phase because it never regenerates.
-    The commit hook and CI validate the invoked repository itself only
-    (operator order 2026-11-15); a local run keeps the global workspace
-    admission. -#}
+    The commit hook and CI converge nothing, validate the invoked repository
+    itself only (operator order 2026-11-15) and compare every projection and
+    the lock with their read-only render in every phase (ADR-037 amendment
+    2026-12-20); a local run keeps the global workspace admission. -#}
 {%- macro local_check_body() -%}
 {{ "\t" }}@$(if $(CHECK_PROFILE),FLEXT_INFRA_PROFILE=$(CHECK_PROFILE) ,)$(if $(filter {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})),{{ make.ci.variable }}={{ make.ci.pre_commit_value }} )FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.check_profile_path }}" $(PROJECT_FLEXT_INFRA) {{ workspace_cli_group }} check --repository-root "$(PROJECT_ROOT)"$(if $(CHECK_PHASE), --phase "$$CHECK_PHASE")$(if $(filter {{ make.ci.value }} {{ make.ci.pre_commit_value }},$({{ make.ci.variable }})), --scope self)
 {%- endmacro -%}
@@ -937,8 +937,7 @@ _builtin_build_artifacts:
 # until Git trees for the root and declared members stop changing; a workspace
 # still moving after
 # CHECK_CONVERGE_MAX_PASSES passes fails. CI={{ make.ci.value }} converges
-# nothing, so its read-only gates fail when any byte would change: in either
-# phase it also compares every projection with its regeneration.
+# nothing, so its read-only gates fail when any byte would change.
 override CHECK_CONVERGE_MAX_PASSES := 5
 # The workspace root validates ITSELF (operator order 2026-12-10: make check
 # never runs against the whole workspace). Fleet-wide convergence is opt-in:

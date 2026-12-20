@@ -186,6 +186,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
     ) -> str | None:
         """Discover a unique source declaration published by its own package.
 
+        Only public packages own a public import: a declaration published by a
+        private package (any ``_``-prefixed segment) is never a destination.
+
         Returns:
             The declaring package, or no declared destination.
 
@@ -202,6 +205,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         for source_path, suffix in cls._publication_scan_index(
             directory, sources, source_project
         ).get(name, ()):
+            if any(part.startswith("_") for part in suffix.split(".")):
+                # A private package is never a public import owner.
+                continue
             owner = f"{module}.{suffix}" if suffix else module
             identity = cls._declaration_identity(
                 scope,

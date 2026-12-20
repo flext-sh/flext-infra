@@ -1026,6 +1026,18 @@ This uses the existing generated exports and source-derived lazy members, withou
 another import mechanism. Runtime qualification still exercises the complete
 phase and its unchanged-source second pass.
 
+The compat-alias and facade-base phases select their own targets natively from the
+planned sources; no scanner finding feeds them. The compat-alias phase retires a
+top-level `NAME = NEW` binding between two identifiers in a `src` module unless the
+module's own `__all__` publishes `NAME`: a published name is that module's declared
+facade alias. Dunder and private names never match. The facade-base phase selects a
+FLEXT family facade (`Flext*` or `TestsFlext*`) that extends a letter it imported and
+rebinds that letter to itself, annotated rebinds included, then closes the import base
+and the MRO composition in one candidate. A consumer facade outside the family keeps
+its letter base (flext-core ENFORCE-046). The name shapes are the
+`COMPAT_ALIAS_NAME_PATTERN`, `COMPAT_ALIAS_TARGET_PATTERN` and
+`FACADE_FAMILY_CLASS_PATTERN` constants.
+
 Facade planning preserves the complete import identity elected by the project
 discovery owner, including nested and namespace packages. A directory basename is
 not a module identity: declarations, proposed imports, C3 references and codemod
@@ -1264,9 +1276,10 @@ public selector. The current `config/infra.yaml` declares `semantic:cutover` and
 the distinct `callback:facade-components` domain/nesting/consumer planner.
 `make mod RULES=callback:facade-components` selects that concrete owner. A single
 `RULES` ID is passed as `--rule` and selects one concrete owner; several IDs are passed
-as `--rule-ids` and accept declared text rule IDs only, so an unknown ID fails with
-`unknown text rule IDs: ...`. The preflight rejects unknown or ambiguous authored owners
-before queueing; generated IDs resolve in the native plan.
+as `--rule-ids` and accept declared text rule IDs or declared Rope contract IDs; an
+unknown ID fails with `unknown codemod rule IDs: ...`, and a selection mixing text rule
+IDs with Rope contract IDs is refused. The preflight rejects unknown or ambiguous
+authored owners before queueing.
 Preview and staged runtime admission must precede publication through the native
 publisher. A scoped recovery is not complete fleet validation.
 
