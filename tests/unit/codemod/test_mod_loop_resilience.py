@@ -26,6 +26,10 @@ class _RecordingProgress:
         """Record one progress line."""
         self.messages.append(message)
 
+    def emit_pending(self, path: Path) -> None:
+        """Record one pending semantic publication."""
+        self.messages.append(f"{c.Infra.CODEMOD_PENDING_PUBLICATION_PREFIX}{path}")
+
     def emit_rename(self, report: p.Infra.ApplyRenamesReport) -> None:
         """Record one rename campaign summary."""
         self.messages.append(f"rename occurrences={report.occurrences}")

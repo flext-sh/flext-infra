@@ -10,7 +10,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import FlextInfraCli
-from tests import c, m, t, tm, u
+from tests import c, t, tm, u
 
 
 class TestsFlextInfraModCheckApplyParity:
@@ -21,19 +21,7 @@ class TestsFlextInfraModCheckApplyParity:
     @classmethod
     def _declare_catalog(cls, root: Path) -> None:
         """Declare one project contract the selection can name."""
-        rule = m.Infra.RopeContractRule(
-            id=cls._RULE_ID,
-            phase=c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
-            pattern="${call}(${value})",
-            goal="ascii(${value})",
-            arguments={"call": "name=__builtins__.repr", "value": "scalar"},
-        )
-        tm.ok(
-            u.Cli.yaml_dump(
-                root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH,
-                m.Infra.RopeContractRules(rules=(rule,)).model_dump(mode="json"),
-            )
-        )
+        u.Tests.declare_repr_contract(root, cls._RULE_ID)
 
     @staticmethod
     def _run(

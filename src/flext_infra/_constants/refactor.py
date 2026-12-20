@@ -523,6 +523,13 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Line prefix ``refactor mod --check`` prints before each source an
+    # unpublished Rope candidate would write; the codemod gate reads it.
+    CODEMOD_PENDING_PUBLICATION_PREFIX: ClassVar[str] = (
+        "mod: pending semantic publication "
+    )
+    # Issue code of a source a pending Rope publication would rewrite.
+    CODEMOD_PENDING_PUBLICATION_CODE: ClassVar[str] = "pending-semantic-publication"
     # Generated rule shapes of the import-layer direction law, one document
     # per importing layer: '<shape>--<package>--<layer>'.
     CODEMOD_REVERSE_IMPORT_SHAPE: ClassVar[str] = "ban-reverse-runtime-import"
