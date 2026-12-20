@@ -423,6 +423,8 @@ class FlextInfraProtocolsScan:
             """Module whose attributed failure voided the plan."""
             ...
 
+        pending: tuple[Path, ...]
+
     @runtime_checkable
     class ModTextRule(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
