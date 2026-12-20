@@ -1,16 +1,8 @@
-# Release v0.12.19
-
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
+# Release v0.12.20
 
 ## Scope
 
-- Release version: 0.12.19
+- Release version: 0.12.20
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +12,24 @@
 
 ## Pull requests since last release
 
+- refactor(mod): retire the ast-grep native findings engine (#3376)
+- fix(tests): read the consumer-root planning helpers through one u (#3379)
+- refactor(gates): codemod gate reports pending Rope publications (#3377)
+- fix(upg): trust a member's distinct Mise manifest before resolving it (#3375)
+- refactor(mod): retire the ast-grep runtime (#3373)
+- fix(codemod): match typing guards only in modules holding an empty branch (#3372)
+- fix(mod): report pending semantic publications in check mode (#3371)
+- fix(codemod): import the facade letter from the package that publishes it (#3370)
+- fix(rope): unchecked-out submodules are not import roots (#3369)
+- fix(codemod): admit the promoted command entrypoint as a main guard (#3368)
+- fix(setup): drop the prepared-gitlink guard that never takes effect (#3367)
+- fix(release): grant called CI maintenance permissions by flag (#3366)
+- perf(mod): elect source owners and literal constant patterns once (#3365)
+- wip(sweep): preserve uncommitted work (#3360)
+- test(git): configure the fixture identity before committing changes (#3362)
+- fix(make): clear the deprecated UV\_NATIVE\_TLS from the native environment (#3364)
+- fix(pytest): let a local tests-full warm the make tests selection (#3363)
+- chore(release): v0.12.19 (#3327)
 - test(codemod): give the symbolic binding workspace a repository and its facades
   (#3359)
 - perf(rope): reuse one base resolver per facade and share source inventories (#3358)
