@@ -25,7 +25,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
 
     @staticmethod
     def _project(root: Path) -> tuple[Path, Path, tuple[str, ...]]:
-        """Build a scannable project and elect its deep-import rule partition.
+        """Build a scannable project and elect its open-encoding Rope rule.
 
         Returns:
             The project root, its consumer test module and the elected rules.
@@ -41,7 +41,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
             package / "client.py": "class Client:\n    pass\n",
             tests_root / c.Infra.INIT_PY: "",
             tests_root / "unit" / c.Infra.INIT_PY: "",
-            consumer: "from flext_demo.client import Client\nPARTS = (Client,)\n",
+            consumer: "def read() -> str:\n    return open('data.txt').read()\n",
         }
         for path, content in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
@@ -51,7 +51,7 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         selection = tuple(
             rule.id
             for rule in plan.rules
-            if rule.partition_of == "rewire-deep-import-to-package"
+            if rule.id == "add-open-builtin-default-mode-encoding"
         )
         return root, consumer, selection
 
@@ -73,7 +73,9 @@ class TestsFlextInfraCodemodScanCacheContentKey:
         )
         tm.ok(
             u.Cli.atomic_write_text_file(
-                consumer, "from flext_demo import Client\nPARTS = (Client,)\n"
+                consumer,
+                "def read() -> str:\n"
+                "    return open('data.txt', encoding='utf-8').read()\n",
             )
         )
         after = tm.ok(

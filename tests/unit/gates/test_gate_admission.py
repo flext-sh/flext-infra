@@ -74,6 +74,7 @@ class TestsFlextInfraGateAdmission:
         mode: str = TestsFlextInfraGateAdmissionHolder.Mode.HOLD,
         *,
         policy: tuple[int, bool] = (3600, False),
+        root: Path | None = None,
     ) -> p.Cli.ManagedProcess:
         """Start one holder that admits itself, records its run and waits for release.
 
@@ -93,7 +94,7 @@ class TestsFlextInfraGateAdmission:
                     "-m",
                     "tests.fixtures.gate_admission_holder",
                     name,
-                    str(Path(environment["XDG_STATE_HOME"]).parent),
+                    str(root or Path(environment["XDG_STATE_HOME"]).parent),
                     mode,
                     str(budget_seconds),
                     *(("--repeat",) if repeat else ()),
@@ -225,6 +226,32 @@ class TestsFlextInfraGateAdmission:
     def _release(cls, tmp_path: Path, name: str, process: p.Cli.ManagedProcess) -> int:
         (tmp_path / f"{name}.release").write_text("", encoding="utf-8")
         return tm.ok(process.wait(timeout=_WAIT_SECONDS))
+
+    @staticmethod
+    def test_a_lane_holds_one_queued_process_of_any_gate(
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Um ticket vivo do repositório recusa o segundo, de qualquer gate."""
+        for key, value in TestsFlextInfraGateAdmission._environment(
+            tmp_path, None
+        ).items():
+            monkeypatch.setenv(key, value)
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        queue.mkdir(parents=True)
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, "check", repository=tmp_path
+        )
+        try:
+            with (
+                flext_infra.FlextInfraTestRunner.nodes.raises(
+                    RuntimeError, match="a second enqueue is refused"
+                ),
+                u.Infra.gate_admitted("tests", tmp_path, None),
+            ):
+                pass
+        finally:
+            os.close(lock)
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -588,17 +615,19 @@ class TestsFlextInfraGateAdmission:
         liveness = queue / f"{ticket.name}{c.Infra.GATE_ADMISSION_LIVENESS_SUFFIX}"
         lock = os.open(liveness, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        waiter = cls._gate(environment, "waiter")
+        waiter_root = tmp_path / "waiter-root"
+        waiter_root.mkdir()
+        waiter = cls._gate(environment, "waiter", root=waiter_root)
         try:
-            cls._await_waiting(tmp_path, waiter)
+            cls._await_waiting(waiter_root, waiter)
             policy = FlextInfraConfig.fetch_global().Infra.gate_admission
             time.sleep(policy.poll_seconds + 0.5)
             tm.that(ticket.exists(), eq=True)
-            tm.that((tmp_path / "waiter.started").exists(), eq=False)
+            tm.that((waiter_root / "waiter.started").exists(), eq=False)
         finally:
             os.close(lock)
-        cls._await(tmp_path / "waiter.started")
-        tm.that(cls._release(tmp_path, "waiter", waiter), eq=0)
+        cls._await(waiter_root / "waiter.started", waiter)
+        tm.that(cls._release(waiter_root, "waiter", waiter), eq=0)
         tm.that("released ticket 1" in waiter.stderr, eq=True)
 
     @classmethod
@@ -788,7 +817,7 @@ class TestsFlextInfraGateAdmission:
         @staticmethod
         @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
-            """A full gate runs alone: the next gate waits until it is released."""
+            """A full gate runs alone: the next process of the lane is refused."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
             full = TestsFlextInfraGateAdmission._gate(
                 environment, c.Infra.VERB_CHECK_FULL
@@ -797,7 +826,7 @@ class TestsFlextInfraGateAdmission:
                 tmp_path / f"{c.Infra.VERB_CHECK_FULL}.started"
             )
             normal = TestsFlextInfraGateAdmission._gate(environment, c.Infra.VERB_CHECK)
-            TestsFlextInfraGateAdmission._await_waiting(tmp_path, normal)
+            tm.that(tm.ok(normal.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
             tm.that((tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False)
             tm.that(
                 TestsFlextInfraGateAdmission._release(
@@ -805,12 +834,15 @@ class TestsFlextInfraGateAdmission:
                 ),
                 eq=0,
             )
+            admitted = TestsFlextInfraGateAdmission._gate(
+                environment, c.Infra.VERB_CHECK
+            )
             TestsFlextInfraGateAdmission._await(
                 tmp_path / f"{c.Infra.VERB_CHECK}.started"
             )
             tm.that(
                 TestsFlextInfraGateAdmission._release(
-                    tmp_path, c.Infra.VERB_CHECK, normal
+                    tmp_path, c.Infra.VERB_CHECK, admitted
                 ),
                 eq=0,
             )
@@ -1002,11 +1034,15 @@ class TestsFlextInfraGateAdmission:
                 policy=(2, False),
             )
             TestsFlextInfraGateAdmission._await(tmp_path / "hung.started", hung)
-            second = TestsFlextInfraGateAdmission._gate(environment, "second")
-            TestsFlextInfraGateAdmission._await(tmp_path / "second.started", second)
+            second_root = tmp_path / "second-root"
+            second_root.mkdir()
+            second = TestsFlextInfraGateAdmission._gate(
+                environment, "second", root=second_root
+            )
+            TestsFlextInfraGateAdmission._await(second_root / "second.started", second)
             tm.that(tm.ok(hung.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
             tm.that(
-                TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
+                TestsFlextInfraGateAdmission._release(second_root, "second", second),
                 eq=0,
             )
 
@@ -1024,7 +1060,7 @@ class TestsFlextInfraGateAdmission:
             """
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
             queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
-            budget = 6
+            budget = 2
             holder = TestsFlextInfraGateAdmission._gate(
                 environment,
                 "late",
@@ -1037,7 +1073,11 @@ class TestsFlextInfraGateAdmission:
             def record() -> p.Infra.GateTicket:
                 return m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
 
-            second = TestsFlextInfraGateAdmission._gate(environment, "second")
+            second_root = tmp_path / "second-root"
+            second_root.mkdir()
+            second = TestsFlextInfraGateAdmission._gate(
+                environment, "second", root=second_root
+            )
             alarms = tmp_path / "late.alarms"
             try:
                 os.kill(holder.pid, signal.SIGSTOP)

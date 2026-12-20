@@ -147,15 +147,6 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ]
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Gas City runtime-contract participation; gates the Dolt "
-                    "server mode the generated Beads policy script asserts."
-                ),
-            ),
-        ] = False
         repository_branch: Annotated[
             t.NonEmptyStr,
             m.Field(description="Repository integration branch"),

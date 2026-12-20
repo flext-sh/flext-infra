@@ -46,7 +46,8 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
         GLOBAL_INCREMENTAL is FULL's scope without slow items (operator order
         2026-12-02) and uses Testmon to select impacted cases. INCREMENTAL
         retains the local/slow partition. FULL executes the complete inventory
-        once and records it in Testmon under its own marker scope.
+        once and records it in Testmon: locally under GLOBAL_INCREMENTAL's
+        environment, so it warms ``make tests``; in CI under its own scope.
         HARNESS selects only the harness gates the other scopes deselect,
         through Testmon, under the harness that provides their inputs.
         """

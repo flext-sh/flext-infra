@@ -17,7 +17,6 @@ from flext_cli import m
 from flext_infra import c, p, t
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
-    FlextInfraModelsConfigBeads,
     FlextInfraModelsConfigContexts,
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMake,
@@ -240,19 +239,6 @@ class FlextInfraModelsConfigWorkspace:
                 )
             return values
 
-        beads_enabled: Annotated[
-            bool,
-            m.Field(description="Repository participates in the Beads contract"),
-        ] = True
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Repository consumes the Gas City runtime contract; opt-in "
-                    "only, never a default or a prerequisite"
-                ),
-            ),
-        ] = False
         ci_enabled: Annotated[
             bool,
             m.Field(description="Repository projects its canonical CI surface"),
@@ -598,15 +584,6 @@ class FlextInfraModelsConfigWorkspace:
             t.NonEmptyStr,
             m.Field(description="Canonical project distribution"),
         ]
-        beads_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the repository participates in Beads; an overlay "
-                    "that omits it means the same as no overlay (enabled)"
-                ),
-            ),
-        ] = True
         ci_enabled: Annotated[
             bool,
             m.Field(description="Whether conform owns the CI surface"),
@@ -614,17 +591,6 @@ class FlextInfraModelsConfigWorkspace:
         ci_matrix_auto_run: Annotated[
             bool,
             m.Field(description="Whether the CI matrix runs automatically"),
-        ] = False
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the repository consumes the Gas City runtime "
-                    "contract (city-owned Dolt server, gc tool projection, "
-                    "inherited endpoint keys). False renders the standalone "
-                    "shape: repository-local Dolt server owned by Beads."
-                ),
-            ),
         ] = False
 
     class WorkspaceExclusionSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -898,20 +864,6 @@ class FlextInfraModelsConfigWorkspace:
         ] = m.Field(
             default_factory=FlextInfraModelsConfigContract.DocsAuditOverridesSpec
         )
-        beads: Annotated[
-            FlextInfraModelsConfigBeads.BeadsProjectSpec | None,
-            m.Field(description="Repository-local Beads identity when enabled"),
-        ] = None
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Gas City runtime-contract participation resolved from the "
-                    "repository declaration; opt-in only, False when the "
-                    "checkout declares no explicit participation."
-                ),
-            ),
-        ] = False
         repository: Annotated[
             FlextInfraModelsConfigContexts.RepositoryRef,
             m.Field(description="Local repository Git contract"),
