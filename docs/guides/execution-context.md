@@ -6059,7 +6059,7 @@ diagnostic by reference instead of reconstructing it from a dump.
 Invalid strings and Python bytes remain errors. ADR-005 and ADR-028 Decision 14
 own this newer enum-preservation contract; native validation remains required.
 
-The gate consumes the complete native `ast-grep scan --json=compact` array. The
+The mod scanner consumes the complete native `ast-grep scan --json=compact` array. The
 [documented scan contract](https://ast-grep.github.io/reference/cli/scan.html) and
 [native diagnostic schema](https://ast-grep.github.io/guide/tools/json) distinguish a
 completed scan with error-severity findings (exit 1) from a completed scan without
@@ -6072,8 +6072,7 @@ checks the
 and rejects extra output from the
 [native path worker](https://github.com/ast-grep/ast-grep/blob/0.45.3/crates/cli/src/utils/worker.rs#L92).
 Timeouts, forwarded signals, other exit codes, malformed JSON, and disagreement between
-exit code and diagnostic severities remain failures, even when stdout exists. Both
-whole-project checks and `check_files` scan every elected provider rule.
+exit code and diagnostic severities remain failures, even when stdout exists.
 
 Binding inference captures the source files and symbol owners required by
 rules with actual occurrences. Syntax-only findings need no import closure.

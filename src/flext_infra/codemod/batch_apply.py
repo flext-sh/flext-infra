@@ -291,7 +291,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             return r[t.Cli.ResultValue].from_failure(preview)
         candidate = preview.value.pending
         for path in candidate:
-            self.progress.emit(f"mod: pending semantic publication {path}")
+            self.progress.emit_pending(path)
         if self.rename_plan is None and not self.focused:
             seed_renames = self._preview_module_names()
             if seed_renames.failure:

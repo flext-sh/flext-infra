@@ -31,10 +31,10 @@ they are never blindly rewritten.
 
 ## Codemod Gate and Mechanical `refactor ast` Boundaries
 
-The codemod check gate blocks on every reported policy finding, whatever its rule
-severity, and reports each finding with its native severity. Failed rule discovery,
-incomplete scans, invalid diagnostics, and other native scanner failures also block,
-with their own failure diagnostics.
+The codemod check gate runs `refactor mod --check` over the whole repository and
+blocks on every source an unpublished Rope candidate would write, beside the
+project's runtime import cycles. A check that fails without naming a pending
+source escapes the gate with its native diagnostic.
 
 The standalone `refactor ast` mechanical circuit remains full-corpus only.
 Its request declares no module or namespace selector, so the native CLI rejects

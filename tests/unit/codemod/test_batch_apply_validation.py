@@ -44,6 +44,11 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                 self.validated = True
 
         @staticmethod
+        def emit_pending(path: Path) -> None:
+            """Accept the public pending-publication progress contract."""
+            _ = path
+
+        @staticmethod
         def emit_rename(report: p.Infra.ApplyRenamesReport) -> None:
             """Accept the public campaign progress contract."""
             _ = report
