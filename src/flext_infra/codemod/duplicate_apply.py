@@ -150,10 +150,7 @@ class FlextInfraCodemodDuplicateApply(
         deletions: list[p.Infra.DuplicateDeletion] = []
         bindings = 0
         for group in groups:
-            if any(
-                not Path(item.file_path).resolve().is_relative_to(root)
-                for item in group.definitions
-            ):
+            if not cls._definitions_within(root, group):
                 return r[
                     tuple[
                         m.Infra.DuplicateCureOutcome,
@@ -216,6 +213,19 @@ class FlextInfraCodemodDuplicateApply(
         ))
 
     # -------------------------------------------------------------- planning
+
+    @staticmethod
+    def _definitions_within(root: Path, group: p.Infra.DuplicateGroup) -> bool:
+        """Return whether every definition of one group lives under the target.
+
+        Returns:
+            Whether every definition path resolves inside ``root``.
+
+        """
+        return all(
+            Path(item.file_path).resolve().is_relative_to(root)
+            for item in group.definitions
+        )
 
     @classmethod
     def _plan_group(
