@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- test(codemod): give the symbolic binding workspace a repository and its facades
+  (#3359)
 - perf(rope): reuse one base resolver per facade and share source inventories (#3358)
 - fix(rope): keep multiline wildcard values parseable and explicit-module syntax
   failures (#3357)
