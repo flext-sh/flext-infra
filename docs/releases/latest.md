@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- perf(mod): compare a literal's declaration only with names defined where it is (#3378)
 - refactor(mod): retire the ast-grep native findings engine (#3376)
 - fix(tests): read the consumer-root planning helpers through one u (#3379)
 - refactor(gates): codemod gate reports pending Rope publications (#3377)
