@@ -22,7 +22,7 @@ class TestsFlextInfraConstantDeclarations:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "provider",
-        ["flext_tap_oracle_wms", "flext_target_oracle", "flext_dbt_oracle"],
+        ["flext_core", "flext_cli", "flext_tests"],
     )
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "binding",
