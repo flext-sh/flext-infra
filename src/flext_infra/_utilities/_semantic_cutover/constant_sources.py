@@ -175,13 +175,13 @@ class FlextInfraUtilitiesSemanticConstantSources:
         )
 
     @classmethod
-    def _literal_constant_patterns(
+    def _pass_literal_constant_patterns(
         cls,
         project: p.Infra.RopeProject,
         public: Mapping[str, p.Infra.RopePyName],
         *,
-        literal_type: str = "__builtin__.str",
-        frozen: bool = False,
+        literal_type: str,
+        frozen: bool,
     ) -> tuple[tuple[str, str], ...]:
         """Reuse the pass's elected patterns for one publication mapping.
 
@@ -191,20 +191,20 @@ class FlextInfraUtilitiesSemanticConstantSources:
         """
         elected = cls._literal_patterns.get()
         if elected is None:
-            return cls._elect_literal_constant_patterns(
+            return cls._literal_constant_patterns(
                 project, public, literal_type=literal_type, frozen=frozen
             )
         key = (id(public), literal_type, frozen)
         patterns = elected.get(key)
         if patterns is None:
-            patterns = cls._elect_literal_constant_patterns(
+            patterns = cls._literal_constant_patterns(
                 project, public, literal_type=literal_type, frozen=frozen
             )
             elected[key] = patterns
         return patterns
 
     @classmethod
-    def _elect_literal_constant_patterns(
+    def _literal_constant_patterns(
         cls,
         project: p.Infra.RopeProject,
         public: Mapping[str, p.Infra.RopePyName],
