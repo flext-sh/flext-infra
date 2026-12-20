@@ -325,6 +325,13 @@ class FlextInfraConstantsDocs:
 
     DOCS_ENGINE_MODULE: ClassVar[str] = "properdocs"
     "Docs engine run as ``python -m``; its CLI installs the MkDocs plugin alias."
+    DOCS_GIT_MINIMUM_VERSION: ClassVar[str] = "2.51.0"
+    (
+        "Oldest Git whose negative-only ``--diff-filter`` selects commits "
+        "(Git 2.51.0 release notes, jk/all-negative-diff-filter-fix). The "
+        "revision-date plugin reads page history with ``--diff-filter=r``; an "
+        "older Git returns no history and the strict build aborts."
+    )
     DOCS_CURATED_PROJECT_CLASS: ClassVar[str] = "curated"
     DOCS_OUTPUT_LOCK_FILENAME: ClassVar[str] = "docs-output.lock"
     DEFAULT_DOCS_OUTPUT_DIR: ClassVar[str] = ".reports/docs"
