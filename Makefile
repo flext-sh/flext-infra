@@ -1292,6 +1292,7 @@ endif
 			fi; \
 		else \
 			printf 'upg: %s: resolving distinct Mise manifest\n' "$$member"; \
+			"$$mise_reader" trust "$$member/.mise.toml"; \
 			$(call MISE_LOCK_CONVERGE,$$mise_reader,"$$member") \
 			resolved="$$resolved $$checkout"; \
 		fi; \
