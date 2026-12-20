@@ -40,8 +40,8 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         u.Tests.initialize_git_repo(member)
 
         governed = u.Infra.governed_project_roots(root)
-        parent_targets = u.Infra.ast_grep_scan_targets(root)
-        child_targets = u.Infra.ast_grep_scan_targets(member)
+        parent_targets = u.Infra.governed_scan_targets(root)
+        child_targets = u.Infra.governed_scan_targets(member)
 
         tm.that(governed, has=member.resolve())
         tm.that(parent_targets, has=parent_source.relative_to(root).as_posix())
@@ -171,7 +171,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = u.Infra.ast_grep_scan_targets(
+        targets = u.Infra.governed_scan_targets(
             project,
             refactor_config=(
                 u.Infra.load_refactor_config(project) if reuse_config else None
@@ -245,7 +245,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
         target_paths = {
             project / target
-            for target in u.Infra.ast_grep_scan_targets(
+            for target in u.Infra.governed_scan_targets(
                 project,
                 refactor_config=m.Infra.RefactorConfigSpec(project_scan_dirs=("src",)),
             )
@@ -299,7 +299,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             ValueError, match="outside governed inventory"
         ):
-            u.Infra.ast_grep_scan_targets(project, source_files=(outsiders[0],))
+            u.Infra.governed_scan_targets(project, source_files=(outsiders[0],))
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

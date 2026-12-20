@@ -62,6 +62,7 @@ def _phase_fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path, Path]:
         pyproject=(
             "[project]\nname='flext-core'\n"
             f"version='{config.Infra.initial_project_version}'\n"
+            "license='MIT'\nauthors=[{name='FLEXT Team'}]\n"
         ),
     )
     _ = u.Tests.src_package(

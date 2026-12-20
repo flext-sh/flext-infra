@@ -271,7 +271,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         if plan.selected_rule_ids is not None and source_files is None:
             return cls._scan_focused(root, plan, fix=fix)
         rules_by_id = {rule.id: rule for rule in plan.rules}
-        targets = u.Infra.ast_grep_scan_targets(root, source_files=source_files)
+        targets = u.Infra.governed_scan_targets(root, source_files=source_files)
         sys.stderr.write(
             f"mod: ast-grep {'apply' if fix else 'scan'} "
             f"providers={len(plan.rulesets)} rules={len(plan.rules)}\n",
@@ -494,7 +494,7 @@ class FlextInfraModGateEngine(FlextInfraModGateScanner):
         scanned = cls._native_scan_report(
             view_root,
             plan,
-            u.Infra.ast_grep_scan_targets(view_root),
+            u.Infra.governed_scan_targets(view_root),
             context,
             artifact_root=root,
         ).flat_map(cls._completed_scan)

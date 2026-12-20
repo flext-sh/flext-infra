@@ -589,7 +589,7 @@ class FlextInfraModTextGateEngine:
         """
         paths: set[Path] = set()
         if sources is None:
-            for target in u.Infra.ast_grep_scan_targets(root):
+            for target in u.Infra.governed_scan_targets(root):
                 candidate = root / target
                 if candidate.is_dir():
                     paths.update(candidate.rglob(f"*{c.Infra.EXT_PYTHON}"))

@@ -499,7 +499,7 @@ class FlextInfraCodemodSemanticApply(
         originals = {
             state.path: state
             for project in u.Infra.import_project_roots(root)
-            for path in u.Infra.ast_grep_scan_targets(project)
+            for path in u.Infra.governed_scan_targets(project)
             for state in (
                 u.Cli.atomic_read_binary_file_state(
                     project / path, required=True
@@ -1424,7 +1424,7 @@ class FlextInfraCodemodSemanticApply(
         targets = dict.fromkeys(
             project.resolve() / target
             for project in projects
-            for target in u.Infra.ast_grep_scan_targets(project.resolve())
+            for target in u.Infra.governed_scan_targets(project.resolve())
         )
         if snapshot is not None:
             targets.update(
@@ -2875,7 +2875,7 @@ class FlextInfraCodemodSemanticApply(
         # Findings cannot introduce foreign or generated paths into semantic input.
         paths = {
             root / target
-            for target in u.Infra.ast_grep_scan_targets(
+            for target in u.Infra.governed_scan_targets(
                 root, source_project=source_project
             )
         }

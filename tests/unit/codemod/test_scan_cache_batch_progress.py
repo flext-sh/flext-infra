@@ -92,7 +92,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         root = cls._project(duplicate_project)
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-        targets = u.Infra.ast_grep_scan_targets(root)
+        targets = u.Infra.governed_scan_targets(root)
         stopped = tm.ok(
             FlextInfraModGateEngine.native_findings(
                 root,
@@ -115,7 +115,7 @@ class TestsFlextInfraCodemodScanCacheBatchProgress:
         root = cls._project(duplicate_project)
         with u.Infra.codemod_workspace_snapshot(root) as snapshot:
             plan = tm.ok(u.Infra.codemod_rule_plan(snapshot))
-        targets = u.Infra.ast_grep_scan_targets(root)
+        targets = u.Infra.governed_scan_targets(root)
         cls._RecordThreads.threads.clear()
         tm.ok(
             FlextInfraModGateEngine.native_findings(

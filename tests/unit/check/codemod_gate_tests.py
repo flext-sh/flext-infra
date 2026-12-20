@@ -354,7 +354,7 @@ class TestsFlextInfraCodemodGate:
         link_before = stub.readlink()
         identity_before = stub.lstat()
         tm.that(
-            u.Infra.ast_grep_scan_targets(project, source_files=(stub,)),
+            u.Infra.governed_scan_targets(project, source_files=(stub,)),
             eq=(stub.relative_to(project).as_posix(),),
         )
         gate = u.Tests.run_gate_check(FlextInfraGatesCodemod, tmp_path, project)

@@ -248,7 +248,7 @@ class _ProductionUsageAnalysis:
         for consumer in self._consumer_roots:
             roots.update(u.Infra.import_project_roots(consumer.resolve()))
         for consumer in sorted(roots - members):
-            for target in u.Infra.ast_grep_scan_targets(consumer):
+            for target in u.Infra.governed_scan_targets(consumer):
                 path = consumer / target
                 if path.suffix != ".py" or c.Infra.DIR_TESTS in Path(target).parts:
                     continue
