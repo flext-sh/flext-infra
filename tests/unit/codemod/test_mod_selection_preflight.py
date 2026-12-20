@@ -42,7 +42,7 @@ class TestsFlextInfraModSelectionPreflight:
             m.Infra.ModCommand(repository_root=root, rule_ids=("no-such-rule-id",))
         )
 
-        tm.fail(result, has="unknown text rule IDs: no-such-rule-id")
+        tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
