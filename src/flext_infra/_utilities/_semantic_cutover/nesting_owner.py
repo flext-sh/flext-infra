@@ -855,7 +855,11 @@ class FlextInfraUtilitiesSemanticCutoverNestingOwner:
         bases = tuple(payloads.direct_bases(owner))
         if len(bases) != 1:
             return ()
-        preset = payloads.qualified_name(project, "m.ArbitraryTypesModel").get_object()
+        preset = payloads.qualified_name(
+            project,
+            c.Infra.FLEXT_ARBITRARY_TYPES_MODEL,
+            module_name=c.Infra.FLEXT_MODELS_BASE_MODULE,
+        ).get_object()
         if bases != (preset,):
             return ()
         model = payloads.identity_name(
