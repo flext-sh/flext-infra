@@ -720,6 +720,42 @@ class TestsFlextInfraClassNestingOwnerDerivation(TestsFlextInfraClassNestingSupp
         else:
             tm.fail(planned, has="unsupported module statements: If")
 
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("call", "accepted"),
+        [
+            ("u.Infra.promoted_main(__file__, Command.run)", True),
+            ("u.Infra.promoted_find_owner_root(__file__)", False),
+        ],
+    )
+    def test_guard_admits_the_promoted_command_entrypoint(
+        tmp_path: Path, call: str, *, accepted: bool
+    ) -> None:
+        """A promoted script guard runs the canonical entrypoint, not other helpers."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        module = package / "command.py"
+        source = (
+            "from flext_infra import u\n"
+            "class Command:\n"
+            "    @staticmethod\n"
+            "    def run() -> int:\n"
+            "        return 1\n"
+            'if __name__ == "__main__":\n'
+            f"    {call}\n"
+        )
+        tm.ok(u.Cli.atomic_write_text_file(module, source))
+        with infra.rope_workspace(root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                rope_workspace=rope,
+                sources={module: source},
+            )
+        if accepted:
+            tm.that(tm.ok(planned), eq=())
+        else:
+            tm.fail(planned, has="unsupported module statements: If")
+
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "extra_class", ["", "\nclass _Record:\n    pass\n"]

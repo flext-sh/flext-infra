@@ -240,6 +240,27 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.that(u.Infra.import_project_roots(member), eq=(root, member))
 
     @staticmethod
+    def test_unchecked_out_submodule_is_not_an_import_root(tmp_path: Path) -> None:
+        """A declared submodule without a checkout owns no source scope."""
+        root = u.Tests.WorktreeFixture.self_named_project(
+            tmp_path / "gitlink-owner",
+            "gitlink-owner",
+        )
+        relative = Path("absent") / "member"
+        (root / relative).mkdir(parents=True)
+        repository = u.Tests.repository_ref(relative.name)
+        tm.ok(
+            u.Cli.files_write_text(
+                root / c.Infra.GITMODULES,
+                f'[submodule "{relative.as_posix()}"]\n'
+                f"    path = {relative.as_posix()}\n"
+                f"    url = {repository.url}\n",
+            ),
+        )
+
+        tm.that(u.Infra.import_project_roots(root), eq=(root,))
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_project_derives_its_own_identity(tmp_path: Path) -> None:
         """A repository absent from any catalog still derives from itself."""
