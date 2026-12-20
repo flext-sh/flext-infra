@@ -436,6 +436,10 @@ class FlextInfraModelsScan:
             FlextInfraModelsScan.ModModuleQuarantine | None,
             m.Field(description="Module whose attributed failure voided the plan"),
         ] = None
+        pending: Annotated[
+            tuple[Path, ...],
+            m.Field(description="Sources an unpublished candidate would write"),
+        ] = ()
 
     class ModTextRule(FlextInfraModelsBase.FrozenArbitrary):
         """One declarative sed-by-list entry with its exact rewrite receipt."""

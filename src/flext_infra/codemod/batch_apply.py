@@ -276,25 +276,29 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
 
         """
         seed_renames = r[int].ok(value=0)
-        if self.rename_plan is not None:
-            preview = self._advance_phases(
-                self.repository_root,
-                self.rope,
-                pending,
-                start_state=FlextInfraCodemodSemanticApply.source_fingerprint(
-                    self.repository_root, pending
-                ),
-                text_precondition_pending=True,
-                publish=False,
-            )
-            if preview.failure:
-                return r[t.Cli.ResultValue].from_failure(preview)
-        elif not self.focused:
+        preview = self._advance_phases(
+            self.repository_root,
+            self.rope,
+            pending,
+            start_state=FlextInfraCodemodSemanticApply.source_fingerprint(
+                self.repository_root, pending
+            ),
+            text_precondition_pending=True,
+            publish=False,
+        )
+        if preview.failure:
+            return r[t.Cli.ResultValue].from_failure(preview)
+        candidate = preview.value.pending
+        for path in candidate:
+            self.progress.emit(f"mod: pending semantic publication {path}")
+        if self.rename_plan is None and not self.focused:
             seed_renames = self._preview_module_names()
             if seed_renames.failure:
                 return r[t.Cli.ResultValue].from_failure(seed_renames)
         text_pending, cycles = self._catalog_verdicts(validate_receipts=True)
-        pending_count = pending.findings + seed_renames.value + len(cycles)
+        pending_count = (
+            pending.findings + seed_renames.value + len(cycles) + len(candidate)
+        )
         pending_count += text_pending.findings
         renames_pending = r[int].ok(value=0)
         error_data: t.JsonDict | None = None
@@ -311,6 +315,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 f"{pending.non_actionable_with_fix} non-actionable with fix, plus "
                 f"{text_pending.findings} pending sed-by-list finding(s) "
                 f"({text_pending.actionable} actionable), "
+                f"{len(candidate)} pending semantic publication(s), "
                 f"{seed_renames.value} pending module rename(s), "
                 f"{len(cycles)} module(s) in runtime import cycles and "
                 f"{renames_pending.value} pending CSV-rename occurrence(s), "
@@ -1538,7 +1543,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         if not publish:
             return outcome.ok(
                 m.Infra.ModPhaseAdvance(
-                    report=current, phase_states=tuple(phase_states)
+                    report=current,
+                    phase_states=tuple(phase_states),
+                    pending=published_paths,
                 )
             )
         self.rename_plan = None
