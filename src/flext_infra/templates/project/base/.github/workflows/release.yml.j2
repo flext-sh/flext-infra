@@ -112,7 +112,7 @@ jobs:
     # The called CI lists runs (tree proof) and prunes its own caches.
     permissions:
       actions: write
-{% if dist == "flext-infra" %}
+{% if infra_maintenance %}
       contents: write
       pull-requests: read
 {% else %}
