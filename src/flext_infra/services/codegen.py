@@ -127,7 +127,6 @@ class FlextInfraCodegenHandlers:
                 f"generation target {requested} has no provisioned Python "
                 "environment; run make setup and make check in the target checkout"
             )
-        u.Infra.gate_health_refuse(requested, gates=("check",))
         with ExitStack() as stack:
             try:
                 stack.enter_context(
