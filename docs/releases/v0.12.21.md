@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(workspace): keep provisioned Mise data when isolating shell startup files (#3411)
 - test(codegen): activate the selected member and provision a release-capable workflow
   fixture (#3409)
 - chore(release): v0.12.20 (#3380)
