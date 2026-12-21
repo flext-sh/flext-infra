@@ -902,7 +902,9 @@ not this required contract, establish which generated consumers have adopted it.
 Generated README quality guidance is owned by `DocumentationText.QUALITY_BODY`
 in `src/flext_infra/_constants/docs.py`, consumed by the `quality_gates` macro in
 `templates/docs/_macros.md.j2`. Both languages point to `make help` for the current
-command surface and explain the declared lifecycle. Local `make check` and
+command surface and explain the declared lifecycle. After source changes,
+`make gen` regenerates managed files and lazy exports before `make lints`.
+Local `make check` and
 `make check-full` converge generation, repairs and formatting before validating
 their selected phase; CI and commit-hook contexts (`Y` and `C`) verify without
 that convergence. The
@@ -2162,10 +2164,11 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 ### Independent Native Checks and Testmon Execution (ADR-029)
 
-`make setup` provisions the declared frozen locks; only `make upg` resolves
-updates and writes them. The ordinary validation operations are `make check`
-and `make tests`. Request `make check-full` and `make tests-full` on demand or
-whenever the active acceptance requires complete evidence. An acceptance that
+`make setup` provisions the declared frozen locks. Only `make upg` resolves
+updates and writes them. After editing source, run `make gen`, `make lints`
+and incremental `make tests`. Commit hooks and CI own `make check`.
+Run `make check-full` and `make tests-full` only on explicit operator request.
+An acceptance that
 requires complete checks or slow tests still requires that evidence; primary or
 fast CI cannot satisfy it.
 
