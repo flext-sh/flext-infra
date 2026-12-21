@@ -432,6 +432,12 @@ duplicate universal rule bodies. Establish the actual public runtime contract,
 repair its existing owner and prove the real consumer before changing tests;
 tests and gates confirm behavior rather than define it.
 
+An activated local verb runs the checkout's own `make setup` when its physical
+runtime interpreter is absent. This also applies to pre-push checks and verbs
+with `OPTIONS=N`. Setup rejects credential-bearing global Git URL rewrites
+before tool installation. Help and contract display skip provisioning. CI provisions
+the checkout before invoking its verbs.
+
 **Approved native cutover (`flext-0029c`).** Provisioning uses native Mise and uv,
 not a custom Python bootstrap or its translation into AWK, shell, Taplo or another
 lock/installer parser. Acquire Mise through its official installation mechanism;

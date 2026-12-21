@@ -15,6 +15,7 @@ from pathlib import Path
 import flext_infra
 from flext_infra import config
 from tests import c, m, p, t, tm, u
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -44,50 +45,13 @@ class TestsFlextInfraCodegenMakeEnvironment:
         )
         return root
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="session")
-    @staticmethod
-    def _plain_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
-        """Render the standard standalone activation artifacts once.
-
-        Returns:
-            The generated template with the standard verbs.
-
-        """
-        root, _ = u.Tests.render_make_environment(
-            tmp_path_factory.mktemp("plain-template"), c.Infra.MakeProfile.STANDALONE
-        )
-        return root
-
-    @staticmethod
-    def _activation_checkout(tmp_path: Path, template: Path) -> Path:
-        """Copy and activate the template at its new physical root.
-
-        Returns:
-            The isolated checkout with its own Mise and direnv approval.
-
-        """
-        root = u.Tests.resolved_make_checkout(
-            template, tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
-        u.Tests.copy_tracked_mise_seeds(root, source_root=template)
-        tm.ok(
-            u.Cli.run(["direnv", "allow", str(root)], m.Cli.RunRequest(cwd=root)).map(
-                lambda _: True
-            )
-        )
-        return root
-
     @flext_infra.FlextInfraTestRunner.nodes.fixture
-    @classmethod
-    def status_checkout(cls, tmp_path: Path, _status_template: Path) -> Path:
+    @staticmethod
+    def status_checkout(tmp_path: Path, _status_template: Path) -> Path:
         """Return an independent checkout declaring the status verb."""
-        return cls._activation_checkout(tmp_path, _status_template)
-
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
-    @classmethod
-    def plain_checkout(cls, tmp_path: Path, _plain_template: Path) -> Path:
-        """Return an independent checkout declaring only the standard verbs."""
-        return cls._activation_checkout(tmp_path, _plain_template)
+        return TestsFlextInfraConformSupport.activation_checkout(
+            tmp_path, _status_template
+        )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -96,26 +60,21 @@ class TestsFlextInfraCodegenMakeEnvironment:
         plain_checkout: Path,
     ) -> None:
         """Native Make refuses a credential-bearing rewrite without exposing it."""
-        credential = "fixture-credential-sentinel"
-        source = (
-            f'[url "https://fixture-user:{credential}@github.com/"]\n'
-            "\tinsteadOf = git@github.com:\n"
-        )
-        global_config = tmp_path / "isolated.gitconfig"
-        global_config.write_text(source, encoding="utf-8")
+        env = TestsFlextInfraConformSupport.rejected_setup_environment(tmp_path)
+        global_config = Path(env["GIT_CONFIG_GLOBAL"])
+        source = global_config.read_text(encoding="utf-8")
         checked = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "check"],
                 cwd=plain_checkout,
-                env={
-                    "GIT_CONFIG_GLOBAL": str(global_config),
-                    "GIT_CONFIG_NOSYSTEM": c.ParserBooleanToken.ONE,
-                },
+                env=env,
             ),
         )
         tm.that(checked.outcome.raw_return_code, eq=2)
-        tm.that(checked.stdout + checked.stderr, lacks=credential)
-        tm.ok(bool(checked.stderr.strip()))
+        tm.that(checked.stdout + checked.stderr, lacks="fixture-credential-sentinel")
+        TestsFlextInfraConformSupport.assert_unprovisioned_failure(
+            plain_checkout, checked.stderr
+        )
         tm.that(global_config.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
@@ -247,9 +206,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
     ) -> None:
         """No verb outside the tool bootstrap requires GitHub auth.
 
-        Without any credential, ``help`` succeeds and ``status`` stops at the
-        declared environment boundary with the ``make setup`` cure; neither
-        asks for authentication nor creates an environment.
+        Help skips setup. Status enters setup and stops at network admission.
+        Neither asks for authentication nor creates an environment.
         """
         empty_config = tmp_path / "empty-gh-config"
         empty_config.mkdir()
@@ -259,6 +217,9 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 ["--no-print-directory", verb],
                 cwd=status_checkout,
                 env={
+                    **TestsFlextInfraConformSupport.rejected_setup_environment(
+                        status_checkout
+                    ),
                     "GH_CONFIG_DIR": str(empty_config),
                     "GH_TOKEN": credential,
                     "GITHUB_TOKEN": credential,
@@ -275,9 +236,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
             tm.that(u.Cli.process_succeeded(process.outcome), eq=True, msg=output)
         else:
             tm.that(process.outcome.raw_return_code, ne=0)
-            tm.that(
-                process.stderr,
-                has=["workspace interpreter is not provisioned", "make setup"],
+            TestsFlextInfraConformSupport.assert_unprovisioned_failure(
+                status_checkout, process.stderr
             )
         tm.that(output, lacks="authentication is required")
         tm.fail((status_checkout / ".venv").exists())
@@ -1130,21 +1090,30 @@ class TestsFlextInfraCodegenMakeEnvironment:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("in_ci", [False, True])
     def test_public_gate_fails_closed_before_managed_environment_exists(
         plain_checkout: Path,
+        *,
+        in_ci: bool,
     ) -> None:
-        """A public gate preserves the canonical setup-required diagnostic."""
+        """A fresh local gate enters setup while CI requires a provisioned runtime."""
+        ci = config.Infra.codegen.make.ci
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "tests"],
                 cwd=plain_checkout,
+                env={
+                    **TestsFlextInfraConformSupport.rejected_setup_environment(
+                        plain_checkout
+                    ),
+                    ci.variable: ci.value if in_ci else ci.local_value,
+                },
             ),
         )
 
         tm.that(process.outcome.raw_return_code, ne=0)
-        tm.that(
-            process.stdout + process.stderr,
-            has=["workspace interpreter is not provisioned", "make setup"],
+        TestsFlextInfraConformSupport.assert_unprovisioned_failure(
+            plain_checkout, process.stderr, in_ci=in_ci
         )
 
     @staticmethod
