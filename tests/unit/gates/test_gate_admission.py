@@ -265,22 +265,21 @@ class TestsFlextInfraGateAdmission:
         member = workspace / "member"
         member.mkdir(parents=True)
         gate = c.Infra.GATE_ADMISSION_GENERATION
-        holder = cls._gate_in(environment, gate, workspace)
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        queue.mkdir(parents=True)
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, gate, repository=workspace
+        )
         waiter: p.Cli.ManagedProcess | None = None
         try:
-            cls._await(workspace / f"{gate}.started")
             waiter = cls._gate_in(environment, gate, member)
             cls._await_waiting(tmp_path, waiter)
             tm.that((member / f"{gate}.started").exists(), eq=False)
-            (workspace / f"{gate}.release").write_text("", encoding="utf-8")
-            cls._await(member / f"{gate}.started")
         finally:
-            for process, root in ((holder, workspace), (waiter, member)):
-                if process is None:
-                    continue
-                if process.poll() is None:
-                    (root / f"{gate}.release").write_text("", encoding="utf-8")
-                tm.ok(process.wait(timeout=_WAIT_SECONDS))
+            os.close(lock)
+            if waiter is not None:
+                tm.that(cls._release(member, gate, waiter), eq=0)
+        tm.that((member / f"{gate}.started").exists(), eq=True)
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -304,34 +303,35 @@ class TestsFlextInfraGateAdmission:
             directory.mkdir(parents=True)
         writer = c.Infra.GATE_ADMISSION_GENERATION
         hook = c.Infra.GATE_ADMISSION_CHECK_COMMIT
-        processes = [
-            (
-                workspace,
-                writer,
-                cls._gate_in(environment, writer, workspace, invocation_root=tmp_path),
-            )
-        ]
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        queue.mkdir(parents=True)
+        lock = TestsFlextInfraGateAdmissionHolder.plant(
+            queue, 1, writer, repository=workspace
+        )
         try:
-            cls._await(workspace / f"{writer}.started", processes[0][2])
-            blocked = cls._gate_in(environment, hook, member, invocation_root=tmp_path)
-            processes.append((member, hook, blocked))
-            cls._await_waiting(tmp_path, blocked)
-            independent = cls._gate_in(
-                environment, hook, unrelated, invocation_root=tmp_path
+            blocked = TestsFlextInfraGateAdmissionHolder.plant(
+                queue, 2, hook, repository=member, admitted=False
             )
-            processes.append((unrelated, hook, independent))
-
-            cls._await(unrelated / f"{hook}.started", independent)
-            tm.that((member / f"{hook}.started").exists(), eq=False)
-            (unrelated / f"{hook}.release").write_text("", encoding="utf-8")
-            (workspace / f"{writer}.release").write_text("", encoding="utf-8")
-            cls._await(member / f"{hook}.started", blocked)
+            try:
+                independent = cls._gate_in(
+                    environment, hook, unrelated, invocation_root=tmp_path
+                )
+                try:
+                    cls._await(unrelated / f"{hook}.started", independent)
+                    _, waiting, running = (
+                        m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                        for path in cls._tickets(tmp_path)
+                    )
+                    tm.that(waiting.repository, eq=str(member))
+                    tm.that(waiting.admitted_at is None, eq=True)
+                    tm.that(running.pid, eq=independent.pid)
+                    tm.that(running.admitted_at is not None, eq=True)
+                finally:
+                    tm.that(cls._release(unrelated, hook, independent), eq=0)
+            finally:
+                os.close(blocked)
         finally:
-            for project, gate, process in processes:
-                if process.poll() is None:
-                    (project / f"{gate}.release").write_text("", encoding="utf-8")
-            for _, _, process in processes:
-                tm.ok(process.wait(timeout=_WAIT_SECONDS))
+            os.close(lock)
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -419,37 +419,46 @@ class TestsFlextInfraGateAdmission:
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @pytest.mark.parametrize("hot", [False, True])
     def test_gates_are_admitted_one_at_a_time_in_fifo_order(
-        cls, tmp_path: Path
+        cls, tmp_path: Path, *, hot: bool
     ) -> None:
-        """The second and third gates queue in arrival order."""
+        """Normal pressure permits serial FIFO progress even above the load limit."""
         environment = cls._environment(tmp_path, "normal")
-        first = cls._gate(environment, "first")
-        cls._await(tmp_path / "first.started")
-        second = cls._gate(environment, "second")
-        cls._await_waiting(tmp_path, second)
-        third = cls._gate(environment, "third")
-        cls._await_waiting(tmp_path, third)
-        tm.that((tmp_path / "second.started").exists(), eq=False)
-        tm.that((tmp_path / "third.started").exists(), eq=False)
-        (tmp_path / "third.release").write_text("", encoding="utf-8")
-        tm.that(cls._release(tmp_path, "first", first), eq=0)
-        cls._await(tmp_path / "second.started")
-        tm.that((tmp_path / "third.started").exists(), eq=False)
-        tm.that(cls._release(tmp_path, "second", second), eq=0)
-        tm.that(tm.ok(third.wait(timeout=_WAIT_SECONDS)), eq=0)
-        ends = {
-            name: float((tmp_path / f"{name}.ended").read_text(encoding="utf-8"))
-            for name in ("first", "second")
-        }
-        starts = {
-            name: float((tmp_path / f"{name}.started").read_text(encoding="utf-8"))
-            for name in ("second", "third")
-        }
-        tm.that(starts["second"] >= ends["first"], eq=True)
-        tm.that(starts["third"] >= ends["second"], eq=True)
-        tm.that("position 1" in second.stderr, eq=True)
-        tm.that("first pid" in second.stderr, eq=True)
+        if hot:
+            budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+            TestsFlextInfraGateAdmissionHolder.declare_load(
+                tmp_path, budget.load_per_cpu_ceiling + 1
+            )
+        # Start interpreters together. FIFO follows ticket order, not spawn order.
+        gates = {name: cls._gate(environment, name) for name in ("a", "b", "c")}
+        try:
+            deadline = time.monotonic() + _WAIT_SECONDS
+            while len(cls._tickets(tmp_path)) < len(gates):
+                tm.that(time.monotonic() < deadline, eq=True)
+                time.sleep(0.05)
+            first, second, third = (
+                m.Infra.GateTicket.model_validate_json(path.read_bytes()).gate
+                for path in cls._tickets(tmp_path)
+            )
+            cls._await(tmp_path / f"{first}.started", gates[first])
+            for name in (second, third):
+                cls._await_waiting(tmp_path, gates[name])
+                tm.that((tmp_path / f"{name}.started").exists(), eq=False)
+            (tmp_path / f"{first}.release").touch()
+            cls._await(tmp_path / f"{second}.started", gates[second])
+            tm.that((tmp_path / f"{third}.started").exists(), eq=False)
+        finally:
+            for name in gates:
+                (tmp_path / f"{name}.release").touch()
+            for process in gates.values():
+                tm.that(tm.ok(process.wait(timeout=_WAIT_SECONDS)), eq=0)
+        for earlier, later in ((first, second), (second, third)):
+            end = (tmp_path / f"{earlier}.ended").read_text(encoding="utf-8")
+            start = (tmp_path / f"{later}.started").read_text(encoding="utf-8")
+            tm.that(float(start) >= float(end), eq=True)
+        tm.that("position 1" in gates[second].stderr, eq=True)
+        tm.that(f"{first} pid" in gates[second].stderr, eq=True)
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

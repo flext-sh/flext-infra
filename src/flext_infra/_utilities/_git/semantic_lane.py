@@ -20,9 +20,11 @@ from flext_infra._utilities._git import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from flext_infra import p
+
+    type _Replay = Mapping[str, Callable[[bytes], p.Result[bytes]]]
 
 
 class FlextInfraUtilitiesGitSemanticLane:
@@ -60,33 +62,12 @@ class FlextInfraUtilitiesGitSemanticLane:
         return r[Path].ok(root)
 
     @classmethod
-    def _git_produce_lane(
-        cls,
-        request: p.Infra.GitLaneRequest,
-        produce: Callable[[], p.Result[bool]],
-    ) -> p.Result[bool]:
-        """Enter the lane, produce, and commit; restore base when a step fails.
-
-        Returns:
-            The resulting ``p.Result[bool]``.
-
-        """
-        for step in (
-            lambda: cls._git_enter_lane(request),
-            produce,
-            lambda: cls._git_commit_produced(request),
-        ):
-            outcome = step()
-            if outcome.failure:
-                # Preserve partial output and the original failure for recovery.
-                return outcome
-        return r[bool].ok(value=True)
-
-    @classmethod
     def git_publish_lane(
         cls,
         request: p.Infra.GitLaneRequest,
         produce: Callable[[], p.Result[bool]],
+        *,
+        replay: _Replay | None = None,
     ) -> p.Result[bool]:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 
@@ -106,7 +87,12 @@ class FlextInfraUtilitiesGitSemanticLane:
         base = cls._verified_lane_base(request)
         if base.failure:
             return r[bool].from_failure(base)
-        produced = cls._git_produce_lane(request, produce)
+        produced = (
+            cls
+            ._git_enter_lane(request, replay)
+            .flat_map(lambda _: produce())
+            .flat_map(lambda _: cls._git_commit_produced(request))
+        )
         if produced.failure:
             return produced
         ahead = u.Cli.run(
@@ -140,7 +126,9 @@ class FlextInfraUtilitiesGitSemanticLane:
         return r[bool].ok(value=False)
 
     @classmethod
-    def _git_enter_lane(cls, request: p.Infra.GitLaneRequest) -> p.Result[bool]:
+    def _git_enter_lane(
+        cls, request: p.Infra.GitLaneRequest, replay: _Replay | None
+    ) -> p.Result[bool]:
         """Continue the lane where it exists (local then remote), else start at HEAD.
 
         Returns:
@@ -182,21 +170,22 @@ class FlextInfraUtilitiesGitSemanticLane:
         )
         if merged.success:
             return r[bool].ok(value=True)
-        return cls._git_take_base_projections(request, merged.error or "")
+        return cls._git_take_base_projections(request, merged.error or "", replay)
 
     @classmethod
     def _git_take_base_projections(
         cls,
         request: p.Infra.GitLaneRequest,
         merge_error: str,
+        replay: _Replay | None,
     ) -> p.Result[bool]:
-        """Conclude a merge whose only conflicts are full generated projections.
+        """Conclude a merge only after every conflicted path is reproducible.
 
         ``.gitattributes`` marks a full projection ``-merge linguist-generated``:
         Git never combines it textually, so the lane's earlier rendering and
         the base's always conflict. The merge takes the base's rendering and
-        the producing step regenerates it from the merged sources. Any other
-        conflict keeps the merge state and fails with the original error.
+        the producing step regenerates it from the merged sources. A producer's
+        explicit replay policy requires byte verification even for a projection.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -236,6 +225,17 @@ class FlextInfraUtilitiesGitSemanticLane:
                 for name, value in c.Infra.GIT_PROJECTION_ATTRIBUTES.items()
             )
         }
+        policies = replay or {}
+        for path in sorted(set(conflicted).intersection(policies)):
+            verified = FlextInfraUtilitiesGitSemanticPaths.git_verify_replay(
+                root, path, policies[path]
+            )
+            if verified.failure:
+                merge_error = f"{merge_error}\n{path}: {verified.error}"
+            if verified.success and verified.value:
+                regenerated.add(path)
+            else:
+                regenerated.discard(path)
         foreign = sorted(set(conflicted) - regenerated)
         if foreign:
             return r[bool].fail(
