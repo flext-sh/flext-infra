@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(codemod): verify original family bindings and lazy bootstrap findings (#3404)
 - fix(cli): start admitted profiling before resolving the command facade (#3403)
 - test(codegen): verify automatic setup and CI interpreter prerequisites (#3402)
 - fix(release): replay version-only lock changes on integration updates (#3401)
