@@ -737,6 +737,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def runtime_reads(self) -> Mapping[str, tuple[ast.Name, ...]]:
+            """Runtime loads by binding in AST walk order."""
+            ...
+
+        @property
         def parents(self) -> Mapping[int, ast.AST]:
             """Child node id to parent node map."""
             ...

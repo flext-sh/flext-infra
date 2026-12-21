@@ -5948,6 +5948,11 @@ its existing manifest authority and native exception behavior.
 
 ## Import normalization
 
+Each parsed module owns one index of runtime reads by binding. Placement and
+diagnostics read the same ordered nodes. A rewrite rebuilds that index with
+the new tree, parent links and deferred class facts. A typing guard excludes
+its body only. Its else branch still contributes runtime reads.
+
 The import-law utility owns one source planner for generation, modification,
 lint repair and verification. It consumes the existing workspace snapshot and
 proposed source cohort through a functional port; native source-engine objects
