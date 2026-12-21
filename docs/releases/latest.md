@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(ci): distinguish release dispatch from reusable workflow permissions (#3407)
 - test(codegen): opt into member snapshots in the convergence fixture (#3406)
 - fix(codemod): preserve external imports and reject payload capture in functions
   (#3405)
