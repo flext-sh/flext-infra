@@ -87,7 +87,15 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         outcome, _deletions = planned.value
         if outcome.plans:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
-                "\n".join(plan.reason for plan in outcome.plans),
+                "\n".join(
+                    f"{plan.kind} {plan.name}: {plan.reason} ("
+                    + ", ".join(
+                        f"{edit.file_path}:{edit.line} {edit.action}"
+                        for edit in plan.edits
+                    )
+                    + ")"
+                    for plan in outcome.plans
+                ),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
         return FlextInfraTransformersSemanticPublication.edit_file_plans(

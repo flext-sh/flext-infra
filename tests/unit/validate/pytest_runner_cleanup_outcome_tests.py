@@ -1,4 +1,4 @@
-"""A suite whose process cleanup failed still publishes its outcome.
+"""A timed-out suite publishes its outcome before its orphan is reaped.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -19,7 +19,7 @@ from tests import m, t, tm, u
 
 
 class TestsFlextInfraPytestRunnerCleanupOutcome:
-    """The runner records the process owner's outcome of a failed cleanup."""
+    """The runner preserves timeout evidence across process cleanup."""
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -32,22 +32,23 @@ class TestsFlextInfraPytestRunnerCleanupOutcome:
     ) -> None:
         """A suite whose cleanup leaves a member behind still records its outcome.
 
-        The test leaves a same-group child that ignores the soft signals, and
+        Suite startup leaves a same-group child that ignores the soft signals, and
         the suite clock is nearly spent, so the deadline kills the suite.
-        While this process is the child subreaper and does not wait, the
-        orphan stays a zombie member: the process owner fails the run with
-        the timeout in ``error_data``, and the runner records that outcome as
-        a timed-out suite instead of crashing without ``suite-outcome.json``.
+        The subreaper leaves the orphan unreaped until the runner returns.
+        Under ADR-039 an exited member holds no execution, so the timeout
+        must survive without a spurious cleanup failure.
         """
         cache = config.Infra.codegen.make.testmon_cache
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
         policy = runner.pytest_policy()
         pid_file = cached_runner_project.parent / "orphan.pid"
-        (cached_runner_project / cache.target_directory / "test_runtime.py").write_text(
+        # Keep the fixture's ordinary inventory. The suite deadline can stop
+        # item dispatch before a slow item ever starts.
+        (cached_runner_project / "conftest.py").write_text(
             "import signal, subprocess, sys, time\n\n"
-            "import pytest\n\n"
-            f"@pytest.mark.{policy.slow_marker}\n"
-            "def test_orphan() -> None:\n"
+            "def pytest_sessionstart(session) -> None:\n"
+            "    if session.config.option.collectonly:\n"
+            "        return\n"
             "    signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
             "    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
             "    child = subprocess.Popen([sys.executable, '-c', "
@@ -68,13 +69,18 @@ class TestsFlextInfraPytestRunnerCleanupOutcome:
         previous = ctypes.c_int(0)
         tm.that(prctl(get_child_subreaper, ctypes.byref(previous), 0, 0, 0), eq=0)
         tm.that(prctl(set_child_subreaper, 1, 0, 0, 0), eq=0)
+        child_status = None
         try:
             exit_code = tm.ok(runner.execute())
         finally:
             tm.that(prctl(set_child_subreaper, previous.value, 0, 0, 0), eq=0)
             if pid_file.is_file():
-                os.waitpid(int(pid_file.read_text(encoding="utf-8")), 0)
+                child_pid = int(pid_file.read_text(encoding="utf-8"))
+                _, child_status = os.waitpid(child_pid, 0)
 
+        tm.that(
+            os.waitstatus_to_exitcode(tm.not_none(child_status)), eq=-signal.SIGKILL
+        )
         tm.that(exit_code, ne=0)
         reports_root = cached_runner_project / cache.reports_directory
         (receipt,) = reports_root.glob("*/suite-outcome.json")
@@ -85,5 +91,6 @@ class TestsFlextInfraPytestRunnerCleanupOutcome:
         tm.that(outcome.raw_return_code, eq=-signal.SIGKILL)
         tm.that(
             capfd.readouterr().err,
-            has="pytest suite process cleanup: owned process boundary was not empty",
+            has=f"raw_return_code={outcome.raw_return_code} timed_out=True",
+            lacks="pytest suite process cleanup:",
         )

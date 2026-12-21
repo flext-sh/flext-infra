@@ -29,6 +29,11 @@ class TestsFlextInfraShellActivation:
     @staticmethod
     def _publish(root: Path, home: Path) -> p.Cli.CommandOutput:
         policy = config.Infra.codegen.make.ci
+        # Isolate startup files without relocating the provisioned Mise tools.
+        bootstrap = config.Infra.codegen.toolchain.mise_bootstrap
+        data_home = u.Infra.env_value("XDG_DATA_HOME") or str(
+            Path.home() / bootstrap.posix_data_home
+        )
         return tm.ok(
             u.Cli.run(
                 (
@@ -48,6 +53,7 @@ class TestsFlextInfraShellActivation:
                         policy.variable: "",
                         policy.remote_variable: "",
                         "HOME": str(home),
+                        "XDG_DATA_HOME": data_home,
                         "XDG_CONFIG_HOME": "",
                     },
                 ),

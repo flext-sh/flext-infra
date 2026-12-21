@@ -124,7 +124,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     def _provision_environment(
         tmp_path: Path, profile: c.Infra.MakeProfile
     ) -> tuple[Path, Path, dict[str, str]]:
-        """Render an offline project and derive its host provision lock.
+        """Render an offline project and derive its workspace provision lock.
 
         Returns:
             The project root, the provision lock and the Make environment.
@@ -140,7 +140,10 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
         state = tmp_path / 'state\'s "$dollar"'
         lock = state.joinpath(
-            *c.Infra.GATE_ADMISSION_STATE_PARTS, c.Infra.GATE_ADMISSION_PROVISION_LOCK
+            *c.Infra.GATE_ADMISSION_STATE_PARTS,
+            "workspaces",
+            *root.resolve().parts[1:],
+            c.Infra.GATE_ADMISSION_PROVISION_LOCK,
         )
         lock.parent.mkdir(parents=True)
         lock.touch()
@@ -158,7 +161,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
-    def test_provisioning_waits_for_the_host_provision_lock(
+    def test_provisioning_waits_for_the_workspace_provision_lock(
         cls, tmp_path: Path, verb: str
     ) -> None:
         """A second provisioning writer waits, without effects, for the lock."""
@@ -187,6 +190,51 @@ class TestsFlextInfraCodegenMakeUpgrade:
             )
             tm.ok(waiter.kill())
             tm.ok(waiter.wait(timeout=_LOCK_PROBE_SECONDS))
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_only_install_scopes_mise_state(cls, tmp_path: Path) -> None:
+        """Installation owns a local inventory while trust uses the caller's."""
+        root, lock, environment = cls._provision_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "pre-upg:\n"
+            "\t@$(MISE_INSTALL_WRITE) printenv MISE_STATE_DIR > install-state\n"
+            "\t@$(MISE_WRITE) printenv MISE_STATE_DIR > trust-state\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        result = tm.ok(
+            u.Tests.run_isolated_make(["pre-upg"], cwd=root, env=environment)
+        )
+        tm.that(result.outcome.raw_return_code, eq=0, msg=result.stderr)
+        tm.that(
+            (root / "install-state").read_text().strip(),
+            eq=str(lock.parent / "mise"),
+        )
+        tm.that(
+            (root / "trust-state").read_text().strip(),
+            eq=environment["MISE_STATE_DIR"],
+        )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_independent_workspace_reaches_acquisition(cls, tmp_path: Path) -> None:
+        """A different workspace can start even while its peer holds its lock."""
+        root, lock, environment = cls._provision_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        peer, _, _ = cls._provision_environment(
+            tmp_path / "peer", c.Infra.MakeProfile.STANDALONE
+        )
+        tm.fail(peer == root)
+        with lock.open("rb") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            result = tm.ok(
+                u.Tests.run_isolated_make(["setup"], cwd=peer, env=environment)
+            )
+        tm.that(result.outcome.raw_return_code, eq=2, msg=result.stderr)
+        tm.that(result.stderr, has="_setup_trust")
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

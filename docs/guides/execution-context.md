@@ -432,6 +432,12 @@ duplicate universal rule bodies. Establish the actual public runtime contract,
 repair its existing owner and prove the real consumer before changing tests;
 tests and gates confirm behavior rather than define it.
 
+An activated local verb runs the checkout's own `make setup` when its physical
+runtime interpreter is absent. This also applies to pre-push checks and verbs
+with `OPTIONS=N`. Setup rejects credential-bearing global Git URL rewrites
+before tool installation. Help and contract display skip provisioning. CI provisions
+the checkout before invoking its verbs.
+
 **Approved native cutover (`flext-0029c`).** Provisioning uses native Mise and uv,
 not a custom Python bootstrap or its translation into AWK, shell, Taplo or another
 lock/installer parser. Acquire Mise through its official installation mechanism;
@@ -804,9 +810,10 @@ push.
 
 Dispatch retains the optional `tag` input and always runs canonical candidate CI.
 Tag dispatch keeps the existing publication path. Dispatch without a tag validates
-the event's exact SHA and runs versioning only. Reusable CI retains the caller's
-event context, including Infra's authored `make tests-full` qualification for
-`workflow_dispatch`; a reused pull-request CI proof never substitutes for that manual scope.
+the event's exact SHA and runs versioning only. The reusable `candidate-ci`
+call retains the caller's event and supplies the identity job's exact SHA.
+It grants the permissions required by the called jobs, including package
+read access only for declared consumers.
 `make release-version` remains the sole owner of planning and release-lane effects.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
@@ -814,12 +821,13 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
-Automatic `version-ci` and `candidate-ci` inherit the `push` event and attempt
-the configured exact-key cache restore. They never publish a cache. A version
-stamp can change the cache key through `pyproject.toml` while leaving the locks
-unchanged. Pull requests then install cold until the next scheduled or
-dispatched base run saves the new entry. This affects cache reuse only; the
-required checks and test coverage remain unchanged.
+`version-ci` reads the release branch head and checks it against the version
+job's SHA before dispatching `ci.yml` on that branch. It needs only
+`contents: read` and `actions: write`. The dispatched workflow receives
+`workflow_dispatch` and runs with its own job permissions. This attaches the
+check to the release branch head. CI saves analysis state per commit and
+reserves Mise and tool cache publication for direct CI dispatches on the
+integration or default branch.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
@@ -902,7 +910,9 @@ not this required contract, establish which generated consumers have adopted it.
 Generated README quality guidance is owned by `DocumentationText.QUALITY_BODY`
 in `src/flext_infra/_constants/docs.py`, consumed by the `quality_gates` macro in
 `templates/docs/_macros.md.j2`. Both languages point to `make help` for the current
-command surface and explain the declared lifecycle. Local `make check` and
+command surface and explain the declared lifecycle. After source changes,
+`make gen` regenerates managed files and lazy exports before `make lints`.
+Local `make check` and
 `make check-full` converge generation, repairs and formatting before validating
 their selected phase; CI and commit-hook contexts (`Y` and `C`) verify without
 that convergence. The
@@ -2162,10 +2172,11 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 ### Independent Native Checks and Testmon Execution (ADR-029)
 
-`make setup` provisions the declared frozen locks; only `make upg` resolves
-updates and writes them. The ordinary validation operations are `make check`
-and `make tests`. Request `make check-full` and `make tests-full` on demand or
-whenever the active acceptance requires complete evidence. An acceptance that
+`make setup` provisions the declared frozen locks. Only `make upg` resolves
+updates and writes them. After editing source, run `make gen`, `make lints`
+and incremental `make tests`. Commit hooks and CI own `make check`.
+Run `make check-full` and `make tests-full` only on explicit operator request.
+An acceptance that
 requires complete checks or slow tests still requires that evidence; primary or
 fast CI cannot satisfy it.
 
@@ -3498,10 +3509,13 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- While the 1-minute load per host CPU read from `load_source` is above
-  `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no batch waiter is admitted, even with no
-  holder. The snapshot path resolves from `make.admission.pressure_file` under
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
+  queue can admit one eligible batch waiter if the host publishes a current
+  normal pressure reading. The queue checks all classes for holders under its
+  lock. FIFO order, class capacity and workspace conflicts still apply.
+  A missing, expired or future reading cannot authorize progress over the
+  ceiling. High or critical pressure always holds batch work.
+  The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
@@ -4471,6 +4485,12 @@ authenticated source inventory. External providers keep their native Rope
 identity through a snapshot-owned external project and read the captured bytes.
 Physical file changes remain inputs to publication CAS, rather than changing
 the source graph while a plan is being computed.
+Payload relocation follows nested declaration owners only inside the target
+package. For an external import, Rope's declared module resource establishes
+the boundary. The payload keeps that import and alias, including when a public
+Python module reexports a native extension. Destination conflicts still fail.
+Before replacing a reference, the planner checks function parameters and
+local bindings so a moved payload cannot be captured by a different name.
 Rope owns module, regular-package and namespace precedence; Infra validates the
 native resource it returns without maintaining another election algorithm.
 Absolute and relative lookups share one native-folder validation boundary.
@@ -6227,7 +6247,12 @@ Generation's public execution class is
 inherited planning and execution methods through this facade. The private
 execution part remains an implementation supplier and has no public export.
 
-The infrastructure CLI profiler starts before importing its public CLI facade.
+With profiling enabled, the module entrypoint admits the destination and starts
+the profiler before resolving the lazy public CLI facade. The console facade
+uses the same command owner when called directly. A signal during import leaves
+a native checkpoint and prints the interrupted stack. Direct calls preserve
+the caller's SIGTERM action. The module runs under the process adapter, whose
+forwarded signal status is preserved after checkpoint publication.
 Each completed invocation retains a uniquely named raw profile beside the latest
 profile through that same publisher. It also retains the previous completed
 artifact before replacing the latest path, including profiles from older launchers

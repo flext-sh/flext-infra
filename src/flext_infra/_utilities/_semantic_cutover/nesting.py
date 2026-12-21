@@ -1209,7 +1209,18 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 project, scope, (declaration.name, expected, replacement), rewrites
             )
             exports = cls._test_export_rename_edits(
-                project, resource, offset, replacement, scope
+                project,
+                resource,
+                offset,
+                replacement,
+                # An export literal spells the name: a file without that text
+                # can hold neither the literal nor a reference the rename
+                # would rewrite, so it stays out of the native rename scope.
+                {
+                    path: text
+                    for path, text in scope.items()
+                    if declaration.name in text
+                },
             )
             for consumer, edits in exports.items():
                 rewrites.setdefault(consumer, []).extend(edits)
@@ -1245,6 +1256,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
 
         root = Path(project.root.real_path)
         for consumer, text in working.items():
+            if original not in text:
+                # A quoted reference spells the name; absent text has none.
+                continue
             candidate = project.get_resource(consumer.relative_to(root).as_posix())
             quotes = cls.quoted_type_edits(
                 (project, candidate), text, quoted_replacement
@@ -1370,6 +1384,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         sources: Mapping[Path, str],
     ) -> Mapping[Path, tuple[p.Infra.SourceRewrite, ...]]:
         """Retain native string renames only inside declared export literals.
+
+        ``sources`` is the rename scope: the caller passes only files that
+        spell the renamed name, since an export literal spells it.
 
         Returns:
             Source rewrites keyed by path for the declared export literals.

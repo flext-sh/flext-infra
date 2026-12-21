@@ -233,7 +233,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@2f24f7a7c5701fa9b0b8a59a69b8e3734e507021
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@c053608e9348260a8ec9005cb50e5f6aeee7e9eb
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -863,6 +863,8 @@ Infra:
         arguments: [ CHECK_PHASE ]
       - name: check-full
         description: On demand, run the existing check hooks and handler with the complete phase, including the context's full gate partition, projection validation and, outside commit hooks, documentation validation. Local execution first converges generation, repairs and formatting; CI and commit hooks converge nothing.
+      - name: gen
+        description: Regenerate managed files and lazy package exports after source changes. Run make lints next.
       - name: lints
         description: Read-only fast format, lint and type check of this repository (Ruff format check, Ruff lint and Pyrefly) without convergence, generation or tests.
       - name: tests

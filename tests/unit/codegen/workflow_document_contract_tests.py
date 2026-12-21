@@ -12,6 +12,7 @@ import flext_infra
 from flext_infra import FlextInfraCli, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, tm, u
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,18 +24,12 @@ class TestsFlextInfraWorkflowDocumentContract:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_generated_workflows_publish_the_complete_declared_surface(
-        tmp_path: Path,
+        infra_git_repo: Path,
     ) -> None:
         """Public generation stages every declared workflow, then converges."""
-        root = tmp_path / "project"
-        u.Tests.WorktreeFixture.initialize_governed_project(
-            root,
-            "fixture-project",
-            beads=u.Tests.BeadsIdentity(
-                workspace="fixture-workspace",
-                database="project_database",
-                issue_prefix="project-prefix",
-            ),
+        root = infra_git_repo
+        TestsFlextInfraConformSupport.declare_release_workspace(
+            root, publishes_release=True
         )
 
         surface = c.Infra.CodegenConformSurface.WORKFLOWS
