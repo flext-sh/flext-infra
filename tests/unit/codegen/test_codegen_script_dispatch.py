@@ -356,6 +356,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         makefile.write_text(
             "PROJECT_ROOT := .\n"
             f"WORKSPACE_SUBPROJECTS := {member.name}\n"
+            "CHECK_CONVERGE_PROJECTS := . $(WORKSPACE_SUBPROJECTS)\n"
             'SELF_MAKE := $(MAKE) --no-print-directory -f "$(firstword '
             '$(MAKEFILE_LIST))"\n'
             f"{pass_limit}\n"
