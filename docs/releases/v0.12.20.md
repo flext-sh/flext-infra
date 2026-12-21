@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(codegen): opt into member snapshots in the convergence fixture (#3406)
 - fix(codemod): preserve external imports and reject payload capture in functions
   (#3405)
 - test(codemod): verify original family bindings and lazy bootstrap findings (#3404)
