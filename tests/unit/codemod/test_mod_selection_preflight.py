@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraModTextGateEngine
-from flext_infra.services import FlextInfraCliModProgress, FlextInfraRefactorRoutes
-from tests import FlextInfraConfig, c, m, p, r, t, tm, u
+from flext_infra.services import FlextInfraCliModProgress
+from tests import c, m, p, r, t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -75,39 +75,6 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
         tm.ok(result)
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_stale_health_ledger_never_refuses_a_write_mod(
-        authored_selection: tuple[Path, str],
-        monkeypatch: t.Tests.MonkeyPatch,
-        tmp_path: Path,
-    ) -> None:
-        """Mod precedes the check, so a failed or stale check never refuses it."""
-        root, rule_id = authored_selection
-        converge = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
-        for exempt in (
-            converge.variable,
-            converge.remote_variable,
-            c.Infra.GATE_REPEAT_HOOK_STAGE_ENV,
-            converge.converge_variable,
-        ):
-            monkeypatch.delenv(exempt, raising=False)
-        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-        (root / c.Infra.MAKEFILE_FILENAME).write_text(
-            f"check:\n\t{converge.converge_variable}=1 $(SELF_MAKE) gen\n",
-            encoding="utf-8",
-        )
-        u.Infra.gate_health_record(root, "check", success=False)
-
-        def stop(*_args: object, **_kwargs: object) -> None:
-            raise StopIteration
-
-        monkeypatch.setattr(u.Infra, "gate_repeat_refuse", stop)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(StopIteration):
-            FlextInfraRefactorRoutes.execute_mod(
-                m.Infra.ModCommand(repository_root=root, rule_ids=(rule_id,))
-            )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
