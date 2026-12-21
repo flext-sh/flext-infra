@@ -4483,6 +4483,12 @@ authenticated source inventory. External providers keep their native Rope
 identity through a snapshot-owned external project and read the captured bytes.
 Physical file changes remain inputs to publication CAS, rather than changing
 the source graph while a plan is being computed.
+Payload relocation follows nested declaration owners only inside the target
+package. For an external import, Rope's declared module resource establishes
+the boundary. The payload keeps that import and alias, including when a public
+Python module reexports a native extension. Destination conflicts still fail.
+Before replacing a reference, the planner checks function parameters and
+local bindings so a moved payload cannot be captured by a different name.
 Rope owns module, regular-package and namespace precedence; Infra validates the
 native resource it returns without maintaining another election algorithm.
 Absolute and relative lookups share one native-folder validation boundary.
