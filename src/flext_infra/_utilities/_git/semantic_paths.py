@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from flext_cli import u
@@ -97,6 +98,37 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
         return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})
+
+    @classmethod
+    def git_verify_replay(
+        cls,
+        root: Path,
+        path: str,
+        render: Callable[[bytes], p.Result[bytes]],
+    ) -> p.Result[bool]:
+        """Verify a deterministic lane edit before accepting the incoming file.
+
+        Returns:
+            Whether the lane is exactly reproducible and the base is renderable.
+
+        """
+        try:
+            entries = cls._repo(root).index.entries
+            stages: list[bytes] = []
+            for stage in (1, 2, 3):
+                item = entries.get((path, stage))
+                if item is None or item.mode != c.Infra.GIT_MODE_FILE:
+                    return r[bool].ok(value=False)
+                stages.append(cls._state_blob_payload(root, item.hexsha))
+        except (GitCommandError, OSError, TypeError, ValueError, AssertionError) as exc:
+            return r[bool].fail_op("read conflicted index stages", exc)
+        ancestor, lane, base = stages
+        expected = render(ancestor)
+        if expected.failure:
+            return r[bool].from_failure(expected)
+        if expected.value != lane:
+            return r[bool].ok(value=False)
+        return render(base).map(lambda _: True)
 
     @classmethod
     def git_capture_index_file(

@@ -315,11 +315,21 @@ class FlextInfraUtilitiesVersioning:
         )
         if captured.failure:
             return result.from_failure(captured)
-        before = captured.value
+        return FlextInfraUtilitiesVersioning.render_release_lock(
+            captured.value.content or b"", name, version
+        )
+
+    @staticmethod
+    def render_release_lock(content: bytes, name: str, version: str) -> p.Result[bytes]:
+        """Apply only the project's version stamp to the supplied lock.
+
+        Returns:
+            The exact bytes a release may publish for this root package.
+
+        """
+        result = r[bytes]
         try:
-            document = u.Cli.toml_parse_text(
-                (before.content or b"").decode(c.DEFAULT_ENCODING)
-            )
+            document = u.Cli.toml_parse_text(content.decode(c.DEFAULT_ENCODING))
         except UnicodeError as exc:
             return result.fail_op("read release lock", exc)
         if document is None:
