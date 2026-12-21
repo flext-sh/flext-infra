@@ -1075,6 +1075,7 @@ _builtin-help:
 #       ref contains, fails loud and is never touched: no work is discarded and
 #       a branch keeps its commits. No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
+#       Checkout refuses to overwrite ignored files that collide with the gitlink.
 # Free: no
 # End SECTION: submodule setup
 # Why: a no-op setup costs a constant number of Git processes: one read of
@@ -1124,20 +1125,30 @@ _builtin_setup_submodules:
 			continue; \
 		fi; \
 		kept="$${kept} $${path}"; \
-		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
+		member_state=$$(git -C "$${member}" status --porcelain --untracked-files=all); \
+		if [ -n "$${member_state}" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
 			printf 'ERROR: governed member HEAD is on no ref; preserve it on a branch first: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 	done; \
-	moved="$${kept}"; \
-	if [ -n "$${moved}" ]; then \
-		set -- $${moved}; \
-		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \
-			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --jobs "1" -- "$$@"; \
-	fi; \
+	for path in $${kept}; do \
+		member="$${root}/$${path}"; \
+		target=$$(git -C "$${root}" rev-parse --verify ":$${path}"); \
+		if ! git -C "$${member}" cat-file -e "$${target}^{commit}" 2>/dev/null; then \
+			branch=$$(git -C "$${member}" symbolic-ref --quiet --short HEAD || :); \
+			remote=$$(git -C "$${member}" config --default origin --get "branch.$${branch:-HEAD}.remote"); \
+			GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "120s" \
+				git -C "$${member}" fetch --no-recurse-submodules -- "$${remote}"; \
+			if ! git -C "$${member}" cat-file -e "$${target}^{commit}" 2>/dev/null; then \
+				GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "120s" \
+					git -C "$${member}" fetch --no-recurse-submodules -- "$${remote}" "$${target}"; \
+			fi; \
+		fi; \
+		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "120s" \
+			git -C "$${member}" checkout --quiet --detach --no-recurse-submodules --no-overwrite-ignore "$${target}"; \
+	done; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
 	clone_waves=$$(( ($$# + 1 - 1) / 1 )); \
