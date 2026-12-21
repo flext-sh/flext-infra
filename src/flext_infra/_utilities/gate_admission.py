@@ -486,11 +486,11 @@ class FlextInfraUtilitiesGateAdmission:
         *,
         success: bool,
     ) -> None:
-        """Record the outcome of a check/tests run for heavy-op gating.
+        """Record the latest outcome of a check or test run.
 
         Writes (or replaces) the latest entry for ``gate`` with its ``status``.
         CI runners and the pre-push hook are not exempt here: health is recorded
-        in every context so heavy ops can see the real state.
+        in every context. Generating projections leaves this record unchanged.
 
         """
         root = cls.gate_admission_root()
@@ -518,74 +518,6 @@ class FlextInfraUtilitiesGateAdmission:
                 "".join(f"{entry.model_dump_json()}\n" for entry in (*kept, record)),
                 durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
-
-    @classmethod
-    def gate_health_refuse(
-        cls, repository: Path, *, gates: Sequence[str] = ("check", "tests")
-    ) -> None:
-        """Refuse a heavy op when the named gates' health is failed or stale.
-
-        Missing records are allowed (first-run grace). Exempt contexts (CI,
-        remote, pre-push, the generation inside ``make check``) bypass.
-        Generation names only ``check``: it projects files and never depends on
-        a green test run (operator 2026-11-22). A Makefile without the
-        converge variable is a stale projection whose check cannot mark its own
-        generation; regenerating it is the only remediation, so it is admitted
-        and the regenerated check binds from then on.
-
-        Raises:
-            SystemExit: When the last recorded health is a failure or stale.
-
-        """
-        converge = config.Infra.codegen.make.ci.converge_variable
-        if cls._repeat_exempt() or u.Cli.process_env().get(converge):
-            return
-        makefile = repository / c.Infra.MAKEFILE_FILENAME
-        if makefile.is_file() and f"{converge}=1" not in makefile.read_text(
-            encoding="utf-8"
-        ):
-            return
-        root = cls.gate_admission_root()
-        root.mkdir(parents=True, exist_ok=True)
-        repeat = config.Infra.gate_admission.repeat
-        windows = {
-            f"health-{gate}": window
-            for gate, window in (
-                ("check", repeat.check.window_seconds),
-                ("tests", repeat.tests_full.window_seconds),
-            )
-            if gate in gates
-        }
-        remediation = {
-            "health-check": "make check",
-            "health-tests": "make tests",
-        }
-        with cls._queue_lock(root):
-            records = cls._ledger(root, repository)
-        now = datetime.now(UTC)
-        for health_gate, window in windows.items():
-            matches = [r for r in records if r.gate == health_gate]
-            if not matches:
-                continue
-            last = matches[-1]
-            elapsed = (now - last.finished_at).total_seconds()
-            if last.status != "success":
-                u.Cli.emit_raw(
-                    f"gate admission: refused heavy operation in {repository}: "
-                    f"last {remediation[health_gate]} failed at "
-                    f"{last.finished_at.isoformat(timespec='seconds')}; "
-                    f"repair and rerun it before heavy work.\n",
-                    error=True,
-                )
-                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
-            if elapsed >= window:
-                u.Cli.emit_raw(
-                    f"gate admission: refused heavy operation in {repository}: "
-                    f"last green {remediation[health_gate]} is "
-                    f"{elapsed:.0f}s old (window {window}s); rerun it.\n",
-                    error=True,
-                )
-                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
 
     @staticmethod
     def _ci_runner() -> bool:

@@ -1,9 +1,16 @@
 # Execution context
 
 <!--
-Revision 2026-12-13.14 supersedes 2026-12-13.13.
+Revision 2026-12-20.1 supersedes 2026-12-13.14.
 Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 -->
+
+Targeted generation repairs stale projections even after a failed check.
+Run `flext-infra codegen generate --root . --what workflows --scope self`
+in the owning checkout. Generation validates the target and keeps normal
+admission limits. It neither certifies nor resets check or test health.
+Use `make lints` for interactive verification. The automatic pre-commit
+cycle and CI own `make check` when enabled.
 
 <!-- TOC START -->
 

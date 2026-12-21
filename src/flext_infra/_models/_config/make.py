@@ -137,11 +137,7 @@ class FlextInfraModelsConfigMake(
         converge_variable: Annotated[
             t.NonEmptyStr,
             m.Field(
-                description=(
-                    "Variable make check exports to the generation of its own "
-                    "convergence: the check is the remediation the health refusal "
-                    "asks for, so that generation never needs an earlier green check."
-                ),
+                description="Limit automatic convergence to the invoking repository.",
             ),
         ] = "FLEXT_INFRA_CHECK_CONVERGE"
 
