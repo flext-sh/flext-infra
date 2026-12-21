@@ -567,6 +567,44 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(staged.read_text(encoding="utf-8"), eq="staged change")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_upg_locks_in_a_member_behind_the_gitlink_are_restored_then_updated(
+        self,
+        tmp_path: Path,
+        generated_project_template: Path,
+    ) -> None:
+        """A workspace relock never refuses the gitlink update: locks are restored."""
+        source = tmp_path / "source"
+        self._commit_repository(source, "declared-dev", "source")
+        (source / "uv.lock").write_text("locked\n", encoding="utf-8")
+        (source / "mise.lock").write_text("locked\n", encoding="utf-8")
+        self._git(source, "add", "uv.lock", "mise.lock")
+        self._git(source, "commit", "-q", "-m", "locks")
+        self._git(source, "update-ref", "refs/remotes/origin/declared-dev", "HEAD")
+        project = tmp_path / "project"
+        self._generated_project(project, generated_project_template)
+        self._add_submodule(project, source, "vendor/source", "declared-dev")
+        checkout = project / "vendor/source"
+        (source / "newer.txt").write_text("newer\n", encoding="utf-8")
+        self._git(source, "add", "newer.txt")
+        self._git(source, "commit", "-q", "-m", "newer")
+        self._git(source, "update-ref", "refs/remotes/origin/declared-dev", "HEAD")
+        recorded = self._git(source, "rev-parse", "HEAD")
+        self._git(checkout, "fetch", "-q", "origin")
+        self._git(checkout, "checkout", "-q", "origin/declared-dev")
+        self._git(project, "add", "vendor/source")
+        self._git(project, "commit", "-q", "-m", "advance gitlink")
+        self._git(checkout, "checkout", "-q", "--detach", "HEAD~1")
+        (checkout / "uv.lock").write_text("relocked\n", encoding="utf-8")
+        (checkout / "mise.lock").write_text("relocked\n", encoding="utf-8")
+
+        result = self._assert_setup(project)
+
+        tm.ok(u.Cli.process_succeeded(result.outcome))
+        tm.that(result.stderr, lacks="governed member has local changes")
+        tm.that(self._git(checkout, "status", "--porcelain"), eq="")
+        tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=recorded)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unmanaged_third_party_submodule_is_never_mutated(
         self,
         tmp_path: Path,
