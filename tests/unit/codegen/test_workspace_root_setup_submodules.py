@@ -444,6 +444,50 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             tm.that(lock.read_text(encoding="utf-8"), eq="unsaved lock\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_setup_refuses_to_overwrite_an_ignored_member_file(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """An ignored file survives when the recorded gitlink tracks its path."""
+        workspace = self._create_uninitialized_workspace(
+            tmp_path, self._render_repository_root_makefile(tmp_path)
+        )
+        env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}
+        initialized = self._run_setup(workspace, env)
+        tm.ok(u.Cli.process_succeeded(initialized.outcome), msg=initialized.stderr)
+        child = workspace / "flext-core"
+        path = "src/flext_core/__init__.py"
+        self._git_stdout(child, "switch", "-c", "lane")
+        self._git_stdout(child, "rm", path)
+        (child / ".gitignore").write_text(f"/{path}\n", encoding="utf-8")
+        u.Tests.commit_git_changes(child, "Ignore the local file")
+        source = tmp_path / "member-source"
+        self._git_stdout(source, "switch", "0.12.0-dev")
+        (source / "remote.txt").write_text("remote data\n", encoding="utf-8")
+        u.Tests.commit_git_changes(source, "Advance the recorded gitlink")
+        target = self._git_stdout(source, "rev-parse", "HEAD")
+        (source / "remote.txt").write_text("later remote data\n", encoding="utf-8")
+        u.Tests.commit_git_changes(source, "Advance beyond the recorded gitlink")
+        self._git_stdout(source, "push", c.Infra.GIT_ORIGIN, "0.12.0-dev")
+        self._git_stdout(child, "config", "protocol.version", "0")
+        self._git_stdout(
+            workspace, "update-index", "--cacheinfo", f"160000,{target},flext-core"
+        )
+        before = self._git_state(child)
+        ignored = child / path
+        ignored.parent.mkdir(parents=True, exist_ok=True)
+        ignored.write_text("local data\n", encoding="utf-8")
+        tm.that(self._git_stdout(child, "status", "--porcelain"), eq="")
+
+        refused = self._run_setup(workspace, env)
+
+        tm.that(refused.outcome.raw_return_code, ne=0)
+        tm.that(refused.stderr, has=path)
+        tm.that(self._git_stdout(child, "cat-file", "-t", target), eq="commit")
+        tm.that(self._git_state(child), eq=before)
+        tm.that(ignored.read_text(encoding="utf-8"), eq="local data\n")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_keeps_a_dirty_member_at_its_prepared_gitlink(
         self,
         tmp_path: Path,
