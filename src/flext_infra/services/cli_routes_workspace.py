@@ -136,9 +136,7 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
-            u.Infra.gate_health_record(params.repository_root, "tests", success=False)
             return r[int].from_failure(completed)
-        u.Infra.gate_health_record(params.repository_root, "tests", success=True)
         if completed.value:
             u.Cli.framework_exit(completed.value)
         if full:
@@ -296,16 +294,6 @@ class FlextInfraWorkspaceRoutes:
             )
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
-        # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health. The
-        # commit hook and CI cover the invoked repository only.
-        covered = (
-            (root,)
-            if params.scope == c.Infra.CodegenConformScope.SELF
-            else (root, *(root / member.path for member in members))
-        )
-        for project in covered:
-            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod

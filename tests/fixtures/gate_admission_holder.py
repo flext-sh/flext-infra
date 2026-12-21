@@ -40,11 +40,8 @@ class TestsFlextInfraGateAdmissionHolder:
         HOLD = "hold"
         FAIL = "fail"
         NESTED = "nested"
-        GEN_HEALTH = "gen-health"
         HANG = "hang"
         COUNT = "count"
-        FULL_HEALTH = "full-health"
-        CONVERGE_HEALTH = "converge-health"
         LOAD_RATIO = "load-ratio"
 
     FAILURE_STATUS = 7
@@ -146,17 +143,6 @@ class TestsFlextInfraGateAdmissionHolder:
         if mode is cls.Mode.LOAD_RATIO:
             (root / f"{name}.ratio").write_text(
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
-            )
-            return 0
-        if mode is cls.Mode.CONVERGE_HEALTH:
-            u.Infra.gate_health_record(root, "check", success=False)
-            u.Infra.gate_health_refuse(root, gates=("check",))
-            return 0
-        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.FULL_HEALTH}:
-            u.Infra.gate_health_record(root, "tests", success=False)
-            u.Infra.gate_health_refuse(
-                root,
-                gates=("check",) if mode is cls.Mode.GEN_HEALTH else ("check", "tests"),
             )
             return 0
         budget = m.Infra.RouteBudgetSpec(

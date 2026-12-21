@@ -1077,8 +1077,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             raise ValueError(msg)
         return expected
 
-    @staticmethod
+    @classmethod
     def _test_content_rewrites(
+        cls,
         changes: p.Infra.RopeChangeSet,
         working: Mapping[Path, str],
     ) -> MutableMapping[Path, list[p.Infra.SourceRewrite]]:
@@ -1095,12 +1096,66 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=working[consumer], b=change.new_contents, autojunk=False
-                ).get_opcodes()
+                for kind, begin, end, first, last in (
+                    cls._refined_opcodes(working[consumer], change.new_contents)
+                )
                 if kind != "equal"
             ]
         return rewrites
+
+    @staticmethod
+    def _refined_opcodes(
+        original: str, updated: str
+    ) -> list[tuple[str, int, int, int, int]]:
+        """Return exact character opcodes refined inside the changed line blocks.
+
+        A character-level diff of whole modules is quadratic on long equal
+        runs. Equal lines are identical text, so the line-level opcodes bound
+        the only regions that can differ; the exact character opcodes are
+        computed inside each changed block and offset back to the module.
+
+        Returns:
+            The ordered ``(kind, begin, end, first, last)`` character opcodes.
+
+        """
+        original_lines = original.splitlines(keepends=True)
+        updated_lines = updated.splitlines(keepends=True)
+        original_offsets = [0]
+        for line in original_lines:
+            original_offsets.append(original_offsets[-1] + len(line))
+        updated_offsets = [0]
+        for line in updated_lines:
+            updated_offsets.append(updated_offsets[-1] + len(line))
+        opcodes: list[tuple[str, int, int, int, int]] = []
+        for kind, begin, end, first, last in SequenceMatcher(
+            a=original_lines, b=updated_lines, autojunk=False
+        ).get_opcodes():
+            if kind == "equal":
+                opcodes.append((
+                    kind,
+                    original_offsets[begin],
+                    original_offsets[end],
+                    updated_offsets[first],
+                    updated_offsets[last],
+                ))
+                continue
+            block_original = original[original_offsets[begin] : original_offsets[end]]
+            block_updated = updated[updated_offsets[first] : updated_offsets[last]]
+            opcodes.extend(
+                (
+                    inner_kind,
+                    original_offsets[begin] + inner_begin,
+                    original_offsets[begin] + inner_end,
+                    updated_offsets[first] + inner_first,
+                    updated_offsets[first] + inner_last,
+                )
+                for inner_kind, inner_begin, inner_end, inner_first, inner_last in (
+                    SequenceMatcher(
+                        a=block_original, b=block_updated, autojunk=False
+                    ).get_opcodes()
+                )
+            )
+        return opcodes
 
     @classmethod
     def _rename_test_class(
@@ -1373,11 +1428,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=source,
-                    b=change.new_contents,
-                    autojunk=False,
-                ).get_opcodes()
+                for kind, begin, end, first, last in (
+                    cls._refined_opcodes(source, change.new_contents)
+                )
                 if kind != "equal"
                 and any(start <= begin <= end <= stop for start, stop in regions)
             )
