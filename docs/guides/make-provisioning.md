@@ -100,10 +100,13 @@ conditionally serialize that Make process. A named prerequisite restriction
 would still permit sibling goals to overlap. Preserve explicit keep-going
 behavior. A single goal and unrelated multi-goal commands retain normal
 scheduling. This restriction is local to one Make process. The separate native
-provision lock serializes `setup` and `upg` across cooperating shells and
-worktrees using the same state directory. It does not serialize arbitrary tools
-outside that protocol. A nested invocation retains the held lock identity and
-must not wait on itself. Avoid mixing provisioning and checks in automated calls.
+provision lock serializes `setup` and `upg` for the same physical workspace.
+Independent workspaces share a lock only while writing the Mise installation
+or trust store. Nested Make inherits the workspace lock identity.
+Use `mise install --dry-run-code` to avoid installation when every tool is
+present. Each distinct manifest resolves once with `mise lock --upgrade --bump`.
+After source changes run `make gen` to regenerate managed files and lazy
+exports, then `make lints` to validate the result.
 Updating dependencies remains a separate authorized operation.
 
 The bootstrap reader still asks Git for a superproject, reads paths with the
@@ -189,7 +192,7 @@ and a detached linked worktree. Keep the approval tests on real platforms.
   disposable lane. It can change locks and member manifests.
 
 For the provision lock, use an absolute state directory containing a space,
-apostrophe, double quote and literal dollar sign. Hold the exact native lock
+apostrophe, double quote and literal dollar sign. Hold the workspace lock
 before invoking each public provisioning verb. Require the process to wait
 without changing the fixture; stop the waiter before releasing the lock. Check
 an inherited lock separately through real recursive Make, and retain the

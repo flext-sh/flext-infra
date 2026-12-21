@@ -40,7 +40,7 @@ FLEXT_INFRA_PROFILE_OUTPUT="$(PROJECT_ROOT)/{{ make.tests_profile_path }}" $(PRO
 # @flext-generated: continuous
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/Makefile.j2
 # @flext-adjust: edit the owner configuration or template; never this projection
-# @flext-regenerate: make check
+# @flext-regenerate: make gen
 # {{ dist }} — generated project interface.
 # Managed by flext-infra codegen conform for new and existing repositories.
 # === SECTION: header (managed) ===
@@ -112,15 +112,15 @@ endif
 {%- endif %}
 export PYTHON_CPU_COUNT := $(ADMISSION_MAX_PROCESSES)
 endif
-# Operator order 2026-12-13: one provisioning writer per host. setup and upg
-# hold the gate-admission state's provision lock for their whole operation;
-# a nested provisioning call (FLEXT_PROVISION_LOCK_HELD) runs inside the held
-# lock instead of waiting on itself. flock is the native util-linux/busybox
-# primitive, in the form both accept; its absence fails before any effect.
-override export PROVISION_LOCK := $(FLEXT_STATE_HOME)/{{ provision_lock_path }}
+# Serialize workspace writers by physical root. Only shared Mise writes
+# need the host lock. Recursive setup and upg inherit the workspace lock.
+override export MISE_WRITER_LOCK := $(FLEXT_STATE_HOME)/{{ provision_lock_path }}
+override MISE_WRITE = flock "$$MISE_WRITER_LOCK"
+override MISE_ENSURE = sh -ec '"$$@" --dry-run-code || { status=$$?; [ "$$status" -eq 1 ] || exit "$$status"; exec $(MISE_WRITE) "$$@"; }' mise-ensure
+override export PROVISION_LOCK = $(FLEXT_STATE_HOME)/$(dir {{ provision_lock_path }})workspaces$(RUNTIME_ROOT)/$(notdir {{ provision_lock_path }})
 override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(value FLEXT_PROVISION_LOCK_HELD)),$(findstring $(value FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
-override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock="$$PROVISION_LOCK"; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}"; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
-# Operator order 2026-12-13: uv and Mise never run in parallel, in every context.
+override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock="$$PROVISION_LOCK"; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}" || exit 2; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
+# Bound concurrency within each workspace.
 override export UV_CONCURRENT_INSTALLS := 1
 override export UV_CONCURRENT_DOWNLOADS := 1
 override export UV_CONCURRENT_BUILDS := 1
@@ -812,9 +812,8 @@ _builtin_require_environment: _builtin_require_interpreter
 #   2. the acquired Mise's own TOML reader (`mise fmt --stdin`, which reads no
 #      lock) classifies uv.lock and each governed mise.lock, and an invalid lock
 #      is deleted so its native writer regenerates it;
-#   3. the root lock converges once natively: `mise lock --upgrade` migrates
-#      the format and completes every entry, and `mise lock --bump` runs only
-#      when the native `[]` preview reports a request change;
+#   3. mise lock --upgrade --bump migrates the format and resolves declared
+#      versions with platform provenance in one invocation;
 #   4. each governed member whose Mise manifest is byte-identical to the root's
 #      receives that exact lock, so one resolution serves the fleet; a member
 #      with a different manifest resolves natively on its own and is reported;
@@ -1039,6 +1038,8 @@ _builtin-check: _builtin_check_all
 
 _builtin-check-full:
 	+@$(SELF_MAKE) _activated-check CHECK_PHASE=complete
+
+_builtin-gen: _builtin_gen_all
 
 _builtin-lints: _builtin_require_environment
 	@{{ check_run("check", " --scope self --gates " ~ make.lints_gates | join(",")) }}

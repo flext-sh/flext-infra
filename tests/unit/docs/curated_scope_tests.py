@@ -189,6 +189,7 @@ class TestsFlextInfraCuratedDocsScope:
             ".reports/docs/site-product",
         ),
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_aliased_output_chain_is_rejected_without_external_effects(
         tmp_path: Path,
         alias_path: str,
