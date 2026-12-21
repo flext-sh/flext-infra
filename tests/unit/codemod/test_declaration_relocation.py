@@ -461,11 +461,20 @@ class TestsFlextInfraDeclarationRelocation:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_local_destination_capture_refuses_without_mutation(tmp_path: Path) -> None:
-        """Test local destination capture refuses without mutation."""
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("before", "after"),
+        [
+            ("def build()", "def build(m)"),
+            ("    return Original", "    m = object()\n    return Original"),
+        ],
+    )
+    def test_local_destination_capture_refuses_without_mutation(
+        tmp_path: Path, before: str, after: str
+    ) -> None:
+        """Parameters and assignments cannot shadow the relocated facade."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
         consumer = next(path for path in sources if path.name == "consumer.py")
-        sources[consumer] = sources[consumer].replace("def build()", "def build(m)")
+        sources[consumer] = sources[consumer].replace(before, after)
         consumer.write_text(sources[consumer], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
@@ -515,6 +524,14 @@ class TestsFlextInfraDeclarationRelocation:
                 if edit.file_path.parent.name
                 == u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
             )
+            providers = tuple(
+                module
+                for module, names in u.Infra.source_import_targets(
+                    rope.rope_project, target.updated_source
+                )
+                if "Decimal" in names
+            )
+            tm.that(providers, eq=("decimal",))
         published = tmp_path / "published_decimal.py"
         published.write_text(target.updated_source, encoding="utf-8")
         spec = importlib.util.spec_from_file_location("published_decimal", published)
