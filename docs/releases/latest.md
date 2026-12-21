@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(cli): start admitted profiling before resolving the command facade (#3403)
 - test(codegen): verify automatic setup and CI interpreter prerequisites (#3402)
 - fix(release): replay version-only lock changes on integration updates (#3401)
 - fix(release): keep generator provenance current on self-release (#3400)
