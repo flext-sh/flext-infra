@@ -539,6 +539,34 @@ class TestsFlextInfraCodegenSetupSubmodules:
         tm.that(advanced_marker.read_text(encoding="utf-8"), eq="fix forward")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_dirty_member_ahead_of_gitlink_is_never_refused_or_moved(
+        self,
+        tmp_path: Path,
+        generated_project_template: Path,
+    ) -> None:
+        """A member committing its own change stays put ahead of the gitlink."""
+        source = tmp_path / "source"
+        self._commit_repository(source, "declared-dev", "source")
+        project = tmp_path / "project"
+        self._generated_project(project, generated_project_template)
+        self._add_submodule(project, source, "vendor/source", "declared-dev")
+        checkout = project / "vendor/source"
+        (checkout / "advanced.txt").write_text("fix forward", encoding="utf-8")
+        self._git(checkout, "add", "advanced.txt")
+        self._git(checkout, "commit", "-q", "-m", "Advance declared branch")
+        advanced_head = self._git(checkout, "rev-parse", "HEAD")
+        staged = checkout / "staged.txt"
+        staged.write_text("staged change", encoding="utf-8")
+        self._git(checkout, "add", "staged.txt")
+
+        result = self._assert_setup(project)
+
+        tm.ok(u.Cli.process_succeeded(result.outcome))
+        tm.that(result.stderr, lacks="governed member has local changes")
+        tm.that(self._git(checkout, "rev-parse", "HEAD"), eq=advanced_head)
+        tm.that(staged.read_text(encoding="utf-8"), eq="staged change")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unmanaged_third_party_submodule_is_never_mutated(
         self,
         tmp_path: Path,
