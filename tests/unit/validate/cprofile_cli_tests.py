@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import flext_infra
-from tests import m, t, tm, u
+from tests import c, m, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -22,27 +22,30 @@ class TestsFlextInfraCProfileCli:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
-    def test_cli_profiles_retain_each_run_and_measure_startup(tmp_path: Path) -> None:
+    def test_cli_profiles_retain_each_run_and_measure_startup(
+        profile_cli_project: Path,
+    ) -> None:
         """Repeated public CLI launches preserve raw runs including CLI imports."""
-        output = tmp_path / "profile.pstats"
+        output = profile_cli_project / c.Infra.REPORTS_DIR_NAME / "profile.pstats"
         original: bytes | None = None
         for _ in range(2):
             tm.ok(
                 u.Cli.run(
                     (sys.executable, "-m", "flext_infra", "--help"),
                     m.Cli.RunRequest(
-                        cwd=tmp_path, env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)}
+                        cwd=profile_cli_project,
+                        env={"FLEXT_INFRA_PROFILE_OUTPUT": str(output)},
                     ),
                 ).map(lambda _: True)
             )
-            profiles = sorted(tmp_path.glob("profile-*.pstats"))
+            profiles = sorted(output.parent.glob("profile-*.pstats"))
             if original is None:
                 tm.that(len(profiles), eq=1)
                 original = profiles[0].read_bytes()
             else:
                 tm.that(len(profiles), eq=2)
                 tm.ok(original in (path.read_bytes() for path in profiles))
-                previous = tuple(tmp_path.glob("profile.previous-*.pstats"))
+                previous = tuple(output.parent.glob("profile.previous-*.pstats"))
                 tm.that(len(previous), eq=1)
                 tm.that(previous[0].read_bytes(), eq=original)
             tm.that(
@@ -62,19 +65,26 @@ class TestsFlextInfraCProfileCli:
         [("--help",), ("validate", "cprofile-report", "--invalid-profile-option")],
     )
     def test_profile_publication_failure_preserves_the_native_cli_status(
-        tmp_path: Path, arguments: t.StrTuple
+        profile_cli_project: Path, arguments: t.StrTuple
     ) -> None:
         """A destination failing at publication cannot replace the CLI status.
 
         The entrypoint admits the destination parent before the command runs;
         a destination occupied by a directory fails only when publishing.
         """
-        occupied = tmp_path / "occupied.pstats"
-        occupied.mkdir()
+        occupied = profile_cli_project / c.Infra.REPORTS_DIR_NAME / "occupied.pstats"
+        occupied.mkdir(parents=True)
         reference = tm.ok(
             u.Cli.run(
                 (sys.executable, "-m", "flext_infra", *arguments),
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=profile_cli_project,
+                    remove_env_keys=(
+                        "FLEXT_INFRA_PROFILE",
+                        "FLEXT_INFRA_PROFILE_OUTPUT",
+                    ),
+                ),
             )
         )
         profiled = tm.ok(
@@ -82,7 +92,7 @@ class TestsFlextInfraCProfileCli:
                 (sys.executable, "-m", "flext_infra", *arguments),
                 m.Cli.RunRequest(
                     check=False,
-                    cwd=tmp_path,
+                    cwd=profile_cli_project,
                     env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
                 ),
             )
@@ -99,11 +109,11 @@ class TestsFlextInfraCProfileCli:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     def test_profile_publication_failure_keeps_the_original_cli_exception(
-        tmp_path: Path,
+        profile_cli_project: Path,
     ) -> None:
         """A closed native stdout raises first; a real flush failure remains a note."""
-        occupied = tmp_path / "occupied.pstats"
-        occupied.mkdir()
+        occupied = profile_cli_project / c.Infra.REPORTS_DIR_NAME / "occupied.pstats"
+        occupied.mkdir(parents=True)
         consumer = (
             "import runpy, sys\n"
             "from flext_cli import cli\n"
@@ -116,7 +126,14 @@ class TestsFlextInfraCProfileCli:
         reference = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=profile_cli_project,
+                    remove_env_keys=(
+                        "FLEXT_INFRA_PROFILE",
+                        "FLEXT_INFRA_PROFILE_OUTPUT",
+                    ),
+                ),
             )
         )
         profiled = tm.ok(
@@ -124,7 +141,7 @@ class TestsFlextInfraCProfileCli:
                 (sys.executable, "-c", consumer, "flext_infra", "--help"),
                 m.Cli.RunRequest(
                     check=False,
-                    cwd=tmp_path,
+                    cwd=profile_cli_project,
                     env={"FLEXT_INFRA_PROFILE_OUTPUT": str(occupied)},
                 ),
             )

@@ -1,4 +1,4 @@
-"""Render the canonical focused pytest cProfile artifact.
+"""Profile the infrastructure CLI and render focused pytest cProfile artifacts.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -7,14 +7,43 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, config, u
-from flext_infra.validate import FlextInfraCProfileReport
+import flext_infra
+from flext_infra import c, config, settings, u, validate
+from flext_infra._pytest import FlextInfraPytestClock
 
 
 class FlextInfraCprofileEntry:
     """Thin transport for the canonical cProfile report service."""
+
+    @staticmethod
+    def infra_main(args: Sequence[str] | None = None) -> int:
+        """Admit optional capture before resolving the public CLI facade.
+
+        Returns:
+            The native CLI status.
+
+        Raises:
+            ValueError: If profiling has no destination.
+
+        """
+
+        def dispatch() -> int:
+            return flext_infra.FlextInfraCli().main(args)
+
+        if not settings.Infra.profile:
+            return dispatch()
+        output = settings.Infra.profile_output
+        if output is None:
+            msg = "FLEXT_INFRA_PROFILE requires FLEXT_INFRA_PROFILE_OUTPUT"
+            raise ValueError(msg)
+        return FlextInfraPytestClock.profile_command(
+            dispatch,
+            output,
+            prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,
+        )
 
     @staticmethod
     def main() -> int:
@@ -40,7 +69,7 @@ class FlextInfraCprofileEntry:
             raise ValueError(msg)
         output_path = profile_path.with_suffix(".txt")
         policy = config.Infra.tooling.tools.pytest
-        FlextInfraCProfileReport(
+        validate.FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,

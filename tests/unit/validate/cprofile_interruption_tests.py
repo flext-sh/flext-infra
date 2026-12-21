@@ -90,31 +90,39 @@ class TestsFlextInfraCProfileInterruption:
 
     @staticmethod
     def test_public_command_preserves_first_exception(tmp_path: Path) -> None:
-        """A real missing output parent cannot replace the command failure."""
+        """A destination occupied at publication cannot replace the command failure."""
         failure = RuntimeError("command failed")
+        occupied = tmp_path / "command.pstats"
+        occupied.mkdir()
 
         def command() -> int:
             raise failure
 
         with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as raised:
-            FlextInfraFlextInfraPytest.profile_command(
-                command, tmp_path / "missing" / "command.pstats"
-            )
+            FlextInfraFlextInfraPytest.profile_command(command, occupied)
         tm.ok(raised.value is failure)
-        tm.that("\n".join(failure.__notes__), has="profile finalization failed")
-        tm.fail((tmp_path / "missing").exists())
+        tm.that(
+            "\n".join(failure.__notes__),
+            has=[
+                "profile finalization failed",
+                "previous profile artifact is not a regular file",
+            ],
+        )
+        tm.ok(occupied.is_dir())
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("profiling_enabled")
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "handler", ["default", "raise", "return", "ignore"]
+        "handler", ["default", "raise", "return", "ignore", "module"]
     )
     def test_cli_termination_replaces_stale_report_and_preserves_previous_run(
-        tmp_path: Path,
+        profile_cli_project: Path,
         handler: str,
     ) -> None:
         """The report path follows interrupted work without hiding native SIGTERM."""
-        output = tmp_path / "profile.pstats"
+        reports = profile_cli_project / c.Infra.REPORTS_DIR_NAME
+        reports.mkdir()
+        output = reports / "profile.pstats"
         previous_profile = cProfile.Profile()
         previous_profile.runcall(sum, range(3))
         previous_profile.dump_stats(str(output))
@@ -131,7 +139,7 @@ class TestsFlextInfraCProfileInterruption:
                 "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
                 if handler == "ignore"
                 else "signal.signal(signal.SIGTERM, prior_handler)\n"
-                if handler != "default"
+                if handler not in {"default", "module"}
                 else ""
             )
             + "def terminate_import(event, arguments):\n"
@@ -142,27 +150,35 @@ class TestsFlextInfraCProfileInterruption:
             "sys.addaudithook(terminate_import)\n"
             "os.environ['FLEXT_INFRA_PROFILE_OUTPUT'] = sys.argv[1]\n"
             "sys.argv = ['flext_infra', '--help']\n"
-            "runpy.run_module('flext_infra', run_name='__main__')\n"
+            + (
+                "runpy.run_module('flext_infra', run_name='__main__')\n"
+                if handler == "module"
+                else "from flext_infra import FlextInfraFlextInfraCprofile\n"
+                "sys.exit(FlextInfraFlextInfraCprofile.infra_main())\n"
+            )
         )
         terminated = tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", consumer, str(output)),
-                m.Cli.RunRequest(check=False, cwd=tmp_path),
+                m.Cli.RunRequest(check=False, cwd=profile_cli_project),
             )
         )
+        expected = {
+            "default": -signal.SIGTERM,
+            "module": c.Cli.SIGNAL_EXIT_OFFSET + signal.SIGTERM,
+            "raise": 1,
+            "return": 0,
+            "ignore": 0,
+        }
         tm.that(
             terminated.outcome.raw_return_code,
-            eq=-signal.SIGTERM
-            if handler == "default"
-            else 1
-            if handler == "raise"
-            else 0,
+            eq=expected[handler],
             msg=terminated.stderr,
         )
         tm.fail(terminated.outcome.timed_out)
         tm.that(terminated.stderr, has="terminate_import")
-        checkpoints = tuple(tmp_path.glob("profile-*.checkpoint.pstats"))
-        previous = tuple(tmp_path.glob("profile.previous-*.checkpoint.pstats"))
+        checkpoints = tuple(reports.glob("profile-*.checkpoint.pstats"))
+        previous = tuple(reports.glob("profile.previous-*.checkpoint.pstats"))
         tm.that(len(checkpoints), eq=1)
         tm.that(len(previous), eq=1)
         tm.that(previous[0].read_bytes(), eq=original)
@@ -172,7 +188,7 @@ class TestsFlextInfraCProfileInterruption:
         measured = pstats.Stats(str(output), stream=rendered)
         measured.print_stats("importlib")
         tm.that(rendered.getvalue(), has="import_module")
-        for retained in tmp_path.glob("*.pstats"):
+        for retained in reports.glob("*.pstats"):
             tm.that(
                 pstats.Stats(str(retained)).get_stats_profile().func_profiles,
                 truth=True,
@@ -183,17 +199,17 @@ class TestsFlextInfraCProfileInterruption:
         elif handler in {"return", "ignore"}:
             rendered.truncate(0)
             rendered.seek(0)
-            measured.print_stats(r"/flext_infra/cli\.py:\d+\(infra_main\)")
-            tm.that(rendered.getvalue(), has="(infra_main)")
+            measured.print_stats(r"/flext_infra/services/cli_dispatch\.py:\d+\(main\)")
+            tm.that(rendered.getvalue(), has="(main)")
         if handler != "default":
             completed = tuple(
                 path
-                for path in tmp_path.glob("profile-*.pstats")
+                for path in reports.glob("profile-*.pstats")
                 if path != checkpoints[0]
             )
             final_previous = tuple(
                 path
-                for path in tmp_path.glob("profile.previous-*.pstats")
+                for path in reports.glob("profile.previous-*.pstats")
                 if path != previous[0]
             )
             tm.that(len(completed), eq=1)
