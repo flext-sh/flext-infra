@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(codemod): preserve external imports and reject payload capture in functions
+  (#3405)
 - test(codemod): verify original family bindings and lazy bootstrap findings (#3404)
 - fix(cli): start admitted profiling before resolving the command facade (#3403)
 - test(codegen): verify automatic setup and CI interpreter prerequisites (#3402)
