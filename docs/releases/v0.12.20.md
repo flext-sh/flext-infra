@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(codegen): verify automatic setup and CI interpreter prerequisites (#3402)
 - fix(release): replay version-only lock changes on integration updates (#3401)
 - fix(release): keep generator provenance current on self-release (#3400)
 - fix(provision): isolate Mise tracking and admit one idle gate under normal pressure
