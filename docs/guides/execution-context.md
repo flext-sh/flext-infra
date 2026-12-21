@@ -810,9 +810,10 @@ push.
 
 Dispatch retains the optional `tag` input and always runs canonical candidate CI.
 Tag dispatch keeps the existing publication path. Dispatch without a tag validates
-the event's exact SHA and runs versioning only. Reusable CI retains the caller's
-event context, including Infra's authored `make tests-full` qualification for
-`workflow_dispatch`; a reused pull-request CI proof never substitutes for that manual scope.
+the event's exact SHA and runs versioning only. The reusable `candidate-ci`
+call retains the caller's event and supplies the identity job's exact SHA.
+It grants the permissions required by the called jobs, including package
+read access only for declared consumers.
 `make release-version` remains the sole owner of planning and release-lane effects.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
@@ -820,12 +821,13 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
-Automatic `version-ci` and `candidate-ci` inherit the `push` event and attempt
-the configured exact-key cache restore. They never publish a cache. A version
-stamp can change the cache key through `pyproject.toml` while leaving the locks
-unchanged. Pull requests then install cold until the next scheduled or
-dispatched base run saves the new entry. This affects cache reuse only; the
-required checks and test coverage remain unchanged.
+`version-ci` reads the release branch head and checks it against the version
+job's SHA before dispatching `ci.yml` on that branch. It needs only
+`contents: read` and `actions: write`. The dispatched workflow receives
+`workflow_dispatch` and runs with its own job permissions. This attaches the
+check to the release branch head. CI saves analysis state per commit and
+reserves Mise and tool cache publication for direct CI dispatches on the
+integration or default branch.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
