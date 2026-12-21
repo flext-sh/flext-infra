@@ -324,17 +324,27 @@ class TestsFlextInfraCodegenMakeVerbs:
         project_root, _repository_root = u.Tests.render_make_environment(
             tmp_path,
             c.Infra.MakeProfile.STANDALONE,
+            makefile_only=True,
         )
         makefile = (project_root / "Makefile").read_text(encoding="utf-8")
 
         tm.that(
             makefile,
-            has="upg: _builtin_require_workspace _upg_toolchain",
+            has="_upg_locked: _builtin_require_workspace _upg_toolchain",
             lacks="_builtin_require_github_credential",
         )
         # A fresh checkout is trusted before anything resolves a Mise-managed
         # executable.
-        tm.that(makefile, has="setup: _setup_trust")
+        tm.that(makefile, has="_setup_locked: _setup_trust")
+        tm.that(makefile, has="setup upg: $$(if $$(PROVISION_SIMULATED),")
+        for operation in ("setup", "upg"):
+            tm.that(
+                makefile,
+                has=(
+                    f"_provision-{operation}:\n"
+                    f"\t+@$(PROVISION_LOCKED) _{operation}_locked"
+                ),
+            )
         tm.that(makefile, has="_setup_trust: _builtin_require_workspace\n")
         # An activated verb provisions a never-set-up checkout before direnv.
         tm.that(
@@ -353,7 +363,8 @@ class TestsFlextInfraCodegenMakeVerbs:
                 makefile,
                 has=f"_builtin_{phase}_all: _builtin_require_environment",
             )
-        for retired in ("gen", "gen-scope", "fmt", "fix"):
+        tm.that(makefile, has="_builtin-gen: _builtin_gen_all")
+        for retired in ("gen-scope", "fmt", "fix"):
             tm.that(makefile, lacks=f"_builtin-{retired}:")
         # Each repository evaluates only itself: no _builtin-self-* fan-out.
         tm.that(makefile, lacks="_builtin-self-")
@@ -363,7 +374,7 @@ class TestsFlextInfraCodegenMakeVerbs:
             if profile not in verb.profiles:
                 continue
             rendered = re.search(
-                rf"^_builtin-{re.escape(verb.name)}:(\s|$)"
+                rf"^_(?:builtin|provision)-{re.escape(verb.name)}:(\s|$)"
                 rf"|^{re.escape(verb.name)}:(\s|$)",
                 makefile,
                 re.MULTILINE,
