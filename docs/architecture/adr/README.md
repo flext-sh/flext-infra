@@ -34,6 +34,10 @@ report a conflict to the owning ADR instead.
 The current implementation supersedes the divergent ADR text on these points:
 
 - `APPLY` is removed from every producer and consumer.
+- A self-release updates the generated pyproject's renderer version together
+  with the project version, before documentation planning and relocking.
+  Consumer releases retain the renderer that generated their manifest.
+  Neither operation regenerates dependency or tooling declarations.
 - Configuration declares `latest`. Only `make upg` resolves newer releases and writes
   the committed `uv.lock` and `mise.lock`; `make setup` installs frozen from those
   locks. `make check` requires the provisioned environment.
