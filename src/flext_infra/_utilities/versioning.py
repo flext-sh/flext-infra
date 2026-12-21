@@ -278,7 +278,7 @@ class FlextInfraUtilitiesVersioning:
 
     @staticmethod
     def expected_release_lock(
-        project_path: Path, name: str, version: str
+        project_path: Path, name: str, version: str, *, base: str | None = None
     ) -> p.Result[bytes]:
         """Compute the only lock bytes a non-upgrading native release may publish.
 
@@ -288,18 +288,38 @@ class FlextInfraUtilitiesVersioning:
         """
         result = r[bytes]
         root = project_path.resolve()
-        captured = u.Cli.atomic_read_binary_file_state(
-            root / c.Infra.UV_LOCK_FILENAME, required=True
-        )
-        if captured.failure:
-            return result.from_failure(captured)
-        before = captured.value
-        try:
-            document = u.Cli.toml_parse_text(
-                (before.content or b"").decode(c.DEFAULT_ENCODING)
+        if base is None:
+            captured = u.Cli.atomic_read_binary_file_state(
+                root / c.Infra.UV_LOCK_FILENAME, required=True
             )
-        except UnicodeError as exc:
-            return result.fail_op("read release lock", exc)
+            if captured.failure:
+                return result.from_failure(captured)
+            try:
+                source = (captured.value.content or b"").decode(c.DEFAULT_ENCODING)
+            except UnicodeError as exc:
+                return result.fail_op("read release lock", exc)
+        else:
+            committed = u.Cli.run(
+                (c.Infra.GIT, "show", f"{base}:{c.Infra.UV_LOCK_FILENAME}"),
+                m.Cli.RunRequest(cwd=root),
+            )
+            if committed.failure:
+                return result.from_failure(committed)
+            source = committed.value.stdout
+        return FlextInfraUtilitiesVersioning._release_lock_version(
+            source, name, version
+        )
+
+    @staticmethod
+    def _release_lock_version(source: str, name: str, version: str) -> p.Result[bytes]:
+        """Change only the root package version in the lock snapshot.
+
+        Returns:
+            The only lock bytes the release may write.
+
+        """
+        result = r[bytes]
+        document = u.Cli.toml_parse_text(source)
         if document is None:
             return result.fail("invalid uv.lock")
         packages = u.Cli.toml_item_child(document, "package")
@@ -321,6 +341,94 @@ class FlextInfraUtilitiesVersioning:
             )
         u.Cli.toml_sync_value(local[0], c.Infra.VERSION, version)
         return result.ok(u.Cli.toml_dumps(document).encode(c.DEFAULT_ENCODING))
+
+    @staticmethod
+    def verify_release_locks(root: Path, expected: bytes, base: str) -> p.Result[bool]:
+        """Require only the expected root lock change and no changed gitlinks.
+
+        Returns:
+            The first failed verification, or success.
+
+        """
+        actual = u.Cli.atomic_read_binary_file_state(
+            root / c.Infra.UV_LOCK_FILENAME, required=True
+        )
+        if actual.failure:
+            return r[bool].from_failure(actual)
+        if actual.value.content != expected:
+            return r[bool].fail(
+                "release changed the dependency resolution; run make upg"
+            )
+        raw = u.Cli.run(
+            (
+                c.Infra.GIT,
+                "status",
+                c.Infra.GIT_STATUS_PORCELAIN_V2,
+                c.Infra.GIT_STATUS_NUL_OPTION,
+                "--no-renames",
+                c.Infra.GIT_STATUS_IGNORE_SUBMODULES_NONE,
+                c.Infra.GIT_STATUS_UNTRACKED_ALL,
+            ),
+            m.Cli.RunRequest(cwd=root),
+        )
+        if raw.failure:
+            return r[bool].from_failure(raw)
+        locks = {c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME}
+        for record in filter(None, raw.value.stdout.split("\0")):
+            kind = record.split(" ", 1)[0]
+            if kind == c.Infra.GIT_STATUS_UNTRACKED:
+                path = record[2:]
+                is_gitlink = path.endswith("/")
+            elif kind == "1":
+                fields = record.split(" ", 8)
+                path = fields[-1]
+                is_gitlink = c.Infra.GIT_GITLINK_MODE_TEXT in fields[3:6]
+            else:
+                return r[bool].fail(f"unexpected release worktree status: {record!r}")
+            if is_gitlink or (
+                path.rsplit("/", 1)[-1] in locks and path != c.Infra.UV_LOCK_FILENAME
+            ):
+                return r[bool].fail(
+                    "release cannot change other locks or gitlinks; run make upg"
+                )
+        return FlextInfraUtilitiesVersioning.verify_release_committed_paths(root, base)
+
+    @staticmethod
+    def verify_release_committed_paths(root: Path, base: str) -> p.Result[bool]:
+        """Refuse protected changes already committed to a resumed release lane.
+
+        Returns:
+            Success when only the root UV lock may differ from the integration base.
+
+        """
+        raw = u.Cli.run(
+            (
+                c.Infra.GIT,
+                "diff",
+                "--raw",
+                "-z",
+                "--no-renames",
+                "--ignore-submodules=none",
+                base,
+                c.Infra.GIT_HEAD,
+                "--",
+            ),
+            m.Cli.RunRequest(cwd=root),
+        )
+        if raw.failure:
+            return r[bool].from_failure(raw)
+        entries = raw.value.stdout.removesuffix("\0").split("\0")
+        locks = {c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME}
+        for record, path in zip(entries[::2], entries[1::2], strict=False):
+            if c.Infra.GIT_GITLINK_MODE_TEXT in record.removeprefix(":").split()[
+                :2
+            ] or (
+                path.rsplit("/", 1)[-1] in locks and path != c.Infra.UV_LOCK_FILENAME
+            ):
+                return r[bool].fail(
+                    "release commits changed other locks or gitlinks; run make upg"
+                )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def replace_project_version(project_path: Path, version: str) -> p.Result[bool]:
