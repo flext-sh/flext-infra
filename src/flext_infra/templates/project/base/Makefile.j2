@@ -775,7 +775,7 @@ _builtin-help:
 # A project owns the sources declared by its manifest. Generated setup
 # initializes only uninitialized governed gitlinks and never touches an
 # initialized checkout.
-{{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs, owned_locks=["mise.lock", "uv.lock"]) }}
+{{ submodule_setup_recipe("_builtin_setup_submodules", timeout_command, timeout_kill_after_seconds, make.submodule_timeout_seconds, make.submodule_jobs) }}
 _builtin_setup_submodules: _builtin_require_workspace
 
 .PHONY: _builtin_require_interpreter

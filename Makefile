@@ -1124,7 +1124,7 @@ _builtin_setup_submodules:
 			continue; \
 		fi; \
 		kept="$${kept} $${path}"; \
-		if [ -n "$$(git -C "$${member}" status --porcelain -- . ":(exclude)mise.lock" ":(exclude)uv.lock")" ]; then \
+		if [ -n "$$(git -C "$${member}" status --porcelain)" ]; then \
 			printf 'ERROR: governed member has local changes; commit them or move it to its recorded gitlink yourself: %s\n' "$${path}" >&2; exit 2; \
 		fi; \
 		if ! git -C "$${member}" symbolic-ref -q HEAD >/dev/null && [ -z "$$(git -C "$${member}" for-each-ref --count=1 --contains HEAD)" ]; then \
@@ -1136,7 +1136,7 @@ _builtin_setup_submodules:
 		set -- $${moved}; \
 		GIT_TERMINAL_PROMPT=0 timeout --signal=TERM --kill-after=5s "$$(( ($$# + 1 - 1) / 1 * 120 ))s" \
 			git --literal-pathspecs -C "$${root}" \
-			submodule update --checkout --force --jobs "1" -- "$$@"; \
+			submodule update --checkout --jobs "1" -- "$$@"; \
 	fi; \
 	if [ -z "$${absent}" ]; then exit 0; fi; \
 	set -- $${absent}; \
