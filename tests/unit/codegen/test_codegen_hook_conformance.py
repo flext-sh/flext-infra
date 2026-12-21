@@ -14,6 +14,7 @@ import flext_infra
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, tm, u
+from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -145,14 +146,11 @@ class TestsFlextInfraCodegenHookConformance:
         "inherited", ["ci", "local"]
     )
     def test_pre_push_refuses_when_the_make_runtime_is_unprovisioned(
-        tmp_path: Path,
+        plain_checkout: Path,
         inherited: str,
     ) -> None:
         """Inherited CI cannot turn the native check's failure into a pass."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path,
-            c.Infra.MakeProfile.STANDALONE,
-        )
+        root = plain_checkout
         policy = config.Infra.codegen.make
         make = m.Infra.MakeSpec.model_validate({
             **policy.model_dump(exclude_computed_fields=True),
@@ -189,6 +187,9 @@ class TestsFlextInfraCodegenHookConformance:
                     check=False,
                     cwd=root,
                     env={
+                        **TestsFlextInfraConformSupport.rejected_setup_environment(
+                            root
+                        ),
                         policy.ci.variable: (
                             policy.ci.value
                             if inherited == "ci"
@@ -201,7 +202,9 @@ class TestsFlextInfraCodegenHookConformance:
         )
 
         tm.that(process.outcome.raw_return_code, ne=0)
-        tm.that(process.stderr, has="workspace interpreter is not provisioned")
+        TestsFlextInfraConformSupport.assert_unprovisioned_failure(
+            root, process.stderr, in_ci=inherited == "ci"
+        )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_and_apply_never_overwrite_foreign_hook_shims(
