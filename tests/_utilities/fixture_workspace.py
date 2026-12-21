@@ -872,7 +872,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             runtime = [fixture.flext_source(spec.upstream)]
             if package and spec.cli_module and distribution != cli_config.Cli.name:
                 runtime.append(fixture.flext_source(cli_config.Cli.name))
-            dependencies = ", ".join(f'"{item}"' for item in runtime)
+            dependencies = ", ".join(f'"{item}"' for item in dict.fromkeys(runtime))
             pyproject.write_text(
                 f'[project]\nname = "{distribution}"\n'
                 f'version = "{config.Infra.initial_project_version}"\n'
