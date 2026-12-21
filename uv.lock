@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "flext-infra"
-version = "0.12.19"
+version = "0.12.20"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
