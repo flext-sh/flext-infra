@@ -12,6 +12,16 @@
 
 ## Pull requests since last release
 
+- fix(release): replay version-only lock changes on integration updates (#3401)
+- fix(release): keep generator provenance current on self-release (#3400)
+- fix(provision): isolate Mise tracking and admit one idle gate under normal pressure
+  (#3397)
+- fix(setup): protect ignored files during submodule alignment (#3399)
+- fix(setup): regenerate safe submodule checkout recipe (#3396)
+- perf(semantic-cutover): scope the prefix renames to files that spell the name (#3398)
+- fix(codemod): apply ordered variants in Rope semantic migrations (#3393)
+- fix(codemod): name each unresolved duplicate group in the phase failure (#3395)
+- fix(codegen): restore make gen and verify workspace provisioning locks (#3394)
 - perf(semantic-cutover): refine the rename delta inside changed line blocks (#3392)
 - fix(codemod): never plan differing homonyms as duplicates (#3391)
 - perf(codemod): look up literal returns by value, not per constant scan (#3390)
