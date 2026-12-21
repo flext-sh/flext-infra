@@ -9,10 +9,10 @@ waiter expires and sweeps. Admission is FIFO within a workspace within each admi
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
-route never takes one (ADR-032 amendment 2026-12-11). While the host load per
-host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no batch
-waiter is admitted, even with no holder. Commit hooks are exempt from the
+route never takes one (ADR-032 amendment 2026-12-11). Above the load ceiling,
+the first eligible batch waiter may start only when all admission classes
+are idle and the host-budget owner reports current normal pressure.
+High or critical pressure holds all batch work. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
 (operator order 2026-12-18): the run budget is armed only after admission, so
@@ -90,7 +90,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._state_home().joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS)
 
     @classmethod
-    def gate_admission_hot(cls, root: Path) -> str | None:
+    def gate_admission_hot(cls, root: Path, *, idle: bool = False) -> str | None:
         """Name why the host is too hot to admit a run, or ``None`` when it is not.
 
         The host is hot while the load per host CPU, read from the declared
@@ -98,11 +98,10 @@ class FlextInfraUtilitiesGateAdmission:
         the published host-pressure level is not normal. The snapshot is the
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
-        A hot host admits
-        nobody, even with no holder, until the load falls, except a run of
-        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
-        ``_await_admission`` admits without this check (operator decision
-        2026-12-12); capacity, holders and workspace conflicts still apply.
+        A current normal snapshot allows an idle queue to start one gate
+        under load. Without that evidence the load ceiling still applies.
+        Projected pre-commit hooks remain subject to capacity and workspace
+        conflicts even when exempt from pressure checks (2026-12-12).
         An expired or missing snapshot never blocks (operator decision
         2026-12-10): it logs one WARNING per snapshot (path and mtime,
         recorded in ``root``), never with an exception traceback. A CI runner
@@ -120,11 +119,14 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         load = FlextInfraUtilitiesBase.host_load_per_cpu()
-        if load > config.Infra.execution_budget.load_per_cpu_ceiling:
-            return f"host load {load:.2f} per CPU"
+        load_reason = (
+            f"host load {load:.2f} per CPU"
+            if load > config.Infra.execution_budget.load_per_cpu_ceiling
+            else None
+        )
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
-            return None
+            return load_reason
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -144,7 +146,7 @@ class FlextInfraUtilitiesGateAdmission:
             cls._warn_once(
                 root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
-            return None
+            return load_reason
         try:
             snapshot = m.Infra.HostPressureSnapshot.model_validate_json(raw)
         except m.ValidationError as error:
@@ -158,9 +160,9 @@ class FlextInfraUtilitiesGateAdmission:
                 f"host pressure snapshot {path} is {age:.0f}s old, "
                 f"valid for {snapshot.valid_seconds}s",
             )
-            return None
+            return load_reason
         if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
-            return None
+            return None if idle and age >= 0 else load_reason
         return f"host pressure {snapshot.level}"
 
     @staticmethod
@@ -697,10 +699,11 @@ class FlextInfraUtilitiesGateAdmission:
                 holders, waiting = cls._class_queue(live.values(), kind)
                 capacity = cls._class_capacity(kind)
                 # Workspace conflicts read every holder, whatever its class.
+                admitted = cls._admitted_records(live.values())
                 blocked = next(
                     (
                         record
-                        for record in cls._admitted_records(tuple(live.values()))
+                        for record in admitted
                         if cls._workspace_conflict(mine, record)
                     ),
                     None,
@@ -708,15 +711,11 @@ class FlextInfraUtilitiesGateAdmission:
                 eligible = (
                     len(holders) < capacity
                     and blocked is None
-                    and cls._may_pass_blocked_waiters(
-                        mine,
-                        waiting,
-                        cls._admitted_records(tuple(live.values())),
-                    )
+                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
-                    cls.gate_admission_hot(root)
+                    cls.gate_admission_hot(root, idle=not admitted)
                     if eligible
                     and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
                     != c.Infra.SETUP_PRE_COMMIT_STAGE

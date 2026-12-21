@@ -193,6 +193,32 @@ class TestsFlextInfraCodegenMakeUpgrade:
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_only_install_scopes_mise_state(cls, tmp_path: Path) -> None:
+        """Installation owns a local inventory while trust uses the caller's."""
+        root, lock, environment = cls._provision_environment(
+            tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        (root / c.Infra.CUSTOM_MAKE_FILENAME).write_text(
+            "pre-upg:\n"
+            "\t@$(MISE_INSTALL_WRITE) printenv MISE_STATE_DIR > install-state\n"
+            "\t@$(MISE_WRITE) printenv MISE_STATE_DIR > trust-state\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        result = tm.ok(
+            u.Tests.run_isolated_make(["pre-upg"], cwd=root, env=environment)
+        )
+        tm.that(result.outcome.raw_return_code, eq=0, msg=result.stderr)
+        tm.that(
+            (root / "install-state").read_text().strip(),
+            eq=str(lock.parent / "mise"),
+        )
+        tm.that(
+            (root / "trust-state").read_text().strip(),
+            eq=environment["MISE_STATE_DIR"],
+        )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_independent_workspace_reaches_acquisition(cls, tmp_path: Path) -> None:
         """A different workspace can start even while its peer holds its lock."""
         root, lock, environment = cls._provision_environment(
