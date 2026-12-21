@@ -401,6 +401,9 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
             ).map(lambda _: True)
         )
         (child / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        locks = (child / "mise.lock", child / "uv.lock")
+        for lock in locks:
+            lock.write_text("tracked lock\n", encoding="utf-8")
         u.Tests.commit_git_changes(child, "lane work")
         lane_head = self._git_stdout(child, "rev-parse", "HEAD")
 
@@ -423,6 +426,22 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that(refused.stderr, has="local changes")
         tm.that(self._git_state(child), eq=("lane", lane_head))
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
+
+        (child / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        for lock in locks:
+            lock.write_text("unsaved lock\n", encoding="utf-8")
+        self._git_stdout(child, "add", "uv.lock")
+        before = self._git_stdout(child, "status", "--porcelain")
+
+        refused = self._run_setup(workspace, env)
+
+        tm.that(refused.outcome.raw_return_code, ne=0)
+        tm.that(refused.stderr, has="local changes")
+        tm.that(self._git_state(child), eq=("lane", lane_head))
+        tm.that(self._git_stdout(child, "status", "--porcelain"), eq=before)
+        tm.that(self._git_stdout(child, "show", ":uv.lock"), eq="unsaved lock")
+        for lock in locks:
+            tm.that(lock.read_text(encoding="utf-8"), eq="unsaved lock\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_keeps_a_dirty_member_at_its_prepared_gitlink(
