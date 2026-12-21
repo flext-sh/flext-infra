@@ -71,7 +71,10 @@ endif
 # need the host lock. Recursive setup and upg inherit the workspace lock.
 override export MISE_WRITER_LOCK := $(FLEXT_STATE_HOME)/flext/gate-admission/v1/provision.lock
 override MISE_WRITE = flock "$$MISE_WRITER_LOCK"
-override MISE_ENSURE = sh -ec '"$$@" --dry-run-code || { status=$$?; [ "$$status" -eq 1 ] || exit "$$status"; exec $(MISE_WRITE) "$$@"; }' mise-ensure
+# Native post-install scans every config tracked in the writer's state.
+# Keep that inventory local. Trust and the shared tool store stay unchanged.
+override MISE_INSTALL_WRITE = $(MISE_WRITE) env MISE_STATE_DIR="$${PROVISION_LOCK%/*}/mise"
+override MISE_ENSURE = sh -ec '"$$@" --dry-run-code || { status=$$?; [ "$$status" -eq 1 ] || exit "$$status"; exec $(MISE_INSTALL_WRITE) "$$@"; }' mise-ensure
 override export PROVISION_LOCK = $(FLEXT_STATE_HOME)/$(dir flext/gate-admission/v1/provision.lock)workspaces$(RUNTIME_ROOT)/$(notdir flext/gate-admission/v1/provision.lock)
 override PROVISION_LOCK_HELD = $(and $(findstring $(PROVISION_LOCK),$(value FLEXT_PROVISION_LOCK_HELD)),$(findstring $(value FLEXT_PROVISION_LOCK_HELD),$(PROVISION_LOCK)))
 override PROVISION_LOCKED = $(if $(PROVISION_LOCK_HELD),$(SELF_MAKE),lock="$$PROVISION_LOCK"; if [ "$${lock#/}" = "$$lock" ]; then printf 'ERROR: the provision lock needs an absolute XDG_STATE_HOME or HOME; got %s\n' "$$lock" >&2; exit 2; fi; if ! command -v flock >/dev/null 2>&1; then printf 'ERROR: setup and upg serialize on flock from util-linux or busybox; it is not installed\n' >&2; exit 2; fi; mkdir -p "$${lock%/*}" || exit 2; FLEXT_PROVISION_LOCK_HELD="$$lock" flock "$$lock" $(SELF_MAKE))
@@ -657,7 +660,7 @@ _bootstrap_setup_tools:
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"$$mise_pin "*) : ;; \
 		*) printf 'setup: installed Mise %s does not report the locked %s; re-provisioning the pinned release\n' "$$mise_reader" "$$mise_pin"; \
-			MISE_LOCKED=1 $(MISE_WRITE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --force --yes "github:jdx/mise"; \
+			MISE_LOCKED=1 $(MISE_INSTALL_WRITE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --force --yes "github:jdx/mise"; \
 			mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
 			if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 			case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
@@ -1243,7 +1246,7 @@ endif
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"$$mise_pin "*) : ;; \
 		*) printf 'setup: installed Mise %s does not report the locked %s; re-provisioning the pinned release\n' "$$mise_reader" "$$mise_pin"; \
-			MISE_LOCKED=1 $(MISE_WRITE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --force --yes "github:jdx/mise"; \
+			MISE_LOCKED=1 $(MISE_INSTALL_WRITE) "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" install --force --yes "github:jdx/mise"; \
 			mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "$(PROJECT_ROOT)" which mise)"; \
 			if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 			case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \

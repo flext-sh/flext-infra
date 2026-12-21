@@ -419,11 +419,17 @@ class TestsFlextInfraGateAdmission:
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @pytest.mark.parametrize("hot", [False, True])
     def test_gates_are_admitted_one_at_a_time_in_fifo_order(
-        cls, tmp_path: Path
+        cls, tmp_path: Path, *, hot: bool
     ) -> None:
-        """The second and third gates queue in arrival order."""
+        """Normal pressure permits serial FIFO progress even above the load limit."""
         environment = cls._environment(tmp_path, "normal")
+        if hot:
+            budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+            TestsFlextInfraGateAdmissionHolder.declare_load(
+                tmp_path, budget.load_per_cpu_ceiling + 1
+            )
         first = cls._gate(environment, "first")
         cls._await(tmp_path / "first.started")
         second = cls._gate(environment, "second")

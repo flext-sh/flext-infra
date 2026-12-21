@@ -149,7 +149,7 @@ $(MISE_ENSURE) {{ mise }} -C "{{ project_root }}" install --yes{% for tool in in
 	case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
 		"$$mise_pin "*) : ;; \
 		*) printf 'setup: installed Mise %s does not report the locked %s; re-provisioning the pinned release\n' "$$mise_reader" "$$mise_pin"; \
-			MISE_LOCKED=1 $(MISE_WRITE) "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --force --yes "{{ toolchain.mise_selector }}"; \
+			MISE_LOCKED=1 $(MISE_INSTALL_WRITE) "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" install --force --yes "{{ toolchain.mise_selector }}"; \
 			mise_reader="$$(MISE_LOCKED=1 "$(BOOTSTRAP_MISE)" -C "{{ project_root }}" which mise)"; \
 			if [ "$${OS:-}" = Windows_NT ]; then mise_reader="$$(cygpath --unix "$$mise_reader")"; fi; \
 			case "$$(MISE_LOCKFILE=0 "$$mise_reader" --version)" in \
