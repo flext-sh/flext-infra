@@ -43,6 +43,30 @@ class FlextInfraUtilitiesRuntimeOwner(FlextInfraUtilitiesProjectRoot):
         return cls._local_runtime_root(project, git_root)
 
     @classmethod
+    def runtime_environment_dir(
+        cls,
+        project_root: Path,
+        *,
+        runtime_root: Path | None = None,
+    ) -> Path:
+        """Resolve the checkout's Python environment.
+
+        A declared ``runtime_root`` (the generated Makefile's ``RUNTIME_ROOT``)
+        owns the environment. Undeclared, the owner derives it: a subproject
+        checked out inside a workspace uses the workspace environment; a
+        standalone checkout or a linked Git worktree owns its own physical
+        environment inside the checkout, exactly as the generated Makefile and
+        ``.envrc`` resolve it. No environment is shared between checkouts.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        if runtime_root is None:
+            runtime_root = cls.runtime_owner_root(project_root).unwrap()
+        return runtime_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
+
+    @classmethod
     def _local_runtime_root(cls, project_root: Path, git_root: Path) -> p.Result[Path]:
         """Elect the physical runtime from Git attachment and native UV scope.
 

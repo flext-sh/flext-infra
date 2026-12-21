@@ -37,9 +37,7 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             root,
             config.Infra.name,
         )
-        manifest = m.Infra.WorkspaceManifestSpec.model_validate(
-            tm.ok(u.Cli.config_load(manifest_path)).data,
-        )
+        (manifest,) = tm.ok(u.Infra.load_workspace_manifest(root))
         manifest = manifest.model_copy(
             update={
                 "repository": manifest.repository.model_copy(
@@ -48,10 +46,10 @@ class TestsFlextInfraCodegenWorkflowRetirement:
             },
         )
         tm.ok(u.Cli.yaml_dump(manifest_path, manifest.model_dump(mode="json")))
-        declaration = m.Infra.RepositoryDeltaSpec(
-            publishes_release=publishes_release,
-            project=manifest.project,
-        )
+        declaration = m.Infra.RepositoryDeltaSpec.model_validate({
+            "publishes_release": publishes_release,
+            "project": manifest.project,
+        })
         tm.ok(
             u.Cli.yaml_dump(
                 manifest_path.with_name(c.Infra.CODEGEN_CONFIG_FILENAME),

@@ -24,10 +24,6 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
 
     name: str = "import-normalization"
 
-    def __init__(self, *, paths: Sequence[Path] | None = None) -> None:
-        """Bind the planned write cohort; None selects the complete inventory."""
-        self.paths = None if paths is None else frozenset(paths)
-
     @classmethod
     def apply_files(cls, project_root: Path, files: Sequence[Path]) -> bool:
         """Normalize every given file; return whether any source changed.
@@ -96,7 +92,6 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
     def plan(
         self,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -107,7 +102,6 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
             The planned file plans, or the first planning failure.
 
         """
-        del preflight
         files: list[p.Infra.CodegenFilePlan] = []
         for project_root in u.Infra.governed_project_roots(root):
             if not u.Infra.namespace_enabled(project_root):
@@ -115,7 +109,6 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
             selected = tuple(
                 path
                 for path in sources
-                if self.paths is None or path in self.paths
                 if path.is_relative_to(project_root)
                 and path.suffix in {c.Infra.EXT_PYTHON, c.Infra.EXT_PYTHON_STUB}
                 and (u.Infra.project_root(path) or project_root) == project_root
@@ -143,7 +136,6 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
     def apply(
         cls,
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Normalize every governed project's source imports.
@@ -158,7 +150,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
                 rope_workspace.snapshot
             ).items()
         }
-        planned = cls().plan(root, preflight, rope_workspace, sources=sources)
+        planned = cls().plan(root, rope_workspace, sources=sources)
         if planned.failure:
             return r[bool].from_failure(planned)
         return cls._publish(root, planned.value)

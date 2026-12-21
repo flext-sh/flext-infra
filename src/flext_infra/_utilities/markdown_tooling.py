@@ -18,6 +18,24 @@ class FlextInfraUtilitiesMarkdownTooling(FlextInfraUtilitiesBase):
     """Project the one typed Markdown policy into rumdl's native TOML."""
 
     @staticmethod
+    def markdown_list_indent(markdown: p.Infra.MarkdownConfig) -> int:
+        """Return the nested-list indent the MD007 rule declares.
+
+        Returns:
+            The MD007 ``indent`` shared by every renderer of nested lists.
+
+        Raises:
+            TypeError: If MD007 declares no integer ``indent``.
+
+        """
+        rule = FlextInfraUtilitiesBase.configuration_pairs(markdown.rules).get("MD007")
+        indent = rule.get("indent") if isinstance(rule, Mapping) else None
+        if not isinstance(indent, int) or isinstance(indent, bool):
+            msg = "tooling.tools.markdown.rules MD007 must declare an integer indent"
+            raise TypeError(msg)
+        return indent
+
+    @staticmethod
     def markdown_native_configuration(
         markdown: p.Infra.MarkdownConfig,
         excludes: Sequence[str],
@@ -41,7 +59,11 @@ class FlextInfraUtilitiesMarkdownTooling(FlextInfraUtilitiesBase):
             else [*sorted(name for name, value in rules.items() if value is not False)]
         )
         exclude: list[t.JsonValue] = [*sorted(dict.fromkeys(excludes))]
-        global_options: t.JsonDict = {"exclude": exclude, "disable": disabled}
+        global_options: t.JsonDict = {
+            "flavor": markdown.flavor,
+            "exclude": exclude,
+            "disable": disabled,
+        }
         if markdown.extend_enable:
             extend: list[t.JsonValue] = [*sorted(markdown.extend_enable)]
             global_options["extend-enable"] = extend

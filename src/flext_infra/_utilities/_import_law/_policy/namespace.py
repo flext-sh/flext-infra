@@ -217,7 +217,10 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         ``config``, ``base``, ``services``, ``api``, ``cli``) or through the
         facade family it stands for (``_models`` and ``models.py`` stand for
         ``m``) or a declared layer alias binds it to (``_result`` ranks with
-        ``u``); a module naming no layer sits in the ``other`` slot.
+        ``u``); a module naming no layer sits in the ``other`` slot. Only
+        private segments continue the search: the first public segment that
+        names no layer ends it, so ``tests.unit._utilities`` is a test module,
+        not the ``u`` layer.
 
         Returns:
             The index of the module's layer in the declared order.
@@ -237,7 +240,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             module.split(".")[len(namespace.split(".")) if namespace else 1 :]
         ):
             if index and not part.startswith("_"):
-                continue
+                break
             stem = part.lstrip("_")
             layer = families.get(stem, stem)
             if layer not in order and index == 0:
@@ -254,6 +257,8 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 )
             if layer in order:
                 return order.index(layer)
+            if not part.startswith("_"):
+                break
         return order.index(c.Infra.IMPORT_LAW_OTHER_LAYER)
 
     @staticmethod

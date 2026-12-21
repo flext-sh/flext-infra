@@ -29,8 +29,8 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_codegen_ci_matrix_artifacts import (
         TestsFlextInfraCodegenCiMatrixArtifacts,
     )
-    from tests.unit.codegen.test_codemod_rendering_cache import (
-        TestsFlextInfraCodemodRenderingCache,
+    from tests.unit.codegen.test_codegen_lock_ownership import (
+        TestsFlextInfraCodegenLockOwnership,
     )
     from tests.unit.codegen.test_facade_foreign_publication import (
         TestsFlextInfraFacadeForeignPublication,
@@ -52,7 +52,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodegenCiMatrixArtifacts": ".test_codegen_ci_matrix_artifacts",
     "TestsFlextInfraCodegenCiMatrixSupport": ".ci_matrix_support",
     "TestsFlextInfraCodegenLayoutSupport": ".layout_support",
-    "TestsFlextInfraCodemodRenderingCache": ".test_codemod_rendering_cache",
+    "TestsFlextInfraCodegenLockOwnership": ".test_codegen_lock_ownership",
     "TestsFlextInfraFacadeForeignPublication": ".test_facade_foreign_publication",
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
     "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
@@ -66,7 +66,7 @@ __all__ = (
     "TestsFlextInfraCodegenCiMatrixArtifacts",
     "TestsFlextInfraCodegenCiMatrixSupport",
     "TestsFlextInfraCodegenLayoutSupport",
-    "TestsFlextInfraCodemodRenderingCache",
+    "TestsFlextInfraCodegenLockOwnership",
     "TestsFlextInfraFacadeForeignPublication",
     "TestsFlextInfraFacadePublishedObject",
     "TestsFlextInfraLazyInitNoStandins",

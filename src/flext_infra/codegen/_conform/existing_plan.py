@@ -1276,7 +1276,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
             and target.make_profile in entry.profiles
             and u.Infra.codegen_bootstrap_provider_available(entry, workspace)
             and (not entry.requires_release_protocol or target.publishes_release)
-            and (not entry.requires_beads or workspace.beads is not None)
             and (not entry.requires_package or target.repository.package)
         )
 
@@ -1635,7 +1634,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 managed,
             ):
                 continue
-            resolved = self._managed_render_entry(codegen, workspace, root, managed)
+            resolved = self._managed_render_entry(codegen, root, managed)
             if resolved.failure:
                 u.Infra.codegen_raise_failure(root / managed.path, resolved)
             (entry, path), present = resolved.value
@@ -1691,8 +1690,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         """
         target = render_inputs.target
         codegen = render_inputs.codegen
-        if target.beads is None and managed.path.parts[:1] == (".beads",):
-            return True
         if not target.ci_enabled and managed.path.parts[:2] == (
             ".github",
             "workflows",
@@ -1709,7 +1706,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
     @staticmethod
     def _managed_render_entry(
         codegen: p.Infra.CodegenConfigSpec,
-        workspace: p.Infra.WorkspaceSpec,
         root: Path,
         managed: p.Infra.ManagedFileSpec,
     ) -> p.Result[tuple[tuple[p.Infra.TemplateEntrySpec | None, Path | None], bool]]:
@@ -1738,8 +1734,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                 f"managed file requires exactly one render template: {managed.path}",
             )
         entry = entries[0]
-        if entry.requires_beads and workspace.beads is None:
-            return result_type.ok(((None, None), False))
         path = FlextInfraCodegenConformExistingPlan._managed_entry_path(root, entry)
         if path.failure:
             return result_type.from_failure(path)
@@ -2010,11 +2004,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
 
         """
         root = target.root
-        governed_by_path = {
-            item.path: item
-            for item in codegen.managed_file_specs
-            if target.beads is not None or item.path.parts[:1] != (".beads",)
-        }
+        governed_by_path = {item.path: item for item in codegen.managed_file_specs}
         bound = self._bind_governed_ownership(root, planned, governed_by_path)
         if bound.failure:
             return r[Sequence[p.Infra.CodegenFilePlan]].from_failure(bound)
@@ -2154,7 +2144,6 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         return any(
             entry.destination == relative.as_posix()
             and target.make_profile in entry.profiles
-            and (not entry.requires_beads or target.beads is not None)
             and (not entry.requires_release_protocol or target.publishes_release)
             for entry in codegen.templates.entries
         )
@@ -2224,7 +2213,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         ):
             # Local overrides never carry generated content: the merge strips
             # stale generated sections and deletes the file when nothing
-            # custom remains, so `.envrc` stays the single beads owner.
+            # custom remains, so `.envrc` stays the single activation owner.
             return cls._envrc_local_plan(request)
         return r[tuple[p.Infra.CodegenFilePlan, bool]].ok((None, False))
 

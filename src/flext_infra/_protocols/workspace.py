@@ -26,7 +26,6 @@ if TYPE_CHECKING:
         FlextInfraProtocolsValidate,
     )
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigRepository,
         FlextInfraProtocolsConfigWorkspace,
     )
@@ -657,13 +656,6 @@ class FlextInfraProtocolsWorkspace:
             ...
 
         @property
-        def workspace_beads(
-            self,
-        ) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Workspace Beads ledger spec; absent disables routing."""
-            ...
-
-        @property
         def allow_unprovisioned_members(self) -> bool:
             """Structural member projected from the owning model.
 
@@ -1011,11 +1003,6 @@ class FlextInfraProtocolsWorkspace:
         @property
         def pyrefly_findings(self) -> t.NonNegativeInt | None:
             """Executed eligible Pyrefly findings; null is unknown/not executed."""
-            ...
-
-        @property
-        def codemod_findings(self) -> int:
-            """Mod scan findings from the checkout's receipt; 0 absent."""
             ...
 
         @property

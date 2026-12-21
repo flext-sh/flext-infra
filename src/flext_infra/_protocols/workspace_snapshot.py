@@ -13,7 +13,6 @@ if TYPE_CHECKING:
 
     from flext_cli import p
 
-    from flext_infra._protocols import FlextInfraProtocolsRefactorAstGrep
     from flext_infra._protocols._codegen import (
         FlextInfraProtocolsCodegenLazyInit,
         FlextInfraProtocolsCodegenTransaction,
@@ -457,27 +456,6 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         @property
         def pyproject_texts(self) -> dict[tuple[Path, str], str]:
             """Recovered pyproject text per path and digest."""
-            ...
-
-        @property
-        def codemod_catalogs(
-            self,
-        ) -> dict[tuple[str, Path], t.Infra.CodemodCatalogRead]:
-            """Authenticated catalogs in this snapshot."""
-            ...
-
-        @property
-        def codemod_utility_catalogs(self) -> dict[Path, Mapping[str, t.JsonMapping]]:
-            """Authenticated utility catalogs."""
-            ...
-
-        @property
-        def codemod_renderings(
-            self,
-        ) -> dict[
-            tuple[Path, str], FlextInfraProtocolsRefactorAstGrep.CodemodNativeGenerated
-        ]:
-            """Native codemod rendering per member root and render-input digest."""
             ...
 
     @runtime_checkable

@@ -1,4 +1,4 @@
-"""Mise toolchain and beads configuration models.
+"""Mise toolchain configuration models.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -19,7 +19,7 @@ from flext_infra._models import FlextInfraModelsMiseToolchainBase
 
 
 class FlextInfraModelsMiseToolchain:
-    """Mise toolchain and beads configuration models."""
+    """Mise toolchain configuration models."""
 
     class UvOverridePackage(
         FlextInfraModelsMiseToolchainBase.SchemaRecord, strict=True
@@ -113,85 +113,6 @@ class FlextInfraModelsMiseToolchain:
                     raise ValueError(msg)
             if ".." in self.posix_data_home.replace("\\", "/").split("/"):
                 msg = f"posix_data_home must not traverse: {self.posix_data_home!r}"
-                raise ValueError(msg)
-            return self
-
-    class BeadsToolSpec(FlextInfraModelsMiseToolchainBase.SchemaRecord):
-        """Beads ledger and Gas City projection contract."""
-
-        ownership_command_prefix: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                min_length=1,
-                description="Public ownership command projected into each repository",
-            ),
-        ]
-        endpoint_origin: Annotated[
-            Literal["inherited_city"],
-            m.Field(description="Gas City-owned endpoint inheritance mode"),
-        ]
-        endpoint_status: Annotated[
-            Literal["verified"],
-            m.Field(description="Canonical status for a managed-city inherited rig"),
-        ]
-        required_custom_types: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                min_length=1,
-                description="Immutable custom bead types required by Gas City",
-            ),
-        ]
-        dolt_mode: Annotated[
-            t.NonEmptyStr,
-            m.Field(
-                description=(
-                    "Rendered as dolt_mode in .beads/metadata.json and, for a "
-                    "Gas City rig, as dolt.mode in .beads/config.yaml. Change "
-                    "toolchain.beads.dolt_mode; never the projection."
-                ),
-            ),
-        ]
-        export_auto: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Rendered as export.auto. Override toolchain.beads.export_auto."
-                ),
-            ),
-        ]
-        backup_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Rendered as backup.enabled. Override "
-                    "toolchain.beads.backup_enabled."
-                ),
-            ),
-        ]
-        dolt_disable_event_flush: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Rendered for a Gas City rig as the nested "
-                    "dolt: disable-event-flush switch gc reads. Override "
-                    "toolchain.beads.dolt_disable_event_flush."
-                ),
-            ),
-        ]
-
-        @m.model_validator(mode="after")
-        def _validate_required_custom_types(self) -> Self:
-            """Reject ambiguous duplicate type declarations at the owner.
-
-            Returns:
-                The resulting ``Self``.
-
-            Raises:
-                ValueError: If beads required_custom_types must be unique.
-
-            """
-            if len(set(self.required_custom_types)) != len(self.required_custom_types):
-                msg = "beads required_custom_types must be unique"
                 raise ValueError(msg)
             return self
 
@@ -803,10 +724,6 @@ class FlextInfraModelsMiseToolchain:
             FlextInfraModelsMiseToolchain.MiseBootstrapSpec,
             m.Field(description="Data-dir location of the pinned Mise release"),
         ]
-        beads: Annotated[
-            FlextInfraModelsMiseToolchain.BeadsToolSpec,
-            m.Field(description="Beads ledger projection (.beads config)"),
-        ]
         native_isolation: Annotated[
             FlextInfraModelsMiseToolchain.NativeIsolationSetup | None,
             m.Field(description="Explicit native setup qualification request"),
@@ -1132,19 +1049,6 @@ class FlextInfraModelsMiseToolchain:
                 if len(isolation.profiles) != len(set(isolation.profiles)):
                     msg = "native isolation profiles must be declared once"
                     raise ValueError(msg)
-
-    class BeadsEndpointSpec(FlextInfraModelsMiseToolchainBase.SchemaRecord):
-        """Static network endpoint projected into Beads configuration."""
-
-        host: Annotated[t.NonEmptyStr, m.Field(description="Beads server host")]
-        port: Annotated[
-            int,
-            m.Field(
-                ge=1,
-                le=65535,
-                description="Beads server TCP port declared by deployment",
-            ),
-        ]
 
 
 __all__: list[str] = ["FlextInfraModelsMiseToolchain"]

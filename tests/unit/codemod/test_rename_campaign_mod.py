@@ -45,9 +45,6 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures(
-        "codemod_rule_plan_runtime"
-    )
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(
@@ -401,9 +398,9 @@ class TestsFlextInfraRenameCampaignMod:
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "selector", ["csv:campaign", "csv:unknown"]
+        "selector", ["csv:unknown"]
     )
-    def test_public_selected_rule_rejects_ambiguous_and_unknown_owners(
+    def test_public_selected_rule_rejects_unknown_owners(
         self,
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -411,23 +408,10 @@ class TestsFlextInfraRenameCampaignMod:
     ) -> None:
         """All declared domains participate before any selected owner executes."""
         self._declare(mod_workspace / "config")
-        u.Tests.declare_rules(
-            mod_workspace,
-            {
-                "campaign-collision": (
-                    "id: csv:campaign\nlanguage: Python\nseverity: warning\n"
-                    "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                ),
-            },
-        )
         sample = mod_workspace / "sample.py"
         source = "marker = dict()\n"
         tm.ok(u.Cli.atomic_write_text_file(sample, source))
-        expected = (
-            f"ambiguous refactor mod rule selector {selector}"
-            if selector == "csv:campaign"
-            else f"unknown refactor mod rule selector: {selector}"
-        )
+        expected = f"unknown refactor mod rule selector: {selector}"
         tm.fail(
             infra.prepare_mod(
                 m.Infra.ModCommand(repository_root=mod_workspace, rule_id=selector),
@@ -451,7 +435,7 @@ class TestsFlextInfraRenameCampaignMod:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
-        ["callback-catalogue", "csv-driver", "text-catalogue", "ast-rule"],
+        ["callback-catalogue", "csv-driver", "text-catalogue"],
     )
     def test_selected_mod_refuses_input_changes_while_waiting(
         self, mod_workspace: Path, changed: str
@@ -462,7 +446,6 @@ class TestsFlextInfraRenameCampaignMod:
         guide = mod_workspace / "guide.md"
         original = "A campaign_token paragraph.\n"
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
-        suffix = "\n"
         match changed:
             case "callback-catalogue":
                 selector = "callback:facade-components"
@@ -476,23 +459,6 @@ class TestsFlextInfraRenameCampaignMod:
             case "csv-driver":
                 selector = "csv:campaign"
                 target = config_dir / "renames.csv"
-            case "ast-rule":
-                selector = "waiting-ast-rule"
-                u.Tests.declare_rules(
-                    mod_workspace,
-                    {
-                        selector: (
-                            f"id: {selector}\nlanguage: Python\nseverity: warning\n"
-                            "rule:\n  pattern: marker = dict()\nfix: marker = {}\n"
-                        ),
-                    },
-                )
-                target = (
-                    (mod_workspace / c.Infra.CODEMOD_CONFIG_RELPATH).parent
-                    / c.Cli.RULES_DIR_NAME
-                    / f"{selector}.yml"
-                )
-                suffix = "message: changed after selection\n"
             case _:
                 selector = "waiting-text-selection"
                 target = mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH
@@ -507,7 +473,7 @@ class TestsFlextInfraRenameCampaignMod:
         progress = FlextInfraCliModProgress()
         prepared = tm.ok(infra.prepare_mod(request, progress))
         target.write_text(
-            target.read_text(encoding=c.DEFAULT_ENCODING) + suffix,
+            target.read_text(encoding=c.DEFAULT_ENCODING) + "\n",
             encoding=c.DEFAULT_ENCODING,
         )
         tm.fail(infra.mod(request, progress, prepared=prepared), has=str(target))

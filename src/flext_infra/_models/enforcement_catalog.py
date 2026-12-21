@@ -32,8 +32,8 @@ class FlextInfraModelsEnforcementCatalog:
             t.NonEmptyStr,
             m.Field(
                 description=(
-                    "Claiming declaration inside the engine: ast-grep rule id, "
-                    "Ruff rule name, gate id or codegen template destination"
+                    "Claiming declaration inside the engine: Ruff rule name, "
+                    "gate id or codegen template destination"
                 ),
             ),
         ]

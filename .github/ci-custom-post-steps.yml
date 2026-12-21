@@ -16,7 +16,7 @@
             tests/unit/codegen/mise_lock_publish_tests.py::TestsFlextInfraMiseLockPublish::test_publication_honors_git_boolean_without_touching_excluded_lock
             tests/unit/codegen/test_codegen_make_environment.py::TestsFlextInfraCodegenMakeEnvironment::test_derived_workspace_paths_ignore_foreign_redirection
             tests/unit/codegen/test_codegen_make_member_runtime.py::TestsFlextInfraCodegenMakeMemberRuntime::test_ambiguous_attachment_rejects_the_runtime
-            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nonexecuting_modes_leave_provisioning_untouched
+            tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraMakePreview::test_nonexecuting_modes_leave_provisioning_untouched
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_waits_for_the_host_provision_lock
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_nested_provisioning_runs_inside_the_held_lock
             tests/unit/codegen/test_codegen_make_upgrade.py::TestsFlextInfraCodegenMakeUpgrade::test_provisioning_without_flock_fails_before_effects
@@ -80,8 +80,6 @@
             tests/unit/workspace/test_environment_provenance.py::TestsFlextInfraWorkspaceEnvironmentProvenance::test_toolchain_identity_excludes_editable_checkout_paths
             tests/unit/validate/pytest_runner_coverage_tests.py
             tests/unit/validate/pytest_worker_ceiling_tests.py::TestsFlextInfraPytestWorkerCeiling::test_project_budget_respects_declared_and_machine_capacity
-            tests/unit/codemod/test_scan_artifact_store.py
-            tests/unit/codemod/test_mod_evidence_inputs.py::TestsFlextInfraModEvidenceInputs::test_publication_removes_only_stale_unreferenced_artifacts
             tests/unit/codemod/test_engine_parity.py
             tests/unit/check/enforcement_catalog_gate_tests.py::TestsFlextInfraEnforcementCatalogGate::test_packaged_owners_derive_a_valid_catalog
         run: |
@@ -103,14 +101,9 @@
           set -- "$@" src/flext_infra/templates/project/base/.github/workflows/ci.yml.j2
           set -- "$@" src/flext_infra/workspace/environment_provenance.py uv.lock
           set -- "$@" src/flext_infra/_constants/refactor.py src/flext_infra/_utilities/refactor.py
-          set -- "$@" src/flext_infra/codemod/_gates src/flext_infra/codemod/batch_gates.py
           set -- "$@" tests/fixtures/infra.py
-          set -- "$@" src/flext_infra/config/rules/ast-grep/rules/rewire-mro-membership-to-issubclass.yml
-          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/rewire-mro-membership-to-issubclass-test.yml
-          set -- "$@" src/flext_infra/config/rules/ast-grep/tests/__snapshots__/rewire-mro-membership-to-issubclass-snapshot.yml
           set -- "$@" config/rules/rope/contracts.yaml src/flext_infra/_constants/check.py
-          set -- "$@" src/flext_infra/_utilities/_codemod/rules.py src/flext_infra/_utilities/_codemod/native_cascade.py
-          set -- "$@" src/flext_infra/codemod/batch_apply.py src/flext_infra/codemod/_gates/findings.py
+          set -- "$@" src/flext_infra/codemod/batch_apply.py
           set -- "$@" tests/fixtures/mro-membership
           for node in $PYTEST_CONTRACTS; do set -- "$@" "${node%%::*}"; done
           if git diff --quiet "$PR_BASE" HEAD -- "$@"; then

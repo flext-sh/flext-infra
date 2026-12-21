@@ -310,7 +310,10 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 )
                 return reused, (*changes, *literal_changes)
 
-            with FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context():
+            with (
+                FlextInfraUtilitiesRopeRuntimeRefactors.semantic_matching_context(),
+                cls.literal_pattern_context(),
+            ):
                 return cls._semantic_edits(cls._editable_sources(sources), rewrite)
 
     @classmethod
@@ -446,17 +449,22 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"literal return has ambiguous public constant owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type, returns in returns_by_type.items():
-            for literal, reference in cls._literal_constant_patterns(
-                project, public, literal_type=literal_type
-            ):
-                if cls._constant_derives_from(project, public[reference], "enum.Enum"):
+            # The typed returns are already matched once; each publication is
+            # looked up by its literal value instead of rescanning the whole
+            # module per catalog constant (modules x constants scans).
+            candidates = cls._literal_candidates(
+                cls._pass_literal_constant_patterns(
+                    project, public, literal_type=literal_type, frozen=False
+                )
+            )
+            for start, end in returns:
+                value = cls._returned_scalar(module.source_code[start:end])
+                if value is None:
                     continue
-                for start, end in refactors.semantic_regions(
-                    module, f"return {literal}", arguments={}
-                ):
-                    if (start, end) not in returns:
-                        continue
-                    if (
+                for literal, reference in candidates.get(value, ()):
+                    if cls._constant_derives_from(
+                        project, public[reference], "enum.Enum"
+                    ) or (
                         runtime.scope_at(module, start).get_kind()
                         != c.Infra.RopeScopeKind.FUNCTION
                     ):
@@ -469,6 +477,47 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                             matched, region, reference, scope, path
                         )
         return matched
+
+    @staticmethod
+    def _literal_candidates(
+        patterns: Sequence[tuple[str, str]],
+    ) -> Mapping[tuple[type[str | int], str | int], Sequence[tuple[str, str]]]:
+        """Index elected scalar literal publications by their typed value.
+
+        Returns:
+            Literal source and public reference grouped by (type, value).
+
+        """
+        candidates: dict[tuple[type[str | int], str | int], list[tuple[str, str]]] = {}
+        for literal, reference in patterns:
+            elected = ast.literal_eval(literal)
+            if isinstance(elected, bool) or not isinstance(elected, (str, int)):
+                continue
+            candidates.setdefault((type(elected), elected), []).append(
+                (literal, reference)
+            )
+        return candidates
+
+    @staticmethod
+    def _returned_scalar(
+        statement_source: str,
+    ) -> tuple[type[str | int], str | int] | None:
+        """Read the typed scalar of one matched ``return`` statement.
+
+        Returns:
+            The (type, value) key of a str or int constant, else ``None``.
+
+        """
+        statement = ast.parse(statement_source.strip()).body[0]
+        if not (
+            isinstance(statement, ast.Return)
+            and isinstance(statement.value, ast.Constant)
+        ):
+            return None
+        value = statement.value.value
+        if isinstance(value, bool) or not isinstance(value, (str, int)):
+            return None
+        return type(value), value
 
     @staticmethod
     def _admit_literal_facade(
@@ -545,7 +594,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"frozenset predicate has ambiguous public owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         for literal_type in ("__builtin__.str", "__builtin__.int"):
-            for expression, reference in cls._literal_constant_patterns(
+            for expression, reference in cls._pass_literal_constant_patterns(
                 project, public, literal_type=literal_type, frozen=True
             ):
                 if cls._constant_derives_from(project, public[reference], "enum.Enum"):
@@ -594,7 +643,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         scope = f"literal annotation has ambiguous enum owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
         statements = FlextInfraUtilitiesRopeStructure.logical_statements(source)
-        for literal, reference in cls._literal_constant_patterns(project, public):
+        for literal, reference in cls._pass_literal_constant_patterns(
+            project, public, literal_type=c.Infra.ROPE_BUILTIN_STR_TYPE, frozen=False
+        ):
             if not cls._constant_derives_from(
                 project, public[reference], "enum.StrEnum"
             ):
@@ -1032,7 +1083,11 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
             message = "constant consumer module has no source resource"
             raise ValueError(message)
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, name, binding, imports=False, in_hierarchy=False
+            project,
+            name,
+            binding,
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):

@@ -302,7 +302,24 @@ class FlextInfraUtilitiesImportLawRoutes(
         module, name = imported
         root = state.scope.project_root
         planned = cls.import_lazy_exports(root, module, sources=sources)
-        if planned is None or name in planned:
+        # A package that declares the name itself publishes it through its
+        # generated initializer: the declared destination precedes the stale
+        # initializer projection.
+        if (
+            planned is None
+            or name in planned
+            or (
+                state.source_project is not None
+                and cls.lazy_source(
+                    state.scope,
+                    module,
+                    name,
+                    source_project=state.source_project,
+                    sources=sources,
+                )
+                == module
+            )
+        ):
             return None
         provider = (cls.import_lazy_exports(root, module) or {}).get(name)
         if provider is None:

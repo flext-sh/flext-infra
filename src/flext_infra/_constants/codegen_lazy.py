@@ -12,6 +12,8 @@ from enum import IntEnum, StrEnum, unique
 from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
+from flext_infra._constants import FlextInfraConstantsBase
+
 if TYPE_CHECKING:
     from flext_infra import t
 
@@ -98,7 +100,16 @@ class FlextInfraConstantsCodegenLazy:
         # Ruff runs with NO --select override: the project's pyproject.toml
         # (select=ALL + narrow whitelist + preview) is the ONLY rule policy.
         ("ruff", ("ruff", "check", "{file}", "--no-fix")),
-        ("pyrefly", ("pyrefly", "check", "{file}")),
+        (
+            "pyrefly",
+            (
+                "pyrefly",
+                "check",
+                FlextInfraConstantsBase.PYREFLY_THREADS_FLAG,
+                str(FlextInfraConstantsBase.PYREFLY_SINGLE_FILE_THREADS),
+                "{file}",
+            ),
+        ),
     )
     "Lint tool names and their CLI command templates for validation."
     LOCAL_INFERRED_SEGMENTS: ClassVar[frozenset[str]] = frozenset({

@@ -841,7 +841,6 @@ class TestsFlextInfraCodegenPyprojectConform(TestsFlextInfraPyprojectConformSupp
                 "make_profile": workspace.repository.role,
                 "canonical_project_name": workspace.repository.distribution,
                 "ci_enabled": False,
-                "gascity_enabled": False,
             }),
             workspace=workspace,
             codegen=config.Infra.codegen,

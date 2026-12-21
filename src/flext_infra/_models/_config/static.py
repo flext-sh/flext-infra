@@ -59,10 +59,6 @@ class FlextInfraModelsConfigStatic:
                 ),
             ),
         ]
-        admission_wait_seconds: Annotated[
-            t.PositiveInt,
-            m.Field(description="Wait of a queued gate before it fails typed"),
-        ]
         load_source: Annotated[
             t.NonEmptyStr,
             m.Field(
@@ -136,13 +132,11 @@ class FlextInfraModelsConfigStatic:
         ]
         mod_full: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(description="Window of make mod without LAWS or RULES"),
+            m.Field(description="Window of make mod without RULES"),
         ]
         mod_selection: Annotated[
             FlextInfraModelsConfigStatic.GateRepeatWindow,
-            m.Field(
-                description="Window of make mod repeating one LAWS/RULES selection"
-            ),
+            m.Field(description="Window of make mod repeating one RULES selection"),
         ]
 
     class ModEvidenceSpec(FlextInfraModelsConfigContract.ConfigContract):
@@ -164,10 +158,6 @@ class FlextInfraModelsConfigStatic:
         capacity: Annotated[
             t.PositiveInt,
             m.Field(description="Concurrent commit-hook gates admitted on the host"),
-        ]
-        admission_wait_seconds: Annotated[
-            t.PositiveInt,
-            m.Field(description="Wait of a queued commit-hook gate before it fails"),
         ]
 
     class GateAdmissionSpec(FlextInfraModelsConfigContract.ConfigContract):

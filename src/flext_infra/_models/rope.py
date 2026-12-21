@@ -315,8 +315,12 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             t.NonEmptyStr,
             m.Field(description="Qualified module name under inventory"),
         ]
+        # Why: the elected provider is the native Rope module, already proved by
+        # RopeRuntimeTypes.source_module at the boundary. The Protocol carries a
+        # pycore member the native object does not declare, so nominal validation
+        # would reject the object the runtime just admitted.
         provider: Annotated[
-            t.Port[p.Infra.RopeSourceModule],
+            t.Port[p.Infra.RopePyModule],
             m.Field(description="Native provider elected for the captured source"),
         ]
         package: Annotated[
@@ -623,6 +627,24 @@ class FlextInfraModelsRope(FlextInfraModelsCodegenLazyInit):
             t.Port[p.Infra.RopeWorkspaceDsl],
             m.Field(description="Shared rope workspace/session owning the resource"),
         ]
+
+    class RopeOccurrenceOptions(m.ContractModel):
+        """Occurrence search policy shared by the native Rope query owners."""
+
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Search the definition's class hierarchy too.",
+            ),
+        ] = False
+        unsure: Annotated[
+            bool,
+            m.Field(
+                default=False,
+                description="Include the occurrences Rope reports as unsure.",
+            ),
+        ] = False
 
     class RopeWorkspaceSession(m.ContractModel):
         """Public Rope workspace snapshot used by the service DSL."""

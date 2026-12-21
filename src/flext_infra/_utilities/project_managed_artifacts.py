@@ -17,7 +17,10 @@ from flext_cli import u
 from flext_core import FlextStrictYamlConfigSource
 
 from flext_infra import FlextInfraConfig, c, config, m, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesNativeTooling
+from flext_infra._utilities import (
+    FlextInfraUtilitiesNativeTooling,
+    FlextInfraUtilitiesWorkspaceManifest,
+)
 from flext_infra._utilities._project import FlextInfraUtilitiesProjectDiscoveryShape
 
 
@@ -276,16 +279,15 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
         )
         if detected.failure:
             return result_type.from_failure(detected)
-        try:
-            loaded = u.Cli.config_decode(
-                u.json_mapping_adapter().validate_python(repository),
-                m.Infra.RepositoryDeltaSpec,
-            )
-        except m.ValidationError as exc:
-            return result_type.fail(str(exc))
+        loaded = FlextInfraUtilitiesWorkspaceManifest.decode_repository_declaration(
+            repository,
+            f"{repository_root} repository declaration",
+        )
+        if loaded.failure:
+            return result_type.from_failure(loaded)
         return result_type.ok(
             m.Infra.RepositoryDeclarationInputs(
-                spec=loaded,
+                spec=m.Infra.RepositoryDeltaSpec.model_validate(loaded.value),
                 kind=detected.value,
                 sources=document.value.sources,
             ),
@@ -643,19 +645,6 @@ class FlextInfraUtilitiesProjectManagedArtifacts(FlextInfraUtilitiesNativeToolin
                 if projected is not None
                 else dict(payload)
             )
-            # A command is one ordered invocation, not an additive rule list.
-            beads_path = ("Infra", "codegen", "toolchain", "beads")
-            declared_beads = u.Cli.json_walk_path(values, beads_path)
-            if isinstance(declared_beads, Mapping) and (
-                "ownership_command_prefix" in declared_beads
-            ):
-                retained_beads: t.JsonValue = merged
-                for namespace in beads_path:
-                    if not isinstance(retained_beads, dict):
-                        break
-                    retained_beads = retained_beads.get(namespace)
-                if isinstance(retained_beads, dict):
-                    retained_beads.pop("ownership_command_prefix", None)
             # ADR-032: a tracked project layer never disables or bypasses the
             # host load gate; only the packaged SSOT and an untracked local
             # layer declare it (operator decision 2026-11-19, flext-lgbai).

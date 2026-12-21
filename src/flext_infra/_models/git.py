@@ -493,6 +493,15 @@ class FlextInfraModelsGit(
             Sequence[t.NonEmptyStr],
             m.Field(description="Relative paths to restore; empty restores all"),
         ] = ()
+        staged: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Reset the index and the worktree to HEAD instead of "
+                    "restoring the worktree from the index"
+                )
+            ),
+        ] = False
 
 
 __all__: list[str] = ["FlextInfraModelsGit"]

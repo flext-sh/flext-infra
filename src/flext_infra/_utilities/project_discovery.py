@@ -224,7 +224,7 @@ class FlextInfraUtilitiesProjectDiscovery(
         )
 
     @classmethod
-    def ast_grep_scan_targets(
+    def governed_scan_targets(
         cls,
         repository_root: Path,
         *,
@@ -619,8 +619,34 @@ class FlextInfraUtilitiesProjectDiscovery(
         if not parts or not cls.root_namespace(
             project_root, parts[0], source_project=source_project
         ):
-            return ""
+            return cls._declared_source_package(package_dir, source_project)
         return ".".join(parts[1:] if parts[0] == c.Infra.DEFAULT_SRC_DIR else parts)
+
+    @staticmethod
+    def _declared_source_package(
+        package_dir: Path,
+        source_project: p.Infra.RopeProject | None,
+    ) -> str:
+        """Name a directory under one of the project's declared source roots.
+
+        Returns:
+            The package path below the nearest declared source root, or "".
+
+        """
+        if source_project is None:
+            return ""
+        roots = tuple(
+            Path(folder.real_path)
+            for folder in (
+                *source_project.get_source_folders(),
+                *source_project.get_python_path_folders(),
+            )
+        )
+        matches = tuple(root for root in roots if package_dir.is_relative_to(root))
+        if not matches:
+            return ""
+        owner = max(matches, key=lambda path: len(path.parts))
+        return ".".join(package_dir.relative_to(owner).parts)
 
     @classmethod
     def discover_python_files(
@@ -981,30 +1007,6 @@ class FlextInfraUtilitiesProjectDiscovery(
             and member.codegen is not c.Infra.CodegenKind.NONE
             and not member.read_only
         )
-
-    @classmethod
-    def runtime_environment_dir(
-        cls,
-        project_root: Path,
-        *,
-        runtime_root: Path | None = None,
-    ) -> Path:
-        """Resolve the checkout's Python environment.
-
-        A declared ``runtime_root`` (the generated Makefile's ``RUNTIME_ROOT``)
-        owns the environment. Undeclared, the owner derives it: a subproject
-        checked out inside a workspace uses the workspace environment; a
-        standalone checkout or a linked Git worktree owns its own physical
-        environment inside the checkout, exactly as the generated Makefile and
-        ``.envrc`` resolve it. No environment is shared between checkouts.
-
-        Returns:
-            The resulting ``Path``.
-
-        """
-        if runtime_root is None:
-            runtime_root = cls.runtime_owner_root(project_root).unwrap()
-        return runtime_root.resolve() / c.Infra.ENVIRONMENT_DIRECTORY
 
     @classmethod
     def runtime_python(

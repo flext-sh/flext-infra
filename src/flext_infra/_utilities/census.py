@@ -137,24 +137,37 @@ class FlextInfraUtilitiesRefactorCensus:
             The sole operation under test, or an empty name for a mixed case.
 
         """
-        if (
-            not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            or not node.name.startswith("test_")
-            or any(
-                not isinstance(item, ast.Name) or item.id != "staticmethod"
-                for item in node.decorator_list
-            )
-        ):
+        test = FlextInfraUtilitiesRefactorCensus._static_test(node)
+        if test is None:
             return ""
-        body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+        body = test.body[1:] if ast.get_docstring(test) is not None else test.body
         if not body:
             return ""
         if len(body) > 1:
             return FlextInfraUtilitiesRefactorCensus._assigned_test_target(body)
-        statement = body[0]
+        return FlextInfraUtilitiesRefactorCensus._direct_test_target(body[0])
+
+    @staticmethod
+    def _direct_test_target(statement: ast.stmt) -> str:
+        """Inspect a single test expression.
+
+        Returns:
+            The operation under test, or an empty name for ambiguous expressions.
+
+        """
         if not isinstance(statement, (ast.Assert, ast.Expr)):
             return ""
         value = statement.test if isinstance(statement, ast.Assert) else statement.value
+        return FlextInfraUtilitiesRefactorCensus._observed_target(value)
+
+    @staticmethod
+    def _observed_target(value: ast.expr) -> str:
+        """Unwrap awaits, negation and constant comparisons to their subject call.
+
+        Returns:
+            The name of the innermost observed call, or an empty name.
+
+        """
         while True:
             match value:
                 case ast.Await(value=inner) | ast.UnaryOp(op=ast.Not(), operand=inner):
@@ -167,9 +180,40 @@ class FlextInfraUtilitiesRefactorCensus:
                     break
         if not isinstance(value, ast.Call):
             return ""
-        if isinstance(value.func, ast.Name):
-            return value.func.id
-        return value.func.attr if isinstance(value.func, ast.Attribute) else ""
+        return FlextInfraUtilitiesRefactorCensus._call_name(value)
+
+    @staticmethod
+    def _static_test(
+        node: ast.stmt,
+    ) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+        """The node as a static test function, or None for any other statement.
+
+        Returns:
+            The node narrowed to a static ``test_`` function, or None.
+
+        """
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name.startswith("test_")
+            and all(
+                isinstance(item, ast.Name) and item.id == "staticmethod"
+                for item in node.decorator_list
+            )
+        ):
+            return node
+        return None
+
+    @staticmethod
+    def _call_name(call: ast.Call) -> str:
+        """The called name of a call expression, when it is a bare or dotted name.
+
+        Returns:
+            The function name, or the empty name for any other callee.
+
+        """
+        if isinstance(call.func, ast.Name):
+            return call.func.id
+        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
 
     @staticmethod
     def _assigned_test_target(body: list[ast.stmt]) -> str:
@@ -188,7 +232,9 @@ class FlextInfraUtilitiesRefactorCensus:
         if not isinstance(result, ast.Assign) or len(result.targets) != 1:
             return ""
         target = result.targets[0]
-        call = result.value.value if isinstance(result.value, ast.Await) else result.value
+        call = (
+            result.value.value if isinstance(result.value, ast.Await) else result.value
+        )
         if not isinstance(target, ast.Name) or not isinstance(call, ast.Call):
             return ""
         if not all(
@@ -196,9 +242,7 @@ class FlextInfraUtilitiesRefactorCensus:
             for item in body[index:]
         ):
             return ""
-        if isinstance(call.func, ast.Name):
-            return call.func.id
-        return call.func.attr if isinstance(call.func, ast.Attribute) else ""
+        return FlextInfraUtilitiesRefactorCensus._call_name(call)
 
     @staticmethod
     def _checks_result(statement: ast.stmt, name: str) -> bool:
@@ -212,14 +256,7 @@ class FlextInfraUtilitiesRefactorCensus:
             expression = statement.test
         elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
             call = statement.value
-            if (
-                not isinstance(call.func, ast.Attribute)
-                or not isinstance(call.func.value, ast.Name)
-                or call.func.value.id != "tm"
-                or call.func.attr not in {"ok", "fail", "that"}
-                or len(call.args) != 1
-                or any(not isinstance(item.value, ast.Constant) for item in call.keywords)
-            ):
+            if not FlextInfraUtilitiesRefactorCensus._matcher_call(call):
                 return False
             expression = call.args[0]
         else:
@@ -228,6 +265,26 @@ class FlextInfraUtilitiesRefactorCensus:
         return not any(isinstance(item, ast.Call) for item in nodes) and {
             item.id for item in nodes if isinstance(item, ast.Name)
         } == {name}
+
+    @staticmethod
+    def _matcher_call(call: ast.Call) -> bool:
+        """Whether the call is a one-argument ``tm`` matcher with literal keywords.
+
+        Returns:
+            True for ``tm.ok``, ``tm.fail`` or ``tm.that`` taking one argument.
+
+        """
+        method = call.func
+        if not isinstance(method, ast.Attribute) or not isinstance(
+            method.value, ast.Name
+        ):
+            return False
+        return (
+            method.value.id == "tm"
+            and method.attr in {"ok", "fail", "that"}
+            and len(call.args) == 1
+            and all(isinstance(item.value, ast.Constant) for item in call.keywords)
+        )
 
     @staticmethod
     def _supporting_reference_ranges(

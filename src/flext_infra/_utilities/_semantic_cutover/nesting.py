@@ -26,6 +26,9 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
 )
+from flext_infra._utilities._promoted.workspace import (
+    FlextInfraUtilitiesPromotedWorkspace,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -412,9 +415,42 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         target = runtime.expression_name(module.get_scope(), ast.unparse(call.func))
         if target is None:
             return False
-        holder, _line = target.get_definition_location()
-        return holder is module and FlextInfraUtilitiesRopeRuntimeTypes.py_function(
-            target.get_object()
+        holder, line = target.get_definition_location()
+        return (
+            FlextInfraUtilitiesRopeRuntimeTypes.py_function(target.get_object())
+            if holder is module
+            else cls._promoted_entrypoint(project, holder, line)
+        )
+
+    @staticmethod
+    def _promoted_entrypoint(
+        project: p.Infra.RopeProject,
+        holder: p.Infra.RopeParsedModule | None,
+        line: int | None,
+    ) -> bool:
+        """Admit the guard that runs the promoted command entrypoint.
+
+        Returns:
+            Whether the guard target is defined where the canonical promoted
+            entrypoint is defined.
+
+        """
+        entrypoint = FlextInfraUtilitiesPromotedWorkspace.promoted_main
+        owner = project.find_module(entrypoint.__module__)
+        if owner is None:
+            return False
+        owner_class, member = entrypoint.__qualname__.split(".")
+        canonical = (
+            project
+            .get_pymodule(owner)
+            .get_attribute(owner_class)
+            .get_object()
+            .get_attribute(member)
+        )
+        resource = None if holder is None else holder.get_resource()
+        return resource is not None and (owner.real_path, line) == (
+            resource.real_path,
+            canonical.get_definition_location()[1],
         )
 
     @staticmethod
@@ -1041,8 +1077,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             raise ValueError(msg)
         return expected
 
-    @staticmethod
+    @classmethod
     def _test_content_rewrites(
+        cls,
         changes: p.Infra.RopeChangeSet,
         working: Mapping[Path, str],
     ) -> MutableMapping[Path, list[p.Infra.SourceRewrite]]:
@@ -1059,12 +1096,66 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=working[consumer], b=change.new_contents, autojunk=False
-                ).get_opcodes()
+                for kind, begin, end, first, last in (
+                    cls._refined_opcodes(working[consumer], change.new_contents)
+                )
                 if kind != "equal"
             ]
         return rewrites
+
+    @staticmethod
+    def _refined_opcodes(
+        original: str, updated: str
+    ) -> list[tuple[str, int, int, int, int]]:
+        """Return exact character opcodes refined inside the changed line blocks.
+
+        A character-level diff of whole modules is quadratic on long equal
+        runs. Equal lines are identical text, so the line-level opcodes bound
+        the only regions that can differ; the exact character opcodes are
+        computed inside each changed block and offset back to the module.
+
+        Returns:
+            The ordered ``(kind, begin, end, first, last)`` character opcodes.
+
+        """
+        original_lines = original.splitlines(keepends=True)
+        updated_lines = updated.splitlines(keepends=True)
+        original_offsets = [0]
+        for line in original_lines:
+            original_offsets.append(original_offsets[-1] + len(line))
+        updated_offsets = [0]
+        for line in updated_lines:
+            updated_offsets.append(updated_offsets[-1] + len(line))
+        opcodes: list[tuple[str, int, int, int, int]] = []
+        for kind, begin, end, first, last in SequenceMatcher(
+            a=original_lines, b=updated_lines, autojunk=False
+        ).get_opcodes():
+            if kind == "equal":
+                opcodes.append((
+                    kind,
+                    original_offsets[begin],
+                    original_offsets[end],
+                    updated_offsets[first],
+                    updated_offsets[last],
+                ))
+                continue
+            block_original = original[original_offsets[begin] : original_offsets[end]]
+            block_updated = updated[updated_offsets[first] : updated_offsets[last]]
+            opcodes.extend(
+                (
+                    inner_kind,
+                    original_offsets[begin] + inner_begin,
+                    original_offsets[begin] + inner_end,
+                    updated_offsets[first] + inner_first,
+                    updated_offsets[first] + inner_last,
+                )
+                for inner_kind, inner_begin, inner_end, inner_first, inner_last in (
+                    SequenceMatcher(
+                        a=block_original, b=block_updated, autojunk=False
+                    ).get_opcodes()
+                )
+            )
+        return opcodes
 
     @classmethod
     def _rename_test_class(
@@ -1118,7 +1209,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 project, scope, (declaration.name, expected, replacement), rewrites
             )
             exports = cls._test_export_rename_edits(
-                project, resource, offset, replacement, working
+                project, resource, offset, replacement, scope
             )
             for consumer, edits in exports.items():
                 rewrites.setdefault(consumer, []).extend(edits)
@@ -1337,11 +1428,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 m.Infra.SourceRewrite(
                     start=begin, end=end, text=change.new_contents[first:last]
                 )
-                for kind, begin, end, first, last in SequenceMatcher(
-                    a=source,
-                    b=change.new_contents,
-                    autojunk=False,
-                ).get_opcodes()
+                for kind, begin, end, first, last in (
+                    cls._refined_opcodes(source, change.new_contents)
+                )
                 if kind != "equal"
                 and any(start <= begin <= end <= stop for start, stop in regions)
             )
@@ -1868,7 +1957,6 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             child_name,
             binding,
             imports=True,
-            in_hierarchy=False,
         )
         collected: list[tuple[Path, p.Infra.SourceRewrite]] = []
         for consumer, _consumer_source in cls._editable_sources(cutover.sources):

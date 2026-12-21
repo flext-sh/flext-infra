@@ -12,13 +12,15 @@ This is an evidence report, not a task tracker. The canonical tracker is bead
 `flext-y9dqj` (P0 security lane under epic `flext-1engx`).
 
 SonarCloud must classify the repository's native rule-test corpus as tests. The
-ast-grep owner declares its test directory in
-`src/flext_infra/config/rules/ast-grep/sgconfig.yml`; the repository's
-`Infra.codegen.sonarcloud.additional_test_directories` declares that same corpus
-to the SonarCloud projection. The template keeps the existing Python test scope
+repository's `Infra.codegen.sonarcloud.additional_test_directories` declares the extra
+corpus to the SonarCloud projection. The template keeps the existing Python test scope
 and includes the additional directories as tests. SonarCloud automatically
 removes test-inclusion matches from the main-source scope; the source exclusions,
 quality profile, quality gate and new-code baseline stay unchanged.
+
+The ast-grep owner that declared the test directory (`sgconfig.yml`, rule tests and
+snapshots) was removed by the ast-grep retirement; the finding below is historical
+evidence for a file that no longer exists.
 
 At revision `fc259eeea104c8bab8cc54382e3aa909dbf23549`, the SonarCloud component API
 classified `test-secret-literal-bind-snapshot.yml` as `FIL`, while the native

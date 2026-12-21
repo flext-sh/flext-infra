@@ -91,20 +91,20 @@ class TestsFlextInfraDerivationCache:
         documents = tmp_path / "stage"
         tool = tmp_path / "scanner"
         tm.ok(u.Cli.ensure_dir(documents))
-        tm.ok(u.Cli.atomic_write_text_file(documents / "sgconfig.yml", "a: 1\n"))
+        tm.ok(u.Cli.atomic_write_text_file(documents / "config.yml", "a: 1\n"))
         tm.ok(u.Cli.atomic_write_text_file(tool, "release-a"))
         key = u.Infra.derivation_cache_key((tool,), documents)
         tm.that(u.Infra.derivation_cache_key((tool,), documents), eq=key)
         tm.ok(u.Cli.atomic_write_text_file(tool, "release-b"))
         retooled = u.Infra.derivation_cache_key((tool,), documents)
         tm.that(retooled, ne=key)
-        tm.ok(u.Cli.atomic_write_text_file(documents / "sgconfig.yml", "a: 2\n"))
+        tm.ok(u.Cli.atomic_write_text_file(documents / "config.yml", "a: 2\n"))
         tm.that(u.Infra.derivation_cache_key((tool,), documents), ne=retooled)
 
     @staticmethod
     def test_store_then_unreadable_entry_is_a_miss() -> None:
         """A stored entry is served; an undecodable one is a miss."""
-        cache = c.Infra.DerivationCache.NATIVE_SCAN
+        cache = c.Infra.DerivationCache.PROTOCOL_PROJECTION
         suffix = c.Infra.DERIVATION_CACHE_RECORDS_SUFFIX
         key = "derivation-cache-owner-probe"
         stored = tm.ok(u.Infra.derivation_cache_store(cache, key, suffix, "{}\n"))

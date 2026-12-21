@@ -38,8 +38,8 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesWorkspaceSnapshot,
 )
 from flext_infra._utilities._codemod import (
-    FlextInfraUtilitiesCodemodNative,
     FlextInfraUtilitiesCodemodNativePackage,
+    FlextInfraUtilitiesCodemodRulesDistributions,
 )
 from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
@@ -1567,8 +1567,14 @@ class FlextInfraUtilitiesFacadeComponents:
                 deferred_holders.add(reference.attributes)
             else:
                 proven.append((reference,))
+        # One resolver serves every group: its captured sources are fixed, so
+        # each memoized ancestry answers the following groups.
         return result_type.create_from_callable(
-            lambda: tuple(resolver_factory().class_order(group) for group in proven)
+            lambda: tuple(
+                resolver.class_order(group)
+                for resolver in (resolver_factory(),)
+                for group in proven
+            )
         )
 
     @staticmethod
@@ -3678,99 +3684,6 @@ class FlextInfraUtilitiesFacadeComponents:
             raise TypeError(message)
         return module
 
-    @staticmethod
-    def _call_witness(
-        rewrite: p.Infra.SourceRewrite,
-        original: str,
-        module: p.Infra.RopePyModule,
-    ) -> t.JsonDict:
-        """Translate Python UTF-8 byte columns to ast-grep character ranges.
-
-        Returns:
-            The exact source-text and character-range witness for this call.
-
-        """
-        first = module.lines.get_line_number(rewrite.start)
-        last = module.lines.get_line_number(rewrite.end)
-        return {
-            "regex": f"^{re.escape(original)}$",
-            "range": {
-                "start": {
-                    "line": first - 1,
-                    "column": rewrite.start - module.lines.get_line_start(first),
-                },
-                "end": {
-                    "line": last - 1,
-                    "column": rewrite.end - module.lines.get_line_start(last),
-                },
-            },
-        }
-
-    @classmethod
-    def _component_rule(
-        cls,
-        rule_id: str,
-        relative: str,
-        namespace: str,
-        calls: Sequence[tuple[p.Infra.SourceRewrite, str, str]],
-        module: p.Infra.RopePyModule,
-    ) -> t.JsonMapping:
-        """Group native callable-load witnesses by file and public namespace.
-
-        Returns:
-            One declarative rule for the identity-proven loads and replacements.
-
-        Raises:
-            ValueError: If a source spelling has competing facade destinations.
-
-        """
-        witnesses: list[t.JsonValue] = []
-        replacements: dict[str, str] = {}
-        for node, original, destination in calls:
-            witnesses.append(cls._call_witness(node, original, module))
-            if original in replacements and replacements[original] != destination:
-                message = (
-                    "component spelling has competing namespace destinations: "
-                    f"{relative}:{original}"
-                )
-                raise ValueError(message)
-            replacements[original] = destination
-        rewriters: list[t.JsonValue] = [
-            {
-                "id": f"to-{index}",
-                "rule": {"regex": f"^{re.escape(original)}$"},
-                "fix": destination,
-            }
-            for index, (original, destination) in enumerate(
-                sorted(replacements.items())
-            )
-        ]
-        return {
-            "id": rule_id,
-            "language": c.Infra.CODEMOD_PYTHON_LANGUAGE,
-            "severity": "error",
-            "files": [f"**/{relative}"],
-            "rule": {
-                "kind": "attribute",
-                "pattern": "$REF",
-                "any": witnesses,
-            },
-            "rewriters": rewriters,
-            "transform": {
-                "RELOCATED": {
-                    "rewrite": {
-                        "source": "$REF",
-                        "rewriters": [f"to-{index}" for index in range(len(rewriters))],
-                    }
-                }
-            },
-            "fix": "$RELOCATED",
-            "message": (
-                "Access the component method through its composed public "
-                f"facade `{namespace}`."
-            ),
-        }
-
     @classmethod
     def codemod_facade_census_facts(
         cls, snapshot: p.Infra.WorkspaceSnapshot, project: Path
@@ -3834,58 +3747,6 @@ class FlextInfraUtilitiesFacadeComponents:
         )
 
     @classmethod
-    def codemod_facade_component_rules(
-        cls,
-        snapshot: p.Infra.WorkspaceSnapshot,
-        project: Path,
-        census: p.Infra.FacadeCensus,
-    ) -> Mapping[str, t.JsonMapping]:
-        """Render native-proven component calls through their bound public facade.
-
-        Calls share one rule per consumer file and public namespace, with exact
-        native call-range alternatives. Bindings elect both receivers before
-        rendering; spelling alone never admits a shadowed name. Constructors,
-        class bases and entity references remain unchanged. ``census`` is the
-        rendering's facade census.
-
-        Returns:
-            Rules for the identity-proven calls in the captured project sources.
-
-        """
-        root = FlextInfraUtilitiesFacadeMembers.facade_census_root(
-            census, snapshot, project
-        )
-        claims = census.claims
-        if not claims:
-            return {}
-        components = cls._component_methods(claims)
-        prefix = (
-            f"{c.Infra.FACADE_COMPONENT_RELOCATE_SHAPE}"
-            f"{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}"
-            f"{FlextInfraUtilitiesPyprojectConform.project_package_name(root)}"
-        )
-        rules: dict[str, t.JsonMapping] = {}
-        for path in FlextInfraUtilitiesWorkspaceSnapshot.workspace_python_files(
-            snapshot, root
-        ):
-            module = cls._consumer_module(snapshot.engine, path)
-            groups: dict[str, list[tuple[p.Infra.SourceRewrite, str, str]]] = {}
-            for witness in cls._component_calls(module, claims, components):
-                groups.setdefault(witness[2].rpartition(".")[0], []).append(witness)
-            for namespace, calls in sorted(groups.items()):
-                rule_id = (
-                    f"{prefix}{c.Infra.CODEMOD_GENERATED_ID_SEPARATOR}{len(rules)}"
-                )
-                rules[rule_id] = cls._component_rule(
-                    rule_id,
-                    path.relative_to(root).as_posix(),
-                    namespace,
-                    calls,
-                    module,
-                )
-        return rules
-
-    @classmethod
     def facade_library_prefixes(
         cls, snapshot: p.Infra.WorkspaceSnapshot, project: Path
     ) -> t.StrTuple:
@@ -3916,7 +3777,11 @@ class FlextInfraUtilitiesFacadeComponents:
             *native.codemod_facade_packages(snapshot, root),
             *FlextInfraUtilitiesCodegenNamespace.project_package_names(root),
         }
-        providers = FlextInfraUtilitiesCodemodNative.codemod_runtime_distributions(root)
+        providers = (
+            FlextInfraUtilitiesCodemodRulesDistributions.codemod_runtime_distributions(
+                root
+            )
+        )
         artifacts = FlextInfraUtilitiesProjectManagedArtifacts
         declared = artifacts.load_repository_declaration_inputs(
             root, source_project=snapshot.engine

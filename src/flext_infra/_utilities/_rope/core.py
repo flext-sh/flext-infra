@@ -122,13 +122,28 @@ class FlextInfraUtilitiesRopeCore(
             fscommands=fscommands,
         )
         for owner in project_roots:
-            if consumer_root is not None and owner != consumer_root:
-                source = owner / c.Infra.DEFAULT_SRC_DIR
-                project.get_prefs().add(
-                    "python_path",
-                    str(source if source.is_dir() else owner),
-                )
+            if consumer_root is not None and owner == consumer_root:
+                continue
+            source = owner / c.Infra.DEFAULT_SRC_DIR
+            project.get_prefs().add(
+                "python_path",
+                str(source if source.is_dir() else owner),
+            )
         return project
+
+    @staticmethod
+    def validate_consumer_roots(roots: tuple[Path, ...]) -> p.Result[bool]:
+        """Require existing absolute checkouts before resolving production reads.
+
+        Returns:
+            Acceptance or the consumer selection failure.
+
+        """
+        if any(not root.is_absolute() or not root.is_dir() for root in roots):
+            return r[bool].fail(
+                "consumer roots must be existing absolute checkout roots"
+            )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def import_project_roots(
@@ -139,7 +154,9 @@ class FlextInfraUtilitiesRopeCore(
         """Resolve the declared source graph containing one import consumer.
 
         Returns:
-            The containing workspace and its members, or the standalone root.
+            The containing workspace and its checked-out members, or the
+            standalone root. A declared submodule that is not checked out has
+            no source, so it is not a member.
 
         Raises:
             ValueError: If the containing workspace declaration is invalid.
@@ -152,7 +169,11 @@ class FlextInfraUtilitiesRopeCore(
             declarations = FlextInfraUtilitiesGit.git_submodule_declarations(parent)
             if declarations.failure:
                 raise ValueError(declarations.error or "invalid .gitmodules")
-            members = tuple(parent / item.path for item in declarations.value)
+            members = tuple(
+                parent / item.path
+                for item in declarations.value
+                if (parent / item.path / c.GIT_DIR_NAME).exists()
+            )
             if members and (
                 resolved == parent
                 or any(resolved.is_relative_to(member.resolve()) for member in members)

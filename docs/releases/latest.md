@@ -1,8 +1,16 @@
-# Release v0.12.10
+# Release v0.12.19
+
+<!-- TOC START -->
+
+- [Scope](#scope)
+- [Projects impacted](#projects-impacted)
+- [Pull requests since last release](#pull-requests-since-last-release)
+
+<!-- TOC END -->
 
 ## Scope
 
-- Release version: 0.12.10
+- Release version: 0.12.19
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +20,75 @@
 
 ## Pull requests since last release
 
+- test(codemod): give the symbolic binding workspace a repository and its facades
+  (#3359)
+- perf(rope): reuse one base resolver per facade and share source inventories (#3358)
+- fix(rope): keep multiline wildcard values parseable and explicit-module syntax
+  failures (#3357)
+- test(rope): compare lazy SDK exports to their supplier by object (#3356)
+- chore(wip): flext-f0noc work-in-progress save (#3354)
+- test(check): write the enforcement catalog fixtures as Rope contracts (#3352)
+- test(validate): split near-limit slow runner tests (#3351)
+- fix(validate): grade the pre-discovery snapshot after the origin gate (#3350)
+- fix(gitignore): never track the HarnessKit session directory (#3349)
+- fix(markdown): declare the rumdl flavor so mkdocs.yml never selects MkDocs (#3345)
+- feat(toolchain): provision dolt beside bd; pin beads 1.4.0 (#3346)
+- feat(setup): activate direnv and tool paths by default; Beads embedded from Git
+  (#3344)
+- feat(markdown): validate lists at the MD007 two-space indent and render them in MkDocs
+  (#3343)
+- test(gates): prove the queue wait from the waiter's own ticket (#3337)
+- chore(integration): unify pending lanes on the 0.12.0-dev tip (#3342)
+- fix(infra): payload rewrites of one module never overlap (#3340)
+- chore(wip): flext-juqqx work-in-progress save (#3339)
+- fix(infra): a queued gate obeys its FIFO; the timeout bounds the admitted run (#3338)
+- chore(wip): flext-30f9s work-in-progress save (#3336)
+- docs(config): declare every remaining lint exemption as an axiom (#3334)
+- fix(infra): model-field boundary refusals are typed failures (#3333)
+- docs(infra): mark the tests-staticmethod sed entry as superseded (#3332)
+- fix(infra): canonicalize own-package import aliases inside the fixed point (#3331)
+- refactor(infra): declare settings configuration through the FLEXT typings owner
+  (#3330)
+- docs(infra): mark the ast-grep catalog references as superseded (#3329)
+- fix(infra): compare checkpoint remote endpoints by repository identity (#3328)
+- perf(infra): index one package directory once for every publication lookup (#3326)
+- chore(release): v0.12.18 (#3325)
+- chore(wip): flext-udurb work-in-progress save (#3321)
+- chore(wip): adopt flext-infra member tip in the lane (#3323)
+- chore(release): v0.12.17 (#3320)
+- fix(config): admitir placeholder\_patterns como documento JSON no DocsAuditPolicySpec
+  (#3319)
+- chore(release): v0.12.16 (#3318)
+- fix: make the unit suite green at its owners (#3317)
+- fix(codegen): restore declared namespace roots for lazy-init and first-party (#3316)
+- chore(release): v0.12.15 (#3315)
+- feat(attestation): SSH-signed gate receipts replace attestation tags (#3314)
+- chore(release): v0.12.14 (#3313)
+- chore(release): v0.12.13 (#3307)
+- perf(gates): pyrefly recebe --threads limitado por scan\_threads e parallel\_share;
+  stub\_chain e LINT\_TOOLS também limitados (#3311)
+- fix(git): read the main worktree core.worktree through native config layering (#3309)
+- chore(release): v0.12.13 (#3306)
+- fix(codemod): complete TH1 protocol construction migration and consumer roots
+  (flext-brr3y.5) (#3301)
+- chore(deps): converge shared dependency pins for the integration tip (#3305)
+- chore(release): v0.12.12 (#3304)
+- chore(deps): align locks with released flext-core and flext-infra (#3303)
+- chore(release): v0.12.11 (#3302)
+- fix(infra): recover checks and complete targeted upgrade lock validation (#3298)
+- perf(upg): keep the locked toolchain for targeted Python updates (flext-sm3nn) (#3297)
+- fix(infra): integrate shared Git inventory and workspace updates (flext-70ihl) (#3296)
+- test(git): cover worktree divergence and ignored tracked paths on the integrated tip
+  (#3295)
+- test(git): cover worktree divergence and tracked ignore rules (flext-phppo) (#3294)
+- fix(codemod): preserve externally dispatched methods and honor Rope scope contracts
+  (#3293)
+- chore(wip): flext-ze14p work-in-progress save (#3291)
+- chore(wip): flext-f0noc work-in-progress save (#3292)
+- feat(infra): fleet-gaps fails on selected gap classes (--fail-on policy) (#3290)
+- chore(merge-null): preserve active WIP snapshots (#3287 #3285 #3267 #3265) (#3289)
+- chore(merge-null): retire superseded WIP snapshots (#3266 #3270) from pending (#3288)
+- chore(release): v0.12.10 (#3286)
 - chore(release): v0.12.9 (#3277)
 - chore(wip): flext-2s5zu work-in-progress save (#3284)
 - chore(wip): flext-ymn7k work-in-progress save (#3282)

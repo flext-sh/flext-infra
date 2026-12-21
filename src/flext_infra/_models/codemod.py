@@ -1,4 +1,4 @@
-"""Data-only contracts for the canonical AST-grep circuit.
+"""Data-only contracts for the canonical codemod circuit.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, Literal, Self
 
 from flext_cli import m, u
 from packaging.utils import canonicalize_name
@@ -104,21 +104,6 @@ class FlextInfraModelsCodemod:
             m.Field(default=(), description="Native body and parameter retirements")
         )
 
-    class AstGrepCapture(FlextInfraModelsBase.FrozenArbitrary):
-        """Authenticate an occurrence against native UTF-8 capture coordinates."""
-
-        text: Annotated[str, m.Field(description="Exact captured source text")]
-        start_byte: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "byteOffset", "start"),
-            description="Inclusive UTF-8 byte offset",
-        )
-        end_byte: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "byteOffset", "end"),
-            description="Exclusive UTF-8 byte offset",
-        )
-
     class CodemodBindingSnapshot(FlextInfraModelsBase.FrozenArbitrary):
         """Closed descriptor-authenticated sources used by occurrence admission."""
 
@@ -148,94 +133,6 @@ class FlextInfraModelsCodemod:
                     msg = f"binding source snapshots disagree: {state.path}"
                     raise ValueError(msg)
             return tuple(indexed.values())
-
-    class AstGrepDiagnostic(m.FlexibleModel):
-        """Required native RuleMatch fields, with zero-based source coordinates.
-
-        ast-grep may include additional replacement and metavariable metadata;
-        the complete payload remains in the gate's raw scanner output.
-        Python-mode dumps carry field names and re-validate by name.
-        """
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
-            strict=True, validate_by_name=True
-        )
-
-        file: Annotated[str, m.Field(min_length=1, description="Reported source path")]
-        rule_id: str = m.Field(
-            alias="ruleId", min_length=1, description="Native rule ID"
-        )
-        severity: Annotated[
-            c.Infra.NativeRuleSeverity,
-            m.Field(description="Native rule severity"),
-        ]
-        message: Annotated[str, m.Field(description="Native rule diagnostic")]
-        text: Annotated[str, m.Field(description="Exact matched source text")]
-        lines: Annotated[str, m.Field(description="Source lines containing the match")]
-        line: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "start", "line"),
-            description="Zero-based starting source line",
-        )
-        column: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "start", "column"),
-            description="Zero-based starting source column",
-        )
-        end_line: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "end", "line"),
-            description="Zero-based ending source line",
-        )
-        end_column: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "end", "column"),
-            description="Zero-based ending source column",
-        )
-        start_byte: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "byteOffset", "start"),
-            description="Inclusive UTF-8 byte offset",
-        )
-        end_byte: int = m.Field(
-            ge=0,
-            validation_alias=m.AliasPath("range", "byteOffset", "end"),
-            description="Exclusive UTF-8 byte offset",
-        )
-
-    class AstGrepOwnedPathDiagnostic(AstGrepDiagnostic):
-        """A validated owned-path finding in the native scanner wire format."""
-
-        origin: c.Infra.ModFindingOrigin = m.Field(
-            default=c.Infra.ModFindingOrigin.OWNED_PATH,
-            description="Native owned-path rule provenance",
-        )
-
-        @m.model_serializer
-        def _serialize(self) -> t.JsonMapping:
-            """Preserve the complete native record consumed by both scan routes.
-
-            Returns:
-                The native diagnostic with its original nested source range.
-
-            """
-            return {
-                "file": self.file,
-                "ruleId": self.rule_id,
-                "severity": self.severity,
-                "message": self.message,
-                "origin": self.origin,
-                "text": self.text,
-                "lines": self.lines,
-                "range": {
-                    "start": {"line": self.line, "column": self.column},
-                    "end": {"line": self.end_line, "column": self.end_column},
-                    "byteOffset": {"start": self.start_byte, "end": self.end_byte},
-                },
-            }
-
-    class AstGrepReport(m.RootModel[tuple[AstGrepDiagnostic, ...]]):
-        """Complete ``ast-grep scan --json=compact`` array; malformed input raises."""
 
     class FamilyFlattenRule(m.ContractModel):
         """One installed, closed family-shape operation (ADR-017)."""
@@ -620,6 +517,16 @@ class FlextInfraModelsCodemod:
                 msg = "missing-keyword proof requires a call target"
                 raise ValueError(msg)
             if (
+                self.operation
+                == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE
+                and (self.scope is None or not self.bindings)
+            ):
+                msg = (
+                    "facade surface materialization requires a declared scope "
+                    "and one base expression per required surface"
+                )
+                raise ValueError(msg)
+            if (
                 self.call_target is not None
                 and f"${{{self.call_target}}}" not in self.pattern
             ):
@@ -676,39 +583,6 @@ class FlextInfraModelsCodemod:
             serialization_alias="testConfigs",
             description="Declared native fixture directories owned by this catalog",
         )
-
-    class ModFixtureDirectories(FlextInfraModelsBase.FrozenArbitrary):
-        """Validated physical directories selected by one ast-grep owner."""
-
-        rule_dirs: tuple[Path, ...] = m.Field(
-            description="Validated rule directories declared by the ast-grep owner",
-        )
-        util_dirs: tuple[Path, ...] = m.Field(
-            description="Validated utility directories declared by the ast-grep owner",
-        )
-        test_dirs: tuple[Path, ...] = m.Field(
-            description="Validated fixture directories declared by the ast-grep owner",
-        )
-
-    class ModRuleBatch(FlextInfraModelsBase.FrozenArbitrary):
-        """Validated executable ast-grep documents prepared for one circuit."""
-
-        inline_rules: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Executable YAML document stream"),
-        ]
-        rule_count: Annotated[
-            t.PositiveInt,
-            m.Field(description="Discovered rule file count"),
-        ]
-        all_ids: Annotated[
-            frozenset[str],
-            m.Field(description="Every validated rule ID"),
-        ]
-        fixable_ids: Annotated[
-            frozenset[str],
-            m.Field(description="Rule IDs owning an automatic rewrite"),
-        ]
 
 
 __all__: list[str] = ["FlextInfraModelsCodemod"]

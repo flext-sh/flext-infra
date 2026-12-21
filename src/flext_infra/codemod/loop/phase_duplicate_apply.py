@@ -33,7 +33,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
     @staticmethod
     def apply(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> p.Result[bool]:
         """Cure the trivial duplicate groups of the current source state.
@@ -42,7 +41,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             The resulting ``p.Result[bool]`` — ``True`` marks changed sources.
 
         """
-        del preflight
         groups = FlextInfraCodemodLoopPhaseDuplicateApply._duplicate_groups(
             rope_workspace
         )
@@ -59,12 +57,15 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                 "\n".join(plan.reason for plan in outcome.value.plans),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
+        if outcome.value.edits:
+            # The cure published new sources; the caller's workspace must see
+            # them before it plans again, as the mod loop does after publishing.
+            rope_workspace.refresh()
         return r[bool].ok(value=bool(outcome.value.edits))
 
     @staticmethod
     def plan(
         root: Path,
-        preflight: p.Infra.ModScanReport,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
         sources: Mapping[Path, str],
@@ -75,7 +76,6 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             The cure file plans, or the first unresolved duplicate plan.
 
         """
-        del preflight
         planned = FlextInfraCodemodDuplicateApply.plan_census(
             root,
             rope_workspace,
@@ -108,6 +108,8 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         for module in rope_workspace.modules():
             if not FlextInfraRefactorCensusCollectHelpers.production_module(
                 module,
+            ) or FlextInfraRefactorCensusCollectHelpers.generated_module(
+                rope_workspace, module.file_path
             ):
                 continue
             convention = rope_workspace.convention(module.file_path)

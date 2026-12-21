@@ -58,7 +58,8 @@ established non-Python repository that never tracked `pyproject.toml`; having a
 commit does not prohibit generation. Missing metadata alone never declares that
 intent. The Detector owns admission for ordinary generation and initialization,
 including the checks for removed tracked metadata and existing authored Python
-sources. Enabled Beads participation requires the destination's own declared identity.
+sources. Beads and Gas City are ai-hub runtime components; generation reads and
+writes nothing for them (operator order 2026-12-17).
 Generation materializes files; installation and runtime bootstrap belong to `setup`.
 
 For that standalone cold entry, run `codegen init`, `make upg`, `make setup`,

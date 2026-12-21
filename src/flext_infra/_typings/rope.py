@@ -9,15 +9,10 @@ from __future__ import annotations
 from ast import ClassDef, Import, ImportFrom
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Literal
-
-from flext_cli import t
+from typing import Literal, NotRequired, TypedDict
 
 from flext_infra import c
-from flext_infra._protocols import (
-    FlextInfraProtocolsRefactorAstGrep,
-    FlextInfraProtocolsRopeRuntime,
-)
+from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 from flext_infra._typings import FlextInfraTypesRopeNative
 
 
@@ -76,11 +71,6 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type CodemodImportWalkNode = (
         tuple[Path, tuple[tuple[str, RopeResource], ...]] | None
     )
-    type CodemodCatalogRead = tuple[
-        Sequence[FlextInfraProtocolsRefactorAstGrep.CodemodRule],
-        Mapping[Path, Sequence[t.JsonMapping]],
-    ]
-    type CodemodCatalogLedger = MutableMapping[tuple[str, Path], CodemodCatalogRead]
     type CodemodImportWalkMemo = tuple[
         RopeImportLookup, MutableMapping[str, CodemodImportWalkNode]
     ]
@@ -111,6 +101,20 @@ class FlextInfraTypesRope(FlextInfraTypesRopeNative):
     type RopeOccurrence = FlextInfraProtocolsRopeRuntime.RopeOccurrence
     type RopeOccurrenceFinder = FlextInfraProtocolsRopeRuntime.RopeOccurrenceFinder
     type RopeOccurrenceFilter = Callable[[RopeOccurrence], bool]
+
+    class RopeOccurrenceOptions(TypedDict, total=False):
+        """Native reference search policy shared by the Rope adapters."""
+
+        in_hierarchy: bool
+        unsure: bool
+
+    class RopeFinderOptions(TypedDict):
+        """Binding-aware finder filters accepted by the native adapter."""
+
+        imports: bool
+        in_hierarchy: bool
+        include_unsure: NotRequired[bool]
+
     type RopeBindingIndex = FlextInfraProtocolsRopeRuntime.RopeSourceBindingIndex
 
     type RopeTransformFn = Callable[

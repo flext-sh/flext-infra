@@ -52,7 +52,8 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         index = listing.value
         if not u.Cli.process_succeeded(index.outcome) or index.stderr.strip():
             return result.fail(
-                f"git ls-files inventory failed (exit {index.outcome.raw_return_code}): "
+                f"git ls-files inventory failed (exit "
+                f"{index.outcome.raw_return_code}): "
                 f"{index.stderr.strip() or index.stdout.strip()}"
             )
         try:
@@ -63,12 +64,25 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return result.fail(str(exc), exception=exc)
         if not entries:
             return result.ok((entries, frozenset()))
+        classified = FlextInfraUtilitiesGitSemanticPaths._nonempty_text_paths(request)
+        if classified.failure:
+            return result.from_failure(classified)
+        return result.ok((entries, classified.value))
+
+    @staticmethod
+    def _nonempty_text_paths(request: m.Cli.RunRequest) -> p.Result[frozenset[str]]:
+        """Classify nonempty text paths in the same checkout scope.
+
+        Returns:
+            The nonempty text paths, or the classification failure.
+
+        """
         classified = u.Cli.run(
             [c.Infra.GIT, "grep", "--threads=1", "-I", "-l", "-z", "-e", "", "--"],
             request,
         )
         if classified.failure:
-            return result.from_failure(classified)
+            return r[frozenset[str]].from_failure(classified)
         grep = classified.value
         outcome = grep.outcome
         if (
@@ -77,11 +91,12 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             or outcome.raw_return_code not in {0, 1}
             or grep.stderr.strip()
         ):
-            return result.fail(
-                f"git grep text classification failed (exit {outcome.raw_return_code}): "
+            return r[frozenset[str]].fail(
+                f"git grep text classification failed (exit "
+                f"{outcome.raw_return_code}): "
                 f"{grep.stderr.strip() or grep.stdout.strip()}"
             )
-        return result.ok((entries, frozenset(grep.stdout.split("\0")) - {""}))
+        return r[frozenset[str]].ok(frozenset(grep.stdout.split("\0")) - {""})
 
     @classmethod
     def git_capture_index_file(
@@ -376,7 +391,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         try:
             with cls._repo(request.repo_root) as repo:
                 listed = repo.git.ls_files(
-                    "-z", "--", request.relative_path,
+                    "-z",
+                    "--",
+                    request.relative_path,
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
         except (GitCommandError, OSError, ValueError) as exc:
@@ -402,7 +419,9 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         try:
             with cls._repo(request.repo_root) as repo:
                 status, _, error = repo.git.check_ignore(
-                    "-q", "--", request.relative_path,
+                    "-q",
+                    "--",
+                    request.relative_path,
                     with_extended_output=True,
                     with_exceptions=False,
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
@@ -478,7 +497,11 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         cls,
         request: p.Infra.GitCheckoutPathsRequest,
     ) -> p.Result[p.Infra.GitBoolReport]:
-        """Restore tracked paths via ``git checkout --``.
+        """Restore tracked paths from the index, or reset them to HEAD.
+
+        ``staged`` selects the discard generation: the index and the worktree
+        both return to HEAD, so a change already staged cannot survive as
+        residue. Without it only the worktree is restored from the index.
 
         Returns:
             The resulting ``p.Result[p.Infra.GitBoolReport]``.
@@ -486,10 +509,7 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         """
         try:
             repo = cls._repo(request.repo_root)
-            if request.paths:
-                repo.index.checkout(paths=list(request.paths), force=True)
-            else:
-                repo.git.checkout("--", ".")
+            cls._restore_paths(repo, request)
         except GitCommandError as exc:
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
@@ -498,6 +518,31 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
                 exception=exc,
             )
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
+
+    @staticmethod
+    def _restore_paths(
+        repo: Repo,
+        request: p.Infra.GitCheckoutPathsRequest,
+    ) -> None:
+        """Apply the requested restore generation to one repository.
+
+        Args:
+            repo: The opened repository.
+            request: The paths and the requested generation.
+
+        """
+        if request.staged:
+            repo.git.restore(
+                "--source=HEAD",
+                "--staged",
+                "--worktree",
+                "--",
+                *(request.paths or (".",)),
+            )
+        elif request.paths:
+            repo.index.checkout(paths=list(request.paths), force=True)
+        else:
+            repo.git.checkout("--", ".")
 
     @classmethod
     def git_commit(

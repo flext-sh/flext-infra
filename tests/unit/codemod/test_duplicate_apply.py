@@ -12,7 +12,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodDuplicateApply, FlextInfraModGateEngine
+from flext_infra.codemod import FlextInfraCodemodDuplicateApply
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseDuplicateApply
 from tests import c, m, p, t, tm, u
 
@@ -258,14 +258,10 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
         with infra.rope_workspace(root) as rope:
             first = tm.ok(
-                FlextInfraCodemodLoopPhaseDuplicateApply.apply(
-                    root, tm.ok(FlextInfraModGateEngine.scan(root, fix=False)), rope
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
             )
             second = tm.ok(
-                FlextInfraCodemodLoopPhaseDuplicateApply.apply(
-                    root, tm.ok(FlextInfraModGateEngine.scan(root, fix=False)), rope
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
             )
         tm.ok(first)
         tm.fail(second)
@@ -273,11 +269,11 @@ class TestsFlextInfraCodemodDuplicateApply:
         tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_different_homonyms_are_planned_never_written(
+    def test_different_homonyms_are_neither_planned_nor_written(
         self,
         duplicate_project: Path,
     ) -> None:
-        """Two same-name objects with different values stay untouched."""
+        """Two same-name objects with different values are homonyms, not duplicates."""
         root, package = self._workspace(duplicate_project)
         first = package / "first.py"
         second = package / "second.py"
@@ -303,13 +299,13 @@ class TestsFlextInfraCodemodDuplicateApply:
                     apply=True,
                 ),
             )
+            phase = tm.ok(
+                FlextInfraCodemodLoopPhaseDuplicateApply.apply(root, rope),
+            )
         tm.that(outcome.edits, empty=True)
         tm.that(outcome.copies_removed, eq=0)
-        tm.that(outcome.plans, length=1)
-        plan = outcome.plans[0]
-        tm.that(plan.origin, eq="census")
-        tm.that(plan.reason, has="value-identical")
-        tm.that(plan.edits[0].action, eq="keep-owner")
+        tm.that(outcome.plans, empty=True)
+        tm.that(phase, eq=False)
         tm.that(
             (first.read_bytes(), second.read_bytes()),
             eq=before,
@@ -503,43 +499,15 @@ class TestsFlextInfraCodemodDuplicateApply:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_declaration_only_clone_is_filtered_out(
-        self, duplicate_project: Path
-    ) -> None:
-        """A clone without executable python behavior produces no plan."""
-        root, package = self._workspace(duplicate_project)
-        owner = package / "typing_owner.py"
-        clone = package / "typing_mirror.py"
-        block = "from typing import ClassVar\n\nNAME: ClassVar[str] = 'x'\n"
-        owner.write_text(
-            self._module("Owner") + block,
-            encoding=c.DEFAULT_ENCODING,
-        )
-        clone.write_text(
-            self._module("Mirror") + block,
-            encoding=c.DEFAULT_ENCODING,
-        )
-        self._write_jscpd_report(
-            root,
-            self._jscpd_report(owner, clone, owner_span=(3, 4), clone_span=(3, 4)),
-        )
-        with infra.rope_workspace(root) as rope:
-            outcome = tm.ok(
-                FlextInfraCodemodDuplicateApply.census_duplicates(
-                    root,
-                    rope,
-                    (),
-                    apply=True,
-                ),
-            )
-        tm.that(outcome.plans, empty=True)
-
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_census_rule_applies_the_cure_through_the_public_verb(
+    def test_census_routes_the_cure_to_the_mod_phase(
         self,
         duplicate_project: Path,
     ) -> None:
-        """``refactor census --rules duplicate --apply`` cures and reports."""
+        """``refactor census --rules duplicate --apply`` reports and never cures.
+
+        The duplicate cure belongs to the ``make mod`` phase; the census only
+        inventories the group and names that cure.
+        """
         root, package = self._workspace(duplicate_project)
         core = package / "core.py"
         side = package / "side.py"
@@ -560,12 +528,12 @@ class TestsFlextInfraCodemodDuplicateApply:
                 ),
             ),
         )
-        tm.that(report.duplicate_cure_copies, eq=1)
-        tm.that(report.duplicate_cure_files, eq=1)
-        tm.that(report.duplicate_cure_bindings, eq=0)
-        tm.that(report.duplicate_cure_plans, empty=True)
+        planned = report.census_fix_plan.duplicate
+        tm.that(len(planned), eq=1)
+        tm.that(planned[0].cure, eq=FlextInfraCodemodLoopPhaseDuplicateApply.name)
+        tm.ok(planned[0].fixable)
         tm.that(core.read_text(encoding=c.DEFAULT_ENCODING), has=_CORE_CONSTANT)
-        tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), lacks=_SIDE_CONSTANT)
+        tm.that(side.read_text(encoding=c.DEFAULT_ENCODING), has=_SIDE_CONSTANT)
 
     # ------------------------------------------------------------- fixtures
 

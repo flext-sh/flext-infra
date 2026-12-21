@@ -93,8 +93,13 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_gascity_projections_leave_authored_skills_trackable() -> None:
-        """Keep OpenCode install artifacts separate from authored skills."""
+    def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
+        """flext-infra renders no Beads or Gas City ignore line.
+
+        Operator order 2026-12-17: ai-hub owns those lines and writes them to
+        ``.git/info/exclude`` per environment (ai-hub#2734). Authored skills
+        stay trackable.
+        """
         workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
         for profile in (
             c.Infra.MakeProfile.STANDALONE,
@@ -108,15 +113,8 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
                     workspace=workspace,
                 ),
             )
-            for name in (
-                ".gc-skill-ownership.json",
-                "core.gc-agents",
-                "gascity.mayor",
-                "gc.mayor",
-            ):
-                tm.fail(
-                    u.Tests.is_tracked_under(rendered, f".opencode/skills/{name}"),
-                )
+            for marker in (".beads", ".gc/", "gc-skill-ownership", "gascity.", ".dolt"):
+                tm.that(rendered, lacks=marker)
             tm.that(
                 u.Tests.is_tracked_under(
                     rendered,

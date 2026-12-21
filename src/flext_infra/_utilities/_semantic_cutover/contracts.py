@@ -57,6 +57,9 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
 )
+from flext_infra._utilities._semantic_cutover.base_addition import (
+    FlextInfraUtilitiesSemanticBaseAddition,
+)
 from flext_infra._utilities._semantic_cutover.model_envelopes import (
     FlextInfraUtilitiesSemanticModelEnvelopes,
 )
@@ -830,33 +833,7 @@ class FlextInfraUtilitiesSemanticContracts(
             c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES,
             c.Infra.RopeContractOperation.NORMALIZE_OPAQUE_MUTABLE_PORTS,
         }:
-            workspace = context[3]
-            checker = workspace.model_envelope_checker
-            if checker is None:
-                message = "model-envelope admission requires its native checker"
-                raise RuntimeError(message)
-            stage = tuple(sorted(context[1].items()))
-            findings = context[4].get(stage)
-            if findings is None:
-                findings = context[4][stage] = checker(context[1])
-            transform = (
-                cls.model_envelope_changes
-                if rule.operation
-                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
-            )
-            return transform(
-                project,
-                rule,
-                cls._contract_scope_resources(project, rule, tuple(context[1])),
-                findings,
-                (
-                    workspace.model_protocol_identities
-                    if rule.operation
-                    == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
-                    else workspace.model_protocol_routes
-                ),
-            )
+            return cls._envelope_member_changes(project, rule, context)
         if rule.annotation_member_source is not None:
             return cls._annotation_member_changes(
                 project, rule, sources, tuple(context[1])
@@ -868,6 +845,10 @@ class FlextInfraUtilitiesSemanticContracts(
         if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_DELEGATIONS:
             return FlextInfraUtilitiesSemanticDelegations.materialize_delegations(
                 project, sources, tuple(context[1]), rule.id
+            )
+        if rule.operation == c.Infra.RopeContractOperation.MATERIALIZE_FACADE_SURFACE:
+            return cls._declared_surface_changes(
+                project, rule, tuple(context[1]), context[3]
             )
         resources = cls._contract_scope_resources(project, rule, tuple(context[1]))
         members: list[p.Infra.RopeChangeContents] = []
@@ -922,6 +903,157 @@ class FlextInfraUtilitiesSemanticContracts(
                 ).unwrap()
             )
         return members
+
+    @classmethod
+    def _envelope_member_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        context: tuple[
+            MutableMapping[tuple[str, str], t.Infra.RopeImplementationPaths],
+            Mapping[Path, str],
+            Mapping[str, Path],
+            p.Infra.RopeWorkspaceDsl,
+            MutableMapping[tuple[tuple[Path, str], ...], Sequence[p.Infra.Issue]],
+        ],
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Plan model-envelope or opaque-port edits from the staged findings.
+
+        Returns:
+            Native content changes produced by the operation's transform.
+
+        Raises:
+            RuntimeError: The workspace declares no model-envelope checker.
+
+        """
+        workspace = context[3]
+        checker = workspace.model_envelope_checker
+        if checker is None:
+            message = "model-envelope admission requires its native checker"
+            raise RuntimeError(message)
+        stage = tuple(sorted(context[1].items()))
+        findings = context[4].get(stage)
+        if findings is None:
+            findings = context[4][stage] = checker(context[1])
+        transform = (
+            cls.model_envelope_changes
+            if rule.operation == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+            else FlextInfraUtilitiesSemanticOpaquePorts.opaque_port_changes
+        )
+        return transform(
+            project,
+            rule,
+            cls._contract_scope_resources(project, rule, tuple(context[1])),
+            findings,
+            (
+                workspace.model_protocol_identities
+                if rule.operation
+                == c.Infra.RopeContractOperation.NORMALIZE_MODEL_ENVELOPES
+                else workspace.model_protocol_routes
+            ),
+        )
+
+    @classmethod
+    def _require_bound_surfaces(
+        cls,
+        rule: p.Infra.RopeContractRule,
+        path: Path,
+        module: p.Infra.RopePyModule,
+        additions: Sequence[str],
+    ) -> None:
+        """Require every surface expression to be bound in its facade module.
+
+        Raises:
+            ValueError: A surface expression is unbound in the module.
+
+        """
+        defined = module.get_scope().get_defined_names()
+        for addition in additions:
+            if addition.partition(".")[0] not in defined:
+                message = (
+                    f"{rule.id}: surface expression is unbound in {path}: {addition}"
+                )
+                raise ValueError(message)
+
+    @classmethod
+    def _declared_surface_changes(
+        cls,
+        project: p.Infra.RopeProject,
+        rule: p.Infra.RopeContractRule,
+        paths: Sequence[Path],
+        workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> list[p.Infra.RopeChangeContents]:
+        """Insert each declared surface missing from a scoped facade ancestry.
+
+        The surface expression and its native identity come from the rule's
+        bindings; the facade class is the one declaration of each scoped module.
+        Presence is decided on the native MRO, never on a base's spelling.
+
+        Returns:
+            Native content changes for facade declarations whose MRO lacks a
+            declared surface.
+
+        Raises:
+            ValueError: A scoped source declares no single facade class or does
+                not bind a declared surface identity.
+
+        """
+        payload = FlextInfraUtilitiesDeclarationPayload
+        surfaces = {
+            expression: payload.identity_name(project, identity)
+            for expression, identity in rule.bindings.items()
+        }
+        changes: list[p.Infra.RopeChangeContents] = []
+        for resource in cls._contract_scope_resources(project, rule, paths):
+            path = Path(resource.real_path).resolve()
+            if path.suffix != c.Infra.EXT_PYTHON:
+                continue
+            semantic = workspace.semantic(path)
+            if len(semantic.class_infos) != 1:
+                message = (
+                    f"{rule.id}: facade module must declare exactly one class: {path}"
+                )
+                raise ValueError(message)
+            declaration = semantic.class_infos[0].name
+            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+            )
+            binding = module.get_scope().get_defined_names().get(declaration)
+            owner = binding.get_object() if binding is not None else None
+            if owner is None or not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
+                message = (
+                    f"{rule.id}: facade declaration is not a native class: "
+                    f"{declaration}"
+                )
+                raise ValueError(message)
+            ancestry = payload.class_ancestry(owner)
+            additions = tuple(
+                expression
+                for expression, surface in surfaces.items()
+                if surface.get_object() not in ancestry
+            )
+            if not additions:
+                continue
+            cls._require_bound_surfaces(rule, path, module, additions)
+            declaration_node = next(
+                item
+                for item in ast.walk(module.get_ast())
+                if isinstance(item, ast.ClassDef) and item.name == declaration
+            )
+            changes.append(
+                FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                    resource,
+                    module.source_code,
+                    (
+                        FlextInfraUtilitiesSemanticBaseAddition.class_base_addition(
+                            module.source_code.splitlines(keepends=True),
+                            declaration_node,
+                            additions,
+                        ),
+                    ),
+                )
+            )
+        return changes
 
     @classmethod
     def _annotation_member_changes(
@@ -3895,7 +4027,11 @@ class FlextInfraUtilitiesSemanticContracts(
         parents, nodes, methods, result_contract = context
         target, binding, offset = target_binding
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            project, target.id, binding, imports=False, in_hierarchy=False
+            project,
+            target.id,
+            binding,
+            imports=False,
+            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False),
         )
         definitions = 0
         uses: MutableSequence[p.Infra.RopeAstNode] = []

@@ -5,7 +5,7 @@
 <!-- TOC START -->
 
 - [Declarative Text Rules and Candidate Bootstrap](#declarative-text-rules-and-candidate-bootstrap)
-- [Semantic Identity Migrations (ast-grep and Rope)](#semantic-identity-migrations-ast-grep-and-rope)
+- [Semantic Identity Migrations (Rope)](#semantic-identity-migrations-rope)
 - [CSV Rename Campaign Circuit (make mod)](#csv-rename-campaign-circuit-make-mod)
 - [Nested Payload Relocation](#nested-payload-relocation)
 - [Binding Campaigns and Definition Renames (apply-renames)](#binding-campaigns-and-definition-renames-apply-renames)
@@ -20,7 +20,7 @@ recovery operation at the affected repository root
 (`flext-infra refactor mod-text --apply`).
 This public CLI route validates exact rule receipts, checks Python syntax before
 publication, applies the authenticated text batch, and verifies that no findings
-remain. It does not enter the Rope or ast-grep phases of `make mod`. Repair a
+remain. It does not enter the Rope semantic phases of `make mod`. Repair a
 malformed rule in its authored YAML catalogue,
 then replay through this verb; do not edit a generated projection. Without `--apply`,
 the route checks the rules without publishing changes and fails if findings remain.
@@ -67,7 +67,7 @@ using the same managed-conflict recovery and typed TOML validation as project
 metadata. That snapshot remains a transaction input through publication, so a
 concurrent identity change rejects the complete text batch.
 
-## Semantic Identity Migrations (`ast-grep` and `Rope`)
+## Semantic Identity Migrations (`Rope`)
 
 For a Rope restructure rule, `variants` maps each additional pattern to its
 replacement. The planner applies the primary pair first, then the variants in
@@ -75,26 +75,13 @@ declaration order against the proposed source. All pairs share the rule's
 scope, identity constraints and destination checks. Declare literal attribute
 names in separate pairs when migrating several methods on the same receiver.
 
-Python identity migrations are not Sed rules. Native ast-grep captures carry
-authenticated UTF-8 byte ranges; `resolved-symbol` binds that exact expression
-to the module and expression declared in `arg`, and `same-binding` proves the
-replacement expression in the occurrence's lexical scope. Neither predicate
-resolves another same-spelling occurrence or uses a module-level binding for a
-shadowed function parameter. Admission refuses rebound source and replacement
-roots, intermediate attributes and ambiguous imported aliases rather than using
-Rope's inferred last assignment as a reaching-definition proof. Its immutable
-source graph carries descriptor-authenticated Python import-owner receipts into
-the guarded semantic publisher. All read-only dependency states must still match
-at the existing source barrier before any candidate is staged or written.
-The workspace elects the rules once per project and captures the selected
-projects' binding inputs in one inventory. File contents and Python parses are
-shared; import resolution retains each project's native lexical roots.
-Finding authentication and ownership are indexed by file within the scan,
-with a final descriptor check before admission. Evidence stores each complete
-input and each ordered binding graph once. Occurrences reference the input
-inventory and graph table. Project, rule and class totals are validated against
-the occurrences, including declared zero rows. The exact schema version comes
-from the infrastructure scan contract.
+Python identity migrations are not Sed rules. Rope resolves each occurrence's
+binding and lexical scope, and the guarded semantic publisher admits a rewrite only when
+the replacement expression is proven in that scope. Admission refuses rebound source and
+replacement roots, intermediate attributes and ambiguous imported aliases rather than
+using Rope's inferred last assignment as a reaching-definition proof. All read-only
+dependency states must still match at the existing source barrier before any candidate
+is staged or written.
 Strings, docstrings, `Literal` values and `Annotated` metadata retain their
 contents, including PEP 695 and assignment-style aliases. Actual type operands
 remain distinct from metadata; unrelated runtime assignments are not annotations.
@@ -105,7 +92,7 @@ to infer from opaque or mutable third-party state.
 
 The codegen helper migration only fixes references when `u` already binds the
 same canonical utilities class. A missing or different binding leaves a visible
-non-fixable finding for the semantic import owner; the AST phase never invents
+non-fixable finding for the semantic import owner; the semantic phase never invents
 an import or overwrites a homonym. Its existing Rope import cleanup retires
 imports only after their executable references have actually migrated.
 The tool-error literal migration only fixes comparisons with a resolved canonical
@@ -116,7 +103,7 @@ legacy comparisons retain non-fixable findings in either direction and for unequ
 comparisons, without guessing a schema from the other operand's name. Unreferenced
 legacy module imports likewise retain a semantic-adjudication finding. JSON
 payloads are data, not code, even when a text replacement would leave Python
-syntax valid. These bounded AST rules run through `make mod`, not `mod-text`.
+syntax valid. These bounded semantic rules run through `make mod`, not `mod-text`.
 
 ## CSV Rename Campaign Circuit (`make mod`)
 
@@ -124,7 +111,7 @@ The public `make mod` circuit reads `Infra.refactor_csv_campaigns` from the pack
 configuration. Each campaign keeps one `old,new` CSV as its rename source. Consumer
 repositories, including repositories outside the FLEXT superproject, consume that same
 declared campaign through their own root verb. There is no per-campaign executable and
-no direct ast-grep write pass.
+no separate write pass.
 The CSV path is relative to the declaring config directory; any declared scan roots
 are relative to the consumer repository. Absolute and parent-traversing declarations
 fail during typed config validation; resolved paths that leave either owner through a

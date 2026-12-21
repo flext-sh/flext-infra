@@ -112,7 +112,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         the module. Every engine exception escapes unchanged.
 
         Returns:
-            One plan per rewritten file, or the first planning failure.
+            The declared file effects the rewrites were planned against, then
+            one plan per rewritten file, as one publication cohort; or the
+            first planning failure.
 
         """
         attempt = r.safe(
@@ -142,7 +144,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         """Plan import rewrites against the working sources.
 
         Returns:
-            One plan per rewritten file, or the first planning failure.
+            The declared file effects, then one plan per rewritten file, or the
+            first planning failure.
 
         """
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
@@ -766,6 +769,39 @@ class FlextInfraUtilitiesImportLawNormalization(
         return tuple(evidence)
 
     @classmethod
+    def _import_law_unalias_candidate(
+        cls,
+        state: p.Infra.ImportLawPass,
+        source: str,
+        rope_project: p.Infra.RopeProject | None,
+    ) -> p.Result[str]:
+        """Canonicalize own-package import aliases on the current candidate.
+
+        The alias rewrite runs on every pass, not only on the initial text: a
+        pass that made an import absolute exposes it to the own-package
+        unalias, and the fixed point must include that effect.
+
+        Returns:
+            The candidate with its own-package aliases resolved, the unchanged
+            candidate, or the first typed refusal.
+
+        """
+        if rope_project is None:
+            return r[str].ok(value=source)
+        namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            state.scope.namespace_dir,
+            project_root=state.scope.project_root,
+            source_project=rope_project,
+        )
+        resource = FlextInfraUtilitiesRopeRuntime.file_resource_at(
+            rope_project, state.scope.file_path
+        )
+        native = FlextInfraUtilitiesRopeCore.resolve_pymodule(rope_project, resource)
+        return FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
+            native, package=namespace, source=source
+        )
+
+    @classmethod
     def _import_law_one_pass(
         cls,
         state: p.Infra.ImportLawPass,
@@ -787,6 +823,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             first rewrite propagates unchanged.
 
         """
+        canonical = cls._import_law_unalias_candidate(state, source, rope_project)
+        if canonical.failure or canonical.value != source:
+            return canonical
         repaired = cls._import_law_own_family_candidate(
             state, source, member_resolver=member_resolver
         )
@@ -1413,12 +1452,21 @@ class FlextInfraUtilitiesImportLawNormalization(
     ) -> bool:
         """Allow a layer-zero module to import a leaf directly.
 
+        A leaf is a module file. A descendant package re-enters its lazy
+        initializer, so it is never a direct leaf import.
+
         Returns:
-            Whether the target is a non-root descendant of the module's own
+            Whether the target is a non-root module of the module's own
             namespace and the module keeps direct leaf imports.
 
         """
-        return state.scope.direct_imports and target != state.scope.namespace
+        scope = state.scope
+        if not scope.direct_imports or target == scope.namespace:
+            return False
+        initializer = scope.namespace_dir.joinpath(
+            *target.removeprefix(f"{scope.namespace}.").split("."), c.Infra.INIT_PY
+        )
+        return initializer not in (state.sources or {}) and not initializer.is_file()
 
     @classmethod
     def _import_law_validate_import_boundary(

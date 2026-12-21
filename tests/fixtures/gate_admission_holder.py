@@ -1,11 +1,13 @@
 """Process fixture: one heavy gate that holds its admitted slot until released.
 
 Run as ``python -m tests.fixtures.gate_admission_holder <name> <root> <mode>
-<budget_seconds> [repeat]``. The process admits itself through the public
-``u.Infra`` owner, records ``<name>.started``, waits for ``<name>.release`` and
-records ``<name>.ended`` (FLEXT ADR-032). With ``repeat`` it is a full-weight
-run under the declared check repeat window: refused inside the window, and
-recorded when it succeeds.
+<budget_seconds> [--repeat] [--repository <path>]``. The process admits itself
+through the public ``u.Infra`` owner, records ``<name>.started``, waits for
+``<name>.release`` and records ``<name>.ended`` (FLEXT ADR-032). With
+``--repeat`` it is a full-weight run under the declared check repeat window:
+refused inside the window, and recorded when it succeeds. ``--repository``
+names the lane its ticket belongs to (default ``<root>``), so a case that runs
+several holders at once keeps one live ticket per lane.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -38,11 +40,8 @@ class TestsFlextInfraGateAdmissionHolder:
         HOLD = "hold"
         FAIL = "fail"
         NESTED = "nested"
-        GEN_HEALTH = "gen-health"
         HANG = "hang"
         COUNT = "count"
-        FULL_HEALTH = "full-health"
-        CONVERGE_HEALTH = "converge-health"
         LOAD_RATIO = "load-ratio"
 
     FAILURE_STATUS = 7
@@ -114,6 +113,22 @@ class TestsFlextInfraGateAdmissionHolder:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return lock
 
+    @staticmethod
+    def _options(arguments: Sequence[str], root: Path) -> tuple[bool, Path]:
+        """Split the optional flags declared after the budget.
+
+        One live ticket per lane: a case that runs several holders at once
+        gives each its own repository, the way separate lanes would.
+
+        Returns:
+            Whether the repeat limit applies, and the ticket repository.
+
+        """
+        repeat = "--repeat" in arguments
+        if "--repository" in arguments:
+            return repeat, Path(arguments[arguments.index("--repository") + 1])
+        return repeat, root
+
     @classmethod
     def main(cls, arguments: Sequence[str]) -> int:
         """Admit, hold until released, and leave with the mode's status.
@@ -122,35 +137,23 @@ class TestsFlextInfraGateAdmissionHolder:
             Zero, or ``FAILURE_STATUS`` in fail mode.
 
         """
-        name, root_text, mode_text, budget_text, *repeat = arguments
+        name, root_text, mode_text, budget_text, *options = arguments
         root, mode = Path(root_text), cls.Mode(mode_text)
+        repeat, repository = cls._options(options, root)
         if mode is cls.Mode.LOAD_RATIO:
             (root / f"{name}.ratio").write_text(
                 str(u.Infra.host_load_per_cpu()), encoding="utf-8"
             )
             return 0
-        if mode is cls.Mode.CONVERGE_HEALTH:
-            u.Infra.gate_health_record(root, "check", success=False)
-            u.Infra.gate_health_refuse(root, gates=("check",))
-            return 0
-        if mode in {cls.Mode.GEN_HEALTH, cls.Mode.FULL_HEALTH}:
-            u.Infra.gate_health_record(root, "tests", success=False)
-            u.Infra.gate_health_refuse(
-                root,
-                gates=("check",) if mode is cls.Mode.GEN_HEALTH else ("check", "tests"),
-            )
-            return 0
         budget = m.Infra.RouteBudgetSpec(
             budget_seconds=int(budget_text),
-            grace_seconds=(
-                int(budget_text) - 1 if mode is cls.Mode.COUNT else 1
-            ),
+            grace_seconds=(int(budget_text) - 1 if mode is cls.Mode.COUNT else 1),
         )
         if repeat:
             u.Infra.gate_repeat_refuse(
-                name, root, config.Infra.gate_admission.repeat.check
+                name, repository, config.Infra.gate_admission.repeat.check
             )
-        with u.Infra.gate_admitted(name, root, budget) as ticket:
+        with u.Infra.gate_admitted(name, repository, budget) as ticket:
             (root / f"{name}.started").write_text(str(time.time()), encoding="utf-8")
             if mode is cls.Mode.COUNT:
                 # Record every expiry signal the holder receives.
