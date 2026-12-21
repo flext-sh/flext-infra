@@ -208,6 +208,38 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_runtime_reads_follow_the_current_candidate(cls, tmp_path: Path) -> None:
+        """A deferred use must not hide a later runtime use of the same binding."""
+        project, module, source = cls._family_module(
+            tmp_path,
+            "t",
+            "class DemoDeclaration:\n"
+            "    def accept(self, value: m.DemoRecord) -> None:\n"
+            "        pass\n",
+        )
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=source
+            ),
+            eq=source,
+        )
+        tm.fail(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=module,
+                source=source + "    RECORD = m.DemoRecord\n",
+            ),
+            has="forbidden reverse namespace import",
+        )
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=source
+            ),
+            eq=source,
+        )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_read_of_reverse_letter_still_fails(cls, tmp_path: Path) -> None:
         """A real runtime read of a reverse letter keeps failing loud."""
         project, module, source = cls._family_module(
