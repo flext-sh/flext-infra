@@ -239,6 +239,70 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.fail(gh_log.exists())
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]
+    )
+    def test_release_replays_only_its_own_lock_stamp(
+        self, tmp_path: Path, scenario: str
+    ) -> None:
+        """Keep upstream dependency updates and refuse every non-stamp edit."""
+        name = c.Infra.UV_LOCK_FILENAME
+        seed = (
+            '[[package]]\nname = "application"\nversion = "1.0.0"\n'
+            'source = { editable = "." }\n'
+            '[[package]]\nname = "library"\nversion = "2.0.0"\n'
+        )
+        base = seed.replace("2.0.0", "2.1.0")
+        lane = seed.replace("1.0.0", "1.0.1")
+        if scenario == "dependency":
+            lane = lane.replace("2.0.0", "2.0.2")
+        if scenario == "wrong-root":
+            base = base.replace("application", "another")
+        with self._lane(tmp_path) as (repo, request, _):
+            lock = repo / name
+            authored = repo / "notes.txt"
+            (repo / ".gitattributes").write_text(f"/{name} -merge\n", encoding="utf-8")
+            lock.write_text(seed, encoding="utf-8")
+            authored.write_text("original\n", encoding="utf-8")
+            u.Tests.commit_git_changes(repo, "seed the release lock")
+
+            def produce() -> p.Result[bool]:
+                if scenario == "mixed":
+                    authored.write_text("lane\n", encoding="utf-8")
+                return u.Cli.files_write_text(lock, lane)
+
+            tm.ok(u.Infra.git_publish_lane(request, produce))
+            u.Tests.git_run(repo, "switch", request.base)
+            if scenario == "removed":
+                lock.unlink()
+            else:
+                lock.write_text(base, encoding="utf-8")
+            authored.write_text("base\n", encoding="utf-8")
+            u.Tests.commit_git_changes(repo, "update the integration dependencies")
+
+            def stamp(content: bytes) -> p.Result[bytes]:
+                return u.Infra.render_release_lock(content, "application", "1.0.1")
+
+            def reproduce() -> p.Result[bool]:
+                tm.that(lock.read_bytes(), eq=base.encode())
+                return stamp(lock.read_bytes()).flat_map(
+                    lambda data: u.Cli.files_write_text(lock, data.decode())
+                )
+
+            result = u.Infra.git_publish_lane(request, reproduce, replay={name: stamp})
+            if scenario == "stamp":
+                tm.ok(result)
+                tm.that(lock.read_bytes(), eq=base.replace("1.0.0", "1.0.1").encode())
+                tm.that(authored.read_text(encoding="utf-8"), eq="base\n")
+            else:
+                tm.fail(result)
+                unresolved = tm.ok(
+                    u.Infra.git_conflicted_paths(m.Infra.GitRepoRequest(repo_root=repo))
+                )
+                tm.ok(name in unresolved)
+                if scenario == "mixed":
+                    tm.ok(authored.name in unresolved)
+
     def _diverge(self, repo: Path, request: p.Infra.GitLaneRequest, name: str) -> None:
         """Publish ``name`` on the lane, then advance ``name`` on the base."""
         tm.ok(
