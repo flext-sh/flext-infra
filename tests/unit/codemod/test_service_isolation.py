@@ -191,9 +191,7 @@ class TestsFlextInfraCodemodServiceIsolation:
     ) -> None:
         """A service republished by the tests root is still a service."""
         expected = (
-            ()
-            if admitted
-            else ((cls.TEST, 1, c.Infra.CODEMOD_SERVICE_ISOLATION_CODE),)
+            () if admitted else ((cls.TEST, 1, c.Infra.CODEMOD_SERVICE_ISOLATION_CODE),)
         )
         tm.that(cls._findings(tmp_path, cls.GOVERNED, test=source), eq=expected)
 
@@ -229,9 +227,7 @@ class TestsFlextInfraCodemodServiceIsolation:
 
     @classmethod
     @_MARK.slow
-    def test_project_without_the_declaration_is_not_judged(
-        cls, tmp_path: Path
-    ) -> None:
+    def test_project_without_the_declaration_is_not_judged(cls, tmp_path: Path) -> None:
         """An undeclared project keeps its current verdict."""
         coupled = "from demo.services import Sync\n"
         tm.that(cls._findings(tmp_path, "", extract=coupled, test=coupled), empty=True)

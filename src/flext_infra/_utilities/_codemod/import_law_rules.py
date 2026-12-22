@@ -195,21 +195,21 @@ class FlextInfraUtilitiesCodemodImportLawRules:
     ) -> Iterator[tuple[int, str]]:
         """Read every import of one module, deferred and type-only included.
 
-        A generated initializer is a projection of its modules, judged there.
+        An initializer publishes its modules, and each of them is judged itself.
 
         Yields:
             The line and the origin of each import the law forbids.
 
         """
+        if path.name == c.Infra.INIT_PY:
+            return
         source = path.read_text(encoding=c.DEFAULT_ENCODING)
         if source.startswith(c.Infra.AUTOGEN_HEADER):
             return
         module = FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
             path, project_root=project_root
         )
-        package = (
-            module if path.name == c.Infra.INIT_PY else module.rpartition(".")[0]
-        ).split(".")
+        package = module.split(".")[:-1]
         owners = cls._layer_owners(project_root)
         for node in ast.walk(ast.parse(source)):
             if isinstance(node, ast.Import):

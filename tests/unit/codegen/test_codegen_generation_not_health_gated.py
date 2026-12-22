@@ -1,7 +1,7 @@
 """Standalone generation is never refused by a failed check (operator 2026-11-22).
 
-Generation repairs the files that make ``make check`` fail, so a failed
-``health-check`` record must not refuse it before admission.
+Generation repairs the files that make ``make check`` fail, so it reaches
+admission without consulting any check result.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -17,15 +17,15 @@ from tests import FlextInfraConfig, c, m, t, u
 
 
 class TestsFlextInfraCodegenGenerationNotHealthGated:
-    """A failed check ledger never refuses standalone generation."""
+    """No check result refuses standalone generation."""
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_failed_check_health_never_refuses_generation(
+    def test_generation_reaches_admission_without_a_check_result(
         monkeypatch: t.Tests.MonkeyPatch,
         tmp_path: Path,
     ) -> None:
-        """Generation reaches admission although the last check failed."""
+        """Generation reaches admission although no check has succeeded."""
         root = tmp_path / "flext-health"
         u.Tests.standalone_workspace(root, "flext-health")
         ci = FlextInfraConfig.fetch_global().Infra.codegen.make.ci
@@ -41,7 +41,6 @@ class TestsFlextInfraCodegenGenerationNotHealthGated:
             f"check:\n\t{ci.converge_variable}=1 $(SELF_MAKE) gen\n",
             encoding="utf-8",
         )
-        u.Infra.gate_health_record(root.resolve(), "check", success=False)
 
         def stop(*_args: object, **_kwargs: object) -> None:
             raise StopIteration

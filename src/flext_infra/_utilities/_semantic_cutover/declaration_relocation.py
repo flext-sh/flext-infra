@@ -285,7 +285,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             ),
         )
         for path, source in sources.items():
-            if source.startswith(c.Infra.AUTOGEN_MARKER):
+            # An initializer publishes declarations and never owns one.
+            if path.name == c.Infra.INIT_PY or source.startswith(
+                c.Infra.AUTOGEN_MARKER
+            ):
                 continue
             located = cls._declaration_import_namespace(
                 path, project_roots=project_roots, source_project=project
