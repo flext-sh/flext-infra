@@ -789,6 +789,20 @@ class TestsFlextInfraGateAdmissionBudget:
             tm.ok(child.kill())
             tm.ok(child.wait(timeout=30))
 
+    @staticmethod
+    def test_every_suite_route_declares_a_run_budget() -> None:
+        """The suite budget is the native per-project clock plus its reserve."""
+        policy = FlextInfraConfig.fetch_global().Infra.tooling.tools.pytest
+        grace = policy.termination_grace_seconds
+        suite = u.Infra.gate_admission_suite_budget(4)
+        tm.that(suite.budget_seconds, eq=4 * policy.run_timeout_seconds + grace)
+        tm.that(suite.grace_seconds, eq=grace)
+        harness = u.Infra.gate_admission_suite_budget(1, harness=True)
+        tm.that(
+            harness.budget_seconds,
+            eq=policy.harness_run_timeout_seconds + grace,
+        )
+
     @classmethod
     def test_sweep_deletes_orphan_lock_files_not_held(
         cls, queue: Path, tmp_path: Path

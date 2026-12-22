@@ -333,6 +333,30 @@ class FlextInfraProtocolsWorkspace:
             ...
 
     @runtime_checkable
+    class GateAttestationVerifyRequest(WorkspaceRequest, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def tree(self) -> t.NonEmptyStr:
+            """Git tree the receipts must prove."""
+            ...
+
+        @property
+        def commit(self) -> t.NonEmptyStr:
+            """Commit the receipts must name."""
+            ...
+
+        @property
+        def documents(self) -> tuple[Path, ...]:
+            """Signed receipt document files."""
+            ...
+
+        @property
+        def allowed_signers(self) -> Path | None:
+            """Allowed signers file; the native Git setting when absent."""
+            ...
+
+    @runtime_checkable
     class NativeSetupQualificationRequest(WorkspaceRequest, Protocol):
         """Structural data contract projected from the owning model."""
 

@@ -713,7 +713,9 @@ class FlextInfraWorkspaceChecker(
         if summary != current_summary:
             publish_summary(summary)
         self._print_summary(effective_ctx.reports_dir, outcome, summary)
-        return r[p.Infra.CheckReportSummary].ok(summary)
+        return u.Infra.quality_ledger_record(self._repository_root, summary).map(
+            lambda _: summary
+        )
 
     def _run_cost_phases(
         self,
