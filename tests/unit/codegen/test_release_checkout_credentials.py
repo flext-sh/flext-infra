@@ -484,9 +484,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(mapping.validate_python(inputs["expected_sha"])["required"], eq=True)
         jobs = mapping.validate_python(document["jobs"])
         plan = mapping.validate_python(jobs["release-plan"])
-        tm.that(
-            plan["permissions"], eq={"contents": "read", "pull-requests": "read"}
-        )
+        tm.that(plan["permissions"], eq={"contents": "read", "pull-requests": "read"})
         steps = u.json_list_adapter().validate_python(plan["steps"])
         verify = mapping.validate_python(steps[0])
         tm.that(verify["run"], eq='test "$EXPECTED_SHA" = "$GITHUB_SHA"')
