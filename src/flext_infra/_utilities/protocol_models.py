@@ -879,8 +879,9 @@ class FlextInfraUtilitiesModelsProtocol(
             """Retire the projections of protocol modules no model owns anymore.
 
             A generated module whose every contract is a projection retires
-            whole; an authored module keeps its authored contracts and loses
-            only the projected ones. Modules a model still owns are reconciled
+            whole, and so does a mirror an earlier run left with no contract;
+            an authored module keeps its authored contracts and loses only the
+            projected ones. Modules a model still owns are reconciled
             by their own render.
 
             Returns:
@@ -907,7 +908,10 @@ class FlextInfraUtilitiesModelsProtocol(
                         continue
                     source = self.project.source_text(path)
                     pruned = self._source_retire_stale_contracts(source, frozenset())
-                    if pruned == source:
+                    generated = source.startswith(c.Infra.AUTOGEN_MARKER)
+                    if pruned == source and not (
+                        generated and self._source_is_empty_mirror(source)
+                    ):
                         continue
                     relative = path.relative_to(self.repository_root)
                     contracts = [
@@ -917,13 +921,34 @@ class FlextInfraUtilitiesModelsProtocol(
                         for node in holder.body
                         if isinstance(node, ast.ClassDef)
                     ]
-                    generated = source.startswith(c.Infra.AUTOGEN_MARKER)
                     retired[relative] = (
                         None
                         if generated and not contracts
                         else normalize(path, pruned).unwrap()
                     )
             return retired
+
+        @staticmethod
+        def _source_is_empty_mirror(source: str) -> bool:
+            """Tell a mirror left without contracts from a composing facade.
+
+            Returns:
+                Whether every holder is a projected one with no base and nothing
+                but its docstring.
+
+            """
+            projected = c.Infra.DocumentationText.MODEL_PROTOCOL_OWNER.value
+            holders = [
+                node
+                for node in ast.parse(source).body
+                if isinstance(node, ast.ClassDef)
+            ]
+            return bool(holders) and all(
+                not holder.bases
+                and len(holder.body) == 1
+                and ast.get_docstring(holder) in projected
+                for holder in holders
+            )
 
         @staticmethod
         def _source_retire_stale_contracts(source: str, kept: frozenset[str]) -> str:

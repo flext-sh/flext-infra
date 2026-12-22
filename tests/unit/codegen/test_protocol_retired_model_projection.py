@@ -120,6 +120,13 @@ class TestsProtocolRetiredModelProjection:
                 + cls._stale_contract("Archive", "path")
                 + "__all__ = ['FlextInfraProtocolsConfigArchive']\n"
             ),
+            # So does a mirror an earlier run already left without contracts.
+            package / "_protocols" / "_config" / "emptied.py": (
+                f"{c.Infra.AUTOGEN_HEADER}\n"
+                "class FlextInfraProtocolsConfigEmptied:\n"
+                f'    """{owner}"""\n'
+                "__all__ = ['FlextInfraProtocolsConfigEmptied']\n"
+            ),
             package / "_protocols" / "_services" / "port.py": cls._AUTHORED_PORT,
         }
 
@@ -183,6 +190,7 @@ class TestsProtocolRetiredModelProjection:
         tm.that(projection, has="class Reader(Protocol)")
         tm.fail(generated.exists())
         tm.fail((package / "_protocols" / "_config" / "archive.py").exists())
+        tm.fail((package / "_protocols" / "_config" / "emptied.py").exists())
         tm.that(
             (package / "_protocols" / "_services" / "port.py").read_text(
                 encoding="utf-8"
