@@ -1093,7 +1093,10 @@ Infra:
     vscode:
       # Ordered key/value pairs accept every extension setting and JSON value.
       # Layer composition appends pairs; the final occurrence replaces the whole value.
-      # Environment tokens resolve against the opened workspace or standalone checkout.
+      # Environment tokens bind the repository's own .venv. The committed
+      # projection serves the repository cloned alone; an attached workspace's
+      # shared runtime is a local convenience and never rewrites a member's
+      # settings (operator decision 2026-12-21).
       runtime_environment_token: '${runtimeEnvironment}'
       # These consumers resolve raw paths and do not expand VS Code variables.
       relative_runtime_keys: [ pyrefly.lspPath ]
