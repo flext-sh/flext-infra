@@ -431,6 +431,9 @@ Infra:
     ci_package_registry_read: []
     # Only these distributions admit explicitly requested native maintenance.
     ci_infra_maintenance: [flext-infra, ai-hub, agents-governance]
+    # A pull request changing only these paths (git glob pathspecs) skips the
+    # make steps of the generated ci job, which still reports its result.
+    docs_only_globs: ["docs/**", "**/*.md", "mkdocs.yml"]
     # Distributions whose docs must stay private: the generated Docs workflow
     # builds and checks the site but never uploads or deploys it to Pages.
     # Repositories declare themselves in their own config/codegen.yaml.
