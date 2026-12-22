@@ -39,6 +39,28 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         u.Tests.git_bootstrap(project, ("init", "-b", c.Infra.GIT_MAIN))
 
     @staticmethod
+    def _persisted(runner: FlextInfraPytestRunner) -> set[str]:
+        """Read the passed tests testmon holds with a measured duration.
+
+        testmon names a test by its file path followed by its own ``::`` name.
+
+        Returns:
+            The node ids the next selection excludes.
+
+        """
+        with closing(
+            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
+        ) as connection:
+            return {
+                name
+                for (name,) in connection.execute(
+                    "SELECT file.path || test.name FROM test"
+                    " JOIN file ON file.id = test.file_id"
+                    " WHERE test.failed = 0 AND test.duration IS NOT NULL",
+                )
+            }
+
+    @staticmethod
     def _spent_runner(project: Path, *, serial: bool) -> FlextInfraPytestRunner:
         """Build the real slow-phase runner whose stop instant has already passed.
 
@@ -269,16 +291,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         # pytest-testmon's durable record is what the next selection excludes:
         # collected-but-unexecuted tests keep a row without a measured duration.
-        with closing(
-            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
-        ) as connection:
-            persisted = {
-                name
-                for (name,) in connection.execute(
-                    "SELECT test_name FROM test_execution"
-                    " WHERE failed = 0 AND duration IS NOT NULL",
-                )
-            }
+        persisted = self._persisted(runner)
         tm.that(len(persisted), eq=executed)
         tm.ok(persisted <= set(selected))
 
@@ -410,16 +423,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         summary = self._read(bounded / "summary.txt")
         tm.that(summary, has="outcome=incomplete")
         tm.that(summary, lacks="executed=unknown")
-        with closing(
-            sqlite3.connect(f"file:{runner.testmon_db}?mode=ro", uri=True),
-        ) as connection:
-            persisted = {
-                name
-                for (name,) in connection.execute(
-                    "SELECT test_name FROM test_execution"
-                    " WHERE failed = 0 AND duration IS NOT NULL",
-                )
-            }
+        persisted = self._persisted(runner)
         tm.that(
             "tests/test_hanging_fixture.py::test_a_completes" in persisted,
             truth=True,
