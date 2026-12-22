@@ -249,6 +249,31 @@ class FlextInfraUtilitiesDocsGithubLinks:
         return path
 
     @staticmethod
+    def _github_pinned_path(
+        refpath: str,
+        repo: p.Infra.DocsGithubRepoSpec,
+    ) -> str | None:
+        """Return a commit-pinned path that still exists in the local checkout.
+
+        Returns:
+            The path, or ``None`` when it is not commit-pinned or has moved.
+
+        """
+        path = FlextInfraUtilitiesDocsGithubLinks.docs_github_commit_path(refpath)
+        checkout = FlextInfraUtilitiesDocsGithubLinks.docs_expand_local_checkout(
+            repo.local_checkout,
+        )
+        if (
+            path is None
+            or checkout is None
+            or not FlextInfraUtilitiesDocsGithubLinks._github_member_path(
+                checkout, path
+            ).exists()
+        ):
+            return None
+        return path
+
+    @staticmethod
     def docs_rewrite_github_url(
         target: str,
         *,
@@ -270,12 +295,6 @@ class FlextInfraUtilitiesDocsGithubLinks:
         """
         match = FlextInfraUtilitiesDocsGithubLinks.docs_parse_github_doc_url(target)
         if match is None:
-            stale = FlextInfraUtilitiesDocsGithubLinks.docs_stale_github_organizations()
-            for org in stale:
-                needle = f"https://github.com/{org}/"
-                if target.startswith(needle):
-                    # Cannot rewrite without knowing the real org/repo.
-                    return None
             return None
         org = match.group("org")
         repository = match.group("repo")
@@ -307,32 +326,12 @@ class FlextInfraUtilitiesDocsGithubLinks:
             repo.branch,
         )
         if path is None:
-            commit_path = (
-                FlextInfraUtilitiesDocsGithubLinks.docs_github_commit_path(refpath)
-            )
-            checkout = (
-                FlextInfraUtilitiesDocsGithubLinks.docs_expand_local_checkout(
-                    repo.local_checkout,
-                )
-                if commit_path is not None
-                else None
-            )
-            if (
-                commit_path is None
-                or checkout is None
-                or not FlextInfraUtilitiesDocsGithubLinks._github_member_path(
-                    checkout,
-                    commit_path,
-                ).exists()
-            ):
-                return None
-            return (
-                f"https://github.com/{repo.organization}/{repo.repository}/"
-                f"{kind}/{repo.branch}/{commit_path}{suffix}"
-            )
-        # A foreign ref has no decidable ref/path boundary: the audit reports it
-        # as a wrong branch, and no rewrite is guessed.
-        if org == repo.organization:
+            path = FlextInfraUtilitiesDocsGithubLinks._github_pinned_path(refpath, repo)
+        elif org == repo.organization:
+            return None
+        if path is None:
+            # A foreign ref has no decidable ref/path boundary: the audit reports
+            # it as a wrong branch, and no rewrite is guessed.
             return None
         return (
             f"https://github.com/{repo.organization}/{repo.repository}/"
