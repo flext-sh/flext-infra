@@ -130,7 +130,14 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
             # failed run is the success case for a tracked artifact.
             probe: p.Cli.CommandOutput = tm.ok(
                 u.Cli.run(
-                    ["git", "check-ignore", "-q", relative_path],
+                    [
+                        "git",
+                        "-c",
+                        "core.excludesFile=",
+                        "check-ignore",
+                        "-q",
+                        relative_path,
+                    ],
                     m.Cli.RunRequest(check=False, cwd=probe_root),
                 ),
             )
