@@ -821,13 +821,23 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication continues
 to require explicit tag dispatch and successful candidate CI.
 
-`version-ci` reads the release branch head and checks it against the version
-job's SHA before dispatching `ci.yml` on that branch. It needs only
-`contents: read` and `actions: write`. The dispatched workflow receives
-`workflow_dispatch` and runs with its own job permissions. This attaches the
-check to the release branch head. CI saves analysis state per commit and
-reserves Mise and tool cache publication for direct CI dispatches on the
-integration or default branch.
+`version-ci` dispatches CI and Release plan on the release branch with the
+exact SHA it just verified. Release plan reads the open, non-draft release
+pull request from the same repository and checks its head against the checkout
+before applying the existing title and version guards. Dispatch accepts no
+caller-provided title. The read-only `candidate` job records the checked-out commit. Only
+non-draft pull requests can reuse a successful same-tree run. Dispatch always
+runs the declared CI gates. The final `proof` job checks the candidate against
+the event SHA and the release SHA after CI succeeds or a pull request reuses
+verified evidence. A changed branch head, failed gate or missing checkout
+cannot supply that proof.
+
+Automatic `candidate-ci` inherits the `push` event. Both release paths attempt
+the configured exact-key cache restore without publishing a cache. A version
+stamp can change the cache key through `pyproject.toml` while leaving the locks
+unchanged. Pull requests then install cold until the next scheduled or
+dispatched base run saves the new entry. This affects cache reuse only; the
+required checks and test coverage remain unchanged.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
@@ -836,8 +846,8 @@ which retain their event and exact-candidate identities. Both `version` and
 a skipped `candidate-ci` from suppressing them transitively. `version` admits
 that skipped dependency only after identity admitted a same-tree CI proof;
 `version-ci` requires successful identity and version jobs and a new, nonempty SHA.
-A skipped or failed identity never supplies approval. Release-plan and Docs
-build/check retain their independent existing contracts.
+A skipped or failed identity never supplies approval. Title edits still trigger
+Release plan independently of CI. Docs build/check retains its existing contract.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and
 setup installs them without rewriting manifests, locks, source pins or versions.
