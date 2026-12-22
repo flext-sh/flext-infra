@@ -233,7 +233,7 @@ Infra:
       # override-dependencies bind only this project's own resolution, never
       # the metadata an installer of this distribution resolves.
       uv_override_dependencies:
-      - rope @ git+https://github.com/marlon-costa-dc/rope.git@c053608e9348260a8ec9005cb50e5f6aeee7e9eb
+      - rope @ git+https://github.com/marlon-costa-dc/rope.git@8de14ffe4873b407a7ce29be789c03a7d7ff50aa
       # Moving selectors consumed by generated .mise.toml and CI. Only
       # `make upg` resolves them to the newest release and writes mise.lock;
       # setup installs exactly what the committed lock pins, and only these
@@ -932,6 +932,9 @@ Infra:
     - { name: .pylance_cache, analysis_exclude: true }
     - { name: .pytest_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .reports, source_scan_ignore: true, analysis_exclude: true }
+    # RAGOps writes its demo evaluation here by default; evaluation evidence of
+    # governed runs already lives under .reports.
+    - { name: ragops-demo, source_scan_ignore: true, analysis_exclude: true }
     - { name: .ropeproject }
     - { name: .ruff_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .scope }
