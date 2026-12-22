@@ -342,7 +342,6 @@ node_modules/
 typings/
 site/
 target/
-.pyrefly_cache/
 .tox/
 venv/
 .sync.lock

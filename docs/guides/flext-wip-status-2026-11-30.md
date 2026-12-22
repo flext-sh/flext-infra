@@ -140,10 +140,10 @@ remain open. Overall delivery remains **IN PROGRESS**.
 [v114-public-projects]: https://sonarcloud.io/api/components/search?organization=flext-sh&qualifiers=TRK&ps=100
 [v114-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&types=VULNERABILITY&ps=100
 [v114-gate]: https://sonarcloud.io/api/qualitygates/project_status?projectKey=flext-sh_flext-infra&branch=0.12.0-dev
-[v114-child]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/_pytest/profile_child.py
-[v114-clock]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/_pytest/clock.py
-[v114-admission]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/src/flext_infra/validate/cprofile_report.py
-[v114-admission-tests]: https://github.com/flext-sh/flext-infra/blob/92f62b9f2adfff1fa41b09c20c4614bb7ca49fb7/tests/unit/validate/test_profile_destination_admission.py
+[v114-child]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_pytest/profile_child.py
+[v114-clock]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_pytest/clock.py
+[v114-admission]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/validate/cprofile_report.py
+[v114-admission-tests]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/tests/unit/validate/test_profile_destination_admission.py
 [v114-mise-producer]: https://github.com/flext-sh/flext-infra/actions/runs/47802093769/job/146570476680
 [v114-mise-release]: https://github.com/jdx/mise/releases/tag/v2026.12.5
 
@@ -874,9 +874,9 @@ query][v18-sonar-issues] reports four OPEN findings:
 
 | Finding                | Rule                   | Source at `c33f9b69`                               |
 | ---------------------- | ---------------------- | -------------------------------------------------- |
-| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | [Rule-test snapshot][v18-secret-snapshot], line 4  |
-| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | [Rule-test snapshot][v18-secret-snapshot], line 10 |
-| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | [Rule-test snapshot][v18-secret-snapshot], line 30 |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 4  |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 10 |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 30 |
 | `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link]      |
 
 Finding identity is verified. Attribution to the profiling delivery and
@@ -1622,15 +1622,15 @@ current continuation cursor; it does not rewrite their historical receipts.
 `632828f53a3727a5d457a1050d8c3563b63173fc`. Its [ordinary CI](https://github.com/flext-sh/flext-infra/actions/runs/46454260980/job/141972786738)
 passed 2,655 tests in 161.09 s. The installation log records Rope
 `1.15.2+dc.9@5cc941b033d49ad710115dd4b2faa352c50b2b7d`, matching the
-[authoritative pin](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/src/flext_infra/config/codegen.yaml#L337).
+[authoritative pin](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/config/codegen.yaml#L337).
 The [integration Sonar check](https://github.com/flext-sh/flext-infra/runs/141974193315)
 reported Security C and Reliability E against required A. Docs quality passed;
 deployment and tag/build/publication were skipped.
 
 The first open consumer acceptance is native adoption of Rope dc.10 followed
 by the original two-second facade regeneration with a valid causal profile.
-The [lock writer contract](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/AGENTS.md#L183-L190)
-reserves resolution for `make upg`. The [Make template](https://github.com/flext-sh/flext-infra/blob/632828f53a3727a5d457a1050d8c3563b63173fc/src/flext_infra/templates/project/base/Makefile.j2#L144-L151)
+The [lock writer contract](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/AGENTS.md#L183-L190)
+reserves resolution for `make upg`. The [Make template](https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/templates/project/base/Makefile.j2#L144-L151)
 rejects it in approval CI. The current connector exposes job reruns; the
 inspected workflow inventory provides no admitted generation-and-upgrade
 publication operation. Both branches modified this guide after `046fcaae`;
@@ -2326,12 +2326,12 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [rope-ci]: https://github.com/marlon-costa-dc/rope/actions/runs/46361578798/job/141657708667
 [rope-pr70]: https://github.com/marlon-costa-dc/rope/pull/70
 [rope-pr71]: https://github.com/marlon-costa-dc/rope/pull/71
-[facade-test]: https://github.com/flext-sh/flext-infra/blob/043a52a034b65986df7bfffee4ead26cee8b33a3/tests/unit/codegen/test_facade_provider_removal.py#L39
-[pin-owner]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/src/flext_infra/config/codegen.yaml#L327
-[supplier-contract]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/docs/guides/execution-context.md#L4069
-[infra-agents]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/AGENTS.md#L183
-[make-admission]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/src/flext_infra/templates/project/base/Makefile.j2#L135
-[ci-contract]: https://github.com/flext-sh/flext-infra/blob/0a345aa88c47a5ac6d4850421203632cf188eeab/.github/workflows/ci.yml#L167
+[facade-test]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/tests/unit/codegen/test_facade_provider_removal.py#L39
+[pin-owner]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/config/codegen.yaml#L327
+[supplier-contract]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/docs/guides/execution-context.md#L4069
+[infra-agents]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/AGENTS.md#L183
+[make-admission]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/templates/project/base/Makefile.j2#L135
+[ci-contract]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.github/workflows/ci.yml#L167
 [historical-full]: https://github.com/flext-sh/flext-infra/actions/runs/46296681511
 [beads-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46358646220/job/141648521640
 [parent-ci]: https://github.com/flext-sh/flext/actions/runs/46398554056/job/141778730487
@@ -2356,8 +2356,8 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [synced-candidate-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46418971776/job/141849203765
 [rope-pr72]: https://github.com/marlon-costa-dc/rope/pull/72
 [parent-pr772]: https://github.com/flext-sh/flext/pull/772
-[profiling-admission]: https://github.com/flext-sh/flext/blob/764b13f735af4fa968956ff15bbe606301db09b6/AGENTS.md#L92-L94
-[profiling-standard]: https://github.com/flext-sh/flext/blob/764b13f735af4fa968956ff15bbe606301db09b6/docs/standards/performance-profiling.md#L20-L31
+[profiling-admission]: https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#L92-L94
+[profiling-standard]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/standards/performance-profiling.md#L20-L31
 
 [handoff-v11-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46420055332/job/141852593619
 
@@ -2371,19 +2371,19 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v15-population-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46644417228/job/142631728718
 [v15-release-plan-new]: https://github.com/flext-sh/flext-infra/actions/runs/46644417069
 [v15-init-release]: https://github.com/flext-sh/flext-infra/actions/runs/46418454758/job/141849225276
-[v15-profile-authority]: https://github.com/flext-sh/flext/blob/9b32938b9bffb449f82a3c7323d0794d44b03961/AGENTS.md#L94-L98
-[v15-catalogue]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/config/codegen.yaml#L337
+[v15-profile-authority]: https://github.com/flext-sh/flext/blob/0.12.0-dev/AGENTS.md#L94-L98
+[v15-catalogue]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/config/codegen.yaml#L337
 [v15-profile-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46356201714/job/141640755907
 [v15-cpython-313]: https://github.com/python/cpython/blob/0d4bd512fc429e3d4eacdd113c975e161f21644d/Modules/_lsprof.c#L18-L57
 [v15-cpython-main]: https://github.com/python/cpython/blob/ef61ef623542deb2db83d0871fe401c1efa01a45/Modules/_lsprof.c#L18-L57
 [v15-cpython-test]: https://github.com/python/cpython/blob/ef61ef623542deb2db83d0871fe401c1efa01a45/Lib/test/test_free_threading/test_cprofile.py#L32-L40
-[v15-toolchain]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/config/codegen.yaml#L465-L468
-[v15-mise-config]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/.mise.toml#L37-L48
-[v15-python-lock]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/mise.lock#L290-L312
+[v15-toolchain]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/config/codegen.yaml#L465-L468
+[v15-mise-config]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/.mise.toml#L37-L48
+[v15-python-lock]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/mise.lock#L290-L312
 [v15-rope-ci]: https://github.com/marlon-costa-dc/rope/actions/runs/46583849727/job/142424780699
 [v15-rope-macos]: https://github.com/marlon-costa-dc/rope/actions/runs/46583849727/job/142424780945
-[v15-maintenance-contract]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/docs/guides/execution-context.md#L261-L269
-[v15-maintenance-owner]: https://github.com/flext-sh/flext-infra/blob/3256c552ddab4276d4bc328f74e84d47b078d619/src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2#L33-L45
+[v15-maintenance-contract]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/docs/guides/execution-context.md#L261-L269
+[v15-maintenance-owner]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/templates/project/base/.github/workflows/_fragments/infra_maintenance.j2#L33-L45
 [v15-template-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46602450904
 [v15-release-plan-old]: https://github.com/flext-sh/flext-infra/actions/runs/46602450883
 [v15-projection-thread]: https://github.com/flext-sh/flext-infra/pull/2960#discussion_r4750872092
@@ -2405,8 +2405,8 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 
 [v15-return-cleanup]: https://github.com/flext-sh/flext-infra/commit/a47a7c0a14993bf450ea5140596bb74180e376f5
 
-[v15-report-projection]: https://github.com/flext-sh/flext-infra/blob/1e37d93593b472823458571919df6912ea82521d/Makefile#L174
-[v15-report-consumer]: https://github.com/flext-sh/flext-infra/blob/1e37d93593b472823458571919df6912ea82521d/src/flext_infra/validate/_pytest_runner/command.py#L553-L567
+[v15-report-projection]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/Makefile#L174
+[v15-report-consumer]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/validate/_pytest_runner/command.py#L553-L567
 [v15-report-thread]: https://github.com/flext-sh/flext-infra/pull/2960#discussion_r4754032965
 
 [v15-cleanup-ci]: https://github.com/flext-sh/flext-infra/actions/runs/46646824376/job/142640174097
@@ -2430,8 +2430,8 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v16-profile-qualified]: https://github.com/flext-sh/flext-infra/actions/runs/47657550943/job/146107362364
 [v16-profile-owner]: https://github.com/flext-sh/flext-infra/commit/ea00e0942546aff3e1c7d9de3b6e96ad0c1177b4
 
-[v17-service]: https://github.com/flext-sh/flext-core/blob/c191941bdb08797647d9c8d234bbedda77992c46/src/flext_core/service.py#L19
-[v17-result-adr]: https://github.com/flext-sh/flext/blob/6d4dc1e4c767848b1d23345e9e8679efc71a6886/docs/architecture/adr/001-railway-oriented-programming.md#L25
+[v17-service]: https://github.com/flext-sh/flext-core/blob/0.12.0-dev/src/flext_core/service.py#L19
+[v17-result-adr]: https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#L25
 [v17-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47658121254/job/146109294610
 [v17-direct-red]: https://github.com/flext-sh/flext-infra/actions/runs/47658492516/job/146110370496
 
@@ -2447,13 +2447,12 @@ Declare DONE apenas após todo o aceite integrado; até lá, IN PROGRESS.
 [v18-document-ci]: https://github.com/flext-sh/flext-infra/actions/runs/47661439518/job/146119638880
 [v18-parent-baseline]: https://github.com/flext-sh/flext/actions/runs/47657123628/job/146106019679
 [v18-source-review]: https://github.com/flext-sh/flext-infra/pull/3034#issuecomment-7459180202
-[v18-declarations]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
-[v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/08e0bf4486521d24c50a7849913966715f464dd7/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
+[v18-declarations]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_utilities/_git/worktree_roots.py#L88-L104
+[v18-gitmodules-parser]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_utilities/_git/worktree_roots.py#L237-L245
 
 [v18-sonar-analyses]: https://sonarcloud.io/api/project_analyses/search?project=flext-sh_flext-infra&branch=0.12.0-dev&ps=100
 [v18-sonar-issues]: https://sonarcloud.io/api/issues/search?componentKeys=flext-sh_flext-infra&branch=0.12.0-dev&resolved=false&impactSoftwareQualities=SECURITY&sinceLeakPeriod=true&ps=100
-[v18-secret-snapshot]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/config/rules/ast-grep/tests/__snapshots__/test-secret-literal-bind-snapshot.yml
-[v18-profile-link]: https://github.com/flext-sh/flext-infra/blob/c33f9b697c11899cb213fa6ae5e6e24b59994fce/src/flext_infra/_pytest/clock.py#L467
+[v18-profile-link]: https://github.com/flext-sh/flext-infra/blob/0.12.0-dev/src/flext_infra/_pytest/clock.py#L467
 [v18-rule-test-classification]: https://github.com/flext-sh/flext-infra/pull/3027
 
 [v18-adoption-pr]: https://github.com/flext-sh/flext-infra/pull/3041

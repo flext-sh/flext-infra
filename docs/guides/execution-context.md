@@ -5820,7 +5820,7 @@ diagnostic evidence; the unneeded leaf-receiver rewrite was not published.
 ## Service foundation
 
 Expected failures follow
-[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision).
 The service or CLI that understands the operation owns its treatment and logging.
 APIs retain the original Result or declared exception, including cause, code and
 structured data. Independent healthy work continues under its declared policy;
@@ -5882,7 +5882,7 @@ with its repository scope, dependency order and release policy. Services receive
 collaborators through explicit protocol ports.
 
 Terminal failure handling follows
-[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision).
 The public CLI finalizer owns the single FATAL event for a final failed exit.
 Infra's dispatcher passes the original Result to `finalize_result`.
 The native CLI finalizer derives `ProcessExit` status from the Result metadata;

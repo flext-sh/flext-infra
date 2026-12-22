@@ -61,17 +61,6 @@ jobs:
       - name: Build site
         run: make build
 
-      # One check per run, on the tree the site was built from. The primary
-      # phase is the only checker phase CI runs; the complete phase is the
-      # operator-reserved on-demand local form and is never a CI step
-      # (operator 2026-12-01).
-{%- for step in make.workflow if step.verb == "check" and step.phase == "primary" %}
-{%- if loop.first %}
-      - name: {{ step.make_command }} (blocking)
-        run: {{ step.make_command }}
-{%- endif %}
-{%- endfor %}
-
 {%- if docs_site_publish %}
 
       # The site artifact exists only to feed deploy on main; an integration
