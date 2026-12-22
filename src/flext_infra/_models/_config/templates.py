@@ -37,7 +37,7 @@ class FlextInfraModelsConfigTemplates:
             t.NonEmptyStr | None,
             m.Field(
                 description=(
-                    "Declared generation token replaced by the topology-owned "
+                    "Declared generation token replaced by the repository's own "
                     "environment path, relative to the opened workspace folder"
                 ),
             ),

@@ -326,13 +326,12 @@ class TestsFlextInfraProtocolNamespaceProjection:
         *,
         marker_base: bool,
     ) -> None:
-        """Keep protocol aliases verbatim; refuse a Protocol class as a part."""
+        """Keep protocol aliases verbatim, with or without a Protocol marker base."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = u.Infra.facade_family_declared_by(c.Infra.PROTOCOLS_PY)
         facade = package / c.Infra.PROTOCOLS_PY
         files = {
             package / c.Infra.INIT_PY: "",
-            # A Protocol class is never a facade part (ADR-018 rule 5, cba6c33ce6).
             package / "markers.py": (
                 "from typing import Protocol\n"
                 "class Marker(Protocol): pass\n"
@@ -369,23 +368,6 @@ class TestsFlextInfraProtocolNamespaceProjection:
         service = u.Tests.create_lazy_init_service(root)
         service.module = f"{package.name}.{family.directory}"
         tm.ok(u.Tests.materialize_lazy_init(service))
-        if marker_base:
-            # A Protocol class is never a facade part (ADR-018 rule 5): the
-            # lazy initializer refuses the composed facade.
-            tm.ok(
-                u.Cli.atomic_write_text_file(
-                    facade,
-                    tm.ok(
-                        tm.not_none(u.Infra.render_utility_facade(package, family="p"))
-                    ),
-                    durability=c.Cli.WriteDurability.SCRATCH,
-                )
-            )
-            tm.fail(
-                u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)),
-                has="cannot be a stand-in",
-            )
-            return
         rendered = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="p"))
         )
@@ -414,7 +396,10 @@ class TestsFlextInfraProtocolNamespaceProjection:
             "from typing import is_protocol\n"
             f"from {package.name} import p\n"
             f"from {package.name}.{family.directory}.base import Contracts\n"
+            f"from {package.name}.markers import Marker\n"
             "assert is_protocol(p.Namespace)\n"
+            # The native MRO composes an authored marker (ADR-018, no pre-discovery).
+            f"assert (Marker in p.Namespace.__mro__) is {marker_base}\n"
             "assert p.Namespace.Payload is Contracts.Payload\n"
             "assert is_protocol(p.Namespace.Payload)\n"
             "class Value:\n"
