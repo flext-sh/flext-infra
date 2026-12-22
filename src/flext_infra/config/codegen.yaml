@@ -932,6 +932,9 @@ Infra:
     - { name: .pylance_cache, analysis_exclude: true }
     - { name: .pytest_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .reports, source_scan_ignore: true, analysis_exclude: true }
+    # RAGOps writes its demo evaluation here by default; evaluation evidence of
+    # governed runs already lives under .reports.
+    - { name: ragops-demo, source_scan_ignore: true, analysis_exclude: true }
     - { name: .ropeproject }
     - { name: .ruff_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .scope }
