@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- feat(codegen): ignora a pasta ragops-demo nas projeções geradas (#3414)
 - chore(wip): flext-n994r work-in-progress save (#3412)
 - test(workspace): keep provisioned Mise data when isolating shell startup files (#3411)
 - test(codegen): activate the selected member and provision a release-capable workflow
