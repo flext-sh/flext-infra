@@ -691,6 +691,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def cycle(self) -> frozenset[str]:
+            """Members of the runtime import cycle this module closes."""
+            ...
+
+        @property
         def family_letter(self) -> str | None:
             """Structural member projected from the owning model.
 
@@ -700,18 +705,12 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def direct_imports(self) -> bool:
+        def bootstrap_dependency(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether the module keeps direct leaf imports: a settings/config module
-            or a family base.py, which must never route through the namespace root
-            or a lazy package.
+            Whether the package root executes this module before its lazy exports
+            exist; only such a module imports directly.
             """
-            ...
-
-        @property
-        def bootstrap_dependency(self) -> bool:
-            """Whether the captured root graph bootstraps this module."""
             ...
 
         @property
