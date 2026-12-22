@@ -281,6 +281,36 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Issue code of a service or test importing outside the isolation law.
+    CODEMOD_SERVICE_ISOLATION_CODE: ClassVar[str] = "ban-service-coupling"
+    # Issue code of a pending entry that no longer violates the isolation law.
+    CODEMOD_SERVICE_PENDING_CODE: ClassVar[str] = "stale-service-pending"
+    # Tooling overlay one project declares, relative to its root.
+    PROJECT_TOOLING_PATH: ClassVar[str] = "config/tooling.yaml"
+    # Facade letters a service or a test may import (operator, 2026-12-22).
+    SERVICE_ISOLATION_ALIASES: ClassVar[frozenset[str]] = frozenset({
+        "c",
+        "t",
+        "p",
+        "m",
+        "u",
+        "r",
+        "s",
+        "e",
+        "h",
+        "x",
+    })
+    # Project modules, beside the facade families, a service may import from.
+    SERVICE_ISOLATION_MODULES: ClassVar[frozenset[str]] = frozenset({
+        "base",
+        "config",
+        "settings",
+    })
+    # Project modules only a test may import from.
+    SERVICE_ISOLATION_TEST_MODULES: ClassVar[frozenset[str]] = frozenset({
+        "api",
+        "cli",
+    })
     # A module-level ``NAME = NEW`` binding between these identifier shapes
     # is a compatibility alias unless the module's own ``__all__`` publishes
     # NAME; dunder and private names never match.

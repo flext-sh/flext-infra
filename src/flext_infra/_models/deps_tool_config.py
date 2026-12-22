@@ -744,6 +744,28 @@ class FlextInfraModelsDepsToolConfig(
                     raise ValueError(msg)
             return self
 
+    class ImportLawConfig(m.ContractModel):
+        """Service isolation declared by one project (operator, 2026-12-22).
+
+        A list declares that its surface is governed; an absent list leaves the
+        surface out of the law. Entries only leave: a listed service or test
+        module that already obeys the law is itself a finding.
+        """
+
+        pending_services: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-services",
+            description="Services that still import outside the isolation law.",
+        )
+        pending_tests: t.DocumentInput[tuple[t.NonEmptyStr, ...]] | None = m.Field(
+            default=None,
+            alias="pending-tests",
+            description=(
+                "Project-relative test modules that still import outside the "
+                "isolation law."
+            ),
+        )
+
     class FacadeMembersConfig(m.ArbitraryTypesModel):
         """Single owner of every facade member, derived from its runtime object."""
 
@@ -870,6 +892,11 @@ class FlextInfraModelsDepsToolConfig(
         lazy_init: FlextInfraModelsDepsToolConfig.LazyInitConfig = m.Field(
             alias="lazy-init",
             description="Declarative lazy-init generation policy.",
+        )
+        import_law: FlextInfraModelsDepsToolConfig.ImportLawConfig | None = m.Field(
+            default=None,
+            alias="import-law",
+            description="Service isolation the project declares, if any.",
         )
         facade_members: FlextInfraModelsDepsToolConfig.FacadeMembersConfig = m.Field(
             alias="facade-members",

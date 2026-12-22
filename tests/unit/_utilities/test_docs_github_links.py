@@ -144,6 +144,49 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         tm.that({issue.issue_type for issue in issues}, eq={"wrong_github_branch"})
 
     @staticmethod
+    def test_commit_pinned_governed_url_rewrites_onto_branch(
+        docs_repository: Path,
+    ) -> None:
+        repo = tm.not_none(
+            u.Infra.docs_github_repo_lookup(
+                "example-owner",
+                "root-docs",
+                repository_root=docs_repository,
+            )
+        )
+        pinned = (
+            f"https://github.com/{repo.organization}/{repo.repository}/blob/"
+            "0123456789abcdef0123456789abcdef01234567/README.md#L1"
+        )
+        tm.that(
+            u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
+            eq=(
+                f"https://github.com/{repo.organization}/{repo.repository}/blob/"
+                f"{repo.branch}/README.md#L1"
+            ),
+        )
+
+    @staticmethod
+    def test_commit_pinned_missing_path_is_not_rewritten(
+        docs_repository: Path,
+    ) -> None:
+        repo = tm.not_none(
+            u.Infra.docs_github_repo_lookup(
+                "example-owner",
+                "root-docs",
+                repository_root=docs_repository,
+            )
+        )
+        pinned = (
+            f"https://github.com/{repo.organization}/{repo.repository}/blob/"
+            "0123456789abcdef0123456789abcdef01234567/absent.md"
+        )
+        tm.that(
+            u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
+            none=True,
+        )
+
+    @staticmethod
     def test_placeholder_rewrite_uses_real_origin_and_keeps_fragment(
         docs_repository: Path,
     ) -> None:

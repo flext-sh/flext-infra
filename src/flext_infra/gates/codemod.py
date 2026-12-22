@@ -119,7 +119,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         )
         if not (pending or u.Cli.process_succeeded(result.outcome)):
             raise RuntimeError(result.stderr or result.stdout)
-        issues = (*pending, *u.Infra.codemod_import_cycle_issues(project_dir))
+        issues = (*pending, *u.Infra.codemod_import_law_issues(project_dir))
         return (not issues, issues)
 
 
