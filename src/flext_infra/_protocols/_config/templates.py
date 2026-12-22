@@ -38,7 +38,7 @@ class FlextInfraProtocolsConfigTemplates:
         def runtime_environment_token(self) -> t.NonEmptyStr | None:
             """Structural member projected from the owning model.
 
-            Declared generation token replaced by the topology-owned environment
+            Declared generation token replaced by the repository's own environment
             path, relative to the opened workspace folder.
             """
             ...
