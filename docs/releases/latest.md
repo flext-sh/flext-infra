@@ -1,13 +1,5 @@
 # Release v0.12.21
 
-<!-- TOC START -->
-
-- [Scope](#scope)
-- [Projects impacted](#projects-impacted)
-- [Pull requests since last release](#pull-requests-since-last-release)
-
-<!-- TOC END -->
-
 ## Scope
 
 - Release version: 0.12.21
@@ -20,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(deps): move rope to the PEP 695 type parameter fix (#3413)
 - feat(codegen): ignora a pasta ragops-demo nas projeções geradas (#3414)
 - chore(wip): flext-n994r work-in-progress save (#3412)
 - test(workspace): keep provisioned Mise data when isolating shell startup files (#3411)
