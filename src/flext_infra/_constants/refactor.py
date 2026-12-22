@@ -65,37 +65,20 @@ class FlextInfraConstantsRefactor:
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
     IMPORT_LAW_BASE_LAYER: ClassVar[str] = "base"
+    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "Import-layer slot every runtime alias that names no layer stands for."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
         "config",
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
-    IMPORT_LAW_LAYER_ZERO_ROOTS: ClassVar[frozenset[str]] = frozenset({"lazy"})
-    """Module roots classified layer zero: the lazy loader alone.
-
-    The lazy loader runs before a package root installs its lazy exports, so
-    it cannot import its own namespace without a cycle; it is the only
-    exception (operator decision 2026-11-19). Every other module, settings and
-    config included, imports through the lazy package initializer: a root
-    executes only the lazy loader, so no other module re-enters the bootstrap.
-    The modules the loader itself executes stay layer zero through the
-    captured bootstrap closure.
-    """
     IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
-    """Entry-point group whose registered modules are layer zero for pytest.
-
-    pytest loads these plugin modules before any project facade exists, so
-    they import pytest/hypothesis directly (ADR-028 Decision 10 ruling). The
-    module set is read from the installed distributions, never listed.
-    """
+    "Entry-point group naming the plugin modules pytest loads by itself."
     IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
         "ImportError",
         "ModuleNotFoundError",
     })
     "Exceptions whose handlers make a ``try`` around imports an import guard."
-    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
-    "File name of a private family's leaf base module."
 
     @unique
     class ImportPlacement(StrEnum):

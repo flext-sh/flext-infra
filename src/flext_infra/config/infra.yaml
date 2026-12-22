@@ -163,5 +163,12 @@ Infra:
   # reaches all consumers. A campaign is declared only once every `new` name
   # already exists in the released definer.
   refactor_csv_campaigns:
+    owners:
+      - id: callback:import-normalization
+        kind: callback
+        callback: import-normalization
+      - id: callback:facade-components
+        kind: callback
+        callback: facade-components
     rewire_directory: config/rewires
     campaigns: []
