@@ -74,19 +74,27 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
         """Publish the planned batch with its lazy-init projections.
 
         Returns:
-            Whether any file was published, or the first publication failure.
+            Whether any file was published, the first publication failure, or
+            the forbidden imports the published repairs could not route.
 
         """
         if not planned:
             return r[bool].ok(value=False)
         return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
+            FlextInfraTransformersSemanticPublication
+            .publish_semantic_artifact_plans(
                 planned,
                 repository_root=project_root,
                 options=m.Infra.SemanticPublicationOptions(
                     projection_roots=(project_root,)
                 ),
-            ).map(bool)
+            )
+            .map(bool)
+            .flat_map(
+                lambda changed: u.Infra.import_violation_verdict().map(
+                    lambda _: changed
+                )
+            )
         )
 
     def plan(

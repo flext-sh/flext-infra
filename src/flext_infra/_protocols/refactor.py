@@ -692,7 +692,7 @@ class FlextInfraProtocolsRefactor:
 
         @property
         def cycle(self) -> frozenset[str]:
-            """Members of the runtime import cycle this module closes."""
+            """Members of the runtime import cycle it closes."""
             ...
 
         @property

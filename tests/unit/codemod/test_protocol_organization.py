@@ -25,7 +25,7 @@ class TestsFlextInfraProtocolOrganization:
         native_consumer: p.Tests.NativeConsumer,
         session_runtime: p.Tests.SessionRuntime,
     ) -> None:
-        """A single Make selector reaches the declared owner and moves its port."""
+        """A single Make selector reaches the published owner and moves its port."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
@@ -54,11 +54,6 @@ class TestsFlextInfraProtocolOrganization:
                 f"from {module}.protocols import p\n"
                 "def external(value: object) -> TypeGuard[p.ExternalPath]:\n"
                 "    return isinstance(value, Path)\n"
-            ),
-            root / "config" / c.Infra.INFRA_CONFIG_FILENAME: (
-                "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                "      - id: callback:facade-components\n"
-                "        kind: callback\n        callback: facade-components\n"
             ),
         }
         for path, source in sources.items():

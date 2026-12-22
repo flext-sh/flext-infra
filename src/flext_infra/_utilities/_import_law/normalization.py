@@ -82,7 +82,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     _annotation_classified: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     _annotation_deferred: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     # Forbidden reads no route repairs; the pass owner drains and fails on them.
-    _import_violations: ClassVar[t.Infra.MutableSetOf[str]] = set()
+    _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
 
     @classmethod
     def _import_law_annotation_summary(cls) -> None:
@@ -326,6 +326,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         source_project, import_graph, member_resolver = native
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         plans: list[p.Infra.CodegenFilePlan] = []
+        cls._import_violations -= {
+            violation for violation in cls._import_violations if violation[0] in files
+        }
         for path in files:
             source = sources[path]
             if source.startswith(c.Infra.AUTOGEN_MARKER):
@@ -363,15 +366,26 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
-        violations = tuple(sorted(cls._import_violations))
-        cls._import_violations.clear()
         # The repairs publish first; what they cannot repair then aborts.
-        if violations and not plans:
-            return result_type.fail(
+        verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
+        return verdict.map(lambda _: tuple(plans))
+
+    @classmethod
+    def import_violation_verdict(cls) -> p.Result[bool]:
+        """Refuse the forbidden imports the last plans could not repair.
+
+        Returns:
+            Success when none remains, or every location without a lazy route.
+
+        """
+        violations = tuple(sorted(text for _, text in cls._import_violations))
+        cls._import_violations.clear()
+        if violations:
+            return r[bool].fail(
                 "forbidden imports have no lazy package route:\n"
                 + "\n".join(violations)
             )
-        return result_type.ok(tuple(plans))
+        return r[bool].ok(value=True)
 
     @classmethod
     def normalize_import_source(
@@ -698,7 +712,8 @@ class FlextInfraUtilitiesImportLawNormalization(
                 )
             )
             cls._import_violations |= {
-                f"{file_path}:{line}: {reason}" for line, reason in violations
+                (file_path, f"{file_path}:{line}: {reason}")
+                for line, reason in violations
             }
         return cls._clean_typing_scaffold(project, file_path, current)
 
