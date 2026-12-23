@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(codegen): accept only the bound closure's tools and split the lazy-init entry
+  selection (#3438)
 - perf(codemod): facade-components searches the references of classes only (flext-a9qlf)
   (#3437)
 - fix(codegen): route a facade part to its family package in generated initializers
