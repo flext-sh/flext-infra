@@ -23,7 +23,9 @@ class FlextInfraConstantsCodegenLazy:
 
     MAX_ALIAS_LENGTH: ClassVar[int] = 2
     "Maximum length of a public facade alias."
-    AUTOGEN_MARKER: ClassVar[str] = "# AUTO-GENERATED FILE — "
+    AUTOGEN_NOTICE: ClassVar[str] = "AUTO-GENERATED FILE — "
+    "Notice every generated module carries, free of any comment syntax."
+    AUTOGEN_MARKER: ClassVar[str] = f"# {AUTOGEN_NOTICE}"
     "Stable prefix that identifies every generator projection, whatever text follows."
     AUTOGEN_HEADER: ClassVar[str] = f"{AUTOGEN_MARKER}Regenerate with: make check"
     "Header opening every generator projection (ADR-037: make check regenerates)."
