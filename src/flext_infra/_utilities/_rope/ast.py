@@ -29,7 +29,7 @@ def _name_offset_index(source: str) -> Mapping[str, tuple[int, ...]]:
 
     """
     line_starts = [0]
-    for line in source.splitlines(keepends=True):
+    for line in io.StringIO(source):
         line_starts.append(line_starts[-1] + len(line))
     offsets: MutableMapping[str, list[int]] = {}
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
