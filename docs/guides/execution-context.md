@@ -3067,6 +3067,8 @@ Conformance and member propagation preserve existing locks. Release version
 stamping uses `make upg UPG_RELEASE_LOCK=1` to refresh only the existing root UV
 lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
+CI refuses `make upg`; the generated Makefile admits only this mode, and only in
+the `version` job of the repository's own Release workflow.
 External consumer propagation runs its
 declared generation and repair verbs; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
