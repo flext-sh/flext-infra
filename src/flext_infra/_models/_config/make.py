@@ -741,6 +741,13 @@ class FlextInfraModelsConfigMake(
                 ),
             ),
         ]
+        light_test_verb: Annotated[
+            str,
+            m.Field(
+                pattern=rf"^{c.Infra.VERB_TEST}$",
+                description="Test verb whose explicit selections run without a ticket",
+            ),
+        ]
         hook_admission: Annotated[
             FlextInfraModelsConfigMake.MakeAdmissionClassMarkerSpec,
             m.Field(

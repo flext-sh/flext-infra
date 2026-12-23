@@ -3528,9 +3528,12 @@ candidate remains invalid. Both routes use the same marker scanner.
 
 ### Heavy-gate admission (ADR-032)
 
-`workspace check`, `workspace tests`, `workspace tests-full`, `codegen generate` and
-`refactor mod` admit themselves into one per-host FIFO queue before any work
+`workspace check`, `workspace tests` without an explicit selection,
+`workspace tests-full`, `codegen generate` and `refactor mod` admit themselves into one
+per-host FIFO queue before any work
 ([ADR-032](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md)).
+`make tests TESTS=<selection>` starts at once: it takes no ticket, waits for no host
+load and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
 `u.Infra.gate_admitted` owns the queue; the routes
 enter it in their own process, and the generated Make recipes carry no `timeout`
 prefix for these verbs.
@@ -6074,6 +6077,14 @@ cycle is placed by the import law's cycle calculation, never kept by exemption.
 Import aliases keep their lexical binding. Unknown origins, conflicting owners
 and incompatible member paths fail before publication; a matching letter or
 directory name never proves identity.
+
+A name another module passes on is declared by a class, a function, a `type`
+statement or an assignment. A bare annotation, and an assignment whose value starts
+at a name the provider never binds, declare nothing and are refused.
+
+A source tree declared by `generated_source` in `codegen.yaml` is read and checked
+like any other, but only its generator writes it. Normalization reports each region
+that differs from the law by file and line and leaves the bytes unchanged.
 
 Annotation-member migration validates its declared destination before planning.
 An absent protocol never selects an `m` typing destination. Canonical protocol
