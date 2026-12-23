@@ -151,6 +151,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def release_tag_prefix(self) -> t.NonEmptyStr:
+            """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
         def dist(self) -> t.NonEmptyStr:
             """Distribution name."""
             ...

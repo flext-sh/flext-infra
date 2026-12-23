@@ -14,7 +14,8 @@
 #   admits it for `make release-version`. Without that proof Release runs the
 #   canonical CI gates on the pushed commit before any effect. The protocol
 #   alone decides whether to open or update a release pull request.
-# - Release commits retain their CI proof but never publish unattended.
+# - Publication starts when a version tag is pushed and only for a release
+#   commit; the integration push only versions. This workflow never writes tags.
 # - `workflow_dispatch` selects exactly one existing tag for publication or
 #   retained checkpoint for versioning. Checkpoint dispatch never publishes.
 {% set persist_private_checkout_credentials = true -%}
@@ -33,6 +34,8 @@ name: Release
   push:
     branches:
       - {{ repository_branch }}
+    tags:
+      - "{{ release_tag_prefix }}*"
   workflow_dispatch:
     inputs:
       tag:
@@ -54,7 +57,8 @@ jobs:
       (github.event_name == 'push' &&
        github.ref_type == 'branch' &&
        github.ref_name == '{% endraw %}{{ repository_branch }}{% raw %}' &&
-       github.sha != ''){% endraw %}
+       github.sha != '') ||
+      (github.event_name == 'push' && github.ref_type == 'tag'){% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -131,6 +135,7 @@ jobs:
     needs: [identity, candidate-ci]
     if: >-
       {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
+          github.ref_type == 'branch' &&
           needs.identity.outputs.release_commit == 'false' &&
           (needs.candidate-ci.result == 'success' ||
            (github.event_name == 'push' && needs.identity.outputs.proven == 'true' &&
@@ -220,13 +225,19 @@ jobs:
           gh workflow run "${WORKFLOW}" --repo "${REPOSITORY}" --ref "${RELEASE_BRANCH}" -f expected_sha="${RELEASE_REF}"
 
   publish:
-    name: Tag, build and publish the release commit
+    name: Build and publish the release commit
     needs: [identity, candidate-ci]
-    if: github.event_name == 'workflow_dispatch' && needs.identity.outputs.release_commit == 'true' && needs.candidate-ci.result == 'success'
+    if: >-
+      {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
+          (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') &&
+          needs.identity.outputs.release_commit == 'true' &&
+          (needs.candidate-ci.result == 'success' ||
+           (github.event_name == 'push' && needs.identity.outputs.proven == 'true' &&
+            needs.candidate-ci.result == 'skipped')) }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
-      contents: write # Push the release tag and create the GitHub release.
+      contents: write # Create the GitHub release of the existing tag.
 {% if publish_index %}
       id-token: write # Trusted publishing to the package index.
 {% endif %}
@@ -255,8 +266,6 @@ jobs:
 {%- include "_fragments/private_submodules_init.j2" %}
 {%- include "_fragments/private_dependency_auth.j2" %}
 {{- release_bootstrap_steps() }}
-      - name: Tag
-        run: make release-tag
       - name: Build receipt
         run: make release-build
       - name: Publish
