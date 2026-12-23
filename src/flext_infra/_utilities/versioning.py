@@ -9,12 +9,14 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import dropwhile
 from typing import TYPE_CHECKING
 
 from flext_cli import u
 from packaging.version import InvalidVersion, Version
 
 from flext_infra import c, config, m, p, r, t
+from flext_infra._utilities import FlextInfraUtilitiesCodegenFilePlan
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -226,13 +228,28 @@ class FlextInfraUtilitiesVersioning:
             The manifest with one header naming the requested generator.
 
         """
-        source = content.lstrip()
-        if source.startswith(c.Infra.BANNER):
-            source = source.removeprefix(c.Infra.BANNER)
-            if source.startswith(c.Infra.RENDERED_BY_MARKER):
-                source = source.partition("\n")[2]
+        # Any earlier header goes as a whole: its lines change between releases.
+        source = "".join(
+            dropwhile(
+                lambda line: line.startswith("# @flext-"),
+                content.lstrip().splitlines(keepends=True),
+            )
+        )
+        banner = FlextInfraUtilitiesVersioning.pyproject_banner()
         stamp = f"{c.Infra.RENDERED_BY_MARKER}{generator_version}"
-        return f"{c.Infra.BANNER}{stamp}\n{source.lstrip()}"
+        return f"{banner}{stamp}\n{source.lstrip()}"
+
+    @staticmethod
+    def pyproject_banner() -> str:
+        """Compose the maintenance banner with the policy the catalog declares.
+
+        Returns:
+            The banner every published pyproject opens with.
+
+        """
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_governed(
+            config.Infra.codegen, c.PYPROJECT_FILENAME, c.Infra.BANNER
+        )
 
     @staticmethod
     def render_project_version(content: str, version: str) -> p.Result[str]:
@@ -254,7 +271,12 @@ class FlextInfraUtilitiesVersioning:
         u.Cli.toml_sync_value(project, c.Infra.VERSION, version)
         rendered = u.Cli.toml_dumps(document)
         name = u.Cli.toml_value(project, "name")
-        if name == config.Infra.name and content.startswith(c.Infra.BANNER):
+        if (
+            name == config.Infra.name
+            and FlextInfraUtilitiesCodegenFilePlan.generated_content(
+                content.encode(c.DEFAULT_ENCODING)
+            )
+        ):
             rendered = FlextInfraUtilitiesVersioning.render_pyproject_header(
                 rendered, version
             )

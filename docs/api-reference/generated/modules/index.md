@@ -1,10 +1,10 @@
 # flext-infra Module Index
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 These pages are generated from public modules and their docstrings.
 

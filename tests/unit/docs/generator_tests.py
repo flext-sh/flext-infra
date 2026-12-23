@@ -93,7 +93,12 @@ class TestsFlextInfraDocsGenerator:
             if plan.path.name == c.PYPROJECT_FILENAME:
                 tm.that(plan.owner, eq=ownership.owner)
                 tm.that(plan.policy, eq=ownership.policy)
-                tm.that(plan.desired_content, eq=plan.path.read_bytes())
+                stamped = u.Infra.stamp_generated(
+                    plan.path.read_text(encoding=c.DEFAULT_ENCODING),
+                    ownership.policy,
+                    suffix=plan.path.suffix,
+                )
+                tm.that(plan.desired_content, eq=stamped.encode(c.DEFAULT_ENCODING))
             else:
                 tm.that(plan.owner, eq="docs")
 

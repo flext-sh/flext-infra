@@ -1,10 +1,10 @@
 # flext-infra Guides
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 Curated operational guides live here. Keep API behavior in generated reference pages
 sourced from code and docstrings.
