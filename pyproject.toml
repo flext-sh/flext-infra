@@ -2,7 +2,7 @@
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
 # @flext-regenerate: make check
-# @flext-rendered-by: flext-infra 0.12.21
+# @flext-rendered-by: flext-infra 0.12.18
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
@@ -247,7 +247,7 @@ project-excludes = [
   ".github/instructions/**",
   ".github/skills/**",
 ]
-project-includes = ["scripts/**/*.py*", "src/**/*.py*", "tests/**/*.py*"]
+project-includes = ["src/**/*.py*", "tests/**/*.py*"]
 python-version = "3.13"
 search-path = ["src", "."]
 use-ignore-files = false
@@ -454,8 +454,8 @@ quote-style = "double"
 skip-magic-trailing-comma = false
 
 [tool.ruff.lint]
-extend-safe-fixes = ["relative-imports", "camel-case-imported-as-lowercase"]
-extend-select = ["missing-blank-line-after-last-docstring-section"]
+extend-safe-fixes = ["relative-imports", "camelcase-imported-as-lowercase"]
+extend-select = ["missing-blank-line-after-last-section"]
 ignore = [
   "TC",
   "missing-trailing-comma",
@@ -467,7 +467,7 @@ unfixable = [
   "multi-value-repeated-key-literal",
   "multi-value-repeated-key-variable",
   "non-pep695-type-alias",
-  "pprint",
+  "p-print",
   "print",
   "pytest-duplicate-parametrize-test-cases",
 ]
@@ -496,12 +496,12 @@ msg = "Use cli.create_app_with_common_params / cli.register_command from flext_c
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["flext_infra", "scripts", "tests"]
+known-first-party = ["flext_infra", "tests"]
 split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]
-"**/_protocols/**" = ["non-lowercase-function-name", "too-many-public-methods"]
-"**/_protocols/pydantic.py" = ["too-many-parameters"]
+"**/_protocols/**" = ["invalid-function-name", "too-many-public-methods"]
+"**/_protocols/pydantic.py" = ["too-many-arguments"]
 "scripts/**/*.py" = [
   "commented-out-code",
   "invalid-module-name",

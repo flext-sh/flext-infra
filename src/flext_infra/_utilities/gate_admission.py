@@ -715,61 +715,84 @@ class FlextInfraUtilitiesGateAdmission:
             The admitted ticket.
 
         """
+        base = config.Infra.gate_admission.poll_seconds
+        maximum = config.Infra.gate_admission.poll_seconds_max
+        delay = base
         reported = ""
         while True:
-            with cls._queue_lock(root):
-                cls._verify_lease(ticket, *lease)
-                live = cls._sweep(root, own=ticket)
-                mine = live[ticket]
-                kind = cls.gate_admission_ticket_class(mine.gate)
-                holders, waiting = cls._class_queue(live.values(), kind)
-                capacity = cls._class_capacity(kind)
-                # Workspace conflicts read every holder, whatever its class.
-                admitted = cls._admitted_records(live.values())
-                blocked = next(
-                    (
-                        record
-                        for record in admitted
-                        if cls._workspace_conflict(mine, record)
-                    ),
-                    None,
-                )
-                eligible = (
-                    len(holders) < capacity
-                    and blocked is None
-                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
-                )
-                # Sample pressure only when this ticket could take a slot.
-                hot = (
-                    cls.gate_admission_hot(root, idle=not admitted)
-                    if eligible
-                    and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
-                    != c.Infra.SETUP_PRE_COMMIT_STAGE
-                    else None
-                )
-                if eligible and hot is None:
-                    if reported:
-                        u.Cli.emit_raw(
-                            f"gate admission: {mine.gate} admitted\n", error=True
-                        )
-                    return cls._grant(ticket, mine)
-            state = (
-                f"gate admission: {mine.gate} waiting, position "
-                f"{[record.sequence for record in waiting].index(mine.sequence) + 1} "
-                f"in the {kind} class, capacity {capacity}, "
-                "holders: "
-                + ", ".join(cls._holder_label(record) for record in holders)
-                + ("" if hot is None else f"; {hot} above the admission ceiling")
-                + (
-                    ""
-                    if blocked is None
-                    else f"; workspace conflict with {cls._holder_label(blocked)}"
-                )
-            )
+            granted, state = cls._poll_once(root, ticket, lease)
+            if granted is not None:
+                if reported:
+                    u.Cli.emit_raw(
+                        f"gate admission: {granted.gate} admitted\n", error=True
+                    )
+                return granted
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            time.sleep(config.Infra.gate_admission.poll_seconds)
+                # Any progress resets the interval; a quiet queue backs off.
+                delay = base
+            time.sleep(delay)
+            delay = min(delay * 2, maximum)
+
+    @classmethod
+    def _poll_once(
+        cls,
+        root: Path,
+        ticket: Path,
+        lease: tuple[threading.Event, list[BaseException]],
+    ) -> tuple[m.Infra.GateTicket | None, str]:
+        """Observe the queue once and describe the waiter's next step.
+
+        Returns:
+            The admitted ticket when a slot is free, else the waiting state line.
+
+        """
+        with cls._queue_lock(root):
+            cls._verify_lease(ticket, *lease)
+            live = cls._sweep(root, own=ticket)
+            mine = live[ticket]
+            kind = cls.gate_admission_ticket_class(mine.gate)
+            holders, waiting = cls._class_queue(live.values(), kind)
+            capacity = cls._class_capacity(kind)
+            # Workspace conflicts read every holder, whatever its class.
+            admitted = cls._admitted_records(live.values())
+            blocked = next(
+                (
+                    record
+                    for record in admitted
+                    if cls._workspace_conflict(mine, record)
+                ),
+                None,
+            )
+            eligible = (
+                len(holders) < capacity
+                and blocked is None
+                and cls._may_pass_blocked_waiters(mine, waiting, admitted)
+            )
+            # Sample pressure only when this ticket could take a slot.
+            hot = (
+                cls.gate_admission_hot(root, idle=not admitted)
+                if eligible
+                and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
+                != c.Infra.SETUP_PRE_COMMIT_STAGE
+                else None
+            )
+            if eligible and hot is None:
+                return cls._grant(ticket, mine), ""
+        position = [record.sequence for record in waiting].index(mine.sequence) + 1
+        return None, (
+            f"gate admission: {mine.gate} waiting, position {position} "
+            f"in the {kind} class, capacity {capacity}, "
+            "holders: "
+            + ", ".join(cls._holder_label(record) for record in holders)
+            + ("" if hot is None else f"; {hot} above the admission ceiling")
+            + (
+                ""
+                if blocked is None
+                else f"; workspace conflict with {cls._holder_label(blocked)}"
+            )
+        )
 
     @staticmethod
     def _verify_lease(
