@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- feat(codegen): the generator names itself in every governed file, never the template
+  (#3435)
 - fix(codegen): accept only the bound closure's tools and split the lazy-init entry
   selection (#3438)
 - perf(codemod): facade-components searches the references of classes only (flext-a9qlf)
