@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated, override
 
-from flext_infra import c, config, m, p, r, settings, t, u
+from flext_infra import c, m, p, r, settings, t, u
 from flext_infra.release import FlextInfraReleaseRelease
 
 
@@ -170,7 +170,7 @@ class FlextInfraReleaseOrchestrator(
                 body_file=self._release_dir(root, plan.value.tag)
                 / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
             ),
-            lambda: self._stamp_release(ctx, plan.value),
+            lambda: self._stamp_release(ctx, plan.value, branch),
             replay={
                 c.Infra.UV_LOCK_FILENAME: lambda content: u.Infra.render_release_lock(
                     content, name, plan.value.next
@@ -181,7 +181,9 @@ class FlextInfraReleaseOrchestrator(
             self.logger.info("release_version_pull_request", version=plan.value.next)
         return published
 
-    def _project_release_version(self, root: Path, version: str) -> p.Result[bool]:
+    def _project_release_version(
+        self, root: Path, version: str, base: str
+    ) -> p.Result[bool]:
         """Stamp the manifest and its documentation before the native relock.
 
         Releases must preserve the admitted dependencies and tooling. Full
@@ -201,7 +203,7 @@ class FlextInfraReleaseOrchestrator(
         manifest = u.Infra.project_version_plan(root, version)
         if manifest.failure:
             return r[bool].from_failure(manifest)
-        lock = u.Infra.expected_release_lock(root, name, version)
+        lock = u.Infra.expected_release_lock(root, name, version, base=base)
         if lock.failure:
             return r[bool].from_failure(lock)
         planner = ports.docs_planner(
@@ -215,55 +217,54 @@ class FlextInfraReleaseOrchestrator(
         docs = tuple(
             plan for plan in rendered.value if plan.path != manifest.value.path
         )
-        return ports.file_publisher.publish_codegen_plans(
-            root, (manifest.value, *docs)
-        ).flat_map(lambda _: self._relock_release(root, lock.value))
+        return (
+            u.Infra
+            .verify_release_committed_paths(root, base)
+            .flat_map(
+                lambda _: ports.file_publisher.publish_codegen_plans(
+                    root, (manifest.value, *docs)
+                )
+            )
+            .flat_map(lambda _: self._relock_release(root, lock.value, base))
+            .flat_map(lambda _: self._make_release(root, "gen", "WHAT=pyproject"))
+            .flat_map(lambda _: u.Infra.verify_release_locks(root, lock.value, base))
+        )
 
     @staticmethod
-    def _relock_release(root: Path, expected: bytes) -> p.Result[bool]:
-        """Run managed uv without upgrades and reject any dependency movement.
+    def _make_release(root: Path, *args: str) -> p.Result[bool]:
+        """Run the release step in the repository's native Make environment.
 
         Returns:
-            Success only if the root identity is the sole lock change.
+            The native step's outcome.
 
         """
-        executable = u.Infra.managed_mise_binary(c.Infra.UV, root)
-        if executable.failure:
-            return r[bool].from_failure(executable)
-        locked = u.Cli.run(
-            (
-                str(executable.value),
-                "lock",
-                "--project",
-                str(root),
-                "--python",
-                str(u.Infra.runtime_python(root, runtime_root=root)),
-                "--no-python-downloads",
-            ),
+        return u.Cli.run(
+            (c.Infra.MAKE, *args),
             m.Cli.RunRequest(
                 cwd=root,
                 env={"MISE_AUTO_INSTALL": c.ParserBooleanToken.ZERO},
-                remove_env_keys=config.Infra.codegen.make.native_environment_unset,
+                remove_env_keys=c.Infra.ORCHESTRATOR_REMOVE_ENV_KEYS,
                 timeout=c.Infra.TIMEOUT_LONG,
             ),
-        )
-        if locked.failure:
-            return r[bool].from_failure(locked)
-        actual = u.Cli.atomic_read_binary_file_state(
-            root / c.Infra.UV_LOCK_FILENAME, required=True
-        )
-        if actual.failure:
-            return r[bool].from_failure(actual)
-        if actual.value.content != expected:
-            return r[bool].fail(
-                "release changed the dependency resolution; run make upg"
-            )
-        return r[bool].ok(value=True)
+        ).map(lambda _: True)
+
+    @classmethod
+    def _relock_release(cls, root: Path, expected: bytes, base: str) -> p.Result[bool]:
+        """Use the supported release mode of the sole lock writer.
+
+        Returns:
+            The update and verification outcome.
+
+        """
+        return cls._make_release(
+            root, "-j1", "_upg_release_supported", "upg", "UPG_RELEASE_LOCK=1"
+        ).flat_map(lambda _: u.Infra.verify_release_locks(root, expected, base))
 
     def _stamp_release(
         self,
         ctx: p.Infra.ReleasePhaseDispatchConfig,
         plan: p.Infra.ReleasePlan,
+        base: str,
     ) -> p.Result[bool]:
         """Write the version SSOT, settle its projections, then the notes and body.
 
@@ -272,7 +273,7 @@ class FlextInfraReleaseOrchestrator(
 
         """
         root = ctx.repository_root
-        stamped = self._project_release_version(root, plan.next)
+        stamped = self._project_release_version(root, plan.next, base)
         if stamped.failure:
             return stamped
         projects = u.Infra.resolve_projects(root, ctx.project_names)
