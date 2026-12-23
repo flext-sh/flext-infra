@@ -10,7 +10,7 @@ import ast
 import hashlib
 import keyword
 import re
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -584,7 +584,11 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         virtual: list[p.Infra.CodegenFilePlan],
         mode: int,
     ) -> p.Result[Path]:
-        """Compose lookup-only native Rename followed by native Move.
+        """Compose lookup-only native Move followed by native Rename.
+
+        Both passes search the consumers for the module's present name. The
+        new stem is often a common word, so moving after the rename would
+        resolve every use of that word in the project.
 
         Returns:
             The intermediate path, or an admission/publication refusal.
@@ -592,89 +596,100 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         """
         root = Path(project.root.real_path).resolve()
         source, target = paths
-        intermediate = source.with_name(target.name)
-        if intermediate != source:
+        intermediate = target.with_name(source.name)
+        if intermediate not in {source, target}:
             if intermediate.with_suffix("").exists():
                 return r[Path].fail(
                     f"module intermediate is occupied: {intermediate.with_suffix('')}"
                 )
+            virtual.append(cls._module_destination_plan(root, intermediate, "", mode))
+        if intermediate != source:
+            moved = cls._module_resource_step(
+                project,
+                (source, intermediate),
+                candidate,
+                tuple(virtual),
+                lambda native, resources: FlextInfraUtilitiesRopeRuntime.create_move(
+                    native, cls._resource(native, root, source), None
+                ).get_changes(
+                    native.get_folder(target.parent.relative_to(root).as_posix()),
+                    resources=resources,
+                ),
+            )
+            if moved.failure:
+                return r[Path].from_failure(moved)
+        if intermediate != target:
+            folder = target.parent.relative_to(root).as_posix()
             shadowed = (
                 project.find_module(target.stem)
-                if cls._resource(project, root, source).parent
-                in project.get_source_folders()
+                if any(item.path == folder for item in project.get_source_folders())
                 else None
             )
             if shadowed is not None:
                 return r[Path].fail(
-                    "module intermediate would capture the imports of"
+                    "module destination would capture the imports of"
                     f" {target.stem!r} ({shadowed.real_path}): choose another"
                     " destination stem"
                 )
-            if intermediate != target:
-                virtual.append(
-                    cls._module_destination_plan(root, intermediate, "", mode)
-                )
-            native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                project, candidate, declared_files=tuple(virtual)
-            )
-            try:
-                cls._validate_module_rename_capture(
-                    native, root, (source, intermediate), candidate
-                )
-                changes = FlextInfraUtilitiesRopeRuntime.rename_changes(
+            renamed = cls._module_resource_step(
+                project,
+                (intermediate, target),
+                candidate,
+                tuple(virtual),
+                lambda native, resources: FlextInfraUtilitiesRopeRuntime.rename_changes(
                     native,
-                    cls._resource(native, root, source),
+                    cls._resource(native, root, intermediate),
                     None,
                     target.stem,
-                    options=m.Infra.RopeRenameOptions(
-                        resources=tuple(
-                            cls._resource(native, root, path)
-                            for path in candidate
-                            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
-                        ),
-                    ),
-                )
-                cls._module_resource_changes(changes, candidate, source, intermediate)
-                quoted = cls._module_quoted_sources(
-                    native,
-                    candidate,
-                    source,
-                    intermediate,
-                    declared_files=tuple(virtual),
-                )
-                if quoted.failure:
-                    return r[Path].from_failure(quoted)
-            finally:
-                native.close()
-        if intermediate.parent != target.parent:
-            native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                project, candidate, declared_files=tuple(virtual)
+                    options=m.Infra.RopeRenameOptions(resources=resources),
+                ),
             )
-            try:
-                mover = FlextInfraUtilitiesRopeRuntime.create_move(
-                    native, cls._resource(native, root, intermediate), None
-                )
-                changes = mover.get_changes(
-                    native.get_folder(target.parent.relative_to(root).as_posix()),
-                    resources=tuple(
+            if renamed.failure:
+                return r[Path].from_failure(renamed)
+        return r[Path].ok(intermediate)
+
+    @classmethod
+    def _module_resource_step(
+        cls,
+        project: p.Infra.RopeProject,
+        paths: tuple[Path, Path],
+        candidate: MutableMapping[Path, str],
+        virtual: tuple[p.Infra.CodegenFilePlan, ...],
+        change: Callable[
+            [p.Infra.RopeProject, tuple[p.Infra.RopeResource, ...]],
+            p.Infra.RopeChangeSet,
+        ],
+    ) -> p.Result[bool]:
+        """Apply one native resource change to the candidate sources.
+
+        Returns:
+            True, or the refusal of a quoted consumer.
+
+        """
+        root = Path(project.root.real_path).resolve()
+        native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
+            project, candidate, declared_files=virtual
+        )
+        try:
+            if paths[0].stem != paths[1].stem:
+                cls._validate_module_rename_capture(native, root, paths, candidate)
+            cls._module_resource_changes(
+                change(
+                    native,
+                    tuple(
                         cls._resource(native, root, path)
                         for path in candidate
                         if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
                     ),
-                )
-                cls._module_resource_changes(changes, candidate, intermediate, target)
-                quoted = cls._module_quoted_sources(
-                    native,
-                    candidate,
-                    intermediate,
-                    target,
-                    declared_files=tuple(virtual),
-                )
-                if quoted.failure:
-                    return r[Path].from_failure(quoted)
-            finally:
-                native.close()
-        return r[Path].ok(intermediate)
+                ),
+                candidate,
+                *paths,
+            )
+            return cls._module_quoted_sources(
+                native, candidate, *paths, declared_files=virtual
+            )
+        finally:
+            native.close()
 
     @classmethod
     def _validate_module_rename_capture(
@@ -863,7 +878,13 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 staged_text = composed.source_text(path)
                 authoritative = staged_text if staged_text != epoch_text else epoch_text
                 consumer_text = cls._divergence_diagnostic(project, path, authoritative)
-                if path.name == c.Infra.INIT_PY and path != source:
+                # A lazy publication names its provider module, so an initializer
+                # without the stem publishes nothing of the moved module.
+                if (
+                    path.name == c.Infra.INIT_PY
+                    and path != source
+                    and source.stem in consumer_text
+                ):
                     publication = cls._rewritten_init_publications(
                         composed,
                         root,
