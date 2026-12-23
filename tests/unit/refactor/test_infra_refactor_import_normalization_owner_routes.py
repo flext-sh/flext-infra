@@ -75,3 +75,32 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(rewritten, has="from flext_core import FlextConstants")
         tm.that(rewritten, lacks="from demo_pkg import FlextConstants")
         tm.that(u.Tests.generated_init(consumer.parent), lacks="FlextConstants")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_unroutable_import_aborts_after_its_siblings_are_repaired(
+        foreign_reexport_checkout: tuple[Path, Path],
+    ) -> None:
+        """A repair in the same batch never hides an import without a route."""
+        project, consumer = foreign_reexport_checkout
+        private = consumer.with_name("private_reader.py")
+        private.write_text(
+            "from flext_core._utilities._logging.stream import (\n"
+            "    FlextUtilitiesLoggingStream,\n"
+            ")\n\n\n"
+            "class PrivateReader:\n"
+            "    BASE = FlextUtilitiesLoggingStream\n\n\n"
+            "__all__: list[str] = ['PrivateReader']\n",
+            encoding="utf-8",
+        )
+        with flext_infra.FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="flext_core does not publish"
+        ):
+            FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+                project, (consumer, private)
+            )
+
+        tm.that(
+            consumer.read_text(encoding="utf-8"),
+            has="from flext_core import FlextConstants",
+        )

@@ -618,6 +618,10 @@ class FlextInfraModelsConfigMake(
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
+        quality_ledger_path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Repository-relative quality metrics trend ledger"),
+        ] = Path(".reports/quality/ledger.jsonl")
         generation_profile_path: Annotated[
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical generation profile"),

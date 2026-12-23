@@ -124,6 +124,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Resolved release policy permits package index publication"
             ),
         ] = False
+        release_tag_prefix: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Prefix of the version tags that publish a release"),
+        ] = c.Infra.TAG_FORMAT.format(version="")
         dist: Annotated[t.NonEmptyStr, m.Field(description="Distribution name")]
         gate_original_receipt_filename: Annotated[
             t.NonEmptyStr,
@@ -302,6 +306,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Enable the declared native CI maintenance jobs",
             ),
         ] = False
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                min_length=1,
+                description="Git glob pathspecs naming documentation-only paths",
+            ),
+        ]
         docs_site_publish: Annotated[
             bool,
             m.Field(

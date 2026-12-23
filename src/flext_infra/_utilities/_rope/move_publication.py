@@ -52,16 +52,12 @@ class FlextInfraUtilitiesRopeMovePublication:
         )
         if imported.failure:
             return r[str].from_failure(imported)
-        for mapping in index.string_mapping_arguments(
-            "install_lazy_exports", c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
-        ):
-            if not cls._canonical_installer(mapping):
-                continue
-            literals = cls._mapping_edits(
-                mapping, package=package, moves=moves, exports=exports, edits=edits
-            )
-            if literals.failure:
-                return r[str].from_failure(literals)
+        literals = cls.module_move_literal_edits(
+            module, package=package, moves=moves, exports=exports
+        )
+        if literals.failure:
+            return r[str].from_failure(literals)
+        edits.update({(edit.start, edit.end): edit for edit in literals.value})
         if not edits:
             return r[str].ok(module.source_code)
         resource = module.get_resource()
@@ -71,6 +67,34 @@ class FlextInfraUtilitiesRopeMovePublication:
             resource, module.source_code, tuple(edits.values())
         )
         return r[str].ok(changed.new_contents)
+
+    @classmethod
+    def module_move_literal_edits(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        *,
+        package: str,
+        moves: Mapping[str, str],
+        exports: Mapping[str, AbstractSet[str]] | None = None,
+    ) -> p.Result[tuple[p.Infra.SourceRewrite, ...]]:
+        """Plan the installer literals that name a relocated module.
+
+        Returns:
+            Exact literal edits or the original typed publication refusal.
+
+        """
+        edits: dict[tuple[int, int], p.Infra.SourceRewrite] = {}
+        for mapping in module.get_source_binding_index().string_mapping_arguments(
+            "install_lazy_exports", c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX
+        ):
+            if not cls._canonical_installer(mapping):
+                continue
+            literals = cls._mapping_edits(
+                mapping, package=package, moves=moves, exports=exports, edits=edits
+            )
+            if literals.failure:
+                return r[tuple[p.Infra.SourceRewrite, ...]].from_failure(literals)
+        return r[tuple[p.Infra.SourceRewrite, ...]].ok(tuple(edits.values()))
 
     @classmethod
     def class_rename_publication_edits(

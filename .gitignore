@@ -19,6 +19,7 @@
 .harnesskit/
 .trigger-tree/
 .crewmarshal/
+.cto-toolkit/
 .forge/
 .githubclip/
 .hordev/
@@ -309,7 +310,6 @@ node_modules/
 typings/
 site/
 target/
-.pyrefly_cache/
 .tox/
 venv/
 .sync.lock

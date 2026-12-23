@@ -66,36 +66,20 @@ class FlextInfraConstantsRefactor:
     "Import-layer slot of a module whose path names no declared layer."
     IMPORT_LAW_BASE_LAYER: ClassVar[str] = "base"
     "Import-layer slot every runtime alias that names no layer stands for."
+    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
+    "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
         "config",
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
-    IMPORT_LAW_LAYER_ZERO_ROOTS: ClassVar[frozenset[str]] = frozenset({"lazy"})
-    """Module roots classified layer zero: the lazy loader alone.
-
-    The lazy loader runs before a package root installs its lazy exports, so
-    it cannot import its own namespace without a cycle; it is the only
-    exception (operator decision 2026-11-19). Every other module, settings and
-    config included, imports through the lazy package initializer: a root
-    executes only the lazy loader, so no other module re-enters the bootstrap.
-    The modules the loader itself executes stay layer zero through the
-    captured bootstrap closure.
-    """
     IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
-    """Entry-point group whose registered modules are layer zero for pytest.
-
-    pytest loads these plugin modules before any project facade exists, so
-    they import pytest/hypothesis directly (ADR-028 Decision 10 ruling). The
-    module set is read from the installed distributions, never listed.
-    """
+    "Entry-point group naming the plugin modules pytest loads by itself."
     IMPORT_LAW_GUARD_ERRORS: ClassVar[frozenset[str]] = frozenset({
         "ImportError",
         "ModuleNotFoundError",
     })
     "Exceptions whose handlers make a ``try`` around imports an import guard."
-    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
-    "File name of a private family's leaf base module."
 
     @unique
     class ImportPlacement(StrEnum):
@@ -298,6 +282,36 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Issue code of a service or test importing outside the isolation law.
+    CODEMOD_SERVICE_ISOLATION_CODE: ClassVar[str] = "ban-service-coupling"
+    # Issue code of a pending entry that no longer violates the isolation law.
+    CODEMOD_SERVICE_PENDING_CODE: ClassVar[str] = "stale-service-pending"
+    # Tooling overlay one project declares, relative to its root.
+    PROJECT_TOOLING_PATH: ClassVar[str] = "config/tooling.yaml"
+    # Facade letters a service or a test may import (operator, 2026-12-22).
+    SERVICE_ISOLATION_ALIASES: ClassVar[frozenset[str]] = frozenset({
+        "c",
+        "t",
+        "p",
+        "m",
+        "u",
+        "r",
+        "s",
+        "e",
+        "h",
+        "x",
+    })
+    # Project modules, beside the facade families, a service may import from.
+    SERVICE_ISOLATION_MODULES: ClassVar[frozenset[str]] = frozenset({
+        "base",
+        "config",
+        "settings",
+    })
+    # Project modules only a test may import from.
+    SERVICE_ISOLATION_TEST_MODULES: ClassVar[frozenset[str]] = frozenset({
+        "api",
+        "cli",
+    })
     # A module-level ``NAME = NEW`` binding between these identifier shapes
     # is a compatibility alias unless the module's own ``__all__`` publishes
     # NAME; dunder and private names never match.
