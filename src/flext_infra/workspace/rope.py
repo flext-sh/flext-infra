@@ -250,7 +250,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed one same-depth cohort, refresh exports, then render its domains."""
+        """Seed one same-depth cohort, refresh exports, then render its domains.
+
+        Forwarders retire once the exports resolve every imported part.
+        """
         directory = cohort[0][1]
         seeded = r.traverse(cohort, self._projection_seed)
         if seeded.failure:
@@ -258,6 +261,13 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_exports(
             directory, initializer=initializer, selection=selection
         )
+        for domain, target, name in seeded.value:
+            forwarded = u.Infra.facade_forwarder_sources(
+                self.rope_project, target, domain, name
+            )
+            if forwarded.failure:
+                u.Infra.codegen_raise_failure(domain, forwarded)
+            self._projection_sources(forwarded.value)
         for domain, target, name in seeded.value:
             rendered = u.Infra.facade_component_source(
                 self.rope_project,
@@ -268,7 +278,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if rendered.failure:
                 u.Infra.codegen_raise_failure(domain, rendered)
-            self._projection_source(target, rendered.value)
+            self._projection_sources({target: rendered.value})
 
     def _projection_finish(
         self,
@@ -286,7 +296,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)
-        self._projection_source(destination, rendered.value)
+        self._projection_sources({destination: rendered.value})
 
     def _projection_exports(
         self,
@@ -314,16 +324,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
         )
 
-    def _projection_source(self, path: Path, text: str) -> None:
-        """Compose a source through the existing authenticated plan owner."""
+    def _projection_sources(self, sources: Mapping[Path, str]) -> None:
+        """Compose sources through the existing authenticated plan owner."""
         project = self.rope_project
         plans = u.Infra.workspace_declared_sources(
             Path(project.root.real_path),
             (),
-            {path: text},
+            sources,
             source_project=project,
         )
-        self._projection_stage(tuple(plan for plan in plans if plan.path == path))
+        self._projection_stage(tuple(plan for plan in plans if plan.path in sources))
 
     def _projection_seed(
         self,
@@ -473,7 +483,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
         if rendered.failure:
             return r[str].from_failure(rendered)
-        self._projection_source(target, rendered.value)
+        self._projection_sources({target: rendered.value})
         return r[str].ok(name)
 
     rope_repository_root_override: Annotated[

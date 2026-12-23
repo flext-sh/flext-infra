@@ -2307,13 +2307,41 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # A part this run projects is planned for the initializer's lazy
             # exports but absent from the captured initializer bytes: the
             # single captured submodule declaring the name is its route.
-            routes = [
-                binding
+            routes = self._captured_part_routes(module, name)
+            return routes[0] if len(routes) == 1 else None
+
+        def _captured_part_routes(
+            self, module: str, name: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Elect every captured part of one namespace that declares a name.
+
+            A direct child module is a candidate whether or not an earlier
+            question already inventoried it: its captured source is inventoried
+            once, and the result is retained for later queries. The initializer
+            projection may lag the parts it does not export yet; the declaring
+            source part remains the truth.
+
+            Returns:
+                The route bindings of the declaring parts, in module order.
+
+            """
+            parts: MutableMapping[
+                str, Mapping[str, p.Infra.SourceClassReference | None]
+            ] = {
+                submodule: inventory
                 for submodule, inventory in self._modules.items()
                 if submodule.rpartition(".")[0] == module
-                and (binding := inventory.get(name)) is not None
-            ]
-            return routes[0] if len(routes) == 1 else None
+            }
+            for submodule, captured in sorted(self._sources.items()):
+                if submodule.rpartition(".")[0] != module or submodule in parts:
+                    continue
+                parts[submodule] = self._inventory(submodule, captured)
+            self._modules.update(parts)
+            return tuple(
+                binding
+                for inventory in parts.values()
+                if (binding := inventory.get(name)) is not None
+            )
 
         def _bases(self, identity: str) -> t.StrTuple:
             """Return one identity's declared or native base identities.

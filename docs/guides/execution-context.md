@@ -818,8 +818,8 @@ read access only for declared consumers.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
 a produced release commit still receives its own blocking CI because token-created
-pull requests do not trigger another workflow automatically. Publication continues
-to require explicit tag dispatch and successful candidate CI.
+pull requests do not trigger another workflow automatically. Publication follows
+the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
 `version-ci` reads the release branch head and checks it against the version
 job's SHA before dispatching `ci.yml` on that branch. It needs only
@@ -896,6 +896,16 @@ same complete invocation deadline. Historical commands
 are receipts for their own source epochs, not aliases or executable instructions
 for this catalog. An undeclared old target is corrected at the documentation
 owner, never bypassed through raw pytest or another dispatcher.
+
+### Amendment 2026-12-22: publish on v* tag
+
+Publication triggers on the push of a `v*` tag; the integration-branch push only
+versions (opens or updates the release pull request) and never publishes. A tag
+publishes only when its commit is a release commit and candidate CI, or an
+admitted same-tree proof, is green; the job builds through `make release-build`
+and attaches assets through `make release-publish`. Dispatch with an existing tag
+rebuilds and republishes. The project's orchestrator verb creates the tag
+(ai-hub: `ai-hub wip tag`, bead `aihub-vkb1j.59`); the workflow never pushes tags.
 
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
@@ -2822,8 +2832,11 @@ The root public Make interface
 owns generation; the retired `make gen-editor` spelling is not an execution route.
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
-The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}` by default.
+The declared generation-time environment token binds the repository's own
+`.venv`, anchored at `${workspaceFolder}`: the committed projection must serve
+the repository cloned alone, where that environment lives inside it. An attached
+workspace shares one runtime locally, but that convenience never rewrites a
+member's committed editor settings (operator decision 2026-12-21).
 `relative_runtime_keys` declares consumers that require a raw relative path
 instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
 [its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
@@ -2831,8 +2844,7 @@ expands home-relative paths and resolves workspace-relative paths against the
 first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
 path unchanged and verify the complete executable destination. Other declared
 settings and project overrides retain their existing variable binding.
-Opening an attached member alone still selects the workspace environment;
-opening an independent project selects that project's environment. A nearby
+An independent project selects that project's environment; a nearby
 `.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;
@@ -3038,8 +3050,11 @@ executes; reports distinguish the declared scope from attempted commands.
 Configuration declares `latest`. `make upg` is the only verb that resolves newer
 releases and writes the committed `uv.lock` and `mise.lock`. `make setup` installs
 from committed locks; `make check` neither installs nor upgrades tools.
-Conformance, member propagation and release version stamping preserve existing
-locks and do not create missing ones. External consumer propagation runs its
+Conformance and member propagation preserve existing locks. Release version
+stamping uses `make upg UPG_RELEASE_LOCK=1` to refresh only the existing root UV
+lock without dependency upgrades. The release regenerates its manifest using
+the freshly installed version and refuses other lockfile or gitlink changes.
+External consumer propagation runs its
 declared generation and repair verbs; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
@@ -3531,7 +3546,9 @@ prefix for these verbs.
   whatever its gate: a second enqueue for the same checkout is refused at once,
   naming the live ticket. Every limit (`capacity`,
   `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
-  is overridden through the standard config layers. Every verb holds one ticket
+  is overridden through the standard config layers. A waiter polls every
+  `poll_seconds` and doubles that interval up to `poll_seconds_max` while the queue
+  state does not change; any change resets it. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in a transient service or scope launcher. Doing it is a grave offense

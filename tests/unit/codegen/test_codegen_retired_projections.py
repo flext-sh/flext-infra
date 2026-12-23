@@ -24,10 +24,10 @@ class TestsFlextInfraCodegenRetiredProjections:
     def test_retirement_evidence_preserves_literal_bytes() -> None:
         """Normalize the collection without changing any evidence payload."""
         evidence = ("  generated marker\nowner line\n", "unmarked legacy payload")
-        retired = m.Infra.RetiredProjectionSpec.model_validate({
-            "path": "retired.txt",
-            "evidence": list(evidence),
-        })
+        retired = u.Cli.config_decode(
+            {"path": "retired.txt", "evidence": list(evidence)},
+            m.Infra.RetiredProjectionSpec,
+        )
 
         tm.that(retired.evidence, eq=evidence)
         tm.that(
@@ -217,6 +217,14 @@ class TestsFlextInfraCodegenRetiredProjections:
             ),
             flext_infra.FlextInfraTestRunner.nodes.param(
                 "# Authored update policy.", False, id="authored"
+            ),
+            *(
+                flext_infra.FlextInfraTestRunner.nodes.param(
+                    f"# Authored update policy.\nnote: {marker}",
+                    False,
+                    id=f"authored-body-cites-{number}",
+                )
+                for number, marker in enumerate(c.Infra.TEMPLATE_GENERATED_MARKERS)
             ),
         ],
     )

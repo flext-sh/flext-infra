@@ -986,14 +986,28 @@ endif
 # operation to their physical workspace owner before resolving anything.
 ifeq ($(PROJECT_ROOT),$(RUNTIME_ROOT))
 
-.PHONY: _upg_locked
+.PHONY: _upg_locked _upg_release_supported
+_upg_release_supported:
+	@:
 _provision-upg:
 	+@$(PROVISION_LOCKED) _upg_locked
+ifeq ($(UPG_RELEASE_LOCK),1)
+_upg_locked: _builtin_require_workspace
+	+@set -eu; \
+	test -n "$(PROVISION_LOCK_HELD)"; \
+	test -s "$(RUNTIME_ROOT)/uv.lock"; \
+	mise_bin="$(MISE)"; \
+	$(RESOLVE_DESIRED_PYTHON); \
+	$(UV) lock --project "$(RUNTIME_ROOT)" --python "$$desired_python" --no-python-downloads; \
+	$(INSTALL_RUNTIME_RECIPE)
+else
 _upg_locked: _builtin_require_workspace _upg_toolchain
 	+@$(SELF_MAKE) _upg_lifecycle
+endif
 
 else
 _provision-upg: _builtin_require_workspace
+	@$(if $(filter 1,$(UPG_RELEASE_LOCK)),$(error Release relock requires the physical workspace owner),:)
 	+@"$(SELF_MAKE_EXECUTABLE)" --no-print-directory -C "$(RUNTIME_ROOT)" -f "$(RUNTIME_ROOT)/Makefile" upg
 endif
 
@@ -1073,7 +1087,10 @@ _builtin-help:
 #       new worktree or a merged tip needs no manual `git submodule update`.
 #       A member with tracked or untracked changes, or a detached HEAD that no
 #       ref contains, fails loud and is never touched: no work is discarded and
-#       a branch keeps its commits. No recursion; nested gitlinks belong to
+#       a branch keeps its commits. A linked lane never advances its members -
+#       their WIP is the lane's own work - and a member with an in-progress
+#       merge is kept, so the commit concluding it is never blocked by setup
+#       (flext-juqqx). No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
 #       Checkout refuses to overwrite ignored files that collide with the gitlink.
 # Free: no
