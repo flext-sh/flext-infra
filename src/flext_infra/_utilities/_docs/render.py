@@ -20,6 +20,7 @@ from flext_cli import u
 
 from flext_infra import FlextInfraConfig, c, config, m, p, t
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesMarkdownTooling,
     FlextInfraUtilitiesProjectManagedArtifacts,
     FlextInfraUtilitiesRepository,
@@ -503,7 +504,7 @@ class FlextInfraUtilitiesDocsRender:
             c.Infra.GITHUB_REPO_URL,
         )
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(scope.path)
-        return FlextInfraUtilitiesDocsRender._render_template(
+        rendered = FlextInfraUtilitiesDocsRender._render_template(
             c.Infra.TEMPLATE_MKDOCS_PROJECT,
             m.Infra.MkdocsProjectRenderContext(
                 documentation_language=scope.documentation_language,
@@ -527,6 +528,9 @@ class FlextInfraUtilitiesDocsRender:
                     scope.path
                 ),
             ),
+        )
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+            rendered, "full", suffix=".yml"
         )
 
     @staticmethod
@@ -657,7 +661,7 @@ class FlextInfraUtilitiesDocsRender:
         publish, copy = FlextInfraUtilitiesDocsRender._mkdocs_exclusions(
             repository_root
         )
-        return FlextInfraUtilitiesDocsRender._render_template(
+        rendered = FlextInfraUtilitiesDocsRender._render_template(
             c.Infra.TEMPLATE_MKDOCS_ROOT,
             m.Infra.MkdocsRenderContext(
                 documentation_language=documentation_language,
@@ -676,6 +680,9 @@ class FlextInfraUtilitiesDocsRender:
                     repository_root
                 ),
             ),
+        )
+        return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+            rendered, "full", suffix=".yml"
         )
 
     @staticmethod

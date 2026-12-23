@@ -2463,6 +2463,7 @@ Infra:
             owner: codegen
             policy: merge
             mode: 384 # 0600: operator overrides may contain credentials.
+            tracking: runtime-local # Authored by the operator, never generated.
         .vscode/settings.json:
           profiles: [ workspace, standalone ]
           ownership:
