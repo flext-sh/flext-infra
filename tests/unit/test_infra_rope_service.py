@@ -140,6 +140,34 @@ class TestsFlextInfraInfraRopeService:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_only_the_named_kinds_search_for_their_references(tmp_path: Path) -> None:
+        """A caller pays for the references it reads, and reads the same ones."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "declarations.py"
+        path.write_text(
+            "class Reader:\n"
+            "    def read(self, value: str) -> str:\n"
+            "        return value\n\n\n"
+            "def first(reader: Reader) -> str:\n"
+            "    return reader.read('one')\n",
+            encoding="utf-8",
+        )
+        with infra.rope_workspace(root) as workspace:
+            classes = workspace.objects(path, reference_kinds=frozenset({"class"}))
+            every = workspace.objects(path)
+        tm.that(
+            {item.kind for item in classes if item.reference_evidence_collected},
+            eq={"class"},
+        )
+        tm.that(all(item.reference_evidence_collected for item in every), eq=True)
+        tm.that(
+            [item.all_reference_sites for item in classes if item.kind == "class"],
+            eq=[item.all_reference_sites for item in every if item.kind == "class"],
+        )
+        tm.that(len(classes), eq=len(every))
+
+    @staticmethod
     def _paired_namespace_projects(
         root: Path,
     ) -> tuple[Path, Path, Path, Path, Path]:
