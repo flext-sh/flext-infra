@@ -558,6 +558,46 @@ class TestsFlextInfraWorkspaceRootSetupSubmodules:
         tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_linked_lane_keeps_its_member_wip(self, tmp_path: Path) -> None:
+        """A linked lane never advances its member: the member WIP is lane work."""
+        rendered = self._render_repository_root_makefile(tmp_path)
+        workspace = self._create_uninitialized_workspace(tmp_path, rendered)
+        env = os.environ.copy()
+        env["GIT_ALLOW_PROTOCOL"] = "file"
+        env["MISE_TRUSTED_CONFIG_PATHS"] = str(workspace)
+        tm.ok(u.Cli.process_succeeded(self._run_setup(workspace, env).outcome))
+        linked = tmp_path / "linked-lane"
+        self._git_stdout(
+            workspace,
+            "worktree",
+            "add",
+            "-b",
+            "linked-lane",
+            str(linked),
+            "0.12.0-dev",
+        )
+        child = linked / "flext-core"
+        tm.ok(
+            u.Cli.run(
+                [c.Infra.GIT, "submodule", "update", "--init", "--", "flext-core"],
+                m.Cli.RunRequest(cwd=linked, env=env),
+            ).map(lambda _: True)
+        )
+        (child / "lane.txt").write_text("lane work\n", encoding="utf-8")
+        u.Tests.commit_git_changes(child, "lane work")
+        (child / "lane.txt").write_text("unsaved work\n", encoding="utf-8")
+        env["MISE_TRUSTED_CONFIG_PATHS"] = f"{workspace}{os.pathsep}{linked}"
+
+        process = self._run_setup(linked, env)
+
+        tm.that(
+            u.Cli.process_succeeded(process.outcome),
+            eq=True,
+            msg=process.stdout + process.stderr,
+        )
+        tm.that((child / "lane.txt").read_text(encoding="utf-8"), eq="unsaved work\n")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_setup_refuses_relocated_git_index(self, tmp_path: Path) -> None:
         """A relocated index is refused before any gitlink is materialized."""
         workspace = self._create_uninitialized_workspace(
