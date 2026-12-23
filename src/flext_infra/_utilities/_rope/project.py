@@ -36,6 +36,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     """Native Rope project whose reads see planned sources before the disk."""
 
     _source_view_lock: RLock
+    _python_inventory: tuple[File, ...] | None = None
 
     @override
     @contextmanager
@@ -806,6 +807,24 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             )
         return files.source_owned(path)
 
+    @override
+    def get_python_files(self) -> list[File]:
+        """Serve the inventory of the bound source view without walking it again.
+
+        The overlay is a closed observation: only a view transition changes its
+        membership, and that transition retires the list. A project without an
+        overlay reads the live tree on every call.
+
+        Returns:
+            The native Python files the current view elects.
+
+        """
+        if not isinstance(self.fscommands, self.OverlayFiles):
+            return super().get_python_files()
+        if self._python_inventory is None:
+            self._python_inventory = tuple(super().get_python_files())
+        return list(self._python_inventory)
+
     @contextmanager
     def source_view(
         self,
@@ -868,6 +887,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
+                self._python_inventory = None
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (
@@ -920,6 +940,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             before != after for _, before, after in changed
         )
         if changed_epoch:
+            self._python_inventory = None
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:

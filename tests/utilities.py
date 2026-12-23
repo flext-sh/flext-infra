@@ -24,6 +24,7 @@ from tests._utilities import (
     TestsFlextInfraUtilitiesGates,
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
+    TestsFlextInfraUtilitiesModuleMoves,
     TestsFlextInfraUtilitiesProjectFixture,
     TestsFlextInfraUtilitiesPromoted,
     TestsFlextInfraUtilitiesRelease,
@@ -54,6 +55,7 @@ class TestsFlextInfraUtilities(FlextInfraUtilities):
         TestsFlextInfraUtilitiesSemanticCutover,
         TestsFlextInfraUtilitiesToml,
         TestsFlextInfraUtilitiesWorkspaceEnv,
+        TestsFlextInfraUtilitiesModuleMoves,
     ):
         """Canonical test helper namespace."""
 
