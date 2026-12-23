@@ -60,15 +60,23 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_module_move_refuses_only_package_reads_of_the_moved_export(
-        tmp_path: Path,
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "unrelated",
+        [
+            "import {route}\nNAME = {route}.__name__\n",
+            "import {route}\n# DeclaredOwner lives elsewhere.\n",
+            "import {root}\nfrom {route} import DeclaredOwner\nOwner = DeclaredOwner\n",
+        ],
+    )
+    def test_module_move_admits_a_package_import_that_never_reads_the_export(
+        tmp_path: Path, unrelated: str
     ) -> None:
-        """Importing the package blocks a move only when it reads the export."""
+        """Importing the package alone leaves the move free."""
         root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
-        consumer = package / "runtime.py"
-        route = f"{package.name}._pieces"
-        unrelated = f"import {route}\nNAME = {route}.__name__\n"
-        consumer.write_text(unrelated, encoding=c.DEFAULT_ENCODING)
+        (package / "runtime.py").write_text(
+            unrelated.format(root=package.name, route=f"{package.name}._pieces"),
+            encoding=c.DEFAULT_ENCODING,
+        )
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
             planned = u.Infra.plan_module_move(
                 workspace.rope_project,
@@ -76,20 +84,60 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
                 destination_file=target,
                 inputs=u.Tests.module_move_inputs(workspace.rope_project),
             )
-        tm.that([plan.path for plan in tm.ok(planned)], lacks=consumer)
-        for reading in (
-            f"import {route}\nOwner = {route}.DeclaredOwner\n",
-            f"import {route}\nOwner = getattr({route}, 'DeclaredOwner')\n",
-        ):
-            consumer.write_text(reading, encoding=c.DEFAULT_ENCODING)
-            with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-                refused = u.Infra.plan_module_move(
-                    workspace.rope_project,
-                    source,
-                    destination_file=target,
-                    inputs=u.Tests.module_move_inputs(workspace.rope_project),
-                )
-            tm.fail(refused, has="barrel attribute consumer")
+        tm.ok(planned)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "reading",
+        [
+            "import {route}\nOwner = {route}.DeclaredOwner\n",
+            "import {route}\nOwner = getattr({route}, 'DeclaredOwner')\n",
+            "import {root}\nOwner = {root}._pieces.DeclaredOwner\n",
+            "import {route}\nholder = {route}\nOwner = holder.DeclaredOwner\n",
+            "import {route}\ndef f(x: 'list[{route}.DeclaredOwner]') -> None: ...\n",
+            "def f() -> None:\n    import {route} as held\n    held.DeclaredOwner\n",
+            "from {root} import _pieces\nOwner = _pieces.DeclaredOwner\n",
+            "from . import _pieces\nOwner = _pieces.DeclaredOwner\n",
+            "from ._pieces import DeclaredOwner\nOwner = DeclaredOwner\n",
+            "from {route} import *\nOwner = DeclaredOwner\n",
+        ],
+    )
+    def test_module_move_refuses_a_package_read_of_the_moved_export(
+        tmp_path: Path, reading: str
+    ) -> None:
+        """A read that no edit can follow keeps the retired route: refuse it."""
+        root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        (package / "runtime.py").write_text(
+            reading.format(root=package.name, route=f"{package.name}._pieces"),
+            encoding=c.DEFAULT_ENCODING,
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            refused = u.Infra.plan_module_move(
+                workspace.rope_project,
+                source,
+                destination_file=target,
+                inputs=u.Tests.module_move_inputs(workspace.rope_project),
+            )
+        tm.fail(refused, has="cannot prove how a consumer reads")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_published_move_renews_the_module_inventory(tmp_path: Path) -> None:
+        """After a refresh the session lists the new module and drops the old one."""
+        root, _package, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            project = workspace.rope_project
+            planned = u.Infra.plan_module_move(
+                project,
+                source,
+                destination_file=target,
+                inputs=u.Tests.module_move_inputs(project),
+            )
+            tm.ok(u.Infra.publish_codegen_plans(root, tm.ok(planned)))
+            workspace.refresh()
+            listed = {Path(item.real_path) for item in project.get_python_files()}
+        tm.that(listed, has=target, lacks=source)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -127,6 +175,10 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
         )
         tm.that(effects[source], none=True)
         tm.that(list(effects), lacks=neighbours[0])
+        tm.that(
+            tm.not_none(effects[package / "consumer.py"]).decode(c.DEFAULT_ENCODING),
+            has=f"from {package.name} import DeclaredOwner\n",
+        )
 
 
 __all__: list[str] = ["TestsFlextInfraRefactorModuleMoveConsumers"]

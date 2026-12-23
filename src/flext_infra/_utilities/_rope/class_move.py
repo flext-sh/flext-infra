@@ -29,6 +29,7 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeModulePatch,
@@ -472,9 +473,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         initializer the same ``make mod`` candidate regenerates (the semantic
         publication joins the planned lazy inits). Importing the package, never
         its leaf module, keeps a layer-zero consumer on a lazy barrel. A
-        consumer importing the barrel module itself cannot be proved and
-        refuses the move. Initializers are owned by the publication rewrite and
-        their regeneration.
+        consumer that holds the package itself and reads a moved export from an
+        object, or that imports a barrel by star or relatively, cannot be proved
+        and refuses the move. Initializers are owned by the publication rewrite
+        and their regeneration.
 
         Returns:
             True, or the first consumer whose barrel route cannot be rewired.
@@ -504,7 +506,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if (
                 path in {source, target}
                 or not any(name in text for name in exports)
-                or not any(barrel in text for barrel in barrels)
+                or not any(route in text for route in (*barrels, "from ."))
             ):
                 continue
             if path.name == c.Infra.INIT_PY:
@@ -541,20 +543,15 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         text = cls._barrel_nested_text(
             runtime.build_string_module(project, text, resource=resource), text, route
         )
-        imports = runtime.module_imports_for_pymodule(
-            project, runtime.build_string_module(project, text, resource=resource)
-        )
+        module = runtime.build_string_module(project, text, resource=resource)
+        if cls._reaches_export_unproved(module, text, (barrels, exports)):
+            return r[str].fail(
+                f"module move cannot prove how a consumer reads the export: {path}"
+            )
+        imports = runtime.module_imports_for_pymodule(project, module)
         retargeted: list[tuple[str, str | None]] = []
         for statement in imports.imports:
             info = statement.import_info
-            if isinstance(info, p.Infra.RopeNormalImport) and any(
-                name in barrels
-                and cls._reads_package_export(text, alias or name, exports)
-                for name, alias in info.names_and_aliases
-            ):
-                return r[str].fail(
-                    f"module move cannot prove a barrel attribute consumer: {path}"
-                )
             if not (
                 isinstance(info, p.Infra.RopeFromImport)
                 and info.level == 0
@@ -580,30 +577,74 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         )
         return r[str].ok(imports.get_changed_source())
 
-    @staticmethod
-    def _reads_package_export(text: str, package: str, exports: frozenset[str]) -> bool:
-        """Whether a consumer reaches a moved export through a package object.
+    @classmethod
+    def _reaches_export_unproved(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        text: str,
+        route: tuple[frozenset[str], frozenset[str]],
+    ) -> bool:
+        """Whether a consumer may reach a moved export by a route no edit follows.
 
-        ``import package`` alone reads nothing. The route the move cannot prove
-        is ``package.Export`` or the export spelled in a literal, which dynamic
-        access and quoted annotations use.
+        A star or a relative import of a barrel hides the route, and a name that
+        holds the package itself reaches whatever the consumer reads from it.
 
         Returns:
-            True when one of the moved exports is read from the package object.
+            True when one import of any scope opens such a route.
 
         """
+        barrels, exports = route
+        package = module.get_name().split(".")
+        for layout in module.get_source_binding_index().import_layouts():
+            provider = ".".join((
+                *(package[: -layout.level] if layout.level else ()),
+                *((layout.module_name,) if layout.module_name else ()),
+            ))
+            names = {name for name, _alias, _span in layout.aliases}
+            if provider in barrels and (
+                "*" in names or (layout.level and not names.isdisjoint(exports))
+            ):
+                return True
+            held = {f"{provider}.{name}" if provider else name for name in names}
+            if not held.isdisjoint(barrels) and cls._reads_through_object(
+                text, exports
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _reads_through_object(text: str, exports: frozenset[str]) -> bool:
+        """Whether a moved export is read as an attribute or named in a literal.
+
+        A package object may reach the read through any name, so the object is
+        not identified: every ``object.Export`` counts, in code and in quoted
+        text, and so does the literal ``"Export"`` that dynamic access takes.
+
+        Returns:
+            True when one spelling could read an export from a package object.
+
+        """
+        literals = tuple(
+            text[first:last]
+            for first, last, _groups in FlextInfraUtilitiesRopeRuntime.ignored_regions(
+                text
+            )
+            if text[first] != "#"
+        )
         return any(
-            (
-                isinstance(node, ast.Attribute)
-                and node.attr in exports
-                and ast.unparse(node.value) == package
+            any(
+                text[:offset].rstrip(" \t\r\n\\").endswith(".")
+                for offset in FlextInfraUtilitiesRopeAst.name_offsets(text, name)
             )
-            or (
-                isinstance(node, ast.Constant)
-                and isinstance(node.value, str)
-                and node.value.removeprefix(f"{package}.") in exports
+            or any(
+                literal.lstrip("rRbBuUfF").strip("'\"") == name
+                or any(
+                    not (following[:1].isalnum() or following[:1] == "_")
+                    for following in literal.split(f".{name}")[1:]
+                )
+                for literal in literals
             )
-            for node in ast.walk(ast.parse(text))
+            for name in exports
         )
 
     @staticmethod

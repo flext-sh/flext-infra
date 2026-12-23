@@ -753,7 +753,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
-        # Scope inventories are physical facts: a new epoch reads them again.
+        # Module and scope inventories are physical facts: a new epoch reads
+        # them again.
+        self._python_inventory = None
         if self._frozen_scope_inventories is not None:
             self._frozen_scope_inventories.clear()
         files = self.fscommands
@@ -811,9 +813,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     def get_python_files(self) -> list[File]:
         """Serve the inventory of the bound source view without walking it again.
 
-        The overlay is a closed observation: only a view transition changes its
-        membership, and that transition retires the list. A project without an
-        overlay reads the live tree on every call.
+        The overlay is a closed observation: only a view transition or a new
+        physical epoch changes its membership, and each retires the list. A
+        project without an overlay reads the live tree on every call.
 
         Returns:
             The native Python files the current view elects.
