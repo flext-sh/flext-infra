@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(codegen): one recognizer names a generated file by its header (#3419)
 - chore(wip): flext-3l126 work-in-progress save (#3415)
 - fix(deps): move rope to the PEP 695 type parameter fix (#3413)
 - feat(codegen): ignora a pasta ragops-demo nas projeções geradas (#3414)
