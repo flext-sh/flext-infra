@@ -64,3 +64,8 @@ class FlextInfraDocAuditorMixin:
             scope.report_dir / c.Infra.DOCS_AUDIT_REPORT_FILENAME,
             to_markdown_fn(scope, issues, docstring_coverage),
         ).unwrap()
+
+
+__all__: list[str] = [
+    "FlextInfraDocAuditorMixin",
+]

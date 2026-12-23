@@ -16,11 +16,19 @@ from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import ClassVar
 
 from flext_infra import r, u
-from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from tests import (
+    FlextInfraPytestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
@@ -29,6 +37,8 @@ from tests._utilities import (
 
 class TestsFlextInfraUtilitiesToolingFixture:
     """Executable, Make, and toolchain-environment fixture helpers."""
+
+    _CLOSURES_DIRECTORY: ClassVar[str] = "dependency-closures"
 
     class PytestRunner:
         """Own the public runner fixtures shared by runtime validation tests."""
@@ -541,7 +551,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
             digest.update(f"{name}\0{wheel}\0".encode())
         for requirement in requirements:
             digest.update(f"{requirement}\0".encode())
-        closure = directory / "dependency-closures" / digest.hexdigest()
+        closures = TestsFlextInfraUtilitiesToolingFixture._CLOSURES_DIRECTORY
+        closure = directory / closures / digest.hexdigest()
         closure.parent.mkdir(parents=True, exist_ok=True)
         created = u.Cli.run(
             (str(uv), "venv", "--python", sys.executable, str(closure)),
@@ -716,7 +727,13 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 raise FileNotFoundError(msg)
             destination = bin_dir / name
             if destination.is_symlink():
-                if destination.resolve(strict=True) == source.resolve(strict=True):
+                linked = destination.resolve(strict=True)
+                # The environment owner links its session closure's executables.
+                closures = TestsFlextInfraUtilitiesToolingFixture._CLOSURES_DIRECTORY
+                if (
+                    linked == source.resolve(strict=True)
+                    or linked.parents[2].name == closures
+                ):
                     continue
                 msg = (
                     f"fixture tool conflicts with provisioned executable: {destination}"

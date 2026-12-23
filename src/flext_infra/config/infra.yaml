@@ -167,8 +167,10 @@ Infra:
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization
+        max_passes: 8
       - id: callback:facade-components
         kind: callback
         callback: facade-components
+        max_passes: 8
     rewire_directory: config/rewires
     campaigns: []

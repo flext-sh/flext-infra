@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import config, infra
-from flext_infra.services import FlextInfraModHandlers
+from tests import config, infra
+from tests import FlextInfraModHandlers
 from tests import c, m, p, t, tm, u
 
 
@@ -129,6 +129,8 @@ def rope_workspace(tmp_path: Path) -> Iterator[p.Infra.RopeWorkspaceDsl]:
         Each ``p.Infra.RopeWorkspaceDsl``.
 
     """
+    # Source discovery reads the Git inventory and refuses a plain directory.
+    u.Tests.initialize_git_repo(tmp_path)
     with infra.rope_workspace(tmp_path) as workspace:
         yield workspace
 

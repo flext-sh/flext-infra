@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraFixtureEnvironmentIsolation:
@@ -32,7 +31,7 @@ class TestsFlextInfraFixtureEnvironmentIsolation:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_case_changes_never_reach_another_fixture_environment(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,

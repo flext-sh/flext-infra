@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from tests import c, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
 @pytest.fixture(scope="session")

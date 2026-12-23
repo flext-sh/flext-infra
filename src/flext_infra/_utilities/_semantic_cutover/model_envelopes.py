@@ -635,3 +635,8 @@ class FlextInfraUtilitiesSemanticModelEnvelopes:
                 planned[path] = change
                 updates[path] = change.new_contents
         return list(planned.values())
+
+
+__all__: list[str] = [
+    "FlextInfraUtilitiesSemanticModelEnvelopes",
+]

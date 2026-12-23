@@ -11,10 +11,9 @@ import operator
 from collections.abc import MutableSequence
 from pathlib import Path
 
-from flext_infra import c
+from flext_infra import annotation_reference_only, c
 from flext_infra._utilities import FlextInfraUtilitiesTransformerHeaderParser
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAnalysis
-from flext_infra.protocols_bootstrap import annotation_reference_only
 
 
 class FlextInfraUtilitiesTransformerHeader(FlextInfraUtilitiesTransformerHeaderParser):

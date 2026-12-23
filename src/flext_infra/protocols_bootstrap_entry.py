@@ -14,12 +14,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import FlextInfraCli
-from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
-from flext_infra.protocols_bootstrap import (
+from flext_infra import (
+    FlextInfraCli,
     declared_protocol_package,
     normalize_model_alias_tree,
 )
+from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
 
 
 def main(argv: Sequence[str] | None = None) -> int:

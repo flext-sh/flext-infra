@@ -16,10 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from flext_infra import FlextInfraSettings, config, settings, workspace
-from flext_infra.codegen import FlextInfraCodegenConform
-from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
-from flext_infra.deps import FlextInfraPyprojectModernizer
+from tests import FlextInfraSettings, config, settings
+from tests import FlextInfraWorkspaceDetector
+from tests import FlextInfraCodegenConform
+from tests import FlextInfraCodemodLoopPhaseImportNormalization
+from tests import FlextInfraPyprojectModernizer
 from tests import c, infra, m, p, t, tm, u
 
 _PROJECT_ROOT = tm.not_none(u.Infra.project_root(Path(__file__)))
@@ -156,7 +157,7 @@ def native_consumer(tmp_path: Path) -> p.Tests.NativeConsumer:
 
     """
     runtime = tm.ok(
-        workspace.FlextInfraWorkspaceDetector.resolution_context(_PROJECT_ROOT)
+        FlextInfraWorkspaceDetector.resolution_context(_PROJECT_ROOT)
     ).runtime_root
     prelude = (
         "import importlib, pathlib, sys\n"

@@ -19,7 +19,12 @@ if TYPE_CHECKING:
     from flext_infra._models.codegen_render import FlextInfraModelsCodegenRender
     from flext_infra._models.codegen_toolchain import FlextInfraModelsCodegenToolchain
     from flext_infra._models.codemod import FlextInfraModelsCodemod
-    from flext_infra._models.deps import FlextInfraModelsDeps
+    from flext_infra._models.deps import (
+        FlextInfraModelsDeps,
+        GitSourceRefFromField,
+        GitSourceRefToField,
+        GitSourceUrlPrefixField,
+    )
     from flext_infra._models.deps_toml import FlextInfraModelsDepsToml
     from flext_infra._models.deps_tool_config import FlextInfraModelsDepsToolConfig
     from flext_infra._models.deps_tool_config_linters import (
@@ -125,6 +130,9 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsWorkspace": ".workspace",
     "FlextInfraModelsWorkspaceSnapshot": ".workspace_snapshot",
     "FlextInfraModelsWorktree": ".worktree",
+    "GitSourceRefFromField": ".deps",
+    "GitSourceRefToField": ".deps",
+    "GitSourceUrlPrefixField": ".deps",
 }
 __all__ = (
     "FlextInfraModelsBase",
@@ -173,6 +181,9 @@ __all__ = (
     "FlextInfraModelsWorkspace",
     "FlextInfraModelsWorkspaceSnapshot",
     "FlextInfraModelsWorktree",
+    "GitSourceRefFromField",
+    "GitSourceRefToField",
+    "GitSourceUrlPrefixField",
 )
 
 install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)

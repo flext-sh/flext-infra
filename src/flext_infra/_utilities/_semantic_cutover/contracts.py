@@ -47,6 +47,7 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticCutoverClassScope,
     FlextInfraUtilitiesSemanticCutoverModelFields,
@@ -54,14 +55,9 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRetirement,
     FlextInfraUtilitiesSemanticDelegations,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
+    FlextInfraUtilitiesSemanticModelEnvelopes,
     FlextInfraUtilitiesSemanticModelFieldContracts,
     FlextInfraUtilitiesSemanticOpaquePorts,
-)
-from flext_infra._utilities._semantic_cutover.base_addition import (
-    FlextInfraUtilitiesSemanticBaseAddition,
-)
-from flext_infra._utilities._semantic_cutover.model_envelopes import (
-    FlextInfraUtilitiesSemanticModelEnvelopes,
 )
 
 

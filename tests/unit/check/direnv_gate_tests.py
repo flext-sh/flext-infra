@@ -9,10 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.gates import FlextInfraGatesDirenv
-from flext_infra.workspace import FlextInfraWorkspaceEnvironmentContracts
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraGatesDirenv,
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceEnvironmentContracts,
+    c,
+    m,
+    p,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,7 +92,7 @@ class TestsFlextInfraDirenvGate:
         """Pure-lint contracts for managed environment files."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_unguarded_direnv_dir_reads_fail(tmp_path: Path) -> None:
             """strict_env does not export DIRENV_DIR; unguarded reads violate."""
             violations = (
@@ -100,7 +106,7 @@ class TestsFlextInfraDirenvGate:
             tm.that(len(violations), eq=3)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_guarded_direnv_dir_reads_pass(tmp_path: Path) -> None:
             """Guarded reads keep working under strict_env."""
             violations = (
@@ -112,7 +118,7 @@ class TestsFlextInfraDirenvGate:
             tm.that(violations, eq=())
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_missing_literal_target_fails(tmp_path: Path) -> None:
             """Literal source_env and watch_file targets must exist."""
             (tmp_path / "present.envrc").write_text("export OK=1\n", encoding="utf-8")
@@ -126,7 +132,7 @@ class TestsFlextInfraDirenvGate:
             tm.ok("absent.envrc" in violations[0].message)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_dynamic_targets_are_skipped(tmp_path: Path) -> None:
             """Runtime-derived targets cannot be validated statically."""
             violations = (
@@ -138,8 +144,8 @@ class TestsFlextInfraDirenvGate:
             tm.that(violations, eq=())
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             "prefix", ["${HOME}", "$HOME", "~"]
         )
         def test_home_targets_validated_only_when_resolving(
@@ -156,8 +162,8 @@ class TestsFlextInfraDirenvGate:
             tm.that(violations, eq=())
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        @FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             "prefix", ["${HOME}", "$HOME", "~"]
         )
         def test_home_targets_resolve_against_the_real_home(
@@ -193,7 +199,7 @@ class TestsFlextInfraDirenvGate:
             "# End SECTION: Gas City Beads activation\n"
         )
 
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_normalizer_keeps_custom_and_strips_generated(self) -> None:
             """Custom operator content survives; generated content is removed."""
             normalized = FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized(
@@ -201,7 +207,7 @@ class TestsFlextInfraDirenvGate:
             )
             tm.that(normalized, eq="export CUSTOM_OVERRIDE=1\n")
 
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_normalizer_removes_residue_only_file(self) -> None:
             """A file carrying only generated residue normalizes to empty."""
             normalized = FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized(
@@ -210,7 +216,7 @@ class TestsFlextInfraDirenvGate:
             tm.that(normalized, eq="")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_normalizer_removes_unterminated_section() -> None:
             """A truncated managed section never leaks its body."""
             normalized = FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized(
@@ -221,7 +227,7 @@ class TestsFlextInfraDirenvGate:
             tm.that(normalized, eq="")
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_normalizer_keeps_clean_content_verbatim() -> None:
             """Already-clean overrides round-trip unchanged."""
             normalized = FlextInfraWorkspaceEnvironmentContracts.envrc_local_normalized(
@@ -229,7 +235,7 @@ class TestsFlextInfraDirenvGate:
             )
             tm.that(normalized, eq="export CUSTOM_OVERRIDE=1\nPATH_add bin\n")
 
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_violations_flag_activation_residue(self) -> None:
             """Markers and Beads variables are typed per line with their token."""
             violations = (
@@ -248,7 +254,7 @@ class TestsFlextInfraDirenvGate:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_clean_local_content_passes() -> None:
             """Custom overrides carry no violations."""
             violations = (
@@ -258,7 +264,7 @@ class TestsFlextInfraDirenvGate:
             )
             tm.that(violations, eq=())
 
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_gate_fails_on_local_residue(self, tmp_path: Path) -> None:
             """The direnv gate fails a workspace whose overrides carry residue."""
             _ = (tmp_path / c.Infra.ENVRC_FILENAME).write_text(
@@ -280,7 +286,7 @@ class TestsFlextInfraDirenvGate:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_gate_passes_clean_local_overrides(tmp_path: Path) -> None:
             """Clean local overrides keep the gate green."""
             _ = (tmp_path / c.Infra.ENVRC_FILENAME).write_text(
@@ -298,7 +304,7 @@ class TestsFlextInfraDirenvGate:
         """Fail-closed gate behavior over the two enforcement stages."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_workspace_without_envrc_cannot_pass(tmp_path: Path) -> None:
             """A selected gate with no inputs cannot establish acceptance."""
             execution = FlextInfraGatesDirenv(tmp_path).check(
@@ -312,7 +318,7 @@ class TestsFlextInfraDirenvGate:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_contract_violation_fails_before_smoke(tmp_path: Path) -> None:
             """The static lint fails the gate before the unapproved smoke runs."""
             TestsFlextInfraDirenvGate.failing_check(
@@ -322,7 +328,7 @@ class TestsFlextInfraDirenvGate:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_activation_smoke_passes(tmp_path: Path) -> None:
             """An approved clean envrc passes through a real direnv exec."""
             _ = (tmp_path / c.Infra.ENVRC_FILENAME).write_text(
@@ -334,7 +340,7 @@ class TestsFlextInfraDirenvGate:
             tm.that(execution.issues, eq=())
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_activation_smoke_fails_loud(tmp_path: Path) -> None:
             """An unapproved envrc fails real activation with direnv's own error."""
             execution = TestsFlextInfraDirenvGate.failing_check(

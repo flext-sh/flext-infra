@@ -2546,3 +2546,16 @@ def _protocol_source(path: Path, *, sources: Mapping[Path, str]) -> str:
 
     """
     return sources[path] if path in sources else path.read_text(encoding="utf-8")
+
+
+__all__: list[str] = [
+    "annotation_reference_only",
+    "consolidate_protocol_owners",
+    "declared_protocol_package",
+    "is_source_bootstrap_owned",
+    "merge_class_lineages",
+    "normalize_model_alias_tree",
+    "normalize_protocol_source",
+    "plan_protocol_facades",
+    "plan_protocol_family_inits",
+]

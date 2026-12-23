@@ -9,10 +9,21 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraCodemodBatchApply
-from tests import c, e, m, p, r, t, tm, u
+from tests import (
+    FlextInfraApplyRenames,
+    FlextInfraCodemodBatchApply,
+    FlextInfraTestRunner,
+    c,
+    config,
+    e,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 
 class _RecordingProgress:
@@ -269,7 +280,7 @@ class TestsFlextInfraModLoopResilience:
     """External drift and one module's failure never abort the mod loop."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_drift_discards_iteration_and_adopts_disk(
         tmp_path: Path,
     ) -> None:
@@ -293,7 +304,7 @@ class TestsFlextInfraModLoopResilience:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_failure_quarantines_only_that_module(
         tmp_path: Path,
     ) -> None:

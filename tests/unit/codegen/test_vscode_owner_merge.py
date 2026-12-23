@@ -9,17 +9,25 @@ from __future__ import annotations
 from pathlib import Path
 from traceback import walk_tb
 
-import flext_infra
-from flext_infra import FlextInfraConfig, config, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraConfig,
+    FlextInfraTestRunner,
+    c,
+    config,
+    infra,
+    m,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraVscodeOwnerMerge:
     """Prove the vscode owner merge renders canonical settings in conform."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shared_editor_defaults_need_no_repository_override(tmp_path: Path) -> None:
         """An absent or redundant project layer renders the same portable defaults."""
         root = tmp_path / "standalone"
@@ -83,7 +91,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(delta.values, eq={})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_full_config_loader_binds_policy_and_captured_projection(
         tmp_path: Path,
     ) -> None:
@@ -132,7 +140,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(projected.sources, eq=captured.sources)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_policy_does_not_admit_unrelated_editor_policy(
         tmp_path: Path,
     ) -> None:
@@ -173,7 +181,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.ok(invalid.exception is not None)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_policy_precedes_native_project_classification(
         tmp_path: Path,
     ) -> None:
@@ -237,7 +245,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(manifest.read_text(encoding=c.DEFAULT_ENCODING), eq=malformed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_captured_yaml_values_are_isolated_and_new_bytes_revalidated() -> None:
         """Memoized parsing never shares mutable values or accepts malformed edits."""
         original = b"Infra:\n  values:\n    nested: [first]\n"
@@ -253,7 +261,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(again, eq={"Infra": {"values": {"nested": ["first"]}}})
         tm.that(values["nested"], eq=["first"])
         malformed = b"Infra: [\n"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError):
+        with FlextInfraTestRunner.nodes.raises(u.Yaml.YAMLError):
             u.Infra.read_codegen_config_document(malformed)
         corrected = tm.ok(
             u.Infra.read_codegen_config_document(
@@ -263,8 +271,8 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(corrected, eq={"Infra": {"values": {"nested": ["second"]}}})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "replacement", [["child", "parent"], []]
     )
     def test_portable_declaration_replaces_lists_in_exact_order(
@@ -301,7 +309,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         tm.that(u.Tests.json_payload(rendered)[key], eq=replacement)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scoped_config_uses_project_then_local_layers(tmp_path: Path) -> None:
         """Two injected repositories retain independent committed and local choices."""
         key = "python.analysis.userFileIndexingLimit"
@@ -357,7 +365,7 @@ class TestsFlextInfraVscodeOwnerMerge:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generic_setting_layers_replace_values_without_merging_arrays(
         tmp_path: Path,
     ) -> None:
@@ -425,7 +433,7 @@ class TestsFlextInfraVscodeOwnerMerge:
             tm.that(document[name], eq=value)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generic_declaration_delta_round_trips_null_and_nested_values(
         tmp_path: Path,
     ) -> None:
@@ -480,7 +488,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         return u.Cli.JSON_VALUE_ADAPTER.validate_json(text)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generation_plans_missing_versioned_editor_settings(
         tmp_path: Path,
     ) -> None:
@@ -509,7 +517,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_editor_generation_creates_missing_directory_and_converges(
         tmp_path: Path,
     ) -> None:
@@ -542,7 +550,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
     # Why (suite budget): the call renders workspace editor settings through
     # the real codegen over a Git fixture; a loaded host measured 1.53 s
     # against the 2 s ordinary budget.
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_member_config_keeps_versioned_workspace_settings(
         attached_workspace_member: tuple[Path, Path],
     ) -> None:
@@ -572,9 +580,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             ),
         )
         # Conformance exceptions propagate unchanged from the public handler.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="settings"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="settings"):
             infra.codegen_conform(
                 m.Infra.CodegenConformRequest(
                     root=root,
@@ -587,7 +593,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.ok(local.is_file())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_editor_artifact_is_versioned() -> None:
         """The editor projection belongs in Git and is generated by make check."""
         governed = next(
@@ -598,7 +604,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.that(governed.tracking, eq="versioned")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_sees_generated_editor_settings(tmp_path: Path) -> None:
         """The generated ignore rules leave the editor projection available to Git."""
         root = tmp_path / "project"
@@ -641,7 +647,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.that(visible.stdout.strip(), eq=governed.path.as_posix())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_ignore_projection_follows_declared_paths(tmp_path: Path) -> None:
         """Git consumes a local-artifact rule derived from an arbitrary declaration."""
         root = tmp_path / "project"
@@ -675,7 +681,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.that(ignored.stdout.strip(), eq=path.as_posix())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_settings_preserve_local_custom_content(tmp_path: Path) -> None:
         """A typed resolved project spec keeps local keys outside its ownership."""
         root = tmp_path / "project"
@@ -705,7 +711,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_merge_marks_drift_and_renders_canonical_content(
         tmp_path: Path,
     ) -> None:
@@ -760,7 +766,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_merge_reaches_fixed_point_after_apply(tmp_path: Path) -> None:
         """Replan a written merge artifact with zero residual drift."""
         root = tmp_path / "project"
@@ -778,7 +784,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.that(second.value, eq=first.value)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_merge_removes_keys_absent_from_artifact_authority(
         tmp_path: Path,
     ) -> None:
@@ -803,7 +809,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_merge_strips_retired_analysis_keys(tmp_path: Path) -> None:
         """Keys owned by the analyzer configuration are stripped, not preserved."""
         root = tmp_path / "project"
@@ -832,7 +838,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         tm.fail("ruff.nativeServer" in doc)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_attached_member_keeps_portable_opened_folder_settings(
         tmp_path: Path,
     ) -> None:
@@ -953,7 +959,7 @@ class TestsFlextInfraVscodeOwnerMergePublication:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_delta_preserves_other_declared_defaults() -> None:
         """A new option replaces its value without discarding shared options."""
         spec = config.Infra.codegen.vscode
@@ -1002,7 +1008,7 @@ class TestsFlextInfraMarkdownEditorRetirement:
         return root
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_render_silences_markdownlint_and_strips_its_policy(
         tmp_path: Path,
     ) -> None:
@@ -1032,7 +1038,7 @@ class TestsFlextInfraMarkdownEditorRetirement:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_markdownlint_ignore_projection_is_retired() -> None:
         """Generation removes the old ignore projection instead of rendering it."""
         codegen = config.Infra.codegen

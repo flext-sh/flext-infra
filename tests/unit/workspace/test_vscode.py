@@ -8,12 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, t, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenVscode:
@@ -26,7 +23,7 @@ class TestsFlextInfraCodegenVscode:
         _ = settings_path.write_text(content, encoding="utf-8")
         return settings_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_applies_canonical_settings_and_removes_retired_artifacts(
         self,
         tmp_path: Path,
@@ -73,7 +70,7 @@ class TestsFlextInfraCodegenVscode:
             eq=declared["python.languageServer"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_strips_retired_keys_owned_by_analyzer_config(self, tmp_path: Path) -> None:
         """Strip keys the analyzer configuration owns to avoid a second policy."""
         project_root = u.Tests.git_repository(tmp_path, "project")
@@ -104,7 +101,7 @@ class TestsFlextInfraCodegenVscode:
             )["python.languageServer"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_render_reaches_fixed_point(self, tmp_path: Path) -> None:
         """Rendering a document that was already rendered produces no drift."""
         project_root = u.Tests.git_repository(tmp_path, "project")
@@ -117,7 +114,7 @@ class TestsFlextInfraCodegenVscode:
         tm.that(second.value, eq=first.value)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_and_standalone_bind_their_own_environment(
         tmp_path: Path,
     ) -> None:
@@ -170,7 +167,7 @@ class TestsFlextInfraCodegenVscode:
                 ),
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_json_fails_without_producing_a_document(
         self,
         tmp_path: Path,
@@ -184,7 +181,7 @@ class TestsFlextInfraCodegenVscode:
         tm.fail(result)
         tm.that(result.error, none=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_artifacts_control_all_editor_exclusions(
         self, tmp_path: Path
     ) -> None:
@@ -226,7 +223,7 @@ class TestsFlextInfraCodegenVscode:
             eq=rendered,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_language_keys_leave_custom_preferences_intact(
         self, tmp_path: Path
     ) -> None:
@@ -251,7 +248,7 @@ class TestsFlextInfraCodegenVscode:
             tm.ok(set(keys).isdisjoint(preferences))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unfamiliar_settings_accept_recursive_json_and_preserve_array_order(
         tmp_path: Path,
     ) -> None:
@@ -287,7 +284,7 @@ class TestsFlextInfraCodegenVscode:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_setting_removal_wins_over_declared_values(
         tmp_path: Path,
     ) -> None:
@@ -306,7 +303,7 @@ class TestsFlextInfraCodegenVscode:
         )
         tm.that(u.Tests.json_payload(rendered), lacks=key)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_map_union_accepts_recursive_json_and_preserves_local_keys(
         self, tmp_path: Path
     ) -> None:
@@ -337,7 +334,7 @@ class TestsFlextInfraCodegenVscode:
             eq={**local, **declared},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_setting_pair_replaces_a_default_merged_map(
         self, tmp_path: Path
     ) -> None:

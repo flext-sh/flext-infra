@@ -26,7 +26,16 @@ from typing import ClassVar, cast, is_protocol, override
 from flext_cli import u
 from rope.base import exceptions as rope_exceptions
 
-from flext_infra import c, config, m, p, r, t
+from flext_infra import (
+    c,
+    config,
+    is_source_bootstrap_owned,
+    m,
+    normalize_protocol_source,
+    p,
+    r,
+    t,
+)
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
@@ -60,10 +69,6 @@ from flext_infra._utilities._rope import (
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticDeclarationRelocation,
     FlextInfraUtilitiesSemanticFamilyTypeReferences,
-)
-from flext_infra.protocols_bootstrap import (
-    is_source_bootstrap_owned,
-    normalize_protocol_source,
 )
 
 

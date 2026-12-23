@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from flext_infra import FlextInfraCli
-from tests import tm
+from tests import FlextInfraCli, tm
 
 
 class TestsFlextInfraInfraMaintenanceCli:

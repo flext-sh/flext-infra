@@ -14,16 +14,19 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import u
 
-from flext_infra import c, p, r, t
-from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
-from flext_infra.protocols_bootstrap import (
+from flext_infra import (
+    c,
     is_source_bootstrap_owned,
     normalize_protocol_source,
+    p,
     plan_protocol_facades,
+    r,
+    t,
 )
+from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 
 if TYPE_CHECKING:
-    from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
+    from flext_infra._utilities import FlextInfraUtilitiesModelsProtocol
 
 
 class FlextInfraUtilitiesModelsProtocolBootstrapPackage:

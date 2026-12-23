@@ -15,7 +15,7 @@ from types import MappingProxyType
 from typing import ClassVar
 from weakref import WeakKeyDictionary
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, merge_class_lineages, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -25,7 +25,6 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeSourceBasesAliases,
     FlextInfraUtilitiesRopeSourceBasesInventory,
 )
-from flext_infra.protocols_bootstrap import merge_class_lineages
 
 
 class FlextInfraUtilitiesRopeSourceBasesRuntime:

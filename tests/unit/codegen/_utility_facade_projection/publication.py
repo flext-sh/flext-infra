@@ -11,19 +11,16 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-import flext_infra
-from tests import c, m, p, tm, u
-from tests.unit.codegen._utility_facade_projection.owner_publication import (
-    UtilityFacadeOwnerPublication,
-)
+from tests import FlextInfraTestRunner, c, m, p, tm, u
+from tests.unit.codegen._utility_facade_projection import UtilityFacadeOwnerPublication
 
 
 class UtilityFacadePublication(UtilityFacadeOwnerPublication):
     """Exercise public facade publication and native contract identities."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["u", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["u", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "departure", ["absent", "moved", "unpublished"]
     )
     def test_departed_generated_owner_ignores_barrel_export_freshness(
@@ -127,8 +124,8 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "ownership",
         [
             "authored-facade",
@@ -206,7 +203,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             )
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_owner_inheriting_a_sourceless_stdlib_module_orders_natively(
         self,
         tmp_path: Path,
@@ -272,8 +269,8 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout.strip(), eq="['registry-value']")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_protocol_annotation_projects_owner_and_converges(
         self,
         tmp_path: Path,
@@ -373,15 +370,11 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "organizer_protocol", [False, True]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "import_alias", [False, True]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("organizer_protocol", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("import_alias", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "owner_state", [(False, False), (False, True), (True, False), (True, True)]
     )
     def test_protocol_owner_precedes_terminal_protocol_base(
@@ -508,13 +501,13 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout.strip(), eq="protocol-proven")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("published", "actual"),
         [("AclAllow", "AclTarget"), ("RegistryBound", "ServerReference")],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("managed", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("collision", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("managed", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("collision", [False, True])
     def test_protocol_projection_rejects_unproven_renamed_contract(
         self,
         tmp_path: Path,
@@ -583,7 +576,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             has=(f"{published}: type[PayloadOwner.{actual}] = PayloadOwner.{actual}"),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_empty_subclass_yields_to_declared_model_owner(
         self,
         native_consumer: p.Tests.NativeConsumer,
@@ -630,9 +623,9 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             cwd=root,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "annotation", ["none", "matching", "unresolved"]
     )
     def test_generated_contract_aliases_use_canonical_inherited_declarations(
@@ -741,7 +734,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_codegen_models_are_usable_through_the_composed_facade() -> None:
         """Consume both codegen families through the actual generated namespace."""
         context = m.Infra.ModuleSkeletonRenderContext(
@@ -756,7 +749,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_process_options_is_usable_through_the_inherited_public_model() -> None:
         """The real process producer exposes its payload through the model MRO."""
         payload = b"  process input\n"
@@ -770,7 +763,7 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             eq=options,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_projection_preserves_inherited_family_order_at_runtime(
         self,
         tmp_path: Path,
@@ -842,10 +835,10 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             tm.not_none(u.Infra.render_utility_facade(package, family="m")), eq=rendered
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("compact", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("compact", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "header_and_shadow",
         [(False, False), (False, True), (True, False), (True, True)],
     )
@@ -909,3 +902,8 @@ class UtilityFacadePublication(UtilityFacadeOwnerPublication):
             + ("assert public.marker == 'retained'\n" if compact else ""),
             cwd=root,
         )
+
+
+__all__: list[str] = [
+    "UtilityFacadePublication",
+]

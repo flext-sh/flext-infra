@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,8 +18,8 @@ class TestsFlextInfraProjectRuffArtifacts:
     """The real project configuration loader rejects retired Ruff catalogs."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "pattern", ["src/**", "tests/**", "scripts/**", "examples/**"]
     )
     def test_project_ruff_exemptions_are_rejected(tmp_path: Path, pattern: str) -> None:

@@ -10,8 +10,7 @@ import ast
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from flext_infra import infra
-from tests import c, tm, u
+from tests import c, infra, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -164,3 +163,8 @@ __all__: list[str] = ["LIMIT", "write"]
                     target.id for target in targets if isinstance(target, ast.Name)
                 )
         return tuple(names)
+
+
+__all__: list[str] = [
+    "TestsFlextInfraClassNestingSupport",
+]

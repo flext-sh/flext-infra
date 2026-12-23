@@ -11,10 +11,17 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-from flext_infra import infra, u
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, config, m, p, t
+from flext_infra import u
+from tests import (
+    FlextInfraCodegenConform,
+    FlextInfraGateRegistry,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    t,
+)
 from tests._utilities import TestsFlextInfraUtilitiesToml
 
 

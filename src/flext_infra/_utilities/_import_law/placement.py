@@ -10,6 +10,8 @@ import ast
 import sys
 import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from pathlib import Path
+from typing import ClassVar
 
 from flext_infra import c, p, r
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
@@ -36,6 +38,9 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
+    _first_party_packages: ClassVar[
+        tuple[p.Infra.RopeProject | None, Path, frozenset[str]] | None
+    ] = None
 
     # -- import guards ---------------------------------------------------------------
 
@@ -136,12 +141,17 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
         if any(not isinstance(node, c.Infra.AST_IMPORT_TYPES) for node in region):
             return ()
-        first_party = frozenset({
-            state.scope.namespace.partition(".")[0],
-            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
-                state.scope.project_root, source_project=state.source_project
-            ),
-        })
+        # The project's own root tiers (``tests``, ``examples``) are first party
+        # for the formatter too: ownership decides, never a list of names.
+        first_party = cls._import_law_first_party(state) | {
+            package
+            for node in statements
+            if (package := cls._import_law_root_package(node))
+            and cls.import_package_dir(
+                state.scope.project_root, package, sources=state.sources
+            )
+            is not None
+        }
         ordered = sorted(
             statements,
             key=lambda node: cls._import_law_import_sort_key(node, first_party),
@@ -157,6 +167,33 @@ class FlextInfraUtilitiesImportLawPlacement(
             replacement.extend(lines[node.lineno - 1 : cls._import_law_end_line(node)])
             previous_section = section
         return [(start, end, tuple(replacement))]
+
+    @classmethod
+    def _import_law_first_party(cls, state: p.Infra.ImportLawPass) -> frozenset[str]:
+        """Discover the project's ``src`` packages once per source project.
+
+        A normalization rewrites modules and creates none, so every module of
+        the run shares the packages its first one discovered.
+
+        Returns:
+            The first-party package names.
+
+        """
+        root, project = state.scope.project_root, state.source_project
+        cached = cls._first_party_packages
+        if cached is None or cached[0] is not project or cached[1] != root:
+            cached = (
+                project,
+                root,
+                frozenset(
+                    FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
+                        root, source_project=project
+                    )
+                ),
+            )
+            # A run without a bound project reads the live tree every time.
+            cls._first_party_packages = None if project is None else cached
+        return cached[2]
 
     @classmethod
     def _import_law_import_sort_key(
@@ -183,6 +220,21 @@ class FlextInfraUtilitiesImportLawPlacement(
             node.lineno,
         )
 
+    @staticmethod
+    def _import_law_root_package(node: ast.Import | ast.ImportFrom) -> str:
+        """Return the top-level package one import statement names.
+
+        Returns:
+            The package name, or an empty string for a relative import.
+
+        """
+        module = (
+            ("" if node.level else node.module or "")
+            if isinstance(node, ast.ImportFrom)
+            else node.names[0].name
+        )
+        return module.partition(".")[0]
+
     @classmethod
     def _import_law_import_section(
         cls,
@@ -196,17 +248,10 @@ class FlextInfraUtilitiesImportLawPlacement(
             for third parties and ``3`` for first-party packages.
 
         """
-        root = (
-            (node.module or "")
-            if isinstance(node, ast.ImportFrom) and not node.level
-            else node.names[0].name
-            if isinstance(node, ast.Import) and node.names
-            else ""
-        )
-        package = root.partition(".")[0]
-        if not root or package in first_party:
+        package = cls._import_law_root_package(node)
+        if not package or package in first_party:
             return cls._IMPORT_SECTION_OWN
-        if root == c.Infra.FUTURE_MODULE:
+        if package == c.Infra.FUTURE_MODULE:
             return cls._IMPORT_SECTION_FUTURE
         return (
             cls._IMPORT_SECTION_STDLIB

@@ -7,14 +7,9 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import c, tm, u
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tests import FlextInfraTestRunner, c, infra, tm, u
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,7 +43,7 @@ class TestsFlextInfraFamilyFlatten:
     """Exercise the real module graph, not mocked semantic identities."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_family_uses_ancestry_without_electing_external_homonyms(
         tmp_path: Path,
     ) -> None:
@@ -72,7 +67,7 @@ class TestsFlextInfraFamilyFlatten:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_duplicate_facade_namespace_uses_declared_inherited_owner(
         tmp_path: Path,
     ) -> None:
@@ -262,9 +257,9 @@ class TestsFlextInfraFamilyFlatten:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("collision", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("collision", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "subdirectory", ["", "domain", "domain/split"]
     )
     def test_snapshot_rewrites_alias_and_inherited_consumers_without_effects(
@@ -327,15 +322,15 @@ class TestsFlextInfraFamilyFlatten:
             tm.that(file_path.read_text(encoding="utf-8"), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "entity",
         [
             "class Entity(Enum):\n        VALUE = 'one'",
             "class Entity:\n        def value(self) -> int:\n            return 1",
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "subdirectory", ["", "domain", "domain/split"]
     )
     def test_entity_classes_are_not_namespace_wrappers(
@@ -371,8 +366,8 @@ class TestsFlextInfraFamilyFlatten:
         tm.that(planned.value, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "reference",
         [
             "ALIAS = Wrapper",
@@ -447,7 +442,7 @@ class TestsFlextInfraFamilyFlatten:
         return path, consumer, source, references
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_flatten_removes_wrapper_docstring_and_promotes_alias_member(
         tmp_path: Path,
     ) -> None:
@@ -476,7 +471,7 @@ class TestsFlextInfraFamilyFlatten:
         tm.that(flattened[path], lacks='"""Wrapper doc."""')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_composed_facade_keeps_the_wrapper_callers_still_use(
         tmp_path: Path,
     ) -> None:

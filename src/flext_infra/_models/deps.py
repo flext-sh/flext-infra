@@ -676,4 +676,9 @@ class FlextInfraModelsDeps(
             return value.resolve()
 
 
-__all__: list[str] = ["FlextInfraModelsDeps"]
+__all__: list[str] = [
+    "FlextInfraModelsDeps",
+    "GitSourceRefFromField",
+    "GitSourceRefToField",
+    "GitSourceUrlPrefixField",
+]

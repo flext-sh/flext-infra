@@ -414,7 +414,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             if parent is None:
                 continue
-            path = parent / f"{provider.rpartition('.')[2]}.py"
+            path = cls._declaring_source(parent / provider.rpartition(".")[2], sources)
+            if path is None:
+                continue
             tree = ast.parse(
                 path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
@@ -462,6 +464,31 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                         )
         return frozenset(ancestors)
 
+    @staticmethod
+    def _source_declared(path: Path, sources: Mapping[Path, str] | None) -> bool:
+        """Report whether one module exists in the planned or committed tree.
+
+        Returns:
+            ``True`` when the planned sources, or the disk without them, hold it.
+
+        """
+        return path.is_file() if sources is None else path in sources
+
+    @classmethod
+    def _declaring_source(
+        cls, target: Path, sources: Mapping[Path, str] | None
+    ) -> Path | None:
+        """Return the module file, or the package initializer, behind one path.
+
+        Returns:
+            The declaring source, or ``None`` when neither form exists.
+
+        """
+        for path in (target.with_suffix(".py"), target / c.Infra.INIT_PY):
+            if cls._source_declared(path, sources):
+                return path
+        return None
+
     @classmethod
     def _declaration_identity(
         cls,
@@ -496,17 +523,19 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         if parent is None:
             return identity
-        path = parent / f"{module.rpartition('.')[2]}.py"
-        if not (path.is_file() if sources is None else path in sources):
+        package = parent / module.rpartition(".")[2]
+        if cls._source_declared(package / f"{name}.py", sources):
+            return identity
+        path = cls._declaring_source(package, sources)
+        if path is None:
             msg = f"Missing declared public import: {identity}"
             raise ValueError(msg)
-        binding = cls._module_bindings(
-            ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
-            )
-        ).get(name)
+        tree = ast.parse(
+            path.read_text(encoding=c.DEFAULT_ENCODING)
+            if sources is None
+            else sources[path]
+        )
+        binding = cls._module_bindings(tree).get(name)
         if isinstance(binding, ast.ImportFrom):
             alias = next(
                 alias for alias in binding.names if (alias.asname or alias.name) == name
@@ -528,7 +557,14 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             return cls._declaration_identity(
                 scope, module, binding.value.id, seen | {identity}, sources=sources
             )
-        if not isinstance(binding, c.Infra.AST_DEFINITION_TYPES):
+        if not isinstance(
+            binding,
+            (
+                *c.Infra.AST_DEFINITION_TYPES,
+                *c.Infra.AST_ASSIGNMENT_TYPES,
+                ast.TypeAlias,
+            ),
+        ) and name not in cls._import_law_declared_exports(tree):
             msg = f"Missing declared public import: {identity}"
             raise TypeError(msg)
         return identity

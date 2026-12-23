@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import ast
 import operator
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import ClassVar
 
 from flext_infra import c, p
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolicy
@@ -16,6 +17,9 @@ from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolic
 
 class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
     """Parse, scope and edit module sources for import rewrites."""
+
+    # Names the class fields of the planned sources evaluate at runtime.
+    _field_evaluated_names: ClassVar[frozenset[str]] = frozenset()
 
     @staticmethod
     def _import_law_iter_imports(
@@ -164,9 +168,10 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
 
         Function argument and return annotations and module-level variable
         annotations are strings under ``from __future__ import annotations``;
-        PEP 695 type-parameter bounds, defaults and ``type`` alias values are
-        lazily evaluated by the language, and function-local variable
-        annotations are never evaluated. Class-body annotations remain
+        PEP 695 type-parameter bounds and defaults are lazily evaluated by the
+        language, and function-local variable annotations are never evaluated.
+        A ``type`` alias value is lazy too, unless a class field names the
+        alias: Pydantic evaluates it then. Class-body annotations remain
         runtime-sensitive unless native ancestry proves ordinary class
         construction or the declaration is a ClassVar.
 
@@ -194,12 +199,78 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
                 ids.update(id(sub) for sub in ast.walk(node.annotation))
         return frozenset(ids)
 
+    @classmethod
+    def _import_law_field_evaluated_names(
+        cls, sources: Iterable[str]
+    ) -> frozenset[str]:
+        """Return the names class-field annotations evaluate, through aliases.
+
+        A field annotation names an alias directly or through its facade; the
+        alias value names further aliases. The closure over every source is the
+        set of ``type`` aliases a model build evaluates at runtime.
+
+        Returns:
+            Every name reachable from a class-field annotation.
+
+        """
+        aliases: dict[str, set[str]] = {}
+        pending: set[str] = set()
+        for source in sources:
+            if "type " not in source and "class " not in source:
+                continue
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.TypeAlias):
+                    aliases.setdefault(node.name.id, set()).update(
+                        cls._import_law_read_names(node.value)
+                    )
+                elif isinstance(node, ast.ClassDef):
+                    for field in node.body:
+                        if isinstance(
+                            field, ast.AnnAssign
+                        ) and not cls._import_law_is_classvar_annotation(
+                            field.annotation
+                        ):
+                            pending |= cls._import_law_read_names(field.annotation)
+        evaluated: set[str] = set()
+        while pending:
+            name = pending.pop()
+            if name not in evaluated:
+                evaluated.add(name)
+                pending |= aliases.get(name, set()) - evaluated
+        return frozenset(evaluated)
+
     @staticmethod
-    def _import_law_lazy_annotations(node: ast.AST) -> Sequence[ast.expr]:
+    def _import_law_read_names(expression: ast.expr) -> set[str]:
+        """Return the names one annotation reads bare, from a facade or a class.
+
+        A member of any other module object (``ast.Name``) names that module's
+        class, never a declared alias.
+
+        Returns:
+            The bare names and the members reached through a facade letter or class.
+
+        """
+        names: set[str] = set()
+        for node in ast.walk(expression):
+            if isinstance(node, ast.Name):
+                names.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                root: ast.expr = node
+                while isinstance(root, ast.Attribute):
+                    root = root.value
+                if isinstance(root, ast.Name) and (
+                    root.id in c.Infra.ALIAS_NAMES or root.id[:1].isupper()
+                ):
+                    names.add(node.attr)
+        return names
+
+    @classmethod
+    def _import_law_lazy_annotations(cls, node: ast.AST) -> Sequence[ast.expr]:
         """Return one node's annotations the language never evaluates eagerly.
 
-        Function argument and return annotations, PEP 695/696 type-parameter
-        bounds and defaults, and ``type`` alias values.
+        Function argument and return annotations and PEP 695/696
+        type-parameter bounds and defaults, and the value of a ``type`` alias
+        no class field names.
 
         Returns:
             The node's lazily evaluated annotation expressions.
@@ -230,7 +301,10 @@ class FlextInfraUtilitiesImportLawAst(FlextInfraUtilitiesImportLawPolicy):
                     and parameter.default_value is not None
                 ):
                     annotations.append(parameter.default_value)
-        if isinstance(node, ast.TypeAlias):
+        if (
+            isinstance(node, ast.TypeAlias)
+            and node.name.id not in cls._field_evaluated_names
+        ):
             annotations.append(node.value)
         return annotations
 

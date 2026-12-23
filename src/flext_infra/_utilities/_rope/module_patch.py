@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import itertools
 import re
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -446,6 +447,14 @@ class FlextInfraUtilitiesRopeModulePatch:
             msg = "import alias has no source resource"
             raise ValueError(msg)
         current = module.source_code if source is None else source
+        if not any(
+            alias.asname is not None and alias.asname not in c.Infra.ALIAS_NAMES
+            for node in ast.walk(ast.parse(current))
+            if isinstance(node, ast.ImportFrom)
+            and f"{node.module}.".startswith(f"{package}.")
+            for alias in node.names
+        ):
+            return r[str].ok(current)
         while True:
             with cls.candidate_module(module, current) as candidate:
                 words = runtime.runtime_callable("rope.base.worder", "Worder")(current)
@@ -603,25 +612,76 @@ class FlextInfraUtilitiesRopeModulePatch:
         members = c.Infra.IDENTIFIER_PATTERN
         if named is None and not any(
             route(owner, member.group())
-            for found in re.finditer(rf"\b{re.escape(local)}\.", source)
+            for found in re.finditer(rf"\b{re.escape(local)}\s*\.\s*", source)
             if (member := members.match(source, found.end()))
         ):
             return (), (), (), True
         if named is not None and alias:
             clause = f"from {named[0]} import {named[1]} as {alias}"
             return (), (clause,), (), False
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            module.pycore.project, local, binding, imports=False
-        )
         return cls._routed_reads(
             module,
-            tuple(
-                read.get_word_range()
-                for read in finder.find_occurrences(pymodule=module)
-            ),
+            cls._bound_reads(module, local, binding),
             (owner, named),
             (home, binding),
             route,
+        )
+
+    @staticmethod
+    def _bound_reads(
+        module: p.Infra.RopeSourceModule, local: str, binding: p.Infra.RopePyName
+    ) -> tuple[tuple[int, int], ...]:
+        """Locate the reads of one import binding by lexical scope alone.
+
+        An import binds its name lexically, so the syntax tree and the scope of
+        each read decide it. Only a quoted annotation naming the import needs the
+        native finder, which infers every call of the module.
+
+        Returns:
+            The source range of every read of the binding.
+
+        """
+        source, tree = module.source_code, module.get_ast()
+        quoted = (
+            part
+            for node in ast.walk(tree)
+            for field in ("annotation", "returns", "args")
+            if (value := getattr(node, field, None)) is not None
+            for root in (value if isinstance(value, list) else (value,))
+            if isinstance(root, ast.expr)
+            for part in ast.walk(root)
+        )
+        word = re.compile(rf"\b{re.escape(local)}\b")
+        if any(
+            isinstance(part, ast.Constant)
+            and isinstance(part.value, str)
+            and part.value.startswith(local)
+            and word.match(part.value)
+            for part in quoted
+        ):
+            finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+                module.pycore.project, local, binding, imports=False
+            )
+            return tuple(
+                read.get_word_range()
+                for read in finder.find_occurrences(pymodule=module)
+            )
+        lines = source.splitlines(keepends=True)
+        starts = (0, *itertools.accumulate(map(len, lines)))
+        index = module.get_source_binding_index()
+        return tuple(
+            (start, start + len(local))
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and node.id == local
+            for start in (
+                starts[node.lineno - 1]
+                + len(
+                    lines[node.lineno - 1]
+                    .encode(c.DEFAULT_ENCODING)[: node.col_offset]
+                    .decode(c.DEFAULT_ENCODING)
+                ),
+            )
+            if index.context_at(start).environment.lookup(local) is binding
         )
 
     @classmethod
@@ -654,13 +714,22 @@ class FlextInfraUtilitiesRopeModulePatch:
         for start, name_end in reads:
             target, end = named, name_end
             if named is None:
-                member = c.Infra.IDENTIFIER_PATTERN.match(source, end + 1)
-                if source[end : end + 1] != "." or member is None:
+                dot = re.compile(r"\s*\.\s*").match(source, end)
+                member = (
+                    c.Infra.IDENTIFIER_PATTERN.match(source, dot.end()) if dot else None
+                )
+                if member is None:
                     retained = True
                     continue
                 target, end = route(owner, member.group()), member.end()
             if target is None:
                 retained = True
+            elif not target[1]:
+                line = source.count("\n", 0, start) + 1
+                blocked.append((
+                    line,
+                    f"{target[0]} does not publish {source[start:end]}",
+                ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(

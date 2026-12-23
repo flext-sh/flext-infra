@@ -9,16 +9,14 @@ from __future__ import annotations
 from importlib.util import cache_from_source
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraGitService
-from tests import c, m, t, tm, u
+from tests import FlextInfraGitService, FlextInfraTestRunner, c, m, t, tm, u
 
 # Real Git subprocesses dominate every case: the removal receipt measured
 # 0.64 s at load5 14 (junit), the slowest cases 1.4-1.6 s, and two setups
 # alone reached 2.17-2.34 s, over the 2 s ordinary limit (flext-0eqr6). The
 # whole module is slow-marked because the overrun follows load variance, not
 # one case.
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitInventory:
@@ -257,9 +255,7 @@ class TestsFlextInfraGitWorktreeRemoval:
     """Exercise lane removal, retention, ancestry and staging on real repositories."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "private_commit", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("private_commit", [False, True])
     def test_remove_clean_worktree_retires_a_clean_superproject_lane(
         git_submodule_lane: tuple[Path, Path],
         *,
@@ -324,8 +320,8 @@ class TestsFlextInfraGitWorktreeRemoval:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("ignored", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("preflight", [False, True])
     def test_remove_clean_worktree_refuses_dirty_nested_submodule(
         git_nested_submodule_lane: tuple[Path, Path],
         *,
@@ -393,7 +389,7 @@ class TestsFlextInfraGitWorktreeRemoval:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "bytecode",
         ["mod.cpython-313.pyc", "mod.cpython-313-pytest-9.2.0.pyc"],
     )
@@ -417,7 +413,7 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "layer", ["untracked", "staged", "ignored"]
     )
     def test_remove_clean_worktree_refuses_dirty_worktree(
@@ -562,7 +558,7 @@ class TestsFlextInfraGitWorktreePreservation:
     """Exercise the last surviving copy of a file or commit at retirement."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "position", ["head", "reflog", "old-side"]
     )
     def test_detached_commit_survives_until_referenced(
@@ -587,7 +583,7 @@ class TestsFlextInfraGitWorktreePreservation:
         tm.that(lane.exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "resource", ["receipt", "orphan-bytecode"]
     )
     def test_cache_tag_protects_evidence_and_orphan_code(
@@ -619,7 +615,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     """Worktree retirement accounts for every ignored path it removes."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("blocking", [False, True])
     def test_remove_clean_worktree_receipt_balances_every_ignored_path(
         tmp_path: Path,
         *,
@@ -870,7 +866,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_an_unbalanced_account(tmp_path: Path) -> None:
         """A receipt whose classes do not sum to the ignored total cannot exist."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="unbalanced retirement receipt"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -884,7 +880,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
     @staticmethod
     def test_retirement_receipt_refuses_a_repeated_blocker(tmp_path: Path) -> None:
         """A repeated blocker cannot stand in for an ignored path left unclassified."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match="duplicate preserved path"
         ):
             m.Infra.GitIgnoredRetirementReceipt(
@@ -896,7 +892,7 @@ class TestsFlextInfraGitWorktreeRetirementReceipt:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "inside_git", [True, False], ids=["git", "plain"]
     )
     def test_files_matching_selects_visible_files_by_pattern(

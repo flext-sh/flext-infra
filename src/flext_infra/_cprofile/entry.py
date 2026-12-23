@@ -10,9 +10,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import c, config, settings, u, validate
+from flext_core import lazy
+
+from flext_infra import c, config, settings, u
 from flext_infra._pytest import FlextInfraPytestClock
+from flext_infra.validate import FlextInfraCProfileReport
 
 
 class FlextInfraCprofileEntry:
@@ -31,7 +33,7 @@ class FlextInfraCprofileEntry:
         """
 
         def dispatch() -> int:
-            return flext_infra.FlextInfraCli().main(args)
+            return lazy.load("flext_infra").FlextInfraCli().main(args)
 
         if not settings.Infra.profile:
             return dispatch()
@@ -42,7 +44,7 @@ class FlextInfraCprofileEntry:
         return FlextInfraPytestClock.profile_command(
             dispatch,
             output,
-            prepare_profile=validate.FlextInfraCProfileReport.prepare_capture,
+            prepare_profile=FlextInfraCProfileReport.prepare_capture,
         )
 
     @staticmethod
@@ -69,7 +71,7 @@ class FlextInfraCprofileEntry:
             raise ValueError(msg)
         output_path = profile_path.with_suffix(".txt")
         policy = config.Infra.tooling.tools.pytest
-        validate.FlextInfraCProfileReport(
+        FlextInfraCProfileReport(
             repository_root=repository_root,
             profile=profile_path,
             output=output_path,

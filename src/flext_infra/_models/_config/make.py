@@ -13,14 +13,13 @@ from typing import Annotated, Literal, Self
 
 from flext_cli import m
 
-from flext_infra import c, p, t
+from flext_infra import FlextInfraConfigMakeContract, c, p, t
 from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMakeClean,
     FlextInfraModelsConfigMakeDocs,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 def _effective_custom_handler_policies[PolicyT: p.Infra.CustomHandlerPolicy](
