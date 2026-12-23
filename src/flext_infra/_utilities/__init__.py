@@ -36,6 +36,8 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.discovery import FlextInfraUtilitiesDiscovery
     from flext_infra._utilities.docs import FlextInfraUtilitiesDocs
+    from flext_infra._utilities.domain_modules import FlextInfraUtilitiesDomainModules
+    from flext_infra._utilities.domain_readers import FlextInfraUtilitiesDomainReaders
     from flext_infra._utilities.enforcement_catalog import (
         FlextInfraUtilitiesEnforcementCatalog,
     )
@@ -44,6 +46,9 @@ if TYPE_CHECKING:
     )
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
+    )
+    from flext_infra._utilities.facade_inherited_bases import (
+        FlextInfraUtilitiesFacadeInheritedBases,
     )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
@@ -212,9 +217,12 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesDerivationCache": ".derivation_cache",
     "FlextInfraUtilitiesDiscovery": ".discovery",
     "FlextInfraUtilitiesDocs": ".docs",
+    "FlextInfraUtilitiesDomainModules": ".domain_modules",
+    "FlextInfraUtilitiesDomainReaders": ".domain_readers",
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
+    "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
@@ -303,9 +311,12 @@ __all__ = (
     "FlextInfraUtilitiesDerivationCache",
     "FlextInfraUtilitiesDiscovery",
     "FlextInfraUtilitiesDocs",
+    "FlextInfraUtilitiesDomainModules",
+    "FlextInfraUtilitiesDomainReaders",
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
+    "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
     "FlextInfraUtilitiesGateAdmission",

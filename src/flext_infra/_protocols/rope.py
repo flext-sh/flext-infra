@@ -293,6 +293,15 @@ class FlextInfraProtocolsRope:
             """Plan the generated family facades in this session."""
             ...
 
+        def domain_module_projection(
+            self,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ],
+            initializer: FlextInfraProtocolsBase.SourceInitializerPlanner,
+        ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome: ...
+
         def domain_owner_projection(
             self,
             *,

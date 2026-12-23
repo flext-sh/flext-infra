@@ -157,6 +157,7 @@ class FlextInfraModelsConfigRefactorCampaigns:
             callbacks = {
                 "production-usage",
                 "import-normalization",
+                "domain-modules",
                 "facade-components",
                 "namespace-relocations",
                 "duplicate-apply",

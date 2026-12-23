@@ -23,6 +23,7 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraCodemodLoopPhaseCensusInline,
     FlextInfraCodemodLoopPhaseCliRuntimeMigration,
+    FlextInfraCodemodLoopPhaseDomainModules,
     FlextInfraCodemodLoopPhaseDuplicateApply,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
@@ -397,6 +398,7 @@ class FlextInfraModHandlers:
                 FlextInfraCodemodLoopPhaseProductionUsage, consumer_roots
             ),
             "import-normalization": FlextInfraCodemodLoopPhaseImportNormalization,
+            "domain-modules": FlextInfraCodemodLoopPhaseDomainModules,
             "facade-components": FlextInfraCodemodLoopPhaseFacadeComponents,
             "duplicate-apply": FlextInfraCodemodLoopPhaseDuplicateApply,
             "census-inline": FlextInfraCodemodLoopPhaseCensusInline,
