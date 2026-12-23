@@ -159,6 +159,38 @@ _SHARED_GROUP = (
 )
 
 
+def _run_test_route(project: Path, verb: str, *arguments: str) -> None:
+    """Run one public test route over a governed project and require success."""
+    u.Tests.write_project_beads_config(project, "runner-sample")
+    u.Tests.git_bootstrap(
+        project,
+        (
+            "remote",
+            "set-url",
+            c.Infra.GIT_ORIGIN,
+            u.Tests.WorktreeFixture.governed_repository_url("runner-sample"),
+        ),
+    )
+    completed = tm.ok(
+        u.Cli.run(
+            [
+                sys.executable,
+                "-m",
+                "flext_infra",
+                "workspace",
+                verb,
+                "--repository-root",
+                str(project),
+                "--scope",
+                c.Infra.CodegenConformScope.SELF.value,
+                *arguments,
+            ],
+            m.Cli.RunRequest(check=False, cwd=project),
+        )
+    )
+    tm.that(completed.exit_code, eq=0, msg=completed.stdout + completed.stderr)
+
+
 def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
     """Declare the commit hook's admission class marker the way the hook does.
 
@@ -814,16 +846,6 @@ class TestsFlextInfraGateAdmissionBudget:
         cached_runner_project: Path,
     ) -> None:
         """The public full route never bounds a run its runner leaves unbounded."""
-        u.Tests.write_project_beads_config(cached_runner_project, "runner-sample")
-        u.Tests.git_bootstrap(
-            cached_runner_project,
-            (
-                "remote",
-                "set-url",
-                c.Infra.GIT_ORIGIN,
-                u.Tests.WorktreeFixture.governed_repository_url("runner-sample"),
-            ),
-        )
         observed = cached_runner_project.parent / "ticket.json"
         (cached_runner_project / "tests" / "test_ticket.py").write_text(
             "import os\nimport pathlib\n\n\n"
@@ -834,23 +856,7 @@ class TestsFlextInfraGateAdmissionBudget:
             "    )\n",
             encoding="utf-8",
         )
-        completed = tm.ok(
-            u.Cli.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "flext_infra",
-                    "workspace",
-                    c.Infra.VERB_TEST_FULL,
-                    "--repository-root",
-                    str(cached_runner_project),
-                    "--scope",
-                    c.Infra.CodegenConformScope.SELF.value,
-                ],
-                m.Cli.RunRequest(check=False, cwd=cached_runner_project),
-            )
-        )
-        tm.that(completed.exit_code, eq=0, msg=completed.stdout + completed.stderr)
+        _run_test_route(cached_runner_project, c.Infra.VERB_TEST_FULL)
         ticket = m.Infra.GateTicket.model_validate_json(observed.read_bytes())
         tm.that(ticket.gate, eq=c.Infra.VERB_TEST_FULL)
         tm.that(ticket.budget_seconds, none=True)
@@ -925,6 +931,59 @@ class TestsFlextInfraGateAdmissionClasses:
         finally:
             for lock in locks:
                 os.close(lock)
+
+    @classmethod
+    def test_an_explicit_selection_runs_on_a_hot_host_beside_full_batch_slots(
+        cls, queue: Path, tmp_path: Path, cached_runner_project: Path
+    ) -> None:
+        """The public tests route starts a selection without a ticket or a wait."""
+        infra = FlextInfraConfig.fetch_global().Infra
+        selected = cached_runner_project / "tests" / "test_light.py"
+        selected.write_text(
+            "import os\n\n\n"
+            "def test_light() -> None:\n"
+            f"    assert {c.Infra.GATE_ADMISSION_TICKET_ENV!r} not in os.environ\n",
+            encoding="utf-8",
+        )
+        TestsFlextInfraGateAdmissionHolder.declare_load(
+            tmp_path, infra.execution_budget.load_per_cpu_ceiling + _HOT
+        )
+        spec = infra.gate_admission
+        locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
+        try:
+            _run_test_route(
+                cached_runner_project,
+                infra.codegen.make.admission.light_test_verb,
+                "--tests",
+                str(selected.relative_to(cached_runner_project)),
+            )
+        finally:
+            for lock in locks:
+                os.close(lock)
+        sequence = (queue / c.Infra.GATE_ADMISSION_SEQUENCE_FILE).read_text("utf-8")
+        tm.that(int(sequence), eq=spec.capacity)
+
+    @staticmethod
+    def test_a_failed_selection_under_the_hook_restores_its_ancestor_ticket(
+        tmp_path: Path,
+    ) -> None:
+        """A light run takes no interactive ticket and gives its ancestor's back."""
+        ancestor = str(tmp_path / "ancestor.json")
+        variable = c.Infra.GATE_ADMISSION_TICKET_ENV
+
+        def fail_selected() -> None:
+            with u.Infra.gate_admitted_tests(
+                c.Infra.VERB_TEST, tmp_path, None, selection=True
+            ) as ticket:
+                tm.that(ticket, none=True)
+                tm.that(variable in os.environ, eq=False)
+                msg = "selected test failed"
+                raise RuntimeError(msg)
+
+        with _scoped_environment({**_hook_marker("interactive"), variable: ancestor}):
+            with pytest.raises(RuntimeError, match="selected test failed"):
+                fail_selected()
+            tm.that(os.environ[variable], eq=ancestor)
 
     @classmethod
     def _waiting_holder(
