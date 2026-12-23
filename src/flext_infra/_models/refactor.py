@@ -797,6 +797,10 @@ class FlextInfraModelsRefactor(
                 "module",
             ),
         ] = frozenset()
+        cycle: Annotated[
+            frozenset[str],
+            m.Field(description="Members of the runtime import cycle it closes"),
+        ] = frozenset()
         family_letter: Annotated[
             str | None,
             m.Field(
@@ -806,20 +810,13 @@ class FlextInfraModelsRefactor(
                 ),
             ),
         ] = None
-        direct_imports: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Whether the module keeps direct leaf imports: a "
-                    "settings/config module or a family base.py, which must "
-                    "never route through the namespace root or a lazy package"
-                ),
-            ),
-        ] = False
         bootstrap_dependency: Annotated[
             bool,
             m.Field(
-                description="Whether the captured root graph bootstraps this module"
+                description=(
+                    "Whether the package root executes this module before its "
+                    "lazy exports exist; only such a module imports directly"
+                ),
             ),
         ] = False
 

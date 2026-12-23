@@ -30,6 +30,19 @@ class TestsFlextInfraToolchainMake:
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod
+    def rendered_project(tmp_path: Path) -> Path:
+        """Render the standalone Makefile before the measured test call.
+
+        Returns:
+            The project root.
+
+        """
+        project = tmp_path / "project"
+        TestsFlextInfraToolchainMake._render_project(project)
+        return project
+
+    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @staticmethod
     def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
         """Render the real project before its bootstrap executable is damaged.
 
@@ -327,3 +340,52 @@ class TestsFlextInfraToolchainMake:
             )
             tm.that(args, lacks="--compile-bytecode")
             tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("workflow", "job", "release_lock", "admitted"),
+        [
+            ("release", "version", "1", True),
+            ("release", "version", "", False),
+            ("release", "publish", "1", False),
+            ("ci", "version", "1", False),
+        ],
+    )
+    def test_ci_relocks_only_for_the_release_version_job(
+        rendered_project: Path,
+        workflow: str,
+        job: str,
+        release_lock: str,
+        *,
+        admitted: bool,
+    ) -> None:
+        """CI refuses every upgrade except the relock of the stamping job."""
+        process = tm.ok(
+            u.Cli.run(
+                [
+                    c.Infra.MAKE,
+                    "_upg_release_supported",
+                    f"UPG_RELEASE_LOCK={release_lock}",
+                ],
+                m.Cli.RunRequest(
+                    check=False,
+                    cwd=rendered_project,
+                    env={
+                        "GITHUB_ACTIONS": "true",
+                        "GITHUB_EVENT_NAME": "push",
+                        "GITHUB_JOB": job,
+                        "GITHUB_REF": "refs/heads/dev",
+                        "GITHUB_REPOSITORY": "example/project",
+                        "GITHUB_WORKFLOW_REF": (
+                            f"example/project/.github/workflows/{workflow}.yml@refs/heads/dev"
+                        ),
+                    },
+                    remove_env_keys=c.Tests.MAKE_ISOLATION_ENV_KEYS,
+                ),
+            )
+        )
+
+        evidence = process.stdout + process.stderr
+        tm.that(u.Cli.process_succeeded(process.outcome), eq=admitted, msg=evidence)
+        if not admitted:
+            tm.that(evidence, has="forbidden in CI")

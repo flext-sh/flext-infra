@@ -588,9 +588,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             The binding result.
 
         """
-        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
-        closure_site = next(closure.glob("lib/python*/site-packages"), None)
-        if fixture_site is None or closure_site is None:
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, closure
+        )
+        if binding is None:
             return r[bool].fail(
                 f"fixture environment has no site-packages: {environment}"
             )
@@ -600,9 +601,44 @@ class TestsFlextInfraUtilitiesToolingFixture:
             destination = fixture_bin / executable.name
             if not destination.exists() and not destination.is_symlink():
                 destination.symlink_to(executable)
-        return u.Cli.files_write_text(
+        return u.Cli.files_write_text(*binding)
+
+    @staticmethod
+    def _closure_binding(environment: Path, closure: Path) -> tuple[Path, str] | None:
+        """Return the site file that binds ``closure`` and its exact text.
+
+        Returns:
+            The path and content, or absence when either has no site-packages.
+
+        """
+        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
+        closure_site = next(closure.glob("lib/python*/site-packages"), None)
+        if fixture_site is None or closure_site is None:
+            return None
+        return (
             fixture_site / "flext-fixture-dependencies.pth",
             f"import site; site.addsitedir({str(closure_site)!r})\n",
+        )
+
+    @staticmethod
+    def _linked_by_bound_closure(environment: Path, destination: Path) -> bool:
+        """Return whether ``destination`` is the link its bound closure received.
+
+        Returns:
+            True only for the same executable of the closure this environment
+            binds; another session's or another digest's closure is foreign.
+
+        """
+        directory = destination.readlink().parent
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, directory.parent
+        )
+        return (
+            binding is not None
+            and binding[0].is_file()
+            and binding[0].read_text(encoding=c.DEFAULT_ENCODING) == binding[1]
+            and destination.readlink()
+            == directory.parent / destination.parent.name / destination.name
         )
 
     @classmethod
@@ -716,7 +752,11 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 raise FileNotFoundError(msg)
             destination = bin_dir / name
             if destination.is_symlink():
-                if destination.resolve(strict=True) == source.resolve(strict=True):
+                if destination.resolve(strict=True) == source.resolve(
+                    strict=True
+                ) or TestsFlextInfraUtilitiesToolingFixture._linked_by_bound_closure(
+                    environment, destination
+                ):
                     continue
                 msg = (
                     f"fixture tool conflicts with provisioned executable: {destination}"

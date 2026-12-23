@@ -25,7 +25,7 @@ class TestsFlextInfraProtocolOrganization:
         native_consumer: p.Tests.NativeConsumer,
         session_runtime: p.Tests.SessionRuntime,
     ) -> None:
-        """A single Make selector reaches the declared owner and moves its port."""
+        """A single Make selector reaches the published owner and moves its port."""
         root, _ = u.Tests.render_make_environment(
             tmp_path, c.Infra.MakeProfile.STANDALONE
         )
@@ -54,11 +54,6 @@ class TestsFlextInfraProtocolOrganization:
                 f"from {module}.protocols import p\n"
                 "def external(value: object) -> TypeGuard[p.ExternalPath]:\n"
                 "    return isinstance(value, Path)\n"
-            ),
-            root / "config" / c.Infra.INFRA_CONFIG_FILENAME: (
-                "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                "      - id: callback:facade-components\n"
-                "        kind: callback\n        callback: facade-components\n"
             ),
         }
         for path, source in sources.items():
@@ -219,12 +214,14 @@ class TestsFlextInfraProtocolOrganization:
             ),
             package / "_protocols" / "combined.py": (
                 "from __future__ import annotations\n"
-                "from typing import Protocol, runtime_checkable\n"
+                "from typing import TYPE_CHECKING, Protocol, runtime_checkable\n"
+                "if TYPE_CHECKING:\n    from collections.abc import Sequence\n"
                 "class ProtocolsCombined:\n"
                 "    @runtime_checkable\n    class Packet(Protocol):\n        value: "
                 "int\n"
                 "    @runtime_checkable\n    class ServicePort(Protocol):\n"
                 "        def execute(self) -> str: ...\n"
+                "        def batch(self, items: Sequence[str]) -> str: ...\n"
                 "    @runtime_checkable\n    class ExternalPath(Protocol):\n"
                 "        def exists(self) -> bool: ...\n"
                 "        @property\n"
@@ -332,6 +329,7 @@ class TestsFlextInfraProtocolOrganization:
         native_consumer(
             f"sys.path.insert(0, {str(root)!r})\n"
             f"sys.path.insert(0, {str(root / 'src')!r})\n"
+            "from collections.abc import Sequence\n"
             "from pathlib import Path\n"
             "from typing import get_type_hints\n"
             f"from {module}.models import m\n"
@@ -346,6 +344,7 @@ class TestsFlextInfraProtocolOrganization:
             "p.ExternalDirectory\n"
             "assert get_type_hints(p.ExternalDirectory.parent.fget)['return'] is "
             "p.ExternalPath\n"
+            "assert get_type_hints(p.ServicePort.batch)['items'] == Sequence[str]\n"
             "assert not hasattr(p, 'Services') and not hasattr(p, 'External')\n",
             cwd=root,
         )

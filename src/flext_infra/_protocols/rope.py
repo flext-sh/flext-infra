@@ -370,6 +370,7 @@ class FlextInfraProtocolsRope:
             *,
             include_local_scopes: bool = True,
             include_references: bool = True,
+            reference_kinds: frozenset[str] | None = None,
         ) -> Sequence[FlextInfraProtocolsCensus.Object]: ...
 
         def projects(self) -> Sequence[FlextInfraProtocolsWorkspace.ProjectInfo]: ...

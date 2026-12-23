@@ -521,6 +521,11 @@ class FlextInfraProtocolsConfigArtifact:
             ...
 
         @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
+            ...
+
+        @property
         def docs_site_unpublished(self) -> tuple[t.NonEmptyStr, ...]:
             """Structural member projected from the owning model.
 

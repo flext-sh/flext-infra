@@ -174,6 +174,17 @@ class _RecordingReleaseForge:
         self.created = 0
         self.release_reads = 0
 
+    @staticmethod
+    def release_forge_pr_title(root: Path, head: str) -> p.Result[str]:
+        """A publish phase must never look up the plan title.
+
+        Returns:
+            A failed result for this unexpected operation.
+
+        """
+        _ = root, head
+        return r[str].fail("Unexpected title lookup during publication")
+
     def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
         """Return the candidate commit the remote tag resolves to."""
         _ = root, tag

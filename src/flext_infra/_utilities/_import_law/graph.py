@@ -304,6 +304,30 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
                 cycles.update(dict.fromkeys(members, members))
         return cycles
 
+    @classmethod
+    def import_cycle_members(
+        cls, module: str, graph: Mapping[str, frozenset[str]]
+    ) -> frozenset[str]:
+        """Return the members of the runtime import cycle ``module`` closes.
+
+        Returns:
+            The cycle's modules, or nothing when no import path leads back.
+
+        """
+        reached: set[str] = set()
+        pending = [*graph.get(module, ())]
+        while pending:
+            current = pending.pop()
+            if current not in reached:
+                reached.add(current)
+                pending.extend(graph.get(current, ()))
+        if module not in reached:
+            return frozenset()
+        cycles = cls.project_import_cycles({
+            name: graph.get(name, frozenset()) for name in reached
+        })
+        return cycles.get(module, frozenset())
+
     @staticmethod
     def _import_law_known_prefix(module: str, known: frozenset[str]) -> str | None:
         """Return the longest dotted prefix of ``module`` the project defines.
