@@ -232,15 +232,61 @@ class FlextInfraUtilitiesDocsGithubLinks:
         )
 
     @staticmethod
+    def docs_github_commit_path(refpath: str) -> str | None:
+        """Split a commit-pinned refpath into the path after its commit ref.
+
+        A ref may contain ``/``, so only a ref that is itself a commit identity
+        (hex abbreviated or full object id) has a decidable boundary.
+
+        Returns:
+            The path after the leading commit ref, or ``None`` when the first
+            segment is not a commit identity.
+
+        """
+        ref, separator, path = refpath.partition("/")
+        if not separator or not path or not c.Infra.GIT_COMMIT_REF_RE.match(ref):
+            return None
+        return path
+
+    @staticmethod
+    def _github_pinned_path(
+        refpath: str,
+        repo: p.Infra.DocsGithubRepoSpec,
+    ) -> str | None:
+        """Return a commit-pinned path that still exists in the local checkout.
+
+        Returns:
+            The path, or ``None`` when it is not commit-pinned or has moved.
+
+        """
+        path = FlextInfraUtilitiesDocsGithubLinks.docs_github_commit_path(refpath)
+        checkout = FlextInfraUtilitiesDocsGithubLinks.docs_expand_local_checkout(
+            repo.local_checkout,
+        )
+        if (
+            path is None
+            or checkout is None
+            or not FlextInfraUtilitiesDocsGithubLinks._github_member_path(
+                checkout, path
+            ).exists()
+        ):
+            return None
+        return path
+
+    @staticmethod
     def docs_rewrite_github_url(
         target: str,
         *,
         repository_root: Path,
     ) -> str | None:
-        """Rewrite a stale org placeholder when the ref is the governed branch.
+        """Rewrite one governed GitHub URL onto its declared form.
 
-        A different ref is never rewritten: refs may contain ``/``, so its
-        extent (and thus the path) is undecidable from the URL alone. Any
+        A stale org placeholder is rewritten when the ref is the governed
+        branch. A governed URL pinned to a commit ref is rewritten onto that
+        branch only when its target path still exists in the local checkout;
+        a moved path keeps its pinned evidence until its text is corrected.
+        Any other ref is never rewritten: refs may contain ``/``, so its extent
+        (and thus the path) is undecidable from the URL alone. Any
         ``?query``/``#fragment`` suffix is carried over unchanged.
 
         Returns:
@@ -249,12 +295,6 @@ class FlextInfraUtilitiesDocsGithubLinks:
         """
         match = FlextInfraUtilitiesDocsGithubLinks.docs_parse_github_doc_url(target)
         if match is None:
-            stale = FlextInfraUtilitiesDocsGithubLinks.docs_stale_github_organizations()
-            for org in stale:
-                needle = f"https://github.com/{org}/"
-                if target.startswith(needle):
-                    # Cannot rewrite without knowing the real org/repo.
-                    return None
             return None
         org = match.group("org")
         repository = match.group("repo")
@@ -285,9 +325,13 @@ class FlextInfraUtilitiesDocsGithubLinks:
             refpath,
             repo.branch,
         )
-        # A foreign ref has no decidable ref/path boundary: the audit reports it
-        # as a wrong branch, and no rewrite is guessed.
-        if path is None or org == repo.organization:
+        if path is None:
+            path = FlextInfraUtilitiesDocsGithubLinks._github_pinned_path(refpath, repo)
+        elif org == repo.organization:
+            return None
+        if path is None:
+            # A foreign ref has no decidable ref/path boundary: the audit reports
+            # it as a wrong branch, and no rewrite is guessed.
             return None
         return (
             f"https://github.com/{repo.organization}/{repo.repository}/"

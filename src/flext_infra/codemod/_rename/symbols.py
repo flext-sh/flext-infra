@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -398,6 +398,105 @@ class FlextInfraCodemodRenameSymbols:
             cls._plan_class_publications(
                 projects, sources, item, replacement, effects[0]
             )
+        elif item.kind == "module":
+            cls._plan_module_publications(
+                projects, sources, item, replacement, effects[0]
+            )
+
+    @classmethod
+    def _plan_module_publications(
+        cls,
+        projects: Sequence[p.Infra.RopeProject],
+        sources: Mapping[Path, str],
+        item: p.Infra.Object,
+        replacement: str,
+        planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Retarget every lazy publication that names the renamed module."""
+        parent, _, name = item.module_name.rpartition(".")
+        moves = {item.module_name: f"{parent}.{replacement}".lstrip(".")}
+        for path, project, module in cls._publication_modules(
+            projects, {path: text for path, text in sources.items() if name in text}
+        ):
+            cls._record_publication(
+                (path, project, module),
+                u.Infra.module_move_literal_edits(
+                    module,
+                    package=module.get_name().removesuffix(".__init__"),
+                    moves=moves,
+                ),
+                sources,
+                planned,
+            )
+
+    @classmethod
+    def _publication_modules(
+        cls, projects: Sequence[p.Infra.RopeProject], sources: Mapping[Path, str]
+    ) -> Iterator[tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule]]:
+        """Read every owned package initializer through its producing project.
+
+        Yields:
+            The initializer path, its project and its native module.
+
+        Raises:
+            ValueError: If an initializer differs from its source snapshot.
+
+        """
+        for path in sources:
+            if path.name != c.Infra.INIT_PY:
+                continue
+            owners = tuple(
+                project
+                for project in projects
+                if path.is_relative_to(Path(project.root.real_path))
+                and project.source_owned(path)
+            )
+            if not owners:
+                continue
+            project = cls._native_producer(owners, path)
+            module = u.Infra.require_source_module(
+                project.get_pymodule(
+                    project.get_resource(
+                        path.relative_to(Path(project.root.real_path)).as_posix()
+                    )
+                )
+            )
+            if module.source_code != sources[path]:
+                msg = f"native publication differs from its source snapshot: {path}"
+                raise ValueError(msg)
+            yield path, project, module
+
+    @classmethod
+    def _record_publication(
+        cls,
+        owner: tuple[Path, p.Infra.RopeProject, p.Infra.RopeSourceModule],
+        publication: p.Result[tuple[p.Infra.SourceRewrite, ...]],
+        sources: Mapping[Path, str],
+        planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
+    ) -> None:
+        """Record one initializer's literal edits in the native plan.
+
+        Raises:
+            ValueError: If the publication is ambiguous.
+
+        """
+        path, project, _module = owner
+        if publication.failure:
+            raise ValueError(publication.error)
+        if publication.value:
+            cls._record_campaign_change(
+                u.Infra.content_change(
+                    project.get_resource(
+                        path.relative_to(Path(project.root.real_path)).as_posix()
+                    ),
+                    sources[path],
+                    publication.value,
+                ),
+                context=(project, sources),
+                identity=(),
+                planned=planned,
+                rename_definitions=True,
+            )
 
     @classmethod
     def _plan_class_publications(
@@ -411,7 +510,7 @@ class FlextInfraCodemodRenameSymbols:
         """Include identity-proven lazy class publications in the native plan.
 
         Raises:
-            ValueError: If the declaration or a selected publication is ambiguous.
+            ValueError: If the declaration is ambiguous.
 
         """
         binding = cls.resolve_member(projects[0], item.module_name, item.scope_path)
@@ -422,38 +521,18 @@ class FlextInfraCodemodRenameSymbols:
         if not identity:
             msg = f"native publication declaration has no identity: {item.scope_path}"
             raise ValueError(msg)
-        for path in sources:
-            if path.name != c.Infra.INIT_PY:
-                continue
-            owners = tuple(
-                project
-                for project in projects
-                if path.is_relative_to(Path(project.root.real_path))
-                and project.source_owned(path)
+        for path, project, module in cls._publication_modules(projects, sources):
+            cls._record_publication(
+                (path, project, module),
+                u.Infra.class_rename_publication_edits(
+                    module,
+                    identity=identity,
+                    replacement=replacement,
+                    projects=projects,
+                ),
+                sources,
+                planned,
             )
-            if not owners:
-                continue
-            project = cls._native_producer(owners, path)
-            resource = project.get_resource(
-                path.relative_to(Path(project.root.real_path)).as_posix()
-            )
-            module = u.Infra.require_source_module(project.get_pymodule(resource))
-            if module.source_code != sources[path]:
-                msg = f"native publication differs from its source snapshot: {path}"
-                raise ValueError(msg)
-            publication = u.Infra.class_rename_publication_edits(
-                module, identity=identity, replacement=replacement, projects=projects
-            )
-            if publication.failure:
-                raise ValueError(publication.error)
-            if publication.value:
-                cls._record_campaign_change(
-                    u.Infra.content_change(resource, sources[path], publication.value),
-                    context=(project, sources),
-                    identity=(),
-                    planned=planned,
-                    rename_definitions=True,
-                )
 
     @classmethod
     def _record_native_move(

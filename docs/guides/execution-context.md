@@ -271,7 +271,14 @@ lock --upgrade` chooses the newest release the cooldown admits. Every other
 refused line (authored, or projected by a named SSOT key) and every dev-group
 pin of a FLEXT-managed tool of `Infra.codegen.scaffold.project.dev` is reported
 at once, with its owner and uv's own explanation (cutoff and newest admitted
-release), before the upgrading resolution. After resolution, `flext-infra deps
+release), before the upgrading resolution. Before that scan, the same admission
+binds every `[tool.uv] override-dependencies`, project, extra and group line of a
+distribution that `Infra.codegen.toolchain.uv_override_dependencies` overrides
+to the declared direct reference (extras and marker kept). Generation would
+project that reference only after it ran on the previously installed fork, so
+without this step a stale fork pin (for example a Rope commit missing the API
+the upgraded generator calls) survives `make upg` and fails `make check`.
+After resolution, `flext-infra deps
 upg-bounds --repository-root <root>` writes each upg-owned floor (`floors =
 [...]`) or pin (`pins = [...]`) from the project's own `uv.lock`, so an owned
 bound is always inside the window, and the locks record it without upgrading.
@@ -536,7 +543,9 @@ toolchain nor a corrupt lock stops it:
    native `uv lock`; the FLEXT framework distributions the lock carries are then
    re-resolved to their declared tips and installed, so the runtime environment
    `<RUNTIME_ROOT>/.venv` runs the CLI this Makefile was generated from; it then
-   runs `deps cooldown-admission`; then native `uv lock --upgrade` with that
+   runs `deps cooldown-admission`, which binds every line of a declared UV
+   override to its declared reference and releases refused upg-owned bounds;
+   then native `uv lock --upgrade` with that
    Python, `deps upg-bounds` and a native `uv lock` that records the written
    bounds, then the setup installation of exactly that lock.
 
@@ -821,13 +830,23 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication follows
 the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
-`version-ci` reads the release branch head and checks it against the version
-job's SHA before dispatching `ci.yml` on that branch. It needs only
-`contents: read` and `actions: write`. The dispatched workflow receives
-`workflow_dispatch` and runs with its own job permissions. This attaches the
-check to the release branch head. CI saves analysis state per commit and
-reserves Mise and tool cache publication for direct CI dispatches on the
-integration or default branch.
+`version-ci` dispatches CI and Release plan on the release branch with the
+exact SHA it just verified. Release plan reads the open, non-draft release
+pull request from the same repository and checks its head against the checkout
+before applying the existing title and version guards. Dispatch accepts no
+caller-provided title. The read-only `candidate` job records the checked-out commit. Only
+non-draft pull requests can reuse a successful same-tree run. Dispatch always
+runs the declared CI gates. The final `proof` job checks the candidate against
+the event SHA and the release SHA after CI succeeds or a pull request reuses
+verified evidence. A changed branch head, failed gate or missing checkout
+cannot supply that proof.
+
+Automatic `candidate-ci` inherits the `push` event. Both release paths attempt
+the configured exact-key cache restore without publishing a cache. A version
+stamp can change the cache key through `pyproject.toml` while leaving the locks
+unchanged. Pull requests then install cold until the next scheduled or
+dispatched base run saves the new entry. This affects cache reuse only; the
+required checks and test coverage remain unchanged.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
@@ -836,8 +855,8 @@ which retain their event and exact-candidate identities. Both `version` and
 a skipped `candidate-ci` from suppressing them transitively. `version` admits
 that skipped dependency only after identity admitted a same-tree CI proof;
 `version-ci` requires successful identity and version jobs and a new, nonempty SHA.
-A skipped or failed identity never supplies approval. Release-plan and Docs
-build/check retain their independent existing contracts.
+A skipped or failed identity never supplies approval. Title edits still trigger
+Release plan independently of CI. Docs build/check retains its existing contract.
 The lifecycle separates three explicit operations: generation projects native
 declarations from their owners, explicit upgrade resolves and writes locks, and
 setup installs them without rewriting manifests, locks, source pins or versions.
@@ -3050,8 +3069,11 @@ executes; reports distinguish the declared scope from attempted commands.
 Configuration declares `latest`. `make upg` is the only verb that resolves newer
 releases and writes the committed `uv.lock` and `mise.lock`. `make setup` installs
 from committed locks; `make check` neither installs nor upgrades tools.
-Conformance, member propagation and release version stamping preserve existing
-locks and do not create missing ones. External consumer propagation runs its
+Conformance and member propagation preserve existing locks. Release version
+stamping uses `make upg UPG_RELEASE_LOCK=1` to refresh only the existing root UV
+lock without dependency upgrades. The release regenerates its manifest using
+the freshly installed version and refuses other lockfile or gitlink changes.
+External consumer propagation runs its
 declared generation and repair verbs; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
@@ -4781,7 +4803,7 @@ not the caller's working directory. Disabled capture retains the direct CLI call
 and creates no profile. There is no common profiling verb or legacy alias.
 
 `make mod` reports every stage with its duration (rule planning, campaign seed,
-joint candidate planning, publication, catalog and import-cycle verdicts). A
+joint candidate planning, publication, catalog and import-law verdicts). A
 focused selection whose scan has no actionable finding, claims no semantic phase
 and declares no rename has nothing to plan: it goes straight to the fixed-point
 verdict, and an empty publication is never rescanned. The runtime import graph
@@ -4789,6 +4811,16 @@ is read from the run's Rope model and kept in memory for that run only; no
 persistent fact store backs it. The generated-rule rendering cache digests the
 project's own sources together with its FLEXT dependencies, so a source edit
 renders the generated rules again.
+
+A project opts into service isolation with `Infra.tooling.import-law` in its own
+`config/tooling.yaml`. `pending-services` lists service names and `pending-tests`
+lists project-relative test modules that still import outside the law; an absent
+list leaves that surface unjudged. An unlisted service may import settings, config,
+base, the facade families, the letters `c t p m u r s e h x`, public FLEXT roots and
+the standard library; a test may also import the project's `api` and `cli`. `x.py`
+and `_x/` are one service. The verdict follows lazy exports to the module that owns
+each name and includes type-only and function-local imports. A listed entry that
+already obeys the law is a finding, so the lists only shrink.
 
 Make transport capture starts after settings admission and transport imports; those
 startup costs and Make/environment preflight are outside its raw statistics. Child
@@ -5873,7 +5905,7 @@ diagnostic evidence; the unneeded leaf-receiver rewrite was not published.
 ## Service foundation
 
 Expected failures follow
-[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision).
 The service or CLI that understands the operation owns its treatment and logging.
 APIs retain the original Result or declared exception, including cause, code and
 structured data. Independent healthy work continues under its declared policy;
@@ -5935,7 +5967,7 @@ with its repository scope, dependency order and release policy. Services receive
 collaborators through explicit protocol ports.
 
 Terminal failure handling follows
-[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/6051b2dedb0c103a4dfa7144e0bd0945ce96f32e/docs/architecture/adr/001-railway-oriented-programming.md#decision).
+[FLEXT ADR-001](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/001-railway-oriented-programming.md#decision).
 The public CLI finalizer owns the single FATAL event for a final failed exit.
 Infra's dispatcher passes the original Result to `finalize_result`.
 The native CLI finalizer derives `ProcessExit` status from the Result metadata;

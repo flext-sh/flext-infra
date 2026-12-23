@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from tests.unit.codemod.test_promoted_header_migration import (
         TestsFlextInfraPromotedHeaderMigration,
     )
+    from tests.unit.codemod.test_service_isolation import (
+        TestsFlextInfraCodemodServiceIsolation,
+    )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -31,12 +34,14 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraCodemodImportCycleSourceScan": (
         ".test_codemod_import_cycle_source_scan"
     ),
+    "TestsFlextInfraCodemodServiceIsolation": ".test_service_isolation",
     "TestsFlextInfraModSelectionPreflight": ".test_mod_selection_preflight",
     "TestsFlextInfraPromotedHeaderMigration": ".test_promoted_header_migration",
 }
 __all__ = (
     "TestsFlextInfraCodemodCompatReadAllLetters",
     "TestsFlextInfraCodemodImportCycleSourceScan",
+    "TestsFlextInfraCodemodServiceIsolation",
     "TestsFlextInfraModSelectionPreflight",
     "TestsFlextInfraPromotedHeaderMigration",
 )

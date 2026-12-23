@@ -332,6 +332,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
+            ...
+
+        @property
         def docs_site_publish(self) -> bool:
             """Structural member projected from the owning model.
 
@@ -366,6 +371,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def make(self) -> FlextInfraProtocolsConfigMake.MakeSpec:
             """Canonical workflow command contract."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
             ...
 
     @runtime_checkable

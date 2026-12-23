@@ -355,6 +355,17 @@ class FlextInfraModelsConfigMake(
             ),
         ] = ()
 
+        skip_docs_only: Annotated[
+            bool,
+            m.Field(
+                description=(
+                    "Skip this row in the pre_commit context when the commit "
+                    "changes only docs_only_globs paths (ADR-032 amendment "
+                    "2026-12-12)"
+                ),
+            ),
+        ] = False
+
         @m.model_validator(mode="after")
         def compile_pre_commit_files(self) -> Self:
             """Fail loud on a ``pre_commit_files`` entry that is not a regex.
@@ -618,6 +629,10 @@ class FlextInfraModelsConfigMake(
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
+        quality_ledger_path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Repository-relative quality metrics trend ledger"),
+        ] = Path(".reports/quality/ledger.jsonl")
         generation_profile_path: Annotated[
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical generation profile"),

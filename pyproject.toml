@@ -2,7 +2,7 @@
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
 # @flext-regenerate: make check
-# @flext-rendered-by: flext-infra 0.12.20
+# @flext-rendered-by: flext-infra 0.12.21
 [build-system]
 build-backend = "hatchling.build"
 requires = ["hatchling"]
@@ -47,7 +47,7 @@ license = "MIT"
 name = "flext-infra"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
-version = "0.12.20"
+version = "0.12.21"
 
 [[project.authors]]
 email = "team@flext.sh"
@@ -213,7 +213,6 @@ project-excludes = [
   "**/.omo/**",
   "**/.opencode/**",
   "**/.pylance_cache/**",
-  "**/.pyrefly_cache/**",
   "**/.pytest_cache/**",
   "**/.reports/**",
   "**/.ruff_cache/**",
@@ -248,7 +247,7 @@ project-excludes = [
   ".github/instructions/**",
   ".github/skills/**",
 ]
-project-includes = ["scripts/**/*.py*", "src/**/*.py*", "tests/**/*.py*"]
+project-includes = ["src/**/*.py*", "tests/**/*.py*"]
 python-version = "3.13"
 search-path = ["src", "."]
 use-ignore-files = false
@@ -404,7 +403,6 @@ extend-exclude = [
   "**/.omo/**",
   "**/.opencode/**",
   "**/.pylance_cache/**",
-  "**/.pyrefly_cache/**",
   "**/.pytest_cache/**",
   "**/.reports/**",
   "**/.ruff_cache/**",
@@ -498,7 +496,7 @@ msg = "Use cli.create_app_with_common_params / cli.register_command from flext_c
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
-known-first-party = ["flext_infra", "scripts", "tests"]
+known-first-party = ["flext_infra", "tests"]
 split-on-trailing-comma = false
 
 [tool.ruff.lint.per-file-ignores]

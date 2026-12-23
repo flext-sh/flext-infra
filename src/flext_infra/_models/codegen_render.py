@@ -306,6 +306,13 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Enable the declared native CI maintenance jobs",
             ),
         ] = False
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(
+                min_length=1,
+                description="Git glob pathspecs naming documentation-only paths",
+            ),
+        ]
         docs_site_publish: Annotated[
             bool,
             m.Field(
@@ -356,6 +363,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         make: Annotated[
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Canonical workflow command contract"),
+        ]
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(description="Globs naming documentation-only paths"),
         ]
 
     class GitHookRenderSpec(FlextInfraModelsConfigContract.ConfigContract):

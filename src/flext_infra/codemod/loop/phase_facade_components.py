@@ -108,7 +108,15 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     declared_files=tuple(files),
                 )
             )
-        return result_type.ok(tuple(files))
+        return result_type.ok(
+            tuple(
+                plan
+                for plan in u.Infra.codegen_compose_file_plans(
+                    tuple(files), ordered=True
+                )
+                if u.Infra.codegen_file_requires_effect(plan)
+            )
+        )
 
     @classmethod
     def apply(
