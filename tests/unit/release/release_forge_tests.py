@@ -34,6 +34,33 @@ class TestsFlextInfraReleaseForge:
         }
 
     @classmethod
+    def test_release_title_requires_an_open_local_matching_head(
+        cls, tmp_path: Path
+    ) -> None:
+        """Reject stale heads, drafts, fork requests and inactive requests."""
+        root = u.Tests.git_repository(tmp_path / "repo")
+        head = u.Tests.git_capture(root, "rev-parse", "HEAD").strip()
+        title = "chore(release): publish candidate"
+        request = {
+            "title": title,
+            "headRefOid": head,
+            "state": "OPEN",
+            "isDraft": False,
+            "isCrossRepository": False,
+        }
+        with tm.scope(env=cls._pages(tmp_path, (dumps(request),))):
+            tm.that(tm.ok(u.Infra.release_forge_pr_title(root, head)), eq=title)
+            tm.that(u.Infra.release_forge_pr_title(root, "stale").failure, eq=True)
+        for update in (
+            {"isDraft": True},
+            {"isCrossRepository": True},
+            {"state": "CLOSED"},
+            {"title": ""},
+        ):
+            with tm.scope(env=cls._pages(tmp_path, (dumps(request | update),))):
+                tm.that(u.Infra.release_forge_pr_title(root, head).failure, eq=True)
+
+    @classmethod
     def test_releases_join_every_page(cls, tmp_path: Path) -> None:
         """Each page validates on its own and the inventory keeps API order."""
         first = m.Infra.GithubReleaseIdentity(id=2, tag_name="v0.12.1", draft=False)

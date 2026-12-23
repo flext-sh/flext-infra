@@ -96,6 +96,23 @@ class TestsFlextInfraGateRegistry:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_a_sequential_budget_sums_every_gate() -> None:
+        """A complete check sums its gates while a concurrent route keeps the max."""
+        gates = config.Infra.codegen.make.check_gates_default
+        registry = FlextInfraGateRegistry.default()
+        root = Path.cwd()
+        per_gate = [
+            tm.not_none(registry.create(gate, root)).check_budget_seconds(root)
+            for gate in gates
+        ]
+        tm.that(registry.check_budget_seconds(gates, (root,)), eq=max(per_gate))
+        tm.that(
+            registry.check_budget_seconds(gates, (root,), sequential=True),
+            eq=sum(per_gate),
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_registry_exposes_the_canonical_gate() -> None:
         """Test registry exposes the canonical gate."""
         gate = FlextInfraGateRegistry.default().create("duplication", Path.cwd())

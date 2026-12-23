@@ -430,6 +430,9 @@ Infra:
     ci_package_registry_read: []
     # Only these distributions admit explicitly requested native maintenance.
     ci_infra_maintenance: [flext-infra, ai-hub, agents-governance]
+    # A pull request changing only these paths (git glob pathspecs) skips the
+    # make steps of the generated ci job, which still reports its result.
+    docs_only_globs: ["docs/**", "**/*.md", "mkdocs.yml"]
     # Distributions whose docs must stay private: the generated Docs workflow
     # builds and checks the site but never uploads or deploys it to Pages.
     # Repositories declare themselves in their own config/codegen.yaml.
@@ -568,6 +571,7 @@ Infra:
       # findings. The receipt never converts the native command status to green.
       gate_acceptance_policy: complete_execution
       gate_receipts_directory: .reports/gates
+      quality_ledger_path: .reports/quality/ledger.jsonl
       check_report_output_environment_variable: FLEXT_CHECK_REPORT_OUTPUT
       generation_profile_path: .reports/codegen/gen.pstats
       modification_profile_path: .reports/refactor/mod.pstats
@@ -804,15 +808,15 @@ Infra:
         - __pycache__
         - .pytest_cache
         - .ruff_cache
-        - .pyrefly_cache
         - .mypy_cache
         - .benchmarks
         - .hypothesis
         # Incremental analysis state CI carries between runs: restored by
-        # prefix and saved after every green run (Pyrefly here, Testmon from
+        # prefix and saved after every green run (Testmon from
         # testmon_cache), apart from the lock-keyed tool cache.
-        analysis_cache_dirs:
-        - .pyrefly_cache
+        # Pyrefly keeps no on-disk cache under the project (proved at runtime
+        # 2026-12-18), so it declares none.
+        analysis_cache_dirs: []
         root_dirs:
         - build
         - dist
@@ -874,6 +878,9 @@ Infra:
       - name: tests-harness
         description: Run only harness gate tests with the harness that provides their inputs. Keep the persistent Testmon selection. Set MARKER to restrict the run to one harness gate.
         arguments: [ MARKER ]
+      - name: verify-attestation
+        description: Prove one tree, repository and commit from signed gate receipt documents before any gate runs. Set TREE and COMMIT to the proved revision, DOCUMENTS to space-separated signed document files and optionally ALLOWED_SIGNERS; an unproven tree fails.
+        arguments: [ TREE, COMMIT, DOCUMENTS, ALLOWED_SIGNERS ]
       - name: help
         description: Discover the declared public interface without effects.
       - name: build
@@ -971,7 +978,6 @@ Infra:
     - { name: protos, generated_source: true }
     - { name: site, analysis_exclude: true }
     - { name: target, analysis_exclude: true }
-    - { name: .pyrefly_cache, source_scan_ignore: true, analysis_exclude: true }
     - { name: .tox, source_scan_ignore: true, analysis_exclude: true }
     - { name: dist-packages, gitignore: false, vscode_exclude: false, watch_exclude: false, source_scan_ignore: true, analysis_exclude: true }
     - { name: legado, gitignore: false, vscode_exclude: false, watch_exclude: false, source_scan_ignore: true }
@@ -1063,7 +1069,6 @@ Infra:
       - .benchmarks
       - .hypothesis
       - .vscode
-      - .pyrefly_cache
       - htmlcov
       - reports
       - site
@@ -1073,7 +1078,6 @@ Infra:
       - .ropeproject
       - htmlcov
       worktree_transaction:
-      - .pyrefly_cache
       - .cache
       deps_discovery:
       - .archive
@@ -1651,6 +1655,7 @@ Infra:
         - ".trigger-tree/"
         # Project-level state the session plugins write beside the sources.
         - ".crewmarshal/"
+        - ".cto-toolkit/"
         - ".forge/"
         - ".githubclip/"
         - ".hordev/"
