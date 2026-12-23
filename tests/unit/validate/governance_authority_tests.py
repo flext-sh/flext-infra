@@ -99,9 +99,15 @@ class TestsFlextInfraGovernanceAuthority:
         # no longer a tracked projection inside flext-infra, so read it from the
         # root checkout's own delta (the only place it is still authored) and
         # fall back to the global catalog when the root delta is absent.
-        law_path = self._repository_root() / ".agents/skills/flext-law/SKILL.md"
-        if not law_path.is_file():
-            law_path = Path.home() / ".agents/skills/flext-law/SKILL.md"
+        # The global catalog is the authority now; it is the only place that
+        # always carries the law. The root checkout delta is preferred when it
+        # exists so the test also covers in-repo edits.
+        law_candidates = (
+            Path.home() / ".agents/skills/flext-law/SKILL.md",
+            self._repository_root() / ".agents/skills/flext-law/SKILL.md",
+        )
+        law_path = next((p for p in law_candidates if p.is_file()), None)
+        assert law_path is not None
         tm.that(law_path.is_file(), eq=True)
         law = " ".join(
             law_path.read_text(encoding="utf-8").split(),
