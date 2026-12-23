@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(git): restore the shell checkout walk dropped by a merge (#3433)
 - feat(codemod): strict import law and convergent facades (flext-q0tbh) (#3427)
 - feat(ci): skip the make steps on documentation-only pull requests (flext-nlnlx)
   (#3425)
