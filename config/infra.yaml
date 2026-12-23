@@ -42,15 +42,6 @@ Infra:
         kind: callback
         callback: production-usage
         max_passes: 64
-      - id: callback:import-normalization
-        kind: callback
-        callback: import-normalization
-      - id: callback:domain-modules
-        kind: callback
-        callback: domain-modules
-      - id: callback:facade-components
-        kind: callback
-        callback: facade-components
       - id: callback:namespace-relocations
         kind: callback
         callback: namespace-relocations

@@ -166,7 +166,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/enforcement-catalog",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             PYDANTIC_CENSUS: (
                 "Flext Pydantic Domain Census",
@@ -180,7 +180,7 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/fresh-import",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             DEPS: (
                 "Flext Dependency Declaration Gate",
@@ -208,14 +208,14 @@ class FlextInfraConstantsCheck(FlextInfraConstantsConfig):
                 "internal://flext-infra/codemod",
                 False,
                 True,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             "layout": (
                 "Flext Project Layout Gate",
                 "internal://flext-infra/layout",
                 False,
                 False,
-                FlextInfraConstantsConfig.GateStage.PUSH,
+                FlextInfraConstantsConfig.GateStage.COMMIT,
             ),
             "direnv": (
                 "Flext Direnv Environment Contract Gate",

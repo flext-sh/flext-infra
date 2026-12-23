@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from flext_core import m
 
@@ -50,6 +50,15 @@ class FlextInfraModelsRelease:
                 json_schema_extra={"typer_param_decls": ["--project", "--projects"]},
             ),
         ] = None
+
+    class GithubReleasePullRequest(m.StrictBoundaryModel):
+        """Open, reviewable release request from the current repository."""
+
+        title: t.NonEmptyStr
+        head: t.Infra.ReleaseCommitOid = m.Field(validation_alias="headRefOid")
+        state: Literal["OPEN"]
+        draft: Literal[False] = m.Field(validation_alias="isDraft")
+        external: Literal[False] = m.Field(validation_alias="isCrossRepository")
 
     class GithubReleaseAsset(m.StrictBoundaryModel):
         """Selected native GitHub asset metadata, before publication effects."""

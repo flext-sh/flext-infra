@@ -520,6 +520,8 @@ class FlextInfraUtilitiesImportLawPlacement(
             )
             if exports is not None:
                 target = exports.get(alias.name, target)
+        if target in scope.cycle:
+            return True
         if target != scope.namespace and not target.startswith(f"{scope.namespace}."):
             return False
         return cls.module_import_layer(target, namespace=scope.namespace) > scope.layer

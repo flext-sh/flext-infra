@@ -27,6 +27,112 @@ from flext_infra._utilities._git import (
 class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
     """Own semantic identity operations."""
 
+    @staticmethod
+    def git_shell_checkout_walk() -> str:
+        """Emit Bash for checkout discovery without bootstrapping Python in hooks.
+
+        The caller defines _flext_visit_checkout and _flext_visit_primary.
+        Only ambient Git variables require the local environment probe.
+        Source the script or run it with ``bash -e``: a refusal returns from
+        its top level.
+
+        Returns:
+            A script leaving the physical checkout and outer primary paths.
+
+        """
+        return """_flext_scrub=()
+if [[ -n "${!GIT_*}" ]]; then
+while IFS= read -r _flext_name; do
+    case "${_flext_name}" in
+        GIT_CONFIG|GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT) ;;
+        *) _flext_scrub+=("${_flext_name}") ;;
+    esac
+done < <(command git rev-parse --local-env-vars)
+fi
+_flext_git() (
+    unset "${_flext_scrub[@]}"
+    command git "$@"
+)
+# One rev-parse answers a checkout: common directory, Git directory,
+# superproject when present, then top level. Outside a work tree the
+# top level fails after the directories are printed.
+_flext_facts() {
+    local _flext_out _flext_status=0
+    _flext_out="$(_flext_git -C "$1" rev-parse --path-format=absolute \
+        --git-common-dir --absolute-git-dir --show-superproject-working-tree \
+        --show-toplevel)" || _flext_status=$?
+    _flext_fact=()
+    [ -z "${_flext_out}" ] || mapfile -t _flext_fact <<<"${_flext_out}"
+    return "${_flext_status}"
+}
+# Resolve the physical checkout before walking its parents.
+_flext_runtime_checkout="${PWD}"
+_flext_known=0
+if _flext_facts "${PWD}" 2>/dev/null; then
+    _flext_runtime_checkout="${_flext_fact[-1]}"
+    _flext_known=1
+fi
+_flext_common=""
+if [ "${#_flext_fact[@]}" -gt 1 ]; then
+    _flext_common="${_flext_fact[0]}"
+fi
+_flext_runtime_checkout="$(cd "${_flext_runtime_checkout}" && pwd -P)"
+_flext_visit_checkout "${_flext_runtime_checkout}"
+# Resolve each primary checkout before following its enclosing superproject.
+_flext_tracker_project="${_flext_runtime_checkout}"
+if [ -n "${_flext_common}" ]; then
+    while :; do
+        # A checkout whose Git directory is its common directory is its own
+        # primary checkout, so the facts already read answer for it.
+        if [[ "${_flext_known}" = 1 &&
+              "${_flext_fact[1]}" = "${_flext_common}" &&
+              ( "${_flext_common}" = "${_flext_fact[-1]}/.git" ||
+                ( "${_flext_common}" != */.git &&
+                  "${_flext_tracker_project}" = "${_flext_fact[-1]}" ) ) ]]; then
+            _flext_tracker_project="${_flext_fact[-1]}"
+        else
+            if _flext_tree="$(_flext_git --git-dir="${_flext_common}" config \
+                --path --get core.worktree)"; then
+                _flext_tracker_project="$(
+                    cd -P -- "${_flext_common}" && cd -P -- "${_flext_tree}" &&
+                        pwd -P
+                )" || return $?
+            else
+                _flext_status=$?
+                [ "${_flext_status}" = 1 ] || return "${_flext_status}"
+                if [[ "${_flext_common}" = */.git ]]; then
+                    _flext_tracker_project="${_flext_common%/.git}"
+                fi
+            fi
+            if ! _flext_facts "${_flext_tracker_project}" &&
+               [ "${#_flext_fact[@]}" -lt 3 ]; then
+                echo "tracker checkout has a different Git identity" >&2
+                return 1
+            fi
+        fi
+        _flext_anchor="${_flext_fact[0]}"
+        if [[ ! -e "${_flext_tracker_project}/.git" ||
+              ! "${_flext_anchor}" -ef "${_flext_common}" ]]; then
+            echo "tracker checkout has a different Git identity" >&2
+            return 1
+        fi
+        _flext_visit_primary "${_flext_tracker_project}"
+        _flext_parent=""
+        if [ "${#_flext_fact[@]}" -gt 3 ]; then
+            _flext_parent="${_flext_fact[2]}"
+        fi
+        [ -n "${_flext_parent}" ] || break
+        _flext_tracker_project="${_flext_parent}"
+        _flext_facts "${_flext_parent}" || return $?
+        _flext_known=1
+        _flext_common="${_flext_fact[0]}"
+    done
+fi
+unset _flext_common _flext_tree _flext_status _flext_known
+unset _flext_anchor _flext_parent _flext_fact _flext_scrub _flext_name
+unset -f _flext_git _flext_facts
+"""
+
     @classmethod
     def git_identity(
         cls,

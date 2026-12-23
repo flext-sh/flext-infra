@@ -52,16 +52,15 @@ class TestsFlextInfraDeclarationRelocation:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("lazy", [False, True])
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("bootstrap", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "role",
-        sorted(
-            c.Infra.IMPORT_LAW_ROOT_SINGLETONS | c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
-        ),
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_settings_imports_do_not_promote_family_payload_to_layer_zero(
         tmp_path: Path,
         role: str,
         *,
+        bootstrap: bool,
         lazy: bool,
     ) -> None:
         """Only bootstrap consumers report the preserved family imports."""
@@ -89,6 +88,11 @@ class TestsFlextInfraDeclarationRelocation:
                 "class Config(ModelsBase):\n    payload = Payload\n"
             ),
         }
+        if bootstrap:
+            # The root executes the consumer before its lazy exports exist.
+            sources[package / "__init__.py"] = (
+                f"from {package.name}.{consumer.stem} import Config\n"
+            )
         original = sources.copy()
         for path, source in sources.items():
             path.write_text(source, encoding="utf-8")
@@ -108,7 +112,7 @@ class TestsFlextInfraDeclarationRelocation:
                     f"{package.name}._models.ConfigPayload",
                     f"{package.name}._models.ModelsBase",
                 )
-                if role in c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
+                if bootstrap
                 else ()
             )
             tm.that(tuple(item.declaration for item in findings), eq=expected)
@@ -146,7 +150,7 @@ class TestsFlextInfraDeclarationRelocation:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS)
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_own_reexport_rebinds_to_its_real_external_provider(
         tmp_path: Path,
@@ -158,6 +162,9 @@ class TestsFlextInfraDeclarationRelocation:
         family.mkdir()
         consumer = package / f"_{role}.py"
         sources = {
+            package / "__init__.py": (
+                f"from {package.name}.{consumer.stem} import Config\n"
+            ),
             family / "__init__.py": "from flext_core import m\n__all__ = ['m']\n",
             consumer: (
                 f"from {package.name}._models import m\n"
@@ -225,7 +232,7 @@ class TestsFlextInfraDeclarationRelocation:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS)
+        "role", sorted(c.Infra.IMPORT_LAW_ROOT_SINGLETONS)
     )
     def test_layer_zero_imports_do_not_evade_illegal_declaration_owners(
         tmp_path: Path,
@@ -236,6 +243,7 @@ class TestsFlextInfraDeclarationRelocation:
         family = package / "_models"
         family.mkdir()
         sources = {
+            package / "__init__.py": f"from {package.name}._{role} import Config\n",
             family / "payload.py": "class Payload:\n    pass\n",
             family / "__init__.py": (
                 f"from {package.name}._models.payload import Payload\n"

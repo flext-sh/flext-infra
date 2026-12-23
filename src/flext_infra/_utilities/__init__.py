@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
+    from flext_infra._utilities.facade_forwarders import (
+        FlextInfraUtilitiesFacadeForwarders,
+    )
     from flext_infra._utilities.facade_inherited_bases import (
         FlextInfraUtilitiesFacadeInheritedBases,
     )
@@ -164,6 +167,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.pytest_surface import FlextInfraUtilitiesPytest
     from flext_infra._utilities.python_model import FlextInfraUtilitiesPythonModel
     from flext_infra._utilities.qualified_names import FlextInfraUtilitiesQualifiedNames
+    from flext_infra._utilities.quality_ledger import FlextInfraUtilitiesQualityLedger
     from flext_infra._utilities.refactor import FlextInfraUtilitiesRefactor
     from flext_infra._utilities.release import FlextInfraUtilitiesRelease
     from flext_infra._utilities.release_forge import FlextInfraUtilitiesReleaseForge
@@ -222,6 +226,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
+    "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
     "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
@@ -273,6 +278,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesPytestSuiteStop": ".pytest_suite_stop",
     "FlextInfraUtilitiesPythonModel": ".python_model",
     "FlextInfraUtilitiesQualifiedNames": ".qualified_names",
+    "FlextInfraUtilitiesQualityLedger": ".quality_ledger",
     "FlextInfraUtilitiesRefactor": ".refactor",
     "FlextInfraUtilitiesRefactorCensus": ".census",
     "FlextInfraUtilitiesRefactorNamespaceCommon": ".namespace_common",
@@ -316,6 +322,7 @@ __all__ = (
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
+    "FlextInfraUtilitiesFacadeForwarders",
     "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
@@ -367,6 +374,7 @@ __all__ = (
     "FlextInfraUtilitiesPytestSuiteStop",
     "FlextInfraUtilitiesPythonModel",
     "FlextInfraUtilitiesQualifiedNames",
+    "FlextInfraUtilitiesQualityLedger",
     "FlextInfraUtilitiesRefactor",
     "FlextInfraUtilitiesRefactorCensus",
     "FlextInfraUtilitiesRefactorNamespaceCommon",
