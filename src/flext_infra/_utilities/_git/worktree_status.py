@@ -43,19 +43,34 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     "--ahead-behind",
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
-                ahead = cls._ahead_from_status(status)
-                if ahead is None:
-                    ahead = int(
-                        repo.git.rev_list(
-                            "--count",
-                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                            "--",
-                            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-                        )
-                    )
+                return cls._dirty_count(status), cls._ahead(
+                    repo, status, integration_branch
+                )
         except (GitCommandError, OSError, ValueError):
             return None, None
-        return cls._dirty_count(status), ahead
+
+    @classmethod
+    def _ahead(cls, repo: Repo, status: str, integration_branch: str) -> int | None:
+        """Count unpublished commits against the upstream, else the origin's line.
+
+        Returns:
+            The count, or nothing when neither baseline exists.
+
+        """
+        ahead = cls._ahead_from_status(status)
+        if ahead is not None:
+            return ahead
+        try:
+            return int(
+                repo.git.rev_list(
+                    "--count",
+                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                    "--",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+            )
+        except GitCommandError:
+            return None
 
     @staticmethod
     def _ahead_from_status(status: str) -> int | None:
@@ -240,7 +255,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
 
         The comparison is ``base...commitish``, so a checkout measured against
         its integration tip reports only the paths its own commits add: a
-        branch superseded by ancestry yields no path.
+        branch superseded by ancestry yields no path. A move is a removal and an
+        addition, so both of its paths are reported.
 
         Returns:
             The resulting ``p.Result[tuple[str, ...]]``.
@@ -253,6 +269,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 name
                 for name in repo.git.diff(
                     "--name-only",
+                    "--no-renames",
                     "-z",
                     f"{base}...{commitish}",
                     "--",

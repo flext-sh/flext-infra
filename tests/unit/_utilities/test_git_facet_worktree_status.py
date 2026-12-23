@@ -161,6 +161,27 @@ class TestsFlextInfraGitFacetWorktreeStatus:
         tm.that(set(changed), eq={readme.resolve(), created.resolve()})
 
     @staticmethod
+    def test_a_commit_range_names_both_sides_of_a_move(real_git_repo: Path) -> None:
+        """A moved file is one removal and one addition, never the new name alone."""
+        for arguments in (
+            ("mv", "README.md", "MOVED.md"),
+            ("commit", "-q", "-m", "move one file"),
+        ):
+            tm.ok(
+                u.Cli.run(
+                    [c.Infra.GIT, *arguments], m.Cli.RunRequest(cwd=real_git_repo)
+                )
+            )
+
+        changed = tm.ok(
+            u.Infra.git_range_changed_paths(
+                m.Infra.GitRepoRequest(repo_root=real_git_repo), "HEAD~1", "HEAD"
+            )
+        )
+
+        tm.that(set(changed), eq={"README.md", "MOVED.md"})
+
+    @staticmethod
     def test_status_classifies_registered_nested_worktrees_as_administrative(
         tmp_path: Path,
     ) -> None:
