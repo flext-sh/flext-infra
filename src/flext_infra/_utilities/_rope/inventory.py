@@ -40,8 +40,13 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         *,
         include_local_scopes: bool,
         include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> tuple[p.Infra.Object, ...]:
         """Return all same-file defined objects for one workspace module.
+
+        Finding references searches the whole workspace once per object, so a
+        caller that reads the references of some kinds names them; ``None``
+        asks for every kind.
 
         Returns:
             All same-file defined objects for one workspace module.
@@ -97,7 +102,9 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                     record_options,
                     child_scope=record_options.child_scope,
                     include_local_scopes=include_local_scopes,
-                    include_references=include_references,
+                    reference_kinds=(
+                        reference_kinds if include_references else frozenset()
+                    ),
                 ),
             )
         return tuple(items)
@@ -109,7 +116,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         *,
         parent_options: p.Infra.RopeInventoryRecordInput,
         include_local_scopes: bool = True,
-        include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> tuple[p.Infra.Object, ...]:
         """Scope objects.
 
@@ -129,7 +136,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                     record_options,
                     child_scope=child_scope,
                     include_local_scopes=include_local_scopes,
-                    include_references=include_references,
+                    reference_kinds=reference_kinds,
                 ),
             )
         return tuple(items)
@@ -141,7 +148,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         *,
         child_scope: p.Infra.RopeScopeDsl | None,
         include_local_scopes: bool = True,
-        include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> tuple[p.Infra.Object, ...]:
         """Return one recorded object followed by the objects of its child scope.
 
@@ -151,7 +158,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             One recorded object followed by the objects of its child scope.
 
         """
-        record = cls._record(record_options, include_references=include_references)
+        record = cls._record(record_options, reference_kinds=reference_kinds)
         if record is None:
             return ()
         return (
@@ -161,7 +168,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
                 child_scope=child_scope,
                 record_options=record_options,
                 include_local_scopes=include_local_scopes,
-                include_references=include_references,
+                reference_kinds=reference_kinds,
             ),
         )
 
@@ -173,7 +180,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         child_scope: p.Infra.RopeScopeDsl | None,
         record_options: p.Infra.RopeInventoryRecordInput,
         include_local_scopes: bool = True,
-        include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> tuple[p.Infra.Object, ...]:
         """Include nested class declarations while respecting function-local scope.
 
@@ -194,7 +201,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
             scope=child_scope,
             parent_options=cls._descend_options(record_options, record),
             include_local_scopes=include_local_scopes,
-            include_references=include_references,
+            reference_kinds=reference_kinds,
         )
 
     @staticmethod
@@ -280,7 +287,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         cls,
         options: p.Infra.RopeInventoryRecordInput,
         *,
-        include_references: bool,
+        reference_kinds: frozenset[str] | None,
     ) -> p.Infra.Object | None:
         """Record.
 
@@ -321,7 +328,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         runtime_reference_sites: tuple[p.Infra.ReferenceSite, ...] = ()
         script_reference_sites: tuple[p.Infra.ReferenceSite, ...] = ()
         reference_evidence_collected = False
-        if include_references:
+        if reference_kinds is None or kind in reference_kinds:
             (
                 runtime_reference_sites,
                 script_reference_sites,
