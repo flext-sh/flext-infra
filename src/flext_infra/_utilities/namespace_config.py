@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from flext_cli import r
+
 from flext_infra import config
 from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
@@ -135,7 +137,7 @@ class FlextInfraUtilitiesNamespaceConfig:
         names: Iterable[str],
         *,
         source_project: p.Infra.RopeProject | None = None,
-    ) -> frozenset[str]:
+    ) -> p.Result[frozenset[str]]:
         """Admit the top-level folders a project's declaration makes namespaces.
 
         A nonempty ``namespace_scan_dirs`` limits package and first-party
@@ -144,25 +146,27 @@ class FlextInfraUtilitiesNamespaceConfig:
         An absent or empty declaration admits every candidate.
 
         Returns:
-            The admitted subset of ``names``.
+            The admitted subset of ``names``, or the declaration's failure.
 
         """
-        project = (
-            FlextInfraUtilitiesProjectManagedArtifacts
-            .load_repository_declaration_inputs(
-                project_root, source_project=source_project
-            )
-            .unwrap()
-            .spec.project
+        artifacts = FlextInfraUtilitiesProjectManagedArtifacts
+        loaded = artifacts.load_repository_declaration_inputs(
+            project_root, source_project=source_project
         )
+        if loaded.failure:
+            return r[frozenset[str]].from_failure(loaded)
+        project = loaded.value.spec.project
         candidates = frozenset(names)
         if project is None or not project.namespace_scan_dirs:
-            return candidates
-        return candidates & frozenset((
-            *config.Infra.source_scan.roots,
-            *project.namespace_scan_dirs,
-            *project.repository_namespace_packages,
-        ))
+            return r[frozenset[str]].ok(candidates)
+        return r[frozenset[str]].ok(
+            candidates
+            & frozenset((
+                *config.Infra.source_scan.roots,
+                *project.namespace_scan_dirs,
+                *project.repository_namespace_packages,
+            ))
+        )
 
     @staticmethod
     def namespace_include_dynamic_dirs(project_root: Path) -> bool:
