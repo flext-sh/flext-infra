@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- perf(rope): move a module before renaming it (#3421)
 - chore(wip): flext-uxgyo work-in-progress save (#3420)
 - feat(codemod): domain facades inherit their parts instead of forwarding calls
   (flext-4bsbj) (#3418)
