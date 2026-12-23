@@ -262,12 +262,15 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             directory, initializer=initializer, selection=selection
         )
         for domain, target, name in seeded.value:
-            forwarded = u.Infra.facade_forwarder_sources(
-                self.rope_project, target, domain, name
-            )
-            if forwarded.failure:
-                u.Infra.codegen_raise_failure(domain, forwarded)
-            self._projection_sources(forwarded.value)
+            while True:
+                forwarded = u.Infra.facade_forwarder_sources(
+                    self.rope_project, target, domain, name
+                )
+                if forwarded.failure:
+                    u.Infra.codegen_raise_failure(domain, forwarded)
+                if not forwarded.value:
+                    break
+                self._projection_sources(forwarded.value)
         for domain, target, name in seeded.value:
             rendered = u.Infra.facade_component_source(
                 self.rope_project,
