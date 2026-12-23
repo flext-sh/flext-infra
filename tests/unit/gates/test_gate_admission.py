@@ -651,6 +651,15 @@ class TestsFlextInfraGateAdmission:
         cls._await(tmp_path / "outer.started")
         tm.that(cls._release(tmp_path, "outer", gate), eq=0)
         tm.that((tmp_path / "outer.nested").exists(), eq=True)
+        admission = FlextInfraConfig.fetch_global().Infra.codegen.make.admission
+        tm.that(
+            {path.stem for path in tmp_path.glob("*.light")},
+            eq={admission.light_test_verb},
+        )
+        tm.that(
+            {path.stem for path in tmp_path.glob("*.inherited")},
+            eq={c.Infra.VERB_TEST, c.Infra.VERB_TEST_FULL, c.Infra.VERB_TEST_HARNESS},
+        )
 
     @classmethod
     def _assert_snapshot_admits_with_one_warning(
