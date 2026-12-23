@@ -51,6 +51,51 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             eq=source,
         )
 
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "declaration",
+        [
+            "DemoFactory = DemoWorker.Factory",
+            "DemoFactory = int",
+            "DemoFactory: object = DemoWorker.Factory",
+            "type DemoFactory = DemoWorker",
+        ],
+    )
+    def test_assigned_name_is_declared_where_it_is_assigned(
+        cls, tmp_path: Path, declaration: str
+    ) -> None:
+        """A name passed on by another module may be declared by an assignment."""
+        project, package = cls._project(tmp_path)
+        services = package / "services"
+        (services / "runner.py").write_text(
+            "class DemoWorker:\n"
+            "    Factory = dict\n\n\n"
+            f"{declaration}\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        (services / "surface.py").write_text(
+            "from demo_pkg.services.runner import DemoFactory, DemoWorker\n\n"
+            "__all__: list[str] = ['DemoFactory', 'DemoWorker']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(services, {"DemoFactory": ".surface", "DemoWorker": ".surface"})
+        source = (
+            "from demo_pkg.services import DemoFactory, DemoWorker\n\n\n"
+            "class DemoConsumer:\n"
+            "    WORKER = DemoWorker\n"
+            "    FACTORY = DemoFactory\n\n\n"
+            "__all__: list[str] = ['DemoConsumer']\n"
+        )
+
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=package / "consumer.py", source=source
+            ),
+            eq=source,
+        )
+
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_layer_zero_helper_keeps_its_root_layer_rank() -> None:

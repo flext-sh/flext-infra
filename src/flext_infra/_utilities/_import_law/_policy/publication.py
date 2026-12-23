@@ -500,13 +500,14 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         if not (path.is_file() if sources is None else path in sources):
             msg = f"Missing declared public import: {identity}"
             raise ValueError(msg)
-        binding = cls._module_bindings(
+        bindings = cls._module_bindings(
             ast.parse(
                 path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
                 else sources[path]
             )
-        ).get(name)
+        )
+        binding = bindings.get(name)
         if isinstance(binding, ast.ImportFrom):
             alias = next(
                 alias for alias in binding.names if (alias.asname or alias.name) == name
@@ -524,11 +525,17 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 return cls._declaration_identity(
                     scope, target, alias.name, seen | {identity}, sources=sources
                 )
-        if isinstance(binding, ast.Assign) and isinstance(binding.value, ast.Name):
+        if (
+            isinstance(binding, ast.Assign)
+            and isinstance(binding.value, ast.Name)
+            and binding.value.id in bindings
+        ):
             return cls._declaration_identity(
                 scope, module, binding.value.id, seen | {identity}, sources=sources
             )
-        if not isinstance(binding, c.Infra.AST_DEFINITION_TYPES):
+        # An assigned name is declared where it is assigned; only an import
+        # leaves the declaration somewhere this lookup could not reach.
+        if binding is None or isinstance(binding, (ast.Import, ast.ImportFrom)):
             msg = f"Missing declared public import: {identity}"
             raise TypeError(msg)
         return identity
