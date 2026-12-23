@@ -88,6 +88,48 @@ class TestsFlextInfraLazyInitOwnership:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_root_publishes_a_part_from_the_package_that_declares_it(
+        tmp_path: Path,
+    ) -> None:
+        """Read a part through the root without loading the facade that lists it."""
+        repository, package = u.Tests.demo_lazy_init_workspace(tmp_path)
+        parts = package / "_utilities"
+        parts.mkdir()
+        parts.joinpath("runner.py").write_text(
+            "class DemoRunner:\n"
+            "    @staticmethod\n"
+            "    def execute() -> str:\n"
+            "        return 'executed'\n\n"
+            "__all__ = ['DemoRunner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        package.joinpath("utilities.py").write_text(
+            f"from {package.name}._utilities import DemoRunner\n\n\n"
+            "class DemoUtilities(DemoRunner):\n"
+            "    pass\n\n\n"
+            "__all__ = ['DemoRunner', 'DemoUtilities']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        generated = u.Tests.LazyInit.generated(repository, package)
+        tm.that(
+            u.Tests.run_lazy_init_probe(
+                "import sys\n"
+                f"from {package.name} import DemoRunner\n"
+                f"print(DemoRunner.execute(), {package.name + '.utilities'!r} in "
+                "sys.modules)\n"
+                f"from {package.name} import DemoUtilities\n"
+                "print(issubclass(DemoUtilities, DemoRunner))\n",
+                python_paths=(str(package.parent), *sys.path),
+                cwd=repository,
+            ),
+            eq=["executed False", "True"],
+        )
+        tm.that(u.Tests.run_lazy_init(repository, check_only=True), eq=0)
+        tm.that(u.Tests.generated_init(package), eq=generated)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_root_rejects_symbols_from_deep_descendant_packages(
         tmp_path: Path,
     ) -> None:
