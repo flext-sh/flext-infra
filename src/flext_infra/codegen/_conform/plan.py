@@ -340,9 +340,14 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
             Rendered source for exactly the requested declaring module.
 
         """
+        root = Path(project.root.real_path)
+        current = sources.get(destination) or project.source_text(destination)
+        sources = {**sources, destination: u.Infra.facade_composed_source(current)}
         if family == "t":
             return u.Infra.render_type_facade(
                 destination.parent, destination, sources, project=project
+            ).flat_map(
+                lambda text: u.Infra.facade_published_source(root, destination, text)
             )
         elected = u.Infra.facade_module_path(
             destination.parent, family, project=project, sources=sources
@@ -358,7 +363,9 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
         )
         if rendered is None:
             return r[str].fail(f"selected facade has no private {family} owners")
-        return rendered
+        return rendered.flat_map(
+            lambda text: u.Infra.facade_published_source(root, destination, text)
+        )
 
     def _planned_workspace_lazy_init(
         self,
