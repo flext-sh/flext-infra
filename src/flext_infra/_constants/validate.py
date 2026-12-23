@@ -179,6 +179,13 @@ class FlextInfraConstantsSharedInfra:
         EXT_PYTHON_STUB,
     )
     "Suffixes of Python source the rule engine scans: modules and stubs."
+    CONFIGURATION_SUFFIXES: ClassVar[frozenset[str]] = frozenset({
+        ".json",
+        ".toml",
+        ".yaml",
+        ".yml",
+    })
+    "Suffixes of the data files that may name a module of the project."
 
     # --- Directory names (was: class Directories) ---
     DIR_TESTS: ClassVar[str] = "tests"
