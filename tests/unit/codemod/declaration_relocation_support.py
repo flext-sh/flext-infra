@@ -106,3 +106,6 @@ class TestsFlextInfraDeclarationRelocationSupport:
             facade_path.write_text(rendered, encoding="utf-8")
         tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, sources
+
+
+__all__: list[str] = ["TestsFlextInfraDeclarationRelocationSupport"]

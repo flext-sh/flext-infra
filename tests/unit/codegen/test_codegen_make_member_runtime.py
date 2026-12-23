@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenMakeMemberRuntime:
@@ -26,7 +26,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         "UV_PROJECT_ENVIRONMENT",
     )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="module")
+    @FlextInfraTestRunner.nodes.fixture(scope="module")
     @staticmethod
     def runtime_reader_template(tmp_path_factory: t.Tests.TempPathFactory) -> Path:
         """Generate the complete source contract once for independent copies.
@@ -40,7 +40,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         )
         return root
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def runtime_reader(tmp_path: Path, runtime_reader_template: Path) -> Path:
         """Copy declarations into an independently owned Git checkout.
@@ -254,7 +254,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
             )
         return process
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_mise_data_dir_cannot_move_the_data_root(
         self,
         tmp_path: Path,
@@ -277,8 +277,8 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         tm.that(u.Cli.process_succeeded(process.outcome), eq=False)
         tm.that(process.stderr, has="MISE_DATA_DIR")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
     def test_checkout_without_superproject_owns_its_runtime(
         self,
         tmp_path: Path,
@@ -321,7 +321,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         if linked:
             tm.that(u.Infra.runtime_environment_dir(runtime_reader).exists(), eq=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_submodule_member_resolves_the_workspace_runtime(
         self,
         tmp_path: Path,
@@ -356,7 +356,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 eq=str(u.Infra.runtime_environment_dir(member, runtime_root=workspace)),
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ambiguous_attachment_rejects_the_runtime(
         self, tmp_path: Path, runtime_reader: Path
     ) -> None:
@@ -378,8 +378,8 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         tm.that(process.outcome.raw_return_code, eq=2)
         tm.that(process.stderr, has="ambiguous attached member")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_uv_exclusion_retains_declared_runtime_ownership(
         self, tmp_path: Path, runtime_reader: Path, *, attached: bool
     ) -> None:
@@ -416,7 +416,7 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
                 eq=before,
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_attached_member_upg_delegates_to_the_runtime_root(
         self,
         tmp_path: Path,
@@ -453,9 +453,9 @@ class TestsFlextInfraCodegenMakeMemberRuntime:
         )
         tm.that(process.stdout, has=marker)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_direnv_resolves_the_make_runtime_environment(
         self,
         tmp_path: Path,

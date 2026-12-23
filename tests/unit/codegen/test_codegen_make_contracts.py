@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, e, m, p, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = [flext_infra.FlextInfraTestRunner.nodes.mark.slow]
+pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 
 
 def _apply_custom_make_and_assert_clean(
@@ -44,7 +43,7 @@ class TestsFlextInfraCodegenMakeContracts:
     """Generated Make behavior and custom dispatch contracts."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_public_custom_make_fails_without_side_effects(
         infra_git_repo: Path,
     ) -> None:
@@ -72,7 +71,7 @@ class TestsFlextInfraCodegenMakeContracts:
         tm.that(custom.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_valid_private_custom_make_has_no_rejection(
         infra_git_repo: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -94,7 +93,7 @@ class TestsFlextInfraCodegenMakeContracts:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_custom_make_rejects_unterminated_phony_continuation() -> None:
         """Fail closed when a multiline private-handler declaration is truncated."""
         policy: p.Infra.CustomHandlerPolicy = (
@@ -111,7 +110,7 @@ class TestsFlextInfraCodegenMakeContracts:
         tm.fail(result, has="unterminated .PHONY continuation")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scaffold_make_help_lists_only_declared_public_verbs(
         infra_git_repo: Path,
     ) -> None:
@@ -156,8 +155,8 @@ class TestsFlextInfraCodegenMakeContracts:
         tm.that(output.stdout, lacks="WHAT")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("goals", "exit_code"),
         [
             ((c.Infra.VERB_CHECK,), 0),
@@ -167,7 +166,7 @@ class TestsFlextInfraCodegenMakeContracts:
             ((c.Infra.VERB_CHECK_FULL,), 17),
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "from_environment", [None, False, True]
     )
     def test_scaffold_make_runs_pre_and_post_verb_hooks_in_order(
@@ -255,7 +254,7 @@ class TestsFlextInfraCodegenMakeContracts:
         tm.that(observed, eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_custom_make_accepts_pre_post_verb_hooks(
         infra_git_repo: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -275,7 +274,7 @@ class TestsFlextInfraCodegenMakeContracts:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_non_regular_custom_make_remains_fatal(infra_git_repo: Path) -> None:
         """Test non regular custom make remains fatal."""
         root = infra_git_repo
@@ -287,7 +286,7 @@ class TestsFlextInfraCodegenMakeContracts:
         )
         tm.ok(u.Cli.files_delete(root / "custom.mk"))
         (root / "custom.mk").mkdir()
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.OperationError, match="not a regular file"
         ) as raised:
             TestsFlextInfraConformSupport.conform_in_workspace(

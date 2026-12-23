@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra import FlextInfraFlextInfraCprofile, u
+from flext_infra import FlextInfraCli, u
 
 
 class FlextInfraMain:
@@ -15,7 +15,7 @@ class FlextInfraMain:
     @staticmethod
     def run() -> None:
         """Run the sole facade-backed CLI as the whole process."""
-        u.Cli.process_main(FlextInfraFlextInfraCprofile.infra_main)
+        u.Cli.process_main(FlextInfraCli.infra_main)
 
 
 if __name__ == "__main__":

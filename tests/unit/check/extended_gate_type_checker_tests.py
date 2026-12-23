@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli, config
+from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.gates import FlextInfraGates, FlextInfraGatesPyrefly
 from tests import c, m, p, tm, u
@@ -22,8 +21,8 @@ class TestsFlextInfraTypeGates:
     """The selected project's actual findings determine acceptance."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "field",
         [
             "database_filename",
@@ -42,10 +41,10 @@ class TestsFlextInfraTypeGates:
             exclude={field},
             exclude_computed_fields=True,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=field):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=field):
             type(policy).model_validate(payload)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def checker_context(
         real_python_package: Path,
@@ -72,8 +71,8 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate",
         sorted(c.Infra.TYPE_CHECKER_GATES),
     )
@@ -118,8 +117,8 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [
             FlextInfraGatesPyrefly,
@@ -151,8 +150,8 @@ class TestsFlextInfraTypeGates:
         tm.that(repaired.issues, truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("gate_class", "config_text"),
         [
             (
@@ -194,7 +193,7 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_pyrefly_cannot_reuse_previous_report(
         checker_context: p.Infra.GateContext,
     ) -> None:
@@ -222,8 +221,8 @@ class TestsFlextInfraTypeGates:
         tm.that(native_reports[0].exists(), truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [
             FlextInfraGatesPyrefly,
@@ -260,8 +259,8 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [
             FlextInfraGatesPyrefly,
@@ -283,8 +282,8 @@ class TestsFlextInfraTypeGates:
         tm.that(result.result.errors, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [FlextInfraGatesPyrefly],
     )
@@ -305,11 +304,11 @@ class TestsFlextInfraTypeGates:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "payload", ["", " ", "not JSON", "{}", "[]", "null"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "report_model",
         [m.Infra.PyreflyReport],
     )
@@ -318,18 +317,18 @@ class TestsFlextInfraTypeGates:
         payload: str,
     ) -> None:
         """Test invalid native report."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             report_model.model_validate_json(payload, strict=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pyrefly_empty_native_report() -> None:
         """Test pyrefly empty native report."""
         report = m.Infra.PyreflyReport.model_validate_json('{"errors":[]}', strict=True)
         tm.that(report.errors, truth=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_checker_does_not_run_type_gates_on_content_only_project(
         real_python_package: Path,
     ) -> None:

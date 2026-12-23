@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, infra, m, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = [flext_infra.FlextInfraTestRunner.nodes.mark.slow]
+pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 
 
 class TestsFlextInfraCodegenConsoleScripts:
     """The pyproject surface publishes every declared console script."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_console_scripts_render_beside_the_default_script(
         tmp_path: Path,
     ) -> None:
@@ -73,10 +73,10 @@ class TestsFlextInfraCodegenConsoleScripts:
         tm.that(pyproject.read_bytes(), eq=conformed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_console_script_target_rejects_a_non_entry_point_reference() -> None:
         """A target without module:attribute shape fails model validation."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             m.Infra.ConsoleScriptSpec.model_validate(
                 {"name": "demo-hook", "target": "not an entry point"},
             )

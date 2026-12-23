@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-import flext_infra
-from flext_infra import m, p
+from flext_infra import FlextInfraTestRunner, m, p
 from flext_infra.deps import FlextInfraLockIntegrityVerifier
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, t, tm, u
@@ -19,11 +18,11 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("repository")
+@FlextInfraTestRunner.nodes.mark.usefixtures("repository")
 class TestsFlextInfraDepsLockIntegrity:
     """Validate committed generated lock verification through its public model."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def repository(
         tmp_path: Path,
@@ -31,7 +30,7 @@ class TestsFlextInfraDepsLockIntegrity:
         """Every lock scenario starts from an initialized Git repository."""
         u.Tests.initialize_git_repo(tmp_path)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def governed_mise_workspace(tmp_path: Path) -> tuple[Path, Path]:
         """Publish the existing native seeds in a real root and attached member.
@@ -44,7 +43,7 @@ class TestsFlextInfraDepsLockIntegrity:
         u.Tests.commit_git_changes(tmp_path, "fixture: publish governed Mise inputs")
         return tmp_path, member
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def failed_mise_writer() -> tuple[
         p.Cli.CommandRunner,
@@ -106,7 +105,7 @@ class TestsFlextInfraDepsLockIntegrity:
         return NativeFailureRunner(), calls, native_failure, reader
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repair_preserves_the_first_native_failure(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -152,7 +151,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repair_admits_every_root_before_invoking_the_writer(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -189,7 +188,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.that(missing.exists(), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repair_uses_the_runtime_mise_scope_for_reader_and_writer(
         governed_mise_workspace: tuple[Path, Path],
         failed_mise_writer: tuple[
@@ -301,7 +300,7 @@ class TestsFlextInfraDepsLockIntegrity:
         """
         return FlextInfraLockIntegrityVerifier(repository_root=repository_root)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_healthy_locks_verify_green(self, tmp_path: Path) -> None:
         """Parseable locks without repeated sections verify successfully."""
         (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
@@ -316,7 +315,7 @@ class TestsFlextInfraDepsLockIntegrity:
         tm.ok(result)
         tm.ok(result.value)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_duplicated_sections_fail_with_the_native_parser_cause(
         self, tmp_path: Path
     ) -> None:
@@ -340,7 +339,7 @@ class TestsFlextInfraDepsLockIntegrity:
             has="Cannot declare ('tools', 'github:kucherenko/jscpd', 'options') twice",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unparseable_lock_fails_with_parser_cause(self, tmp_path: Path) -> None:
         """A lock that is not TOML fails with the strict parser cause."""
         (tmp_path / c.Infra.MISE_LOCK_FILENAME).write_text(
@@ -354,13 +353,13 @@ class TestsFlextInfraDepsLockIntegrity:
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has=c.Infra.MISE_LOCK_FILENAME)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_locks_fail_loud(self, tmp_path: Path) -> None:
         """A repository root without any committed generated lock fails loud."""
         error = tm.fail(self._verifier(tmp_path).execute())
         tm.that(error, has="missing committed generated lock")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_lock_does_not_replace_the_selected_view(self, tmp_path: Path) -> None:
         """A parent's locks cannot replace the selected checkout's missing lock."""
         for filename in (c.Infra.MISE_LOCK_FILENAME, c.Infra.UV_LOCK_FILENAME):
@@ -381,7 +380,7 @@ class TestsFlextInfraDepsLockIntegrity:
             has=f"{c.Infra.UV_LOCK_FILENAME}: missing committed generated lock",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_verify_pin_convergence_passes_on_single_repo(self, tmp_path: Path) -> None:
         """A single repository with valid Git pins in uv.lock passes convergence."""
         sha_a = "a" * 40
@@ -398,7 +397,7 @@ class TestsFlextInfraDepsLockIntegrity:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_verify_pin_convergence_fails_on_divergent_shas(tmp_path: Path) -> None:
         """Divergent Git SHAs across two governed uv.lock files fail loudly."""
         sha_a = "a" * 40

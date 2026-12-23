@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolRootModelProjection:
@@ -58,7 +58,7 @@ class TestsProtocolRootModelProjection:
         return root, package
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generic_root_model_preset_projects_its_protocol(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -86,7 +86,7 @@ class TestsProtocolRootModelProjection:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_base_without_source_class_names_file_class_and_base(
         cls, tmp_path: Path
     ) -> None:
@@ -94,7 +94,7 @@ class TestsProtocolRootModelProjection:
         root, _ = cls._workspace(tmp_path, "(ProtocolsRetired)")
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError,
                 match=(
                     r"protocols\.py:Protocols base ProtocolsRetired resolves to "

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import FlextInfraGatesPyrefly, FlextInfraGatesRuffLint
 from tests import m, p, tm, u
 
@@ -59,7 +59,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
         )
         return project
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def semantic_checker_context(tmp_path: Path) -> p.Infra.GateContext:
         """Prepare the semantic project's native checker runtime and reports.
@@ -75,10 +75,8 @@ class TestsFlextInfraReadonlyNamespaceContract:
         return m.Infra.GateContext(repository_root=project, reports_dir=reports)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "write_branch", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("write_branch", [False, True])
     def test_real_checker_proves_producer_compatibility_and_readonly_assignment(
         semantic_checker_context: p.Infra.GateContext, *, write_branch: bool
     ) -> None:
@@ -107,7 +105,7 @@ class TestsFlextInfraReadonlyNamespaceContract:
             tm.ok(any("read-only" in issue.message.lower() for issue in checked.issues))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_protocol_getter_names_block_the_lint_gate(
         tmp_path: Path,
     ) -> None:

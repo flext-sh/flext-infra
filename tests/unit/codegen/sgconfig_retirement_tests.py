@@ -8,23 +8,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSgconfigRetirement:
     """Publish bounded retirement while retaining live rule sources."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected_retirement"),
         [
             *(
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     f"{evidence}\nruleDirs: [ast-grep-rules]\n",
                     True,
                     id=f"declared-variant-{index}",
@@ -38,17 +37,17 @@ class TestsFlextInfraSgconfigRetirement:
                     )
                 )
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# Authored local catalog.\nruleDirs: [ast-grep-rules]\n",
                 False,
                 id="authored",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# @flext-managed: continuous\nruleDirs: [ast-grep-rules]\n",
                 False,
                 id="incomplete-owner-proof",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# @flext-managed: continuous\n"
                 "# @flext-regenerate: make gen\n"
                 "# @flext-ssot: another/config/codegen.yaml\n"

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, FlextInfraTestRunner
 from flext_infra.deps import FlextInfraPyprojectModernizer
 from tests import c, m, tm, u
 
@@ -21,7 +20,7 @@ class TestsFlextInfraDepsModernizerMain:
     """Validate only public modernizer behavior."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_initialization_uses_explicit_workspace(
         modernizer_workspace: Path,
     ) -> None:
@@ -30,7 +29,7 @@ class TestsFlextInfraDepsModernizerMain:
         tm.that(modernizer.root, eq=modernizer_workspace)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_document_state_default_payload_is_independent(tmp_path: Path) -> None:
         """Omitted payloads are empty mutable mappings owned by each state."""
         pyproject_path = tmp_path / c.PYPROJECT_FILENAME
@@ -44,7 +43,7 @@ class TestsFlextInfraDepsModernizerMain:
         tm.that(second.payload, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conform_source_rejects_invalid_toml(
         modernizer_workspace: Path,
     ) -> None:
@@ -74,7 +73,7 @@ class TestsFlextInfraDepsModernizerMain:
         tm.that(pyproject.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conform_source_preserves_unowned_conflict_failure(
         modernizer_workspace: Path,
     ) -> None:
@@ -114,7 +113,7 @@ class TestsFlextInfraDepsModernizerMain:
         tm.that(pyproject.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_apply_updates_root_pyproject(modernizer_workspace: Path) -> None:
         """Verify run apply updates root pyproject."""
         modernizer = FlextInfraPyprojectModernizer(
@@ -131,7 +130,7 @@ class TestsFlextInfraDepsModernizerMain:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_rejects_unknown_selected_project(
         modernizer_workspace: Path,
     ) -> None:
@@ -143,7 +142,7 @@ class TestsFlextInfraDepsModernizerMain:
         tm.that(modernizer.run(), eq=2)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cli_reports_pending_changes_in_audit_mode(
         modernizer_workspace: Path,
     ) -> None:

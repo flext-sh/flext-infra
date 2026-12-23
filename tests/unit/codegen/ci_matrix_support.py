@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenMakeBootstrap
 from tests import c, m, t, tm, u
 
@@ -81,7 +80,7 @@ class TestsFlextInfraCodegenCiMatrixSupport:
             )
         return root
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="class")
+    @FlextInfraTestRunner.nodes.fixture(scope="class")
     @staticmethod
     def rendered_project(
         tmp_path_factory: t.Tests.TempPathFactory,

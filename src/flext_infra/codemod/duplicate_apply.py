@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 from flext_infra import c, m, p, r, u
 from flext_infra.check import FlextInfraWorkspaceChecker
 from flext_infra.refactor import FlextInfraRefactorCensus
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1053,18 +1053,14 @@ class FlextInfraCodemodDuplicateApply(
                 source_checkout=root,
             )
 
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                plans,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(
-                    validator=verify,
-                    projection_roots=tuple(
-                        sorted(u.Infra.governed_project_roots(root))
-                    ),
-                ),
-            ).map(bool)
-        )
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            plans,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(
+                validator=verify,
+                projection_roots=tuple(sorted(u.Infra.governed_project_roots(root))),
+            ),
+        ).map(bool)
 
     @staticmethod
     def _publication_projects(

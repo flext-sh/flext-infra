@@ -1082,7 +1082,7 @@ class FlextInfraUtilitiesFacadeComponents:
             p.Infra.RopeSourceClass,
             p.Infra.RopeSourceClassLayout,
             list[tuple[str, p.Infra.RopePyObject]],
-            list[t.Infra.RopeFromImport],
+            list[p.Infra.RopeFromImport],
         ]
     ]:
         """Plan the facade composition against the module's own native epoch.
@@ -1107,7 +1107,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClass,
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
-                    list[t.Infra.RopeFromImport],
+                    list[p.Infra.RopeFromImport],
                 ]
             ].from_failure(resolved)
         owner, namespace = resolved.value[0], resolved.value[1]
@@ -1135,7 +1135,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClass,
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
-                    list[t.Infra.RopeFromImport],
+                    list[p.Infra.RopeFromImport],
                 ]
             ].from_failure(framed)
         layout, bases = framed.value
@@ -1193,7 +1193,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClass,
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
-                    list[t.Infra.RopeFromImport],
+                    list[p.Infra.RopeFromImport],
                 ]
             ].from_failure(providers)
         composed = cls._facade_retained_providers(
@@ -1218,7 +1218,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClass,
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
-                    list[t.Infra.RopeFromImport],
+                    list[p.Infra.RopeFromImport],
                 ]
             ].from_failure(composed)
         # Utility storage admits only ClassVar/Final members
@@ -1238,7 +1238,7 @@ class FlextInfraUtilitiesFacadeComponents:
                     p.Infra.RopeSourceClass,
                     p.Infra.RopeSourceClassLayout,
                     list[tuple[str, p.Infra.RopePyObject]],
-                    list[t.Infra.RopeFromImport],
+                    list[p.Infra.RopeFromImport],
                 ]
             ].from_failure(loose)
         return r[
@@ -1248,7 +1248,7 @@ class FlextInfraUtilitiesFacadeComponents:
                 p.Infra.RopeSourceClass,
                 p.Infra.RopeSourceClassLayout,
                 list[tuple[str, p.Infra.RopePyObject]],
-                list[t.Infra.RopeFromImport],
+                list[p.Infra.RopeFromImport],
             ]
         ].ok((
             module,
@@ -2577,7 +2577,7 @@ class FlextInfraUtilitiesFacadeComponents:
     def _facade_planned_imports(
         packages: Mapping[str, str],
         bindings: Sequence[str],
-    ) -> list[t.Infra.RopeFromImport]:
+    ) -> list[p.Infra.RopeFromImport]:
         """Build the imports this planning adds on top of the module's own epoch.
 
         The rewritten text replay adds only this delta, never the module's
@@ -2620,7 +2620,7 @@ class FlextInfraUtilitiesFacadeComponents:
         path: Path,
         resource: p.Infra.RopeFile,
         source: str,
-        added_imports: Sequence[t.Infra.RopeFromImport],
+        added_imports: Sequence[p.Infra.RopeFromImport],
     ) -> str:
         """Replay only the planned import delta through Rope's import owner.
 

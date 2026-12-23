@@ -9,7 +9,7 @@ from __future__ import annotations
 import runpy
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, tm, u
 
 
@@ -17,7 +17,7 @@ class TestsFlextInfraNativeMethodTransfer:
     """Preserve actual method behavior and reject unproven ownership changes."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_same_module_transfer_preserves_local_payload_binding(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -70,7 +70,7 @@ class TestsFlextInfraNativeMethodTransfer:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("destination", "method", "failure"),
         [
             (
@@ -89,7 +89,7 @@ class TestsFlextInfraNativeMethodTransfer:
         ],
         ids=["occupied-destination", "receiver-value"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rejected_transfer_leaves_every_source_unchanged(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         destination: str,
@@ -101,7 +101,7 @@ class TestsFlextInfraNativeMethodTransfer:
         source = f"class Owner:\n{destination}    class Helpers:\n{method}"
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
         module = f"{path.parent.name}.{path.stem}"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             u.Infra.exception_type("rope.base.exceptions", "RefactoringError"),
             match=failure,
         ):
@@ -122,7 +122,7 @@ class TestsFlextInfraNativeMethodTransfer:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_different_module_binding_cannot_change_a_transferred_method(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -140,7 +140,7 @@ class TestsFlextInfraNativeMethodTransfer:
         for file, content in sources.items():
             file.write_text(content, encoding=c.DEFAULT_ENCODING)
         module = path.parent.name
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             u.Infra.exception_type("rope.base.exceptions", "RefactoringError"),
             match=r"conflicts|changes binding",
         ):

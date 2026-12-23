@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
 
@@ -16,7 +16,7 @@ class TestsFlextInfraPytestRunnerFastCi:
     """Operator order 2026-12-02: make tests runs the fast tests only."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("ci_context", "mode", "expected"),
         [
             (True, c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL, False),

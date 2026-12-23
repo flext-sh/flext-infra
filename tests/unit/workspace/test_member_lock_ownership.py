@@ -8,15 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceLockCompleteness,
 )
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceMemberLockOwnership:
@@ -37,8 +36,8 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         project = u.Tests.WorktreeFixture.governed_workspace(tmp_path, "standalone")
         return project, project
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_verification_uses_selected_owner_without_repair(
         self,
         tmp_path: Path,
@@ -64,8 +63,8 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         tm.fail(context.lock_path.exists())
         tm.that(unselected_lock.read_text(encoding="utf-8"), eq="package = []\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_conform_preserves_existing_locks(
         self,
         tmp_path: Path,
@@ -97,8 +96,8 @@ class TestsFlextInfraWorkspaceMemberLockOwnership:
         tm.ok(bool(generated.written_files))
         tm.that(tuple(path.read_bytes() for path in paths), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_conform_does_not_create_missing_uv_lock(
         self,
         tmp_path: Path,

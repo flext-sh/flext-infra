@@ -10,9 +10,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from tests import t, tm, u
-from tests.unit.pyproject_conform_topology_support import (
-    TestsFlextInfraPyprojectConformTopologySupport,
-)
+from tests.unit import TestsFlextInfraPyprojectConformTopologySupport
 
 
 class TestsFlextInfraPyprojectConformTopologyOverlays(

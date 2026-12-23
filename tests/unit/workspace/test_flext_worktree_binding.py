@@ -10,11 +10,11 @@ import sys
 import sysconfig
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.workspace import FlextInfraBindingService
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreeBinding:
@@ -69,7 +69,7 @@ class TestsFlextInfraWorktreeBinding:
             / c.Infra.PromotedSelector.VENV_PYTHON
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_binding_rejects_foreign_interpreter(self, tmp_path: Path) -> None:
         """A valid supplier cannot redirect installation to the running agent."""
         consumer = self._consumer(tmp_path)
@@ -80,7 +80,7 @@ class TestsFlextInfraWorktreeBinding:
         tm.ok(result.failure)
         tm.that(result.error or "", has="must belong to the consumer")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_consumer_markers_match_the_actual_interpreter(
         self,
         tmp_path: Path,
@@ -107,7 +107,7 @@ class TestsFlextInfraWorktreeBinding:
             none=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_observation_accepts_the_declared_candidate_environment(
         self,
         tmp_path: Path,

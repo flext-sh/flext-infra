@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitRefsSemantics:
@@ -36,9 +36,7 @@ class TestsFlextInfraGitRefsSemantics:
         tm.that(schema["required"], has="repo_root")
         restored = type(request).model_validate_json(request.model_dump_json())
         tm.that(restored, eq=request)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            m.ValidationError, match="repo_root"
-        ):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="repo_root"):
             m.Infra.GitPushRequest.model_validate({"branch": request.branch})
 
     @staticmethod

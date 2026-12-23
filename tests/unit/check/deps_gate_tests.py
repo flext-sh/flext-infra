@@ -14,14 +14,13 @@ from json import dumps
 from pathlib import Path
 from typing import ClassVar
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.deps.phases import FlextInfraToolTablesPhase
 from flext_infra.workspace import FlextInfraRuntimeDependencyCollector
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDepsGate:
@@ -142,7 +141,7 @@ class TestsFlextInfraDepsGate:
         })
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_import_blocks_at_check_time(tmp_path: Path) -> None:
         """An import the dependency list never declares is a loud finding."""
         root = TestsFlextInfraDepsGate._project(
@@ -170,7 +169,7 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_imports_pass_the_gate(tmp_path: Path) -> None:
         """A checkout whose imports the dependency list declares stays green."""
         root = TestsFlextInfraDepsGate._project(
@@ -193,7 +192,7 @@ class TestsFlextInfraDepsGate:
         tm.fail((root / ".reports").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_requires_target_supplier_provenance(tmp_path: Path) -> None:
         """A native finding cannot authorize an ambient dependency repair."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import requests\n")
@@ -220,7 +219,7 @@ class TestsFlextInfraDepsGate:
         tm.that(result.raw_output, has="selected interpreter")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_capture_rejects_an_existing_report(tmp_path: Path) -> None:
         """Checking and detection share one fresh native report contract."""
         root = TestsFlextInfraDepsGate._project(
@@ -256,8 +255,8 @@ class TestsFlextInfraDepsGate:
         tm.that(report_path.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declaration", "directory", "roots", "unused"),
         [
             (
@@ -330,8 +329,8 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
     def test_native_capture_requires_executed_sources(
         tmp_path: Path, *, excluded: bool
     ) -> None:
@@ -358,7 +357,7 @@ class TestsFlextInfraDepsGate:
         tm.that(scan.error, has="Scanning 0 file")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_development_only_supplier_requires_consumer_rewire(tmp_path: Path) -> None:
         """Identity stays present while its contract forbids runtime promotion.
 
@@ -386,7 +385,7 @@ class TestsFlextInfraDepsGate:
             "runtime_dependency_inputs": inputs,
         })
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError,
             match="runtime import requires one authored, installed, locked supplier",
         ) as rejected:
@@ -408,7 +407,7 @@ class TestsFlextInfraDepsGate:
         tm.that(inputs.providers, eq=(provider,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_preserves_authored_requirement_policy_and_lock(tmp_path: Path) -> None:
         """Real deptry promotes exact authored extras and markers, then converges."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import requests\n")
@@ -461,8 +460,8 @@ class TestsFlextInfraDepsGate:
         tm.that(len(tuple((tmp_path / "reports").rglob("*.json"))), eq=2)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("invoked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("invoked", [False, True])
     def test_executable_only_dependency_stays_runtime(
         tmp_path: Path,
         *,
@@ -484,8 +483,8 @@ class TestsFlextInfraDepsGate:
         tm.that(plan.dependencies, eq=(name,) if invoked else ())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("loaded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("loaded", [False, True])
     def test_pytest_plugin_only_dependency_stays_runtime(
         tmp_path: Path,
         *,
@@ -558,7 +557,7 @@ class TestsFlextInfraDepsGate:
         return root, flext_line
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_internal_reference_off_the_line_is_flagged_and_fixed(
         tmp_path: Path,
     ) -> None:
@@ -620,7 +619,7 @@ class TestsFlextInfraDepsGate:
         tm.that(dict(tm.not_none(native)), eq={"git": source, "branch": integration})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_consumer_branch_never_becomes_the_flext_line(tmp_path: Path) -> None:
         """A consumer integrating on its own branch keeps the FLEXT line.
 
@@ -664,7 +663,7 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_only_distribution_is_not_a_pytest_plugin() -> None:
         """A distribution without the plugin entry point is not plugin evidence."""
         library = distribution("requests")
@@ -677,8 +676,8 @@ class TestsFlextInfraDepsGate:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "change",
         ["ambiguous", "source", "shipped-source", "wrong-lock", "bytecode"],
     )
@@ -761,10 +760,8 @@ class TestsFlextInfraDepsGate:
         tm.that(scan.settings.path.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "attached_peer", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached_peer", [False, True])
     def test_peer_import_remains_a_dependency_after_projection(
         tmp_path: Path,
         *,
@@ -813,7 +810,7 @@ class TestsFlextInfraDepsGate:
         tm.that(any("requests" in issue.message for issue in result.issues), truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_config_is_native_execution_error(tmp_path: Path) -> None:
         """The real scanner's configuration failure is not an empty findings run."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import os\n")
@@ -828,7 +825,7 @@ class TestsFlextInfraDepsGate:
         tm.that(result.issues, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_deptry_binary_fails_loud(
         tmp_path: Path,
     ) -> None:
@@ -870,7 +867,7 @@ class TestsFlextInfraDepsGate:
         tm.that(c.Infra.DEPTRY in result.issues[0].message, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_config_does_not_consume_stale_report(tmp_path: Path) -> None:
         """A stale clean report cannot attest a command with missing inputs."""
         root = TestsFlextInfraDepsGate._project(tmp_path, "", "import os\n")
@@ -891,8 +888,8 @@ class TestsFlextInfraDepsGate:
         tm.that(stale.read_text(encoding="utf-8"), eq="[]")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "payload",
         [
             "{}",
@@ -915,16 +912,14 @@ class TestsFlextInfraDepsGate:
         """The public owned JSON boundary rejects malformed or incomplete records."""
         report = tmp_path / "deptry.json"
         report.write_text(payload, encoding="utf-8")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="validation error"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="validation error"):
             m.Infra.DeptryNativeReport.model_validate_json(
                 report.read_bytes(),
                 strict=True,
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_report_retains_dependency_null_locations(tmp_path: Path) -> None:
         """The external protocol permits null positions, not missing fields."""
         report = tmp_path / "deptry.json"

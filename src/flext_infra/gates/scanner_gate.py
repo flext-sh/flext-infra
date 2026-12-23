@@ -15,7 +15,7 @@ from flext_infra import m, p, u
 from flext_infra.gates import FlextInfraGates
 
 if TYPE_CHECKING:
-    from flext_infra import t
+    pass
 
 
 class FlextInfraGatesScanner(FlextInfraGates):
@@ -78,7 +78,7 @@ class FlextInfraGatesScanner(FlextInfraGates):
     def _detect_file_issues(
         file_path: Path,
         project_dir: Path,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> Sequence[p.Infra.Issue]:
         """Override in subclass to detect issues for a single file.
 

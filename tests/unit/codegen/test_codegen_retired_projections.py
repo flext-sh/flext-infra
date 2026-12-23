@@ -8,19 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenRetiredProjections:
     """Exercise configured retirement through real plans and publication."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retirement_evidence_preserves_literal_bytes() -> None:
         """Normalize the collection without changing any evidence payload."""
         evidence = ("  generated marker\nowner line\n", "unmarked legacy payload")
@@ -38,16 +37,16 @@ class TestsFlextInfraCodegenRetiredProjections:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "evidence",
         [
-            flext_infra.FlextInfraTestRunner.nodes.param([], id="empty-collection"),
-            flext_infra.FlextInfraTestRunner.nodes.param([""], id="empty-variant"),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param([], id="empty-collection"),
+            FlextInfraTestRunner.nodes.param([""], id="empty-variant"),
+            FlextInfraTestRunner.nodes.param(
                 ["ownership-proof", ""], id="empty-additional-variant"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "ownership-proof", id="scalar-is-not-a-collection"
             ),
         ],
@@ -56,21 +55,19 @@ class TestsFlextInfraCodegenRetiredProjections:
         evidence: list[str] | str,
     ) -> None:
         """Every declared alternative must carry a nonempty ownership proof."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            m.ValidationError, match="evidence"
-        ):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="evidence"):
             m.Infra.RetiredProjectionSpec.model_validate({
                 "path": "retired.txt",
                 "evidence": evidence,
             })
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected_retirement"),
         [
             *(
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     f"{evidence}\n" + ("2026.9.16\n" if "\n" in evidence else ""),
                     True,
                     id=f"declared-variant-{index}",
@@ -79,17 +76,17 @@ class TestsFlextInfraCodegenRetiredProjections:
                 if not isinstance(retired, str) and retired.path == "mise.version"
                 for index, evidence in enumerate(retired.evidence)
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# Authored release selection.\n0.0.0\n",
                 False,
                 id="authored-without-evidence",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# @flext-generated: upg\n0.0.0\n",
                 False,
                 id="incomplete-owner-proof",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# @flext-generated: upg\n"
                 "# @flext-owner: another/project/tool_bootstrap_recipe.j2\n"
                 "0.0.0\n",
@@ -144,10 +141,8 @@ class TestsFlextInfraCodegenRetiredProjections:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "relative_root", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("relative_root", [False, True])
     def test_python_retirement_preserves_authored_and_foreign_sources(
         infra_git_repo: Path,
         monkeypatch: t.Tests.MonkeyPatch,
@@ -206,20 +201,20 @@ class TestsFlextInfraCodegenRetiredProjections:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("first_line", "expected_retirement"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# Generated by `flext-infra codegen conform` for demo.",
                 True,
                 id="generated-header",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "# Authored update policy.", False, id="authored"
             ),
             *(
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     f"# Authored update policy.\nnote: {marker}",
                     False,
                     id=f"authored-body-cites-{number}",

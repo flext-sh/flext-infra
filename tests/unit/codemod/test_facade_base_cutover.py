@@ -11,8 +11,7 @@ import sys
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import c, m, p, tm, u
 
 if TYPE_CHECKING:
@@ -51,7 +50,7 @@ class TestsFlextInfraFacadeBaseCutover:
             ")\n"
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "base", "rebind"),
         [
             ("from parent_pkg import m", "m", "m = FlextChildModels"),
@@ -75,7 +74,7 @@ class TestsFlextInfraFacadeBaseCutover:
     # Why (suite budget): each case opens Rope workspaces and replans the edits
     # twice; a loaded host measured 2.22 s in the call phase against the 2 s
     # ordinary budget.
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rebound_letter_base_extends_the_declared_class(
         self,
         tmp_path: Path,
@@ -100,7 +99,7 @@ class TestsFlextInfraFacadeBaseCutover:
         replanned = self._edits(tmp_path, {**sources, child: updated}, child)
         tm.that(replanned, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_eager_letter_reads_spell_the_parent_class(self, tmp_path: Path) -> None:
         """Test eager letter reads spell the parent class."""
         child, sources = self._workspace(
@@ -114,7 +113,7 @@ class TestsFlextInfraFacadeBaseCutover:
         tm.that(updated, has=f"    base = {self.PARENT_CLASS}.BaseModel\n")
         tm.that(updated, has="        return m.BaseModel\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_alias_uses_the_binding_before_assignment(
         self,
         tmp_path: Path,
@@ -175,7 +174,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=True, msg=consumer.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_letter_base_of_a_composed_facade_extends_its_own_parent(
         self,
         tmp_path: Path,
@@ -225,7 +224,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         replanned = self._edits(tmp_path, {**sources, child: updated}, child)
         tm.that(replanned, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_letter_base_without_rebind_is_untouched(self, tmp_path: Path) -> None:
         """Test letter base without rebind is untouched."""
         child, sources = self._workspace(
@@ -234,7 +233,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         )
         tm.that(self._edits(tmp_path, sources, child), empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_letter_owner_fails_the_plan(self, tmp_path: Path) -> None:
         """Test undeclared letter owner fails the plan."""
         child, sources = self._workspace(
@@ -245,7 +244,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         )
         tm.fail(self._plan(tmp_path, sources, child), has="is not declared")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_classes_derive_every_published_letter(
         self,
         tmp_path: Path,
@@ -263,10 +262,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             eq={"m": self.PARENT_CLASS},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "consumer", ["workspace", "member"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("consumer", ["workspace", "member"])
     def test_facade_classes_read_a_declared_sibling_without_installation(
         self,
         tmp_path: Path,
@@ -295,7 +292,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             eq={"m": self.PARENT_CLASS},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_composite_facade_cuts_over_every_letter(self, tmp_path: Path) -> None:
         """A facade binding several parent letters cuts over all of them."""
         parent = tmp_path / "parent/src/parent_pkg"
@@ -354,7 +351,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         tm.that(updated, has=f"from parent_pkg import {self.PARENT_CLASS}\n")
         tm.that(updated, has="from second_pkg import SecondDeclaredProtocols\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazy_published_letter_resolves_the_declared_class(
         self,
         tmp_path: Path,
@@ -388,7 +385,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotation_without_value_preserves_the_bound_facade(
         self,
         tmp_path: Path,
@@ -406,8 +403,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("guard_import", "guard"),
         [
             ("from typing import TYPE_CHECKING", "TYPE_CHECKING"),
@@ -442,8 +439,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             eq={"m": self.PARENT_CLASS},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "runtime_binding",
         [
             "from .models import {owner}, m\n",
@@ -476,10 +473,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "after_lazy_map", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("after_lazy_map", [False, True])
     def test_runtime_self_import_still_fails_with_lazy_publication(
         self,
         tmp_path: Path,
@@ -500,8 +495,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.fail(self._plan(tmp_path, sources, child), has="cyclic facade binding")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "last_binding",
         [
             "m = {owner}\n",
@@ -536,7 +531,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.that(updated, has=f"class FlextChildModels({self.OTHER_CLASS}):")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_type_only_publication_without_runtime_owner_fails(
         self,
         tmp_path: Path,
@@ -588,7 +583,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             child: child_source,
         }
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
+    @FlextInfraTestRunner.nodes.fixture(autouse=True)
     def _installed(self, installed_dependency_path: Path) -> None:
         """Expose the import root where the parent package is installed."""
         self.installed = installed_dependency_path

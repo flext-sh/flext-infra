@@ -11,7 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
 
@@ -51,7 +51,7 @@ class TestsFlextInfraDocsGitFloor:
         )
         with (
             self._git_reporting(tmp_path, older),
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 RuntimeError, match=f"Git >= {minimum}"
             ) as caught,
         ):

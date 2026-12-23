@@ -29,19 +29,6 @@ class FlextInfraCodegenConformBootstrap(s[p.Infra.CodegenResult]):
     ] = m.Field(default_factory=m.Infra.CodegenConformState, validate_default=True)
 
     @staticmethod
-    def link_mode(
-        repository: p.Infra.RepositoryRef,
-        toolchain: p.Infra.ToolchainSpec,
-    ) -> str:
-        """Resolve the repository override through one codegen authority.
-
-        Returns:
-            The resulting ``str``.
-
-        """
-        return repository.uv_link_mode or toolchain.uv_link_mode
-
-    @staticmethod
     def _discover_script_verbs(
         repository_root: Path,
         script_dispatch: p.Infra.ScriptDispatchSpec,

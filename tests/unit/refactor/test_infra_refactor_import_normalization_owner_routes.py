@@ -8,24 +8,22 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseImportNormalization
 from tests import tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("import_normalization_runtime")
+@FlextInfraTestRunner.nodes.mark.usefixtures("import_normalization_runtime")
 class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
     """Planned initializers and consumer routes land in one mod candidate."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @classmethod
     def foreign_reexport_checkout(cls, tmp_path: Path) -> tuple[Path, Path]:
         """Prepare the consumer and its actual installed supplier.
@@ -58,7 +56,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         return project, consumer
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_foreign_reexport_moves_to_its_declaring_distribution(
         foreign_reexport_checkout: tuple[Path, Path],
     ) -> None:
@@ -77,7 +75,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(u.Tests.generated_init(consumer.parent), lacks="FlextConstants")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unroutable_import_aborts_after_its_siblings_are_repaired(
         foreign_reexport_checkout: tuple[Path, Path],
     ) -> None:
@@ -93,7 +91,7 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             "__all__: list[str] = ['PrivateReader']\n",
             encoding="utf-8",
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="flext_core does not publish"
         ):
             FlextInfraCodemodLoopPhaseImportNormalization.apply_files(

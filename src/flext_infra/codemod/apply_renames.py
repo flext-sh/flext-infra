@@ -12,12 +12,12 @@ from difflib import unified_diff
 from os.path import commonpath
 from pathlib import Path
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import c, m, p, r, u
 from flext_infra.codemod._rename import (
     FlextInfraCodemodRenameSources,
     FlextInfraCodemodRenameSymbols,
 )
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraApplyRenames:
@@ -86,7 +86,7 @@ class FlextInfraApplyRenames:
         cls,
         params: p.Infra.ApplyRenamesInput,
         pairs: Sequence[tuple[str, str]],
-        project: t.Infra.RopeProject,
+        project: p.Infra.RopeProject,
     ) -> set[Path]:
         """Resolve each bound rename destination's declaring resource.
 
@@ -464,25 +464,23 @@ class FlextInfraApplyRenames:
                 )
             return r[bool].ok(value=True)
 
-        publication = (
-            FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                plans,
-                repository_root=publication_root,
-                options=m.Infra.SemanticPublicationOptions(
-                    plan_validator=verify,
-                    projection_roots=tuple(
-                        path
-                        for path in roots
-                        if params.bindings
-                        and u.Infra.layout(path) is not None
-                        and any(
-                            plan.desired_content is not None
-                            and plan.path.is_relative_to(path)
-                            for plan in plans
-                        )
-                    ),
+        publication = FlextInfraTransformersSemantic.publish_semantic_file_plans(
+            plans,
+            repository_root=publication_root,
+            options=m.Infra.SemanticPublicationOptions(
+                plan_validator=verify,
+                projection_roots=tuple(
+                    path
+                    for path in roots
+                    if params.bindings
+                    and u.Infra.layout(path) is not None
+                    and any(
+                        plan.desired_content is not None
+                        and plan.path.is_relative_to(path)
+                        for plan in plans
+                    )
                 ),
-            )
+            ),
         )
         if publication.failure:
             return r[tuple[Sequence[Path], int]].from_failure(publication)

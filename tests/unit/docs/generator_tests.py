@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.docs import (
     FlextInfraDocBuilder,
     FlextInfraDocGenerator,
@@ -19,7 +18,7 @@ from flext_infra.docs import (
 from flext_infra.gates import FlextInfraGatesMarkdownFormat
 from tests import c, m, p, r, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -136,11 +135,11 @@ class TestsFlextInfraDocsGenerator:
         return workspace, package, declared
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "selected_projects", [None, (".",), ("flext-a",)]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "project_name", ["workspace", config.Infra.name]
     )
     def test_workspace_package_api_and_member_docs_share_one_transaction(
@@ -379,7 +378,7 @@ class TestsFlextInfraDocsGenerator:
         tm.that((project / "README.md").read_text(encoding="utf-8"), eq=first_readme)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "planned", [False, True], ids=["published", "planned"]
     )
     def test_public_top_level_modules_own_generated_module_pages(
@@ -581,7 +580,7 @@ class TestsFlextInfraDocsGenerator:
         tm.that(page, lacks="::: flext_a options:")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_directive_builds_with_real_mkdocstrings(
         tmp_path: Path,
     ) -> None:
@@ -826,7 +825,5 @@ class TestsFlextInfraDocsGenerator:
         """Test docs url scheme rejects http."""
         target = f"{c.Infra.DOCS_INSECURE_WEB_SCHEME}://example.invalid"
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="use HTTPS"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="use HTTPS"):
             u.Infra.docs_url_scheme(target)

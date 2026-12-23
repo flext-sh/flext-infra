@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, FlextInfraTestRunner
 from tests import c, t, tm, u
 
 
@@ -64,7 +63,7 @@ class TestsFlextInfraModCheckApplyParity:
         )
         return root, source
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_plans_and_lists_the_module_naming_campaign(
         self,
         tmp_path: Path,
@@ -81,10 +80,8 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, has="1 pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "options", [("--check",), ()]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("options", [("--check",), ()])
     def test_rule_selection_does_not_plan_module_naming(
         self,
         tmp_path: Path,
@@ -103,7 +100,7 @@ class TestsFlextInfraModCheckApplyParity:
         tm.that(console, lacks="pending module rename(s)")
         tm.that(source.read_bytes(), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_reports_a_pending_contract_rewrite_that_apply_publishes(
         self,
         mod_workspace: Path,

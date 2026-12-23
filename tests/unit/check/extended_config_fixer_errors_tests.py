@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.deps import FlextInfraConfigFixer
 from tests import c, tm, u
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraExtendedConfigFixerErrors:
     """Exercise ``FlextInfraConfigFixer`` only through its public surface."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def selected_project(tmp_path: Path) -> Path:
         """Prepare the selected project's real Git checkout.
@@ -35,8 +35,8 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("pyproject", "name"),
         [
             ('[tool]\npyrefly = "string"\n', "string-pyrefly"),
@@ -57,8 +57,8 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         tm.ok(result, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("selected_project")
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("selected_project")
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_returns_verbose_messages_for_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -76,7 +76,7 @@ class TestsFlextInfraExtendedConfigFixerErrors:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_dry_run_preserves_file_while_reporting_fixes(
         tmp_path: Path,
         selected_project: Path,

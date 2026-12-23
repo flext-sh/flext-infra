@@ -10,8 +10,7 @@ import pstats
 from math import isfinite
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.validate import FlextInfraCProfileReport, FlextInfraPytestRunner
 from tests import c, m, tm, u
 
@@ -20,7 +19,7 @@ class TestsFlextInfraPytestProfileSuite:
     """Exercise collection and complete-suite profile evidence."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("complete", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("complete", [False, True])
     def test_collection_profile_preserves_pytest_arguments(
         cached_runner_project: Path,
         *,
@@ -151,10 +150,8 @@ class TestsFlextInfraPytestProfileSuite:
         tm.that(report.execute().failure, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile_collection", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile_collection", [False, True])
     def test_complete_suite_persists_cache_and_zero_diagnostic_evidence(
         cached_runner_project: Path,
         *,

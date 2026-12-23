@@ -21,7 +21,7 @@ from flext_infra._utilities._rope import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from flext_infra import p, t
+    from flext_infra import p
 
 
 class FlextInfraUtilitiesRopeAnalysisIntrospection:
@@ -38,8 +38,8 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
     @staticmethod
     def resolve_class_nested_classes(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         class_name: str,
     ) -> Sequence[str]:
         """Return names of nested classes within a given class.
@@ -56,8 +56,8 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
     @staticmethod
     def _nested_class_names(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         class_name: str,
     ) -> Sequence[str]:
         """Return nested class names from a resolved Rope class object.
@@ -82,8 +82,8 @@ class FlextInfraUtilitiesRopeAnalysisIntrospection:
 
     @staticmethod
     def resolve_module_symbols(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Sequence[p.Infra.SymbolInfo]:
         """Return top-level symbols defined in one module through Rope metadata.
 

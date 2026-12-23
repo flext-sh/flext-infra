@@ -9,19 +9,18 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.codemod import FlextInfraModTextGateEngine
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModTextGateEngine:
     """Exercise the declarative sed-by-list engine through its public scan."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_rule_ignores_unrelated_invalid_catalogue_entry(
         mod_workspace: Path,
     ) -> None:
@@ -68,7 +67,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(verified.findings, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unsupported_declared_input_is_red_and_preserves_original_sources(
         mod_workspace: Path,
     ) -> None:
@@ -105,7 +104,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.fail(FlextInfraModTextGateEngine.source_paths(mod_workspace))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_yaml_method_replacement_preserves_public_class_behavior(
         mod_workspace: Path,
     ) -> None:
@@ -167,7 +166,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(target.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_project_catalog_preserves_the_unpublished_member_plan(
         tmp_path: Path,
     ) -> None:
@@ -196,7 +195,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(catalogue.read_bytes(), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_target_keeps_its_first_cause_and_unpublished_valid_effects(
         mod_workspace: Path,
     ) -> None:
@@ -217,24 +216,22 @@ class TestsFlextInfraModTextGateEngine:
                 "    replace: 'after'\n",
             )
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             FlextInfraModTextGateEngine.scan(mod_workspace, fix=False)
         tm.that(valid.read_text(encoding="utf-8"), eq='value = "before"\n')
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as raised:
+        with FlextInfraTestRunner.nodes.raises(SyntaxError) as raised:
             infra.mod_text(
                 m.Infra.ModTextCommand(repository_root=mod_workspace, apply=True)
             )
         tm.that(raised.value.filename, eq=str(invalid))
         tm.that(invalid.read_text(encoding="utf-8"), eq=malformed)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             FlextInfraModTextGateEngine.plan(mod_workspace)
         tm.that(valid.read_text(encoding="utf-8"), eq='value = "before"\n')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "change", ["remove", "change", "add"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("change", ["remove", "change", "add"])
     def test_foreign_source_changes_do_not_veto_owned_publication(
         mod_workspace: Path, change: str
     ) -> None:
@@ -295,7 +292,7 @@ class TestsFlextInfraModTextGateEngine:
             tm.that(added.read_text(encoding="utf-8"), eq='value = "independent"\n')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_consumer_inherits_provider_and_composes_local_rules(
         mod_workspace: Path,
     ) -> None:
@@ -331,7 +328,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(fixed_point.actionable, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_distribution_selects_rules_before_required_markdown_inventory(
         mod_workspace: Path,
     ) -> None:
@@ -374,7 +371,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.fail(selected, has="text Markdown include has no source")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_mod_text_reselects_rules_after_project_identity_changes(
         mod_workspace: Path,
     ) -> None:
@@ -414,7 +411,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.fail(infra.mod_text(request), has="text Markdown include has no source")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_markdown_rule_replays_and_reaches_fixed_point(
         mod_workspace: Path,
     ) -> None:
@@ -441,7 +438,7 @@ class TestsFlextInfraModTextGateEngine:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_staged_python_view_still_plans_physical_markdown(
         mod_workspace: Path,
     ) -> None:
@@ -470,7 +467,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(guide.read_text(encoding="utf-8"), eq="Old guidance.\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_markdown_symlink_fails_before_publication(
         mod_workspace: Path,
     ) -> None:
@@ -498,7 +495,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(source.read_text(encoding="utf-8"), eq="Old guidance.\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_capture_guard_rejects_wrong_keyword_before_publication(
         mod_workspace: Path,
     ) -> None:
@@ -518,7 +515,7 @@ class TestsFlextInfraModTextGateEngine:
         )
         before = source.read_bytes()
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="capture keyword expected"
         ):
             FlextInfraModTextGateEngine.scan(mod_workspace, fix=True)
@@ -526,7 +523,7 @@ class TestsFlextInfraModTextGateEngine:
         tm.that(source.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_capture_guard_accepts_declared_keyword_and_fixed_point(
         mod_workspace: Path,
     ) -> None:
@@ -553,7 +550,7 @@ class TestsFlextInfraModTextGateEngine:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_capture_guard_requires_a_declared_named_group(
         mod_workspace: Path,
     ) -> None:

@@ -268,7 +268,7 @@ class FlextInfraUtilitiesImportLawNormalization(
     @classmethod
     def _import_law_import_resources(
         cls, project: p.Infra.RopeProject, paths: Sequence[Path]
-    ) -> tuple[t.Infra.RopeFile, ...]:
+    ) -> tuple[p.Infra.RopeFile, ...]:
         """Elect only owned sources through their candidate native resources.
 
         Args:
@@ -282,7 +282,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             ValueError: If a declared source is absent from its candidate view.
 
         """
-        resources: list[t.Infra.RopeFile] = []
+        resources: list[p.Infra.RopeFile] = []
         for path in paths:
             resource = FlextInfraUtilitiesRopeCore.resolve_resource_from_path(
                 project, path
@@ -341,7 +341,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                 runtime_diagnostics=runtime_diagnostics,
             )
             if normalized.failure:
-                return result_type.from_failure(normalized)
+                # A refused source stays a violation; it never stops the others.
+                cls._import_violations |= {(path, f"{path}: {normalized.error}")}
+                continue
             if normalized.value == source:
                 continue
             normalized_source = normalized.value
@@ -587,7 +589,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             else cache(
                 partial(
                     cls._import_law_published_route,
-                    (project_root, namespace),
+                    (project_root, module),
                     sources,
                     project,
                 )
@@ -687,8 +689,8 @@ class FlextInfraUtilitiesImportLawNormalization(
         """Authenticate the candidate against its native module and clean it.
 
         Returns:
-            The candidate text with its own-package imports unaliased, every
-            published name bound through its lazy package and its
+            The candidate text with every published name bound through its
+            lazy package, its own-package imports unaliased and its
             TYPE_CHECKING scaffold stripped, or the typed authentication
             failure.
 
@@ -699,12 +701,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             return r[str].fail(
                 f"Import normalization source differs from its candidate: {file_path}",
             )
-        unaliased = FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
-            native, package=namespace
-        )
-        if unaliased.failure:
-            return unaliased
-        current = unaliased.value
+        current = source
         if route is not None:
             current, violations = (
                 FlextInfraUtilitiesRopeModulePatch.bind_published_names(
@@ -715,7 +712,14 @@ class FlextInfraUtilitiesImportLawNormalization(
                 (file_path, f"{file_path}:{line}: {reason}")
                 for line, reason in violations
             }
-        return cls._clean_typing_scaffold(project, file_path, current)
+        # A package object's alias disappears with its last routed read; only
+        # what is still aliased afterwards needs the native rename.
+        unaliased = FlextInfraUtilitiesRopeModulePatch.unalias_own_package_imports(
+            native, package=namespace, source=current
+        )
+        if unaliased.failure:
+            return unaliased
+        return cls._clean_typing_scaffold(project, file_path, unaliased.value)
 
     @classmethod
     def _import_law_published_route(
@@ -728,17 +732,19 @@ class FlextInfraUtilitiesImportLawNormalization(
     ) -> tuple[str, str] | None:
         """Elect the lazy package and name that publish ``owner.name``.
 
-        An own name enters through the package that publishes it. Another
-        distribution is entered only through its root: by the same name, or by
-        the root facade whose MRO composes the class.
+        An own name enters through the package that publishes it, while that
+        package is open to the reader. Behind a closed one, and in another
+        distribution, the nearest open package publishes it: by the same name,
+        by the family letter whose namespace composes the class, or by the
+        facade whose MRO composes it.
 
         Returns:
-            The package and the published name, an empty name when another
-            distribution's root publishes no route, or ``None`` when ``owner``
-            belongs to no lazy package.
+            The package and the published name, an empty name when the open
+            package publishes no route, or ``None`` when ``owner`` belongs to
+            no lazy package.
 
         """
-        project_root, namespace = location
+        project_root, module = location
         exports = partial(
             cls.import_lazy_exports,
             project_root,
@@ -746,7 +752,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             source_project=project,
         )
         root = owner.partition(".")[0]
-        if root == namespace.partition(".")[0]:
+        if cls.import_package_dir(project_root, root, source_project=project):
             surface = exports(owner)
             if surface is not None:
                 published, package = name in surface, owner
@@ -754,16 +760,22 @@ class FlextInfraUtilitiesImportLawNormalization(
                 package = owner.rpartition(".")[0]
                 surface = (exports(package) if package else None) or {}
                 published = surface.get(name) == owner
-            return (package, name) if published else None
-        surface = exports(root)
-        if not surface:
-            return None
-        if owner == root:
-            return (root, name) if name in surface else None
+            if not published:
+                return None
+            root = package
+            while not cls.import_package_open(module, root):
+                root = root.rpartition(".")[0]
+            if root == package:
+                return (package, name)
+            surface = exports(root) or {}
+        else:
+            surface = exports(root) or {}
+            if not surface or owner == root:
+                return (root, name) if name in surface else None
 
-        def resolve(module: str, attribute: str) -> p.Infra.RopePyName | None:
+        def resolve(declaring: str, attribute: str) -> p.Infra.RopePyName | None:
             return cls.resolve_declared_binding(
-                project, (module, attribute), project_root, sources or {}
+                project, (declaring, attribute), project_root, sources or {}
             )
 
         wanted = resolve(owner, name)
@@ -772,6 +784,14 @@ class FlextInfraUtilitiesImportLawNormalization(
             return None
         if name in surface and runtime.same_name(wanted, resolve(root, name)):
             return (root, name)
+        if spaces := cls._import_law_family_namespace(
+            {
+                letter: resolve(root, letter)
+                for letter in c.Infra.ALIAS_NAMES.intersection(surface)
+            },
+            wanted.get_object(),
+        ):
+            return (root, spaces)
         composers = {
             export: facade
             for export in surface
@@ -791,6 +811,28 @@ class FlextInfraUtilitiesImportLawNormalization(
                 "",
             ),
         )
+
+    @staticmethod
+    def _import_law_family_namespace(
+        letters: Mapping[str, p.Infra.RopePyName | None], wanted: p.Infra.RopePyObject
+    ) -> str:
+        """Name the facade namespace whose MRO composes one family class.
+
+        Returns:
+            The route through the family letter (``c.Infra``), or an empty text
+            unless exactly one namespace composes the class.
+
+        """
+        spaces = [
+            f"{letter}.{name}"
+            for letter, binding in letters.items()
+            if binding is not None
+            and isinstance(facade := binding.get_object(), p.Infra.RopeSourceClass)
+            for name, member in facade.get_attributes().items()
+            if isinstance(space := member.get_object(), p.Infra.RopeSourceClass)
+            and wanted in space.get_mro()
+        ]
+        return spaces[0] if len(spaces) == 1 else ""
 
     @staticmethod
     def _clean_typing_scaffold(

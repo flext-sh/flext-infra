@@ -26,9 +26,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesPrivateImportFacades,
 )
-from flext_infra._utilities._promoted.workspace import (
-    FlextInfraUtilitiesPromotedWorkspace,
-)
+from flext_infra._utilities._promoted import FlextInfraUtilitiesPromotedWorkspace
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -1830,7 +1828,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         cutover: p.Infra.FacadeNamespaceCutover,
         site: p.Infra.FacadeNamespaceSite,
         child: ast.ClassDef,
-        destination: t.Infra.RopePyObject,
+        destination: p.Infra.RopePyObject,
     ) -> Path:
         """Resolve one child's inherited declaration-owner destination.
 
@@ -1956,7 +1954,7 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
     def _collect_namespace_occurrence_rewrites(
         cls,
         cutover: p.Infra.FacadeNamespaceCutover,
-        binding: t.Infra.RopePyName,
+        binding: p.Infra.RopePyName,
         child_name: str,
         namespace_name: str,
     ) -> tuple[tuple[Path, p.Infra.SourceRewrite], ...]:

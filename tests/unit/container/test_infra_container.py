@@ -17,7 +17,7 @@ from pathlib import Path
 
 from flext_core import FlextContainer
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
 
@@ -47,7 +47,7 @@ class TestsFlextInfraContainerInfraContainer:
         tm.that(tm.ok(bumped), eq="1.2.4")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_json_io_round_trip(tmp_path: Path) -> None:
         """json_write/json_read preserve a typed payload through the file."""
         target = tmp_path / "payload.json"

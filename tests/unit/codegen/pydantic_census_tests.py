@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, tm, u
 
@@ -24,7 +24,7 @@ class TestsFlextInfraPydanticCensus:
     """Validate the Pydantic census rows through the public owners."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_classifies_models_enums_and_full_domain_literals(
         tmp_path: Path,
     ) -> None:
@@ -59,7 +59,7 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.parity, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_reports_every_model_rebuild_call(
         tmp_path: Path,
     ) -> None:
@@ -86,7 +86,7 @@ class TestsFlextInfraPydanticCensus:
         tm.that(census.rebuilds[0].file_path, eq=path)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_census_classifies_described_and_bare_fields(
         tmp_path: Path,
     ) -> None:

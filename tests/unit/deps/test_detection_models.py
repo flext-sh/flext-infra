@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.deps import FlextInfraDependencyDetectionService
 from tests import m, t, tm
 
@@ -63,5 +63,5 @@ class TestsFlextInfraModelsDepsDetection:
     @staticmethod
     def test_unsupported_type(tmp_path: Path) -> None:
         """Verify unsupported type."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError):
             _ = t.Infra.INFRA_MAPPING_ADAPTER.validate_python(str(tmp_path))

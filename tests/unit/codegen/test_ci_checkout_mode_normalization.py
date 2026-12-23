@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, tm, u
 
 
@@ -15,7 +14,7 @@ class TestsFlextInfraCiCheckoutModeNormalization:
     """Runner umask 002 checks out 0664; canonical Mise artifacts demand 0o644."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_job_normalizes_checkout_modes_before_gates() -> None:
         """Test ci job normalizes checkout modes before gates."""
         spec = u.Tests.Ci.workflow_spec(

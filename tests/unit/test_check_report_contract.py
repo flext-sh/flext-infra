@@ -14,14 +14,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli, config
+from flext_infra import FlextInfraCli, FlextInfraTestRunner, config
 from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, t, tm, u
 
 # Real check-report work dominates this module; measured 2.264 s at load5 55
 # against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,7 +82,7 @@ class TestsFlextInfraCheckReportContract:
         ])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sarif_report_validates_its_own_emitted_json() -> None:
         """Test sarif report validates its own emitted json."""
         report = m.Infra.SarifReport.model_validate({
@@ -132,9 +131,7 @@ class TestsFlextInfraCheckReportContract:
         tm.that(emitted, has='"$schema":')
         tm.that(m.Infra.SarifReport.model_validate_json(emitted), eq=report)
         finding = report.runs[0].results[0]
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            m.ValidationError, match="locations"
-        ):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="locations"):
             m.Infra.SarifResult.model_validate({
                 "rule_id": finding.rule_id,
                 "level": finding.level,
@@ -143,7 +140,7 @@ class TestsFlextInfraCheckReportContract:
             })
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_check_preserves_native_diagnostic_levels_and_failure(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -236,7 +233,7 @@ class TestsFlextInfraCheckReportContract:
             eq=report,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_without_apply_leaves_sources_and_reports_findings(
         self,
         tmp_path: Path,
@@ -283,7 +280,7 @@ class TestsFlextInfraCheckReportContract:
             empty=False,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_with_apply_is_the_mutating_fix_path(self, tmp_path: Path) -> None:
         """Test check with apply is the mutating fix path."""
         project = self._project(tmp_path)
@@ -294,8 +291,8 @@ class TestsFlextInfraCheckReportContract:
         tm.that(self._sources(project), ne=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid",
         ["", "../outside.py", "/outside.py", "./file.py", "a/../file.py", "missing.py"],
     )
@@ -318,10 +315,8 @@ class TestsFlextInfraCheckReportContract:
         tm.fail(reports.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "parent_link", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("parent_link", [False, True])
     def test_file_selection_refuses_symlink_ambiguity(
         tmp_path: Path,
         *,
@@ -352,8 +347,8 @@ class TestsFlextInfraCheckReportContract:
         tm.fail(reports.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("broken", [False, True])
     def test_public_file_check_uses_literal_scope_and_native_verdict(
         tmp_path: Path,
         *,
@@ -382,8 +377,8 @@ class TestsFlextInfraCheckReportContract:
         tm.that((selected.read_bytes(), sibling.read_bytes()), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate", [None, "unregistered-fixture-gate"]
     )
     def test_missing_or_unknown_file_gate_selection_is_not_acceptance(
@@ -406,7 +401,7 @@ class TestsFlextInfraCheckReportContract:
         )
         tm.fail(reports.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_selection_uses_declared_member_context(
         self,
         tmp_path: Path,
@@ -452,8 +447,8 @@ class TestsFlextInfraCheckReportContract:
         tm.that(selected.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mode",
         [
             ("--apply",),

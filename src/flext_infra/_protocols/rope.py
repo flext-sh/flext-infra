@@ -766,7 +766,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
             """Open Rope project scoped to the analysis roots."""
             ...
 
@@ -858,7 +858,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject:
             """Rope snapshot project resolving every consumer."""
             ...
 
@@ -873,7 +873,7 @@ class FlextInfraProtocolsRope:
             ...
 
         @property
-        def wrapper(self) -> t.Infra.RopePyName:
+        def wrapper(self) -> FlextInfraProtocolsRopeRuntime.RopePyName:
             """Rope identity of the flattened namespace wrapper."""
             ...
 
@@ -924,7 +924,7 @@ class FlextInfraProtocolsRope:
         """Structural data contract projected from the owning model."""
 
         @property
-        def resource(self) -> t.Infra.RopeResource:
+        def resource(self) -> FlextInfraProtocolsRopeRuntime.RopeResource:
             """Rope resource of the scanned module."""
             ...
 
@@ -1060,13 +1060,13 @@ class FlextInfraProtocolsRope:
     class RopeInventoryRecordInput(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        rope_project: t.Infra.RopeProject
-        resource: t.Infra.RopeResource
+        rope_project: FlextInfraProtocolsRopeRuntime.RopeProject
+        resource: FlextInfraProtocolsRopeRuntime.RopeResource
         source: str
         parameter_lines: Mapping[tuple[int, str], int]
         constant_bindings: frozenset[tuple[int, str]]
         name: str
-        pyname: t.Infra.RopePyName
+        pyname: FlextInfraProtocolsRopeRuntime.RopePyName
         module_name: str
         project_name: str
 

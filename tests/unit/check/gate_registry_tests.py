@@ -12,8 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.check import FlextInfraGateRegistry
 from flext_infra.gates import FlextInfraGatesDuplication
 from tests import c, tm
@@ -23,7 +22,7 @@ class TestsFlextInfraGateRegistry:
     """Tests for ``FlextInfraGateRegistry``."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_allowed_gate_resolves_in_registry() -> None:
         """Test every allowed gate resolves in registry."""
         registry = FlextInfraGateRegistry.default()
@@ -33,13 +32,13 @@ class TestsFlextInfraGateRegistry:
             tm.ok(gate_cls is not None and gate_cls.gate_id == gate_id)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_check_vocabulary_is_the_whole_registry() -> None:
         """Every registered gate checks read-only, the formatters included."""
         tm.that(frozenset(c.Infra.CANONICAL_GATE_IDS), eq=c.Infra.ALLOWED_GATES)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_default_and_fixable_are_subsets_of_check_vocabulary() -> None:
         """Default, CI, commit and fixable gates stay in the check vocabulary."""
         make = config.Infra.codegen.make
@@ -54,7 +53,7 @@ class TestsFlextInfraGateRegistry:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fixable_gate_vocabulary_matches_the_registry() -> None:
         """The Make fixable-gate vocabulary equals the gates that declare can_fix.
 
@@ -95,7 +94,7 @@ class TestsFlextInfraGateRegistry:
         tm.ok(c.Infra.FORMAT in c.Infra.CANONICAL_GATE_IDS)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_sequential_budget_sums_every_gate() -> None:
         """A complete check sums its gates while a concurrent route keeps the max."""
         gates = config.Infra.codegen.make.check_gates_default
@@ -112,7 +111,7 @@ class TestsFlextInfraGateRegistry:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_registry_exposes_the_canonical_gate() -> None:
         """Test registry exposes the canonical gate."""
         gate = FlextInfraGateRegistry.default().create("duplication", Path.cwd())

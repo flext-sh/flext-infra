@@ -9,17 +9,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, s, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraServiceBaseAlias:
     """Tests for ``FlextInfraServiceBaseAlias``."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("value", "expected"),
         [
             (None, None),
@@ -70,7 +70,7 @@ class TestsFlextInfraServiceBaseAlias:
         tm.that(u.Infra.resolve_repository_root_or_cwd(), eq=service.root)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "value",
         [None, "", "   ", " result/../reports ", Path("reports")],
     )
@@ -98,9 +98,9 @@ class TestsFlextInfraServiceBaseAlias:
             tm.that(service.output_dir, eq=supplied.resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("check", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("check", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
     def test_command_write_mode_is_request_local(
         *,
         apply: bool,

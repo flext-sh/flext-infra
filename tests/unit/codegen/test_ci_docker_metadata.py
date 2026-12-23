@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, m, tm, u
 
 
@@ -43,10 +42,10 @@ class TestsFlextInfraCiDockerMetadata:
         return rendered
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "distro", ["ubuntu", "debian", "fedora", "alpine", "arch"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_metadata_binding_preserves_checkout_inputs(distro: str) -> None:
         """Bare-only hydration preserves ordinary checkout/index semantics."""
         root = TestsFlextInfraCiDockerMetadata._root
@@ -68,8 +67,8 @@ class TestsFlextInfraCiDockerMetadata:
         tm.ok(u.Cli.atomic_write_text_file(artifact / f"{distro}.Dockerfile", rendered))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "distro", ["ubuntu", "debian", "fedora", "alpine", "arch"]
     )
     def test_container_user_is_declared_once_and_home_derives_from_it(

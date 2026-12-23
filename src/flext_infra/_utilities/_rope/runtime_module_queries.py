@@ -25,8 +25,8 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
 
     @staticmethod
     def definition_location(
-        binding: t.Infra.RopePyName,
-    ) -> tuple[t.Infra.RopeParsedModule | None, int | None]:
+        binding: p.Infra.RopePyName,
+    ) -> tuple[p.Infra.RopeParsedModule | None, int | None]:
         """Read native definition metadata, including annotation-only bindings.
 
         Returns:
@@ -171,7 +171,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         filter_lists: tuple[Sequence[str], Sequence[str]],
         fscommands: p.Infra.RopeProjectFiles | None = None,
         extension_modules: Sequence[str] | None = None,
-    ) -> t.Infra.RopeProject:
+    ) -> p.Infra.RopeProject:
         """Create one Rope project.
 
         ``extension_modules`` declares the compiled modules directly; when
@@ -184,7 +184,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         default, with FLEXT retaining publication ownership.
 
         Returns:
-            The resulting ``t.Infra.RopeProject``.
+            The resulting ``p.Infra.RopeProject``.
 
         Raises:
             TypeError: If Rope project does not satisfy its project contract.
@@ -280,7 +280,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         module_name: str,
         level: int,
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeFromImport:
+    ) -> p.Infra.RopeFromImport:
         """Build the native relative or absolute from-import record.
 
         Returns:
@@ -304,7 +304,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def normal_import(
         cls,
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeNormalImport:
+    ) -> p.Infra.RopeNormalImport:
         """Build Rope's native plain ``import`` record.
 
         Returns:
@@ -352,7 +352,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def native_class(
         cls,
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Wrap an observed native class without requiring a module export.
 
         Returns:
@@ -384,7 +384,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     def native_class_primary_base(
         cls,
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Resolve the native type descriptor, not an inherited class member.
 
         Returns:
@@ -401,11 +401,11 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return cls.native_class(base)
 
     @classmethod
-    def parse_rope_module(cls, source: str, *, filename: str) -> t.Infra.RopeAstNode:
+    def parse_rope_module(cls, source: str, *, filename: str) -> p.Infra.RopeAstNode:
         """Parse one source snapshot through Rope's canonical syntax boundary.
 
         Returns:
-            The resulting ``t.Infra.RopeAstNode``.
+            The resulting ``p.Infra.RopeAstNode``.
 
         Raises:
             TypeError: If rope parser returned an invalid module node.
@@ -512,13 +512,13 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
     @classmethod
     def runtime_find_occurrences(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int,
         *,
-        resources: Sequence[t.Infra.RopeResource] | None,
+        resources: Sequence[p.Infra.RopeResource] | None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> Sequence[t.Infra.RopeLocation]:
+    ) -> Sequence[p.Infra.RopeLocation]:
         policy = options or m.Infra.RopeOccurrenceOptions()
         finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
         raw_locations = finder(
@@ -532,7 +532,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         if not isinstance(raw_locations, p.Infra.RopeRuntimeSequence):
             msg = "rope find_occurrences returned non-sequence locations"
             raise TypeError(msg)
-        locations: MutableSequence[t.Infra.RopeLocation] = []
+        locations: MutableSequence[p.Infra.RopeLocation] = []
         for location in raw_locations:
             if not isinstance(location, p.Infra.RopeLocation):
                 msg = "rope find_occurrences returned an invalid location"

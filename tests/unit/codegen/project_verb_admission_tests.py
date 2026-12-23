@@ -12,11 +12,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenProjectVerbAdmission:
@@ -63,7 +62,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         return root
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_canonical_verb_override_merges_over_library_overrides(
         tmp_path: Path,
     ) -> None:
@@ -78,7 +77,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.that(limits.max_processes, eq=library.max_processes)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_verb_override_renders_its_admission_block(
         tmp_path: Path,
     ) -> None:
@@ -106,7 +105,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_verb_override_fails_loud(tmp_path: Path) -> None:
         """An override naming no canonical or project verb is refused."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
@@ -118,7 +117,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workers_beyond_the_law_fail_loud(tmp_path: Path) -> None:
         """No verb override may size more workers than the execution budget."""
         root = TestsFlextInfraCodegenProjectVerbAdmission._declare(
@@ -133,7 +132,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.fail(u.Infra.load_codegen_inputs(root), has="max_processes")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tracked_project_layer_cannot_declare_the_load_gate(
         tmp_path: Path,
     ) -> None:
@@ -162,8 +161,8 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("gate", "published", "exported"),
         [
             (True, True, True),
@@ -203,8 +202,8 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.that(declared in process.stdout, eq=exported)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "verb", [c.Infra.VERB_CHECK, c.Infra.VERB_CHECK_FULL]
     )
     def test_ci_check_custom_handler_requires_native_wrapper(
@@ -238,7 +237,7 @@ class TestsFlextInfraCodegenProjectVerbAdmission:
         tm.that(process.stdout, lacks="CUSTOM_REPLACEMENT_RAN")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_setup_custom_handler_is_refused_as_never_dispatched(
         tmp_path: Path,
     ) -> None:

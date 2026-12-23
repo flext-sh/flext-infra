@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +42,7 @@ class TestsFlextInfraRuntimeIntegrityLockFreshness:
         tm.that(execution.requested_components, has=c.Infra.LOCK_FRESHNESS)
         return execution.components[c.Infra.LOCK_FRESHNESS]
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-freshness-native"], indirect=True
     )
     def test_a_fresh_lock_passes(
@@ -52,7 +52,7 @@ class TestsFlextInfraRuntimeIntegrityLockFreshness:
         _, project = provisioned_infra_checkout
         tm.ok(self._lock_freshness(project).result.passed)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-freshness-manifest"], indirect=True
     )
     def test_a_manifest_changed_without_relock_fails(

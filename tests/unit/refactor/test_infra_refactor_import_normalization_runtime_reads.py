@@ -8,11 +8,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, r, tm, u
-from tests.unit.refactor.import_normalization_support import (
-    TestsFlextInfraRefactorImportNormalizationSupport,
-)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,14 +19,14 @@ if TYPE_CHECKING:
 # Why (suite budget): every case materializes a real Git project and runs the
 # Rope-backed import law over it; CI measured 3.17 s for one case against the
 # 2 s ordinary budget (PR #3108).
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
     """Deferred annotations, lazy bounds and bootstrap typing are not edges."""
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_plan_reads_only_the_captured_source_population(
         cls,
         tmp_path: Path,
@@ -104,7 +102,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         return project, directory / "declaration.py", source
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_protocol_attribute_annotation_is_deferred(
         cls, tmp_path: Path
     ) -> None:
@@ -125,7 +123,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotation_only_fragment_routes_its_dependent_facade(
         cls, tmp_path: Path
     ) -> None:
@@ -168,7 +166,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_type_parameter_bound_is_lazy(cls, tmp_path: Path) -> None:
         """PEP 695 bounds are evaluated lazily, so they read nothing at runtime."""
         project, module, source = cls._family_module(
@@ -187,7 +185,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_function_local_annotation_is_never_evaluated(cls, tmp_path: Path) -> None:
         """A variable annotation inside a function body is never a runtime read."""
         project, module, source = cls._family_module(
@@ -207,7 +205,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_reads_follow_the_current_candidate(cls, tmp_path: Path) -> None:
         """A deferred use must not hide a later runtime use of the same binding."""
         project, module, source = cls._family_module(
@@ -239,7 +237,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_read_of_reverse_letter_still_fails(cls, tmp_path: Path) -> None:
         """A real runtime read of a reverse letter keeps failing loud."""
         project, module, source = cls._family_module(
@@ -255,7 +253,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_type_checking_else_branch_is_a_runtime_read(cls, tmp_path: Path) -> None:
         """The ``else`` of a ``TYPE_CHECKING`` guard runs at import time."""
         project, module, source = cls._family_module(
@@ -275,7 +273,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazy_loader_typing_import_is_outside_its_boundary(
         cls, tmp_path: Path
     ) -> None:
@@ -299,7 +297,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_layer_zero_helper_with_foundation_imports_is_admitted(
         cls, tmp_path: Path
     ) -> None:
@@ -329,7 +327,7 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
         tm.that(normalized, lacks="from demo_pkg import")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_tests_fail_is_the_result_matcher(cls) -> None:
         """``u.Tests.fail`` validates a failed result; pytest's outcome never wins."""
         tm.that(tm.fail(r[int].fail("boom"), has="boom"), eq="boom")

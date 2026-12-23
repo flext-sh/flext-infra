@@ -1,8 +1,8 @@
-"""Whole-project import laws: runtime cycles and service isolation.
+"""The one import-law verdict: cycles, forbidden forms and service isolation.
 
-Both are verdicts over the whole project, so mod and check block on the same
-facts: every module of a runtime import cycle, and every service or test that
-imports outside the isolation its project declares.
+Mod, check and the edit gate block on the same facts: every module of a runtime
+import cycle, every import outside the canonical lazy form, and every service or
+test that imports outside the isolation its project declares.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import ast
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from flext_infra import c, config, m, p
@@ -22,22 +22,35 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProjectDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
-from flext_infra._utilities._codemod import FlextInfraUtilitiesCodemodProject
+from flext_infra._utilities._codemod import (
+    FlextInfraUtilitiesCodemodImportFormRules,
+    FlextInfraUtilitiesCodemodProject,
+)
 
 
-class FlextInfraUtilitiesCodemodImportLawRules:
-    """Report runtime import cycles and coupled services."""
+class FlextInfraUtilitiesCodemodImportLawRules(
+    FlextInfraUtilitiesCodemodImportFormRules
+):
+    """Report import cycles, forbidden imports and coupled services."""
 
     @classmethod
-    def codemod_import_law_issues(cls, root: Path) -> tuple[p.Infra.Issue, ...]:
-        """Report every whole-project import-law verdict.
+    def codemod_import_law_issues(
+        cls, root: Path, files: Sequence[Path] = ()
+    ) -> tuple[p.Infra.Issue, ...]:
+        """Report the import-law verdict of a repository or of some sources.
+
+        A cycle spans modules, so only the whole repository is judged for it;
+        the form of an import is decided by the module that writes it.
 
         Returns:
-            The import cycles followed by the service isolation findings.
+            The import cycles, the forbidden imports and the coupled services.
 
         """
+        if files:
+            return cls.codemod_import_form_issues(root, files)
         return (
             *cls.codemod_import_cycle_issues(root),
+            *cls.codemod_import_form_issues(root),
             *cls.codemod_service_isolation_issues(root),
         )
 

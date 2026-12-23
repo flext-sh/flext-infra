@@ -10,7 +10,7 @@ from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
 from flext_infra import FlextInfraProjectSelectionServiceBase, c, m, p, u
-from flext_infra.codegen import FlextInfraCodegenLazyInit
+from flext_infra.codegen import FlextInfraCodegenLazyInit, FlextInfraTouchedSources
 
 
 class FlextInfraRefactorCensusRemoval(
@@ -144,7 +144,7 @@ class FlextInfraRefactorCensusRemoval(
                 )
         if not touched_paths:
             return False
-        u.Infra.normalize_touched_files(touched_paths, self.root)
+        FlextInfraTouchedSources.normalize(touched_paths, self.root).unwrap()
         FlextInfraCodegenLazyInit(repository_root=self.root).plan_files().unwrap()
         rope.reload()
         return True

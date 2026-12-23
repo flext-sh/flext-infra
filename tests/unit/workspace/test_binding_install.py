@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from textwrap import dedent
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
 
@@ -18,9 +18,9 @@ class TestsFlextInfraBindingInstall:
     """Exercise the generator checkout against the provisioned public SDK."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "origin_case", ["compiler", "nested", "valid"]
     )
     def test_checkout_generator_consumes_the_provisioned_public_sdk(

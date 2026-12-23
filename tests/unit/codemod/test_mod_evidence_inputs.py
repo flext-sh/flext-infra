@@ -8,22 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModEvidenceInputs:
     """Validate public evidence round-trips without duplicated input bodies."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "newline", ["\n", "\r\n", "\r"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("declarations", "expected_lines"),
         [
             (
@@ -123,7 +120,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_import_inventory_keeps_repeated_native_declarations(
         mod_workspace: Path,
     ) -> None:
@@ -141,7 +138,7 @@ class TestsFlextInfraModEvidenceInputs:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_same_spelling_imports_keep_each_project_owner(tmp_path: Path) -> None:
         """Each project's same-spelling import resolves to its own real owner."""
         for name in ("left", "right"):

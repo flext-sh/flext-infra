@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
 
@@ -17,10 +17,8 @@ class TestsFlextInfraMiseAcquisitionFailure:
     """A broken existing executable never selects installation as recovery."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", list(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_existing_mise_failure_stops_before_provisioning(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,

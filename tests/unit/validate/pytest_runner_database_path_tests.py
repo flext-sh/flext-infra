@@ -8,19 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestRunnerDatabase:
     """Testmon keeps its native database file at the checkout root."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "mode",
         [
             c.Infra.PytestExecutionMode.GLOBAL_INCREMENTAL,
@@ -75,7 +74,7 @@ class TestsFlextInfraPytestRunnerDatabase:
         tm.that(from_make.testmon_db, eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_testmon_uses_checkout_database_with_nested_pytest_root(
         cached_runner_project: Path,
         monkeypatch: t.Tests.MonkeyPatch,

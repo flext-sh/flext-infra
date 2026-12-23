@@ -11,8 +11,7 @@ from pathlib import Path
 
 from flext_cli import FlextCliSettings
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import FlextInfraBindingService, c, m, p, tm, u
 
 
@@ -20,7 +19,7 @@ class TestsFlextInfraSuiteRuntimeContract:
     """A body that requests no suite fixture still observes their effects."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unrequested_suite_fixtures_reach_the_body(tmp_path: Path) -> None:
         """Cache home is pytest-owned, CI is cleared, publication is SCRATCH."""
         make = config.Infra.codegen.make
@@ -33,7 +32,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(FlextCliSettings.fetch_global().cli_publish_durable, eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_reads_no_host_global_or_system_configuration(
         tmp_path: Path,
     ) -> None:
@@ -53,7 +52,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(scopes & {"global", "system"}, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_lane_sources_never_come_from_its_primary_workspace(
         tmp_path: Path,
     ) -> None:
@@ -71,7 +70,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(u.Tests.workspace_source_root(rig / "member"), eq=rig.resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_sources_stay_inside_its_runtime_owner() -> None:
         """Fixture dependency sources never leave the checkout's own workspace."""
         checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
@@ -127,7 +126,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         tm.that(path.is_relative_to(observed.prefix), eq=True)
         return path
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def native_dependency_installations(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
@@ -148,7 +147,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         return first, before, second
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fixture_installation_preserves_existing_dependency_identity(
         native_dependency_installations: tuple[Path, stat_result, Path],
     ) -> None:

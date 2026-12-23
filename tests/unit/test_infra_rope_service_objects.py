@@ -9,12 +9,12 @@ from __future__ import annotations
 from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, infra, m, p, tm, u
 
 # Real Rope workspace object work dominates this module; measured 2.026 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -62,7 +62,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             }
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_centralizes_project_and_module_conventions(
         tmp_path: Path,
     ) -> None:
@@ -102,7 +102,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             project_layout = tm.not_none(convention.project_layout)
             tm.that(project_layout.class_stem, eq="FlextDemo")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_api_module_alias_comes_only_from_declared_exports(
         self,
         tmp_path: Path,
@@ -121,7 +121,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.that(layout.package_alias, ne=policy.expected_alias)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_exposes_direct_modules_source_and_objects(
         tmp_path: Path,
     ) -> None:
@@ -170,7 +170,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_reload_refreshes_cached_objects(
         tmp_path: Path,
     ) -> None:
@@ -208,7 +208,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_refresh_invalidates_source_and_semantic_snapshots(
         tmp_path: Path,
     ) -> None:
@@ -251,10 +251,8 @@ class TestsFlextInfraInfraRopeServiceObjects:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "move_existing", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("move_existing", [False, True])
     def test_workspace_refresh_exposes_created_and_moved_modules(
         tmp_path: Path,
         *,
@@ -313,7 +311,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_refresh_discovers_new_import_dependents(tmp_path: Path) -> None:
         """New consumers participate in rebuilt semantic import queries."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -339,7 +337,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.that(rope.import_dependents(import_target), eq=(consumer_path,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_views_close_module_moves_and_restore_captured_queries(
         tmp_path: Path,
     ) -> None:
@@ -443,7 +441,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
                 ),
                 eq=(consumer,),
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+            with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
                 workspace.source(provider)
             workspace.bind_candidate(declared_files=())
             tm.that(workspace.module(moved), none=True)
@@ -459,7 +457,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.ok(u.Cli.atomic_verify_binary_file_states(tuple(observed.values())))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_rejects_replaced_physical_identity_without_rebinding(
         tmp_path: Path,
     ) -> None:
@@ -495,9 +493,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.ok(
                 u.Cli.atomic_verify_binary_file_states((), read_only_states=(observed,))
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="captured state"
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match="captured state"):
                 workspace.bind_candidate(
                     declared_files=(
                         m.Infra.CodegenFilePlan(
@@ -516,7 +512,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.ok(u.Cli.atomic_verify_binary_file_states((replacement,)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_candidate_facade_declaration_refreshes_warmed_layout(
         tmp_path: Path,
     ) -> None:
@@ -557,7 +553,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.ok(u.Cli.atomic_verify_binary_file_states((before,)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_refresh_updates_project_metadata_and_layout(
         tmp_path: Path,
     ) -> None:
@@ -596,10 +592,8 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.that(layout.runtime_aliases, eq=("m",))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "validate_project", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("validate_project", [False, True])
     def test_workspace_refresh_can_preserve_reverted_name_indexes(
         tmp_path: Path,
         *,
@@ -667,7 +661,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.that(rebuilt_index, has="second")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_objects_raise_on_unparseable_module(
         tmp_path: Path,
     ) -> None:
@@ -682,14 +676,14 @@ class TestsFlextInfraInfraRopeServiceObjects:
 
         with (
             infra.rope_workspace(repository_root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as parse_error,
+            FlextInfraTestRunner.nodes.raises(SyntaxError) as parse_error,
         ):
             rope.objects(module_path)
 
         tm.that(parse_error.value.filename, eq=str(module_path.resolve()))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_name_index_raises_on_module_read_error(
         tmp_path: Path,
     ) -> None:
@@ -712,13 +706,13 @@ class TestsFlextInfraInfraRopeServiceObjects:
         with infra.rope_workspace(repository_root) as rope:
             _ = rope.workspace_index
             module_path.unlink()
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 FileNotFoundError, match=r"service\.py"
             ):
                 rope.name_index()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_objects_keep_their_epoch_until_refresh(
         tmp_path: Path,
     ) -> None:
@@ -758,7 +752,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
             tm.that(rope.objects(service_path, include_local_scopes=False), empty=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_ignores_test_references(tmp_path: Path) -> None:
         """Tests remain outside production reachability."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -798,7 +792,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.that(candidate.runtime_references_count, eq=0)
         tm.that(candidate.script_references_count, eq=0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_does_not_classify_legacy_root_facade(
         self,
         tmp_path: Path,
@@ -818,7 +812,7 @@ class TestsFlextInfraInfraRopeServiceObjects:
         tm.fail(objects["FlextModelsDemo"].is_facade_member)
         tm.fail(objects["m"].is_facade_member)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_skips_reference_scan_for_private_names(
         self,
         tmp_path: Path,
@@ -844,7 +838,7 @@ class TestsFlextInfraRopeReferenceClassification:
     """Keep example references distinct from runtime contract consumers."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_ignores_example_importers_for_generic_names(
         tmp_path: Path,
     ) -> None:
@@ -887,7 +881,7 @@ class TestsFlextInfraRopeReferenceClassification:
         tm.that(candidate.script_references_count, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_ignores_example_base_class_references(
         tmp_path: Path,
     ) -> None:
@@ -941,7 +935,7 @@ class TestsFlextInfraRopeReferenceClassification:
         tm.that(candidate.script_references_count, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_dsl_tracks_same_file_references(tmp_path: Path) -> None:
         """Same-file uses must block the unused fast-path shortcut."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(

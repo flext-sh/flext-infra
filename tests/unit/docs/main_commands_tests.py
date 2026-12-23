@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.docs import (
     FlextInfraDocAuditor,
     FlextInfraDocBuilder,
@@ -18,16 +18,14 @@ from flext_infra.docs import (
 )
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDocsMainCommands:
     """Public service execution tests for docs commands."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "invalid_navigation", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("invalid_navigation", [False, True])
     def test_native_strict_build_preserves_its_warning_failure(
         tmp_path: Path,
         *,
@@ -58,7 +56,7 @@ class TestsFlextInfraDocsMainCommands:
             report_dir=tmp_path / "reports",
         )
         if invalid_navigation:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 RuntimeError, match="-m properdocs build --strict"
             ) as caught:
                 u.Infra.docs_run_mkdocs(scope)

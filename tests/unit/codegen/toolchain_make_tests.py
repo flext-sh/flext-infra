@@ -11,7 +11,7 @@ import shutil
 import sys
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, config, m, tm, u
 
 
@@ -28,7 +28,7 @@ class TestsFlextInfraToolchainMake:
             encoding=c.DEFAULT_ENCODING,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def rendered_project(tmp_path: Path) -> Path:
         """Render the standalone Makefile before the measured test call.
@@ -41,7 +41,7 @@ class TestsFlextInfraToolchainMake:
         TestsFlextInfraToolchainMake._render_project(project)
         return project
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bootstrap_failure_project(tmp_path: Path) -> tuple[Path, Path]:
         """Render the real project before its bootstrap executable is damaged.
@@ -71,7 +71,7 @@ class TestsFlextInfraToolchainMake:
         return project, native
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_preserves_a_present_bootstrap_failure(
         tmp_path: Path,
         bootstrap_failure_project: tuple[Path, Path],
@@ -115,10 +115,8 @@ class TestsFlextInfraToolchainMake:
         tm.that(tuple(bootstrap.parent.iterdir()), eq=(bootstrap,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "database_inspection", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("database_inspection", [False, True])
     def test_public_make_keeps_native_recursion_when_path_shadows_bare_invoker(
         tmp_path: Path,
         *,
@@ -163,8 +161,8 @@ class TestsFlextInfraToolchainMake:
         tm.that(shim.resolve(), eq=Path(sys.executable).resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("source", ["xdg", "home"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("source", ["xdg", "home"])
     def test_bootstrap_mise_follows_the_mise_data_dir_fallbacks(
         tmp_path: Path,
         source: str,
@@ -210,8 +208,8 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, lacks="/.local/bin/mise")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "version", ["../../escape", "a/b", ".."]
     )
     def test_bootstrap_binary_rejects_path_traversal(version: str) -> None:
@@ -219,14 +217,12 @@ class TestsFlextInfraToolchainMake:
         toolchain = config.Infra.codegen.toolchain.model_copy(
             update={"mise_version": version},
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="must not traverse"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="must not traverse"):
             _ = toolchain.mise_bootstrap_binary
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("signal", "token"),
         [
             ({"GITHUB_ACTIONS": "true"}, "value"),
@@ -271,7 +267,7 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, has="CHECK_PHASE := primary\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unrelated_hook_stage_keeps_caller_context(tmp_path: Path) -> None:
         """A hook stage that selects no CI token leaves the caller's phase alone."""
         project = tmp_path / "project"
@@ -305,7 +301,7 @@ class TestsFlextInfraToolchainMake:
         tm.that(process.stdout, lacks="CHECK_PHASE := primary\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_never_precompiles_bytecode(tmp_path: Path) -> None:
         """Setup leaves bytecode to first import on every runner and job."""
         project = tmp_path / "project"
@@ -342,7 +338,7 @@ class TestsFlextInfraToolchainMake:
             tm.that(args, has=["--all-groups", "--all-extras", "--no-editable"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("workflow", "job", "release_lock", "admitted"),
         [
             ("release", "version", "1", True),

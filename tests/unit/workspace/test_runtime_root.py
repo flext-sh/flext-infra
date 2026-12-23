@@ -10,22 +10,19 @@ import os
 import re
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRuntimeRoot:
     """The execution context elects exactly one lock and environment owner."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "malformed_parent_git", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("malformed_parent_git", [False, True])
     def test_python_parent_does_not_invent_a_containing_git_owner(
         tmp_path: Path,
         *,
@@ -63,7 +60,7 @@ class TestsFlextInfraRuntimeRoot:
             tm.that(u.Infra.runtime_environment_dir(root), eq=context.environment_path)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_context_is_available_before_managed_toml_recovery(
         tmp_path: Path,
     ) -> None:
@@ -83,8 +80,8 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(observed.runtime_root, eq=root.resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("excluded", [False, True])
     def test_native_monorepo_owner_retains_the_requested_project(
         tmp_path: Path,
         *,
@@ -116,7 +113,7 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(observed.environment_path, eq=owner / c.Infra.ENVIRONMENT_DIRECTORY)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_independent_nested_git_checkout_keeps_its_runtime(tmp_path: Path) -> None:
         """A nested Git checkout is not associated merely by directory ancestry."""
         root = tmp_path / "enclosing"
@@ -138,8 +135,8 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(observed.runtime_root, eq=child.resolve())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "association", ["member", "excluded", "own-workspace"]
     )
     def test_native_membership_controls_a_nested_clone(
@@ -180,8 +177,8 @@ class TestsFlextInfraRuntimeRoot:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_resolution_view_preserves_physical_environment(
         tmp_path: Path,
         *,
@@ -230,7 +227,7 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(observed.lock_path, eq=expected / c.Infra.UV_LOCK_FILENAME)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_context_fails_with_the_git_identity_cause(tmp_path: Path) -> None:
         """A checkout without Git identity is a failure, never an empty context."""
         outside = tmp_path / "not-a-repository"
@@ -241,7 +238,7 @@ class TestsFlextInfraRuntimeRoot:
         tm.fail(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_context_exposes_the_same_runtime_election(tmp_path: Path) -> None:
         """The public project context shares the bootstrap-safe ownership model."""
         repository = tmp_path / "project"
@@ -261,8 +258,8 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(observed.runtime, eq=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ci", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci", [False, True])
     def test_attached_member_runtime_owner(
         tmp_path: Path,
         *,
@@ -307,8 +304,8 @@ class TestsFlextInfraRuntimeRoot:
             u.Tests.restore_env(policy.variable, original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("ci", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci", [False, True])
     def test_standalone_runtime_owner(
         tmp_path: Path,
         *,
@@ -332,7 +329,7 @@ class TestsFlextInfraRuntimeRoot:
             u.Tests.restore_env(policy.variable, original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_packages_follow_runtime_dependencies(
         tmp_path: Path,
     ) -> None:
@@ -385,8 +382,8 @@ class TestsFlextInfraRuntimeRoot:
         tm.that(roots, eq=expected_roots)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("duplicate", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("duplicate", [False, True])
     def test_governed_workspace_roots_reject_incomplete_identity(
         tmp_path: Path,
         *,
@@ -418,13 +415,13 @@ class TestsFlextInfraRuntimeRoot:
         tm.fail(result, has=expected)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governed_workspace_roots_preserve_native_read_failure(
         tmp_path: Path,
     ) -> None:
         """An admitted root's missing manifest retains its native exception."""
         repository = u.Tests.repository_ref("fixture-root", path=Path())
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             FileNotFoundError, match=re.escape(c.PYPROJECT_FILENAME)
         ):
             u.Infra.workspace_dependency_roots(
@@ -432,8 +429,8 @@ class TestsFlextInfraRuntimeRoot:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid",
         ["", "malformed", "duplicate", "cycle", "foreign"],
     )
@@ -471,7 +468,7 @@ class TestsFlextInfraRuntimeRoot:
             desired_mode=0o644,
         )
         # A missing required manifest escapes as the native read failure.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             FileNotFoundError, match=re.escape(c.PYPROJECT_FILENAME)
         ):
             u.Infra.workspace_dependency_order(tmp_path, (consumer, provider))
@@ -482,9 +479,7 @@ class TestsFlextInfraRuntimeRoot:
                 "cycle": "cyclic dependency graph",
                 "foreign": "planned manifest has no owning payload",
             }
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=messages[invalid]
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match=messages[invalid]):
                 u.Infra.workspace_dependency_order(
                     tmp_path,
                     (consumer, provider),

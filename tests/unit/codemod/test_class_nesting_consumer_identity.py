@@ -9,14 +9,11 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import c, m, p, t, tm, u
-from tests.unit.codemod.class_nesting_owner_support import (
-    TestsFlextInfraClassNestingSupport,
-)
+from tests.unit.codemod import TestsFlextInfraClassNestingSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,8 +22,8 @@ if TYPE_CHECKING:
 class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSupport):
     """Native aliases, framework hooks and consumers follow the nested owner."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "module_kind", ["ordinary", "utilities", "typings"]
     )
     def test_pep695_aliases_preserve_lazy_values_and_generic_scope(
@@ -128,8 +125,8 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("stem", "declaration"),
         [
             ("conftest", "def configure() -> None:\n    pass\n"),
@@ -178,7 +175,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.fail(planned, has="framework registration contract must move")
         tm.that(module.read_text(), eq=source)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_alias_consumers_read_the_owner(self, tmp_path: Path) -> None:
         """Module-alias and member imports are rewired to the owner."""
         root, module = self._family_module(tmp_path, "atomic_thing", self.LOOSE_MODULE)
@@ -238,7 +235,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         )
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_private_class_cross_module_reference_follows_plain_import(
         self,
         tmp_path: Path,
@@ -298,7 +295,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(after, eq=before)
         tm.that(residue, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_constant_from_import_survives_nesting(
         self,
         tmp_path: Path,
@@ -337,7 +334,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(residue, eq={})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_family_suffix_excludes_the_shared_core_stem() -> None:
         """Every family suffix follows one shared, non-empty core class stem.
 
@@ -356,7 +353,7 @@ class TestsFlextInfraClassNestingConsumerIdentity(TestsFlextInfraClassNestingSup
         tm.that(len(stems), eq=1)
         tm.that(stems.pop(), ne="")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_owner_creation_reads_stay_module_level(self, tmp_path: Path) -> None:
         """A metaclass factory, its builder and their sentinel never nest."""
         root, module = self._family_module(tmp_path, "lazy_helpers", "")

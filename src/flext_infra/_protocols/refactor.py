@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from collections import defaultdict
 from collections.abc import (
+    Callable,
     Mapping,
     MutableMapping,
     MutableSequence,
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from flext_infra import t
     from flext_infra._protocols import (
         FlextInfraProtocolsCensus,
+        FlextInfraProtocolsRopeRuntime,
         FlextInfraProtocolsTransformers,
     )
 
@@ -124,7 +126,7 @@ class FlextInfraProtocolsRefactor:
     class RopeRenameOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[t.Infra.RopeResource]
+        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource]
         in_hierarchy: bool
         docs: bool
 
@@ -132,7 +134,7 @@ class FlextInfraProtocolsRefactor:
     class RopeSearchOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[t.Infra.RopeResource] | None
+        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource] | None
         in_hierarchy: bool
         unsure: bool
 
@@ -159,9 +161,11 @@ class FlextInfraProtocolsRefactor:
     class RopeMoveOptions(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
-        resources: Sequence[t.Infra.RopeResource]
+        resources: Sequence[FlextInfraProtocolsRopeRuntime.RopeResource]
         destination_offset: int | None
-        match_filter: t.Infra.RopeOccurrenceFilter | None
+        match_filter: (
+            Callable[[FlextInfraProtocolsRopeRuntime.RopeOccurrence], bool] | None
+        )
 
     @runtime_checkable
     class SemanticRenameDecision(FlextCliProtocols.BaseModel, Protocol):
@@ -647,7 +651,7 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def tree(self) -> t.Infra.RopePyModule:
+        def tree(self) -> FlextInfraProtocolsRopeRuntime.RopePyModule:
             """Parsed PyObject module representation."""
             ...
 
@@ -761,7 +765,7 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def source_project(self) -> t.Infra.RopeProject | None:
+        def source_project(self) -> FlextInfraProtocolsRopeRuntime.RopeProject | None:
             """Native source view owning this pass."""
             ...
 

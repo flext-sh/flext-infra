@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import t, tm, u
 
 if TYPE_CHECKING:
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 class TestsFlextInfraTypingScaffoldAdmission:
     """Semantic guard matching runs only where an empty guard can exist."""
 
-    pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
     @staticmethod
     def _strip(tmp_path: Path, source: str) -> str:
@@ -63,7 +63,7 @@ class TestsFlextInfraTypingScaffoldAdmission:
         tm.that("Rope restructuring" in capture.out + capture.err, eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("body", ["pass", "..."])
+    @FlextInfraTestRunner.nodes.mark.parametrize("body", ["pass", "..."])
     def test_empty_runtime_branch_is_matched_and_retained(
         tmp_path: Path, capsys: t.Tests.CaptureFixture[str], body: str
     ) -> None:

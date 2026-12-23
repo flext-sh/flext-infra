@@ -9,17 +9,17 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, config, m, tm, u
 from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove codegen emits the CI matrix workflow and distro Dockerfiles."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_matrix_profiles_are_topology_complete() -> None:
         """Matrix and distro Dockerfiles cover both repository-local profiles."""
         entries = config.Infra.codegen.templates.entries
@@ -39,14 +39,14 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(set(entry.profiles), eq={"workspace", "standalone"})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_matrix_workflow_emitted(rendered_project: Path) -> None:
         """Generated project carries .github/workflows/ci-matrix.yml."""
         root = rendered_project
         tm.ok((root / ".github" / "workflows" / "ci-matrix.yml").is_file())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_latest_mise_is_owned_only_by_make_setup(
         rendered_project: Path,
     ) -> None:
@@ -61,7 +61,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(content, lacks="Install direnv")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_attestation_orchestration_is_not_generated_by_flext(
         rendered_project: Path,
     ) -> None:
@@ -74,7 +74,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail((root / ".github/attestations/allowed_signers").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_github_apps_are_not_selected_for_draft_prs(
         rendered_project: Path,
     ) -> None:
@@ -84,7 +84,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail((root / ".coderabbit.yaml").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_workflow_uses_immutable_action_catalog(
         rendered_project: Path,
     ) -> None:
@@ -124,7 +124,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflows, lacks="soft-pass")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_blocking_ci_bootstraps_only_through_make_setup(
         rendered_project: Path,
     ) -> None:
@@ -156,7 +156,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.fail("merge-guard" in jobs)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_approval_verb_blocks_on_pull_request(
         rendered_project: Path,
     ) -> None:
@@ -190,7 +190,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(workflow, lacks="- name: Approval (blocking)")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_blocking_ci_does_not_configure_github_cli_auth(
         rendered_project: Path,
     ) -> None:
@@ -208,7 +208,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.ok(steps_index < setup_index)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_workflow_shell_commands_parse(
         rendered_project: Path,
     ) -> None:
@@ -248,7 +248,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(parsed, gt=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_pre_commit_uses_typed_hook_contexts(
         rendered_project: Path,
     ) -> None:
@@ -294,7 +294,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
             tm.that(hook["always_run"], eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_workflow_cancels_superseded_ref_runs(
         rendered_project: Path,
     ) -> None:
@@ -322,7 +322,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
         tm.that(workflow, has="cancel-in-progress: true")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def independently_rendered_project(tmp_path: Path) -> Path:
         """Generate an equivalent project in its own fresh Git checkout.
@@ -336,7 +336,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_workflow_is_identical_across_fresh_checkouts(
         rendered_project: Path,
         independently_rendered_project: Path,
@@ -349,7 +349,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_workflow_inits_private_submodules_when_configured() -> None:
         """Docs jobs that run make setup must use the same deploy-key init as CI."""
         private = u.CodegenTestSupport.Ci.synthetic_private_submodules()
@@ -370,7 +370,7 @@ class TestsFlextInfraCodegenCiMatrix(TestsFlextInfraCodegenCiMatrixSupport):
         tm.that(rendered_text.count("Init private workspace projects"), eq=1)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_uses_typed_action_catalog(rendered_project: Path) -> None:
         """Every generated action reference resolves from the typed action SSOT."""
         root = rendered_project
