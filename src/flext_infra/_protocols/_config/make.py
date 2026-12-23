@@ -400,6 +400,11 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def quality_ledger_path(self) -> t.Infra.DocumentPath:
+            """Repository-relative quality metrics trend ledger."""
+            ...
+
+        @property
         def generation_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical generation profile."""
             ...

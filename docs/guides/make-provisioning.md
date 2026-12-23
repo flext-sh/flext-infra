@@ -539,7 +539,7 @@ consumer, a workspace and a linked member. Compare selected gates, exit codes,
 outputs and cold and warm time. Preserve the current CI checkout until member
 coverage and locked dependency equivalence have independent evidence.
 A change to checkout scope needs reconciliation with the
-[workspace ADR](https://github.com/flext-sh/flext/blob/3013c44a0f41823dbca717e589e79b89620c9987/docs/architecture/adr/038-reproducible-setup-runtime.md).
+[workspace ADR](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/038-reproducible-setup-runtime.md).
 
 Stop on drift, lost coverage, a changed lock during setup, an unexpected
 writer or a failed guard. Revert the consumer pin and projections together.
