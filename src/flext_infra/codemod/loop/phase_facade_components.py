@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, m, p, r, u
@@ -17,9 +17,11 @@ from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPub
 class FlextInfraCodemodLoopPhaseFacadeComponents:
     """Facade-component callback: domain owners, model nesting and consumers.
 
-    Each transforms authored sources, which generation never does: a private
-    ``_x`` domain's owner moves into the sibling module ``x.py`` that composes
-    its parts (composed-part publication is single-owner), a singleton model
+    Each transforms authored sources, which generation never does: sibling
+    modules ``x_reader.py`` and ``x_writer.py`` move into the private domain
+    ``_x`` as ``reader.py`` and ``writer.py``, a domain's owner moves into the
+    sibling module ``x.py`` that composes its parts, created when the domain has
+    none (composed-part publication is single-owner), a singleton model
     nests under its family owner, and a callable reached through a composed
     component is rewired to its facade receiver. Generation only projects the
     facades these declarations determine.
@@ -66,14 +68,7 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             (*project.source_plans, *files), ordered=True
         )
         rope_workspace.bind_candidate(declared_files=declared_files)
-        sources = {
-            **sources,
-            **{
-                plan.path: plan.desired_content.decode(c.DEFAULT_ENCODING)
-                for plan in files
-                if plan.desired_content is not None
-            },
-        }
+        sources = self._planned_sources(sources, files)
         for project_root in u.Infra.governed_project_roots(root):
             if not u.Infra.namespace_enabled(project_root):
                 continue
@@ -86,6 +81,7 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     initializer=FlextInfraCodegenLazyInit.plan_candidate,
                 ).files
             )
+            sources = self._planned_sources(sources, files)
             nested = u.Infra.plan_singleton_model_nesting(
                 rope_workspace, sources, codegen
             )
@@ -108,7 +104,32 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     declared_files=tuple(files),
                 )
             )
-        return result_type.ok(tuple(files))
+        # A later step plans again a file that an earlier one already planned.
+        return result_type.ok(
+            u.Infra.codegen_compose_file_plans(tuple(files), ordered=True)
+        )
+
+    @staticmethod
+    def _planned_sources(
+        sources: Mapping[Path, str], files: Sequence[p.Infra.CodegenFilePlan]
+    ) -> Mapping[Path, str]:
+        """Read the sources as the plans leave them, without the retired ones.
+
+        Returns:
+            The text of every source the next step may still edit.
+
+        """
+        planned = {
+            plan.path: plan.desired_content
+            for plan in files
+            if plan.path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
+        }
+        kept = {path: text for path, text in sources.items() if path not in planned}
+        return kept | {
+            path: content.decode(c.DEFAULT_ENCODING)
+            for path, content in planned.items()
+            if content is not None
+        }
 
     @classmethod
     def apply(

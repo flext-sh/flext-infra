@@ -172,6 +172,7 @@ if TYPE_CHECKING:
     from flext_infra._utilities.semantic_cutover import (
         FlextInfraUtilitiesSemanticCutover,
     )
+    from flext_infra._utilities.sibling_domains import FlextInfraUtilitiesSiblingDomains
     from flext_infra._utilities.transformer_header import (
         FlextInfraUtilitiesTransformerHeader,
     )
@@ -281,6 +282,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesRuntimeOwner": ".runtime_owner",
     "FlextInfraUtilitiesScriptMetadata": ".script_metadata",
     "FlextInfraUtilitiesSemanticCutover": ".semantic_cutover",
+    "FlextInfraUtilitiesSiblingDomains": ".sibling_domains",
     "FlextInfraUtilitiesTransformerHeader": ".transformer_header",
     "FlextInfraUtilitiesTransformerHeaderParser": ".transformer_header_parser",
     "FlextInfraUtilitiesVersioning": ".versioning",
@@ -373,6 +375,7 @@ __all__ = (
     "FlextInfraUtilitiesRuntimeOwner",
     "FlextInfraUtilitiesScriptMetadata",
     "FlextInfraUtilitiesSemanticCutover",
+    "FlextInfraUtilitiesSiblingDomains",
     "FlextInfraUtilitiesTransformerHeader",
     "FlextInfraUtilitiesTransformerHeaderParser",
     "FlextInfraUtilitiesVersioning",

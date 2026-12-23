@@ -626,11 +626,13 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         cls, tmp_path: Path
     ) -> None:
         """A native move carries lazy module data without another generation pass."""
-        root, package, source, target = cls._module_move_workspace(tmp_path)
+        root, package, _source, _target = cls._module_move_workspace(tmp_path)
+        source = package / "consumer.py"
+        target = package / "relocated" / source.name
         probe = (
-            f"from {package.name} import DeclaredOwner\n"
+            f"from {package.name} import Consumer\n"
             f"import {package.name} as public\n"
-            "print(DeclaredOwner.normalize(' receiver '))\n"
+            "print(Consumer.normalize(' receiver '))\n"
             "print(sorted(public.__all__))\n"
         )
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(str(package.parent),))

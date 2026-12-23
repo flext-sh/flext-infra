@@ -130,43 +130,23 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 )
             })
         )
-        for package in packages:
-            for letter, family in families.items():
-                directory = package / family.directory
-                if not project.source_query(directory, "isdir"):
-                    continue
-                domains = {
-                    parent
-                    for path in paths
-                    if path.is_relative_to(directory)
-                    for parent in path.parents
-                    if parent != directory
-                    and parent.is_relative_to(directory)
-                    and all(
-                        part.startswith("_")
-                        for part in parent.relative_to(directory).parts
-                    )
-                }
-                with project.source_view(
-                    declared_files=(), additional_source_folders=None
-                ):
-                    family_declarations = u.Infra.facade_component_declarations(
-                        project, directory
-                    )
-                    observed = {
-                        domain: u.Infra.facade_domain_owner_observation(
-                            project, domain, family_declarations
-                        )
-                        if project.source_query(domain, "isdir")
-                        else []
-                        for domain in domains
-                    }
-                self._projection_domains(
-                    (directory, family, c.Infra.FacadeFamily(letter)),
-                    observed,
-                    initializer=initializer,
-                    selection=selection,
-                )
+        directories = [
+            (package / family.directory, family, c.Infra.FacadeFamily(letter))
+            for package in packages
+            for letter, family in families.items()
+            if project.source_query(package / family.directory, "isdir")
+        ]
+        authored = self._projection_texts()
+        moves = self._projection_sibling_families([item[0] for item in directories])
+        for item in directories:
+            self._projection_domains(
+                item,
+                self._projection_observed(item[0]),
+                initializer=initializer,
+                selection=selection,
+            )
+        if moves:
+            self._projection_sibling_settled(moves, authored)
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=layout.project_name if layout is not None else root.as_posix(),
             files=tuple(
@@ -175,6 +155,54 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 if original.get(plan.path) != plan
             ),
         )
+
+    def _projection_observed(
+        self, directory: Path
+    ) -> Mapping[Path, Sequence[tuple[Path, str]]]:
+        """Observe the owner of each private domain of one family directory.
+
+        A domain of the captured sources keeps its declared owner. A domain this
+        run created belongs to the sibling module of its name; without one it
+        has no owner, whatever its parts extend.
+
+        Returns:
+            Each domain with its owner, or with none while it has no facade.
+
+        """
+        project = self.rope_project
+        domains = {
+            parent
+            for resource in project.get_python_files()
+            if (path := Path(resource.real_path)).is_relative_to(directory)
+            for parent in path.parents
+            if parent != directory
+            and parent.is_relative_to(directory)
+            and all(
+                part.startswith("_") for part in parent.relative_to(directory).parts
+            )
+        }
+
+        def owners(domain: Path) -> Sequence[tuple[Path, str]]:
+            return u.Infra.facade_domain_owner_observation(
+                project,
+                domain,
+                u.Infra.facade_component_declarations(project, domain.parent),
+            )
+
+        with project.source_view(declared_files=(), additional_source_folders=None):
+            captured = {
+                domain: owners(domain)
+                for domain in domains
+                if project.source_query(domain, "isdir")
+            }
+        return captured | {
+            domain: [
+                (path, name)
+                for path, name in owners(domain)
+                if path == domain.with_name(f"{domain.name[1:]}{c.Infra.EXT_PYTHON}")
+            ]
+            for domain in domains - captured.keys()
+        }
 
     def _projection_family(
         self,
@@ -414,27 +442,170 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         ):
             return r[str].fail(f"Root family base cannot move to a domain: {domain}")
         if previous != target:
-            project = self.rope_project
-            captured = {
-                Path(resource.real_path): project.source_text(Path(resource.real_path))
-                for resource in project.get_python_files()
-            }
-            moved = u.Infra.plan_module_move(
-                project,
-                previous,
-                destination_file=target,
-                inputs=u.Infra.NativeSourceView(
-                    captured,
-                    tuple(
-                        project.source_state(path, required=False) for path in captured
-                    ),
-                    declared_files=self._candidate_files,
-                ),
-            )
+            moved = self._projection_move(previous, target)
             if moved.failure:
                 return r[str].from_failure(moved)
-            self._projection_stage(moved.value)
         return r[str].ok(name)
+
+    def _projection_texts(self) -> Mapping[Path, str]:
+        """Read every Python source of the current candidate.
+
+        Returns:
+            Each source text by its path.
+
+        """
+        project = self.rope_project
+        return {
+            Path(resource.real_path): project.source_text(Path(resource.real_path))
+            for resource in project.get_python_files()
+        }
+
+    def _projection_move(self, source: Path, target: Path) -> p.Result[bool]:
+        """Move one module natively inside the current candidate.
+
+        Returns:
+            True once staged, or the native admission refusal.
+
+        """
+        project = self.rope_project
+        captured = self._projection_texts()
+        moved = u.Infra.plan_module_move(
+            project,
+            source,
+            destination_file=target,
+            inputs=u.Infra.NativeSourceView(
+                captured,
+                tuple(project.source_state(path, required=False) for path in captured),
+                declared_files=self._candidate_files,
+            ),
+        )
+        if moved.failure:
+            return r[bool].from_failure(moved)
+        self._projection_stage(moved.value)
+        return r[bool].ok(value=True)
+
+    def _projection_sibling_families(
+        self, directories: Sequence[Path]
+    ) -> Mapping[Path, Path]:
+        """Settle every family, the protocols after the models they describe.
+
+        A generated contract follows its model to the same domain.
+
+        Returns:
+            The destination of every module that left its place.
+
+        """
+        moves = {
+            before: after
+            for directory in sorted(
+                directories, key=lambda path: path.name == "_protocols"
+            )
+            for before, after in self._projection_sibling_domains(directory).items()
+        }
+        if moves:
+            texts = self._projection_texts()
+            self._projection_sources({
+                path: self._projection_normalized(path, text, texts[path])
+                for path, text in u.Infra.sibling_domain_bases(texts, moves).items()
+            })
+        return moves
+
+    def _projection_sibling_settled(
+        self, moves: Mapping[Path, Path], authored: Mapping[Path, str]
+    ) -> None:
+        """Name the moved modules everywhere and prove that nothing else changed."""
+        project, root = self.rope_project, self.repository_root
+        self._projection_sources(u.Infra.sibling_domain_references(project, moves))
+        leftover = u.Infra.sibling_domain_leftover(project, moves)
+        if leftover is not None:
+            u.Infra.codegen_raise_failure(
+                root,
+                r[bool].fail(f"{leftover} still names a module that joined its domain"),
+            )
+        settled = self._projection_texts()
+        changed = u.Infra.sibling_domain_lineage(authored, settled, moves)
+        if changed is not None:
+            u.Infra.codegen_raise_failure(root, r[bool].fail(changed))
+        # A part that reads the module composing it would import itself.
+        u.Infra.preflight_semantic_import_graph(self, authored, settled)
+
+    def _projection_normalized(self, path: Path, text: str, before: str) -> str:
+        """Retire the import a trimmed class header no longer reads.
+
+        Returns:
+            The source after the repairs its own edit requires.
+
+        """
+        normalized = u.Infra.normalize_source(
+            self.repository_root, path, text, before_source=before
+        )
+        if normalized.failure:
+            u.Infra.codegen_raise_failure(path, normalized)
+        return normalized.value
+
+    def _projection_sibling_domains(self, directory: Path) -> Mapping[Path, Path]:
+        """Give every prefixed sibling module its private domain package.
+
+        A domain may hold prefixed siblings in turn, so each private package is
+        visited after its own directory is settled.
+
+        Returns:
+            The destination of every module that left its place.
+
+        """
+        project = self.rope_project
+        planned = u.Infra.sibling_domain_modules(project, directory)
+        if planned.failure:
+            u.Infra.codegen_raise_failure(directory, planned)
+        initializers = {
+            target: source
+            for source, target in planned.value.items()
+            if target.name == c.Infra.INIT_PY
+        }
+        for domain in sorted({
+            parent
+            for target in planned.value.values()
+            for parent in target.parents
+            if parent != directory and parent.is_relative_to(directory)
+        }):
+            initializer = domain / c.Infra.INIT_PY
+            if not project.source_query(initializer, "exists"):
+                self._projection_sources({
+                    initializer: u.Infra.module_absolute_imports(
+                        project,
+                        (self.repository_root, initializers[initializer]),
+                        project.source_text(initializers[initializer]),
+                    )
+                    if initializer in initializers
+                    else f'"""Parts of the {domain.name[1:]} domain."""\n'
+                })
+        for source, target in planned.value.items():
+            if target in initializers:
+                continue
+            moved = self._projection_move(source, target)
+            if moved.failure:
+                u.Infra.codegen_raise_failure(source, moved)
+        self._projection_stage(
+            tuple(
+                m.Infra.CodegenFilePlan(
+                    project=self.repository_root,
+                    path=source,
+                    before=project.source_state(source),
+                    desired_content=None,
+                    desired_mode=None,
+                )
+                for source in initializers.values()
+            )
+        )
+        nested = {
+            before: after
+            for child in sorted(project.source_children(directory))
+            if child.name.startswith("_")
+            and not child.name.startswith("__")
+            and project.source_query(child, "isdir")
+            for before, after in self._projection_sibling_domains(child).items()
+        }
+        return {**planned.value, **nested}
 
     def _projection_seed_create(
         self,

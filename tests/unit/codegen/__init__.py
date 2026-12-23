@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from tests.unit.codegen.test_protocol_retired_model_projection import (
         TestsProtocolRetiredModelProjection,
     )
+    from tests.unit.codegen.test_sibling_domains import TestsFlextInfraSiblingDomains
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
@@ -61,6 +62,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "TestsFlextInfraFacadePublishedObject": ".test_facade_published_object",
     "TestsFlextInfraLazyInitNoStandins": ".lazy_init_no_standins_tests",
     "TestsFlextInfraLazyInitTestNamespace": ".lazy_init_test_namespace_tests",
+    "TestsFlextInfraSiblingDomains": ".test_sibling_domains",
     "TestsProtocolProjectionCache": ".test_protocol_projection_cache",
     "TestsProtocolRetiredModelProjection": ".test_protocol_retired_model_projection",
 }
@@ -76,6 +78,7 @@ __all__ = (
     "TestsFlextInfraFacadePublishedObject",
     "TestsFlextInfraLazyInitNoStandins",
     "TestsFlextInfraLazyInitTestNamespace",
+    "TestsFlextInfraSiblingDomains",
     "TestsProtocolProjectionCache",
     "TestsProtocolRetiredModelProjection",
 )

@@ -10,7 +10,8 @@ import ast
 import hashlib
 import keyword
 import re
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
+from itertools import accumulate
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -499,22 +500,21 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         # moved exports once this candidate's initializers are regenerated.
         route = destination_package
         for path, text in tuple(candidate.items()):
-            if (
-                path in {source, target}
-                or not any(name in text for name in exports)
-                or not any(barrel in text for barrel in barrels)
-            ):
+            if path in {source, target} or not any(name in text for name in exports):
                 continue
-            if path.name == c.Infra.INIT_PY:
+            if cls._module_republishes(path, text, source):
                 # Initializer publications are rewritten by
                 # ``_rewritten_init_publications`` and regenerated from children.
                 continue
-            rewritten = cls._barrel_consumer_text(
+            nested = cls._module_nested_imports(
                 project, (root, path), text, (barrels, exports, route)
             )
-            if rewritten.failure:
-                return r[bool].from_failure(rewritten)
-            candidate[path] = rewritten.value
+            candidate[path] = nested
+            if not any(barrel in nested for barrel in barrels):
+                continue
+            candidate[path] = cls._barrel_consumer_text(
+                project, (root, path), nested, (barrels, exports, route)
+            )
         return r[bool].ok(value=True)
 
     @classmethod
@@ -524,12 +524,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         location: tuple[Path, Path],
         text: str,
         route: tuple[frozenset[str], frozenset[str], str],
-    ) -> p.Result[str]:
+    ) -> str:
         """Retarget one consumer's barrel imports of moved exports.
 
         Returns:
             The consumer text, retargeted when it imported a moved export from
-            a barrel, or the barrel attribute route the move cannot prove.
+            a barrel.
 
         """
         root, path = location
@@ -544,12 +544,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         retargeted: list[tuple[str, str | None]] = []
         for statement in imports.imports:
             info = statement.import_info
-            if isinstance(info, p.Infra.RopeNormalImport) and any(
-                name in barrels for name, _alias in info.names_and_aliases
-            ):
-                return r[str].fail(
-                    f"module move cannot prove a barrel attribute consumer: {path}"
-                )
             if not (
                 isinstance(info, p.Infra.RopeFromImport)
                 and info.level == 0
@@ -569,11 +563,11 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     ),
                 )
         if not retargeted:
-            return r[str].ok(text)
+            return text
         imports.add_import(
             runtime.from_import(destination_package, 0, tuple(retargeted))
         )
-        return r[str].ok(imports.get_changed_source())
+        return imports.get_changed_source()
 
     @classmethod
     def _module_resource_relocation(
@@ -584,7 +578,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         virtual: list[p.Infra.CodegenFilePlan],
         mode: int,
     ) -> p.Result[Path]:
-        """Compose lookup-only native Rename followed by native Move.
+        """Compose lookup-only native Rename and native Move.
+
+        The rename goes first unless a sibling already has the new name: then
+        the module leaves its directory under its old one.
 
         Returns:
             The intermediate path, or an admission/publication refusal.
@@ -592,89 +589,621 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         """
         root = Path(project.root.real_path).resolve()
         source, target = paths
-        intermediate = source.with_name(target.name)
-        if intermediate != source:
+        published = cls._module_published_exports(project, root, source)
+        cls._module_family_readers(project, paths, candidate, published)
+        reader = cls._module_object_reader(project, source, candidate, published)
+        if reader is not None:
+            return r[Path].fail(
+                f"module move cannot prove the module object bound at {reader}"
+            )
+        candidate[source] = cls.module_absolute_imports(
+            project, (root, source), candidate[source]
+        )
+        renamed = source.with_name(target.name)
+        moves_first = (
+            source.parent != target.parent
+            and renamed != source
+            and (renamed in candidate or renamed.exists())
+        )
+        intermediate = target.with_name(source.name) if moves_first else renamed
+        if intermediate not in paths:
             if intermediate.with_suffix("").exists():
                 return r[Path].fail(
                     f"module intermediate is occupied: {intermediate.with_suffix('')}"
                 )
-            shadowed = (
-                project.find_module(target.stem)
-                if cls._resource(project, root, source).parent
-                in project.get_source_folders()
-                else None
-            )
-            if shadowed is not None:
-                return r[Path].fail(
-                    "module intermediate would capture the imports of"
-                    f" {target.stem!r} ({shadowed.real_path}): choose another"
-                    " destination stem"
-                )
-            if intermediate != target:
-                virtual.append(
-                    cls._module_destination_plan(root, intermediate, "", mode)
-                )
+            virtual.append(cls._module_destination_plan(root, intermediate, "", mode))
+        for before, after in ((source, intermediate), (intermediate, target)):
+            if before == after:
+                continue
+            if before.parent != after.parent:
+                cls._module_nested_readers(project, root, (before, after), candidate)
             native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
                 project, candidate, declared_files=tuple(virtual)
             )
             try:
-                cls._validate_module_rename_capture(
-                    native, root, (source, intermediate), candidate
-                )
-                changes = FlextInfraUtilitiesRopeRuntime.rename_changes(
-                    native,
-                    cls._resource(native, root, source),
-                    None,
-                    target.stem,
-                    options=m.Infra.RopeRenameOptions(
-                        resources=tuple(
-                            cls._resource(native, root, path)
-                            for path in candidate
-                            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
-                        ),
-                    ),
-                )
-                cls._module_resource_changes(changes, candidate, source, intermediate)
-                quoted = cls._module_quoted_sources(
-                    native,
+                if before.parent == after.parent:
+                    admitted = cls._module_rename_admission(project, before, after)
+                    if admitted.failure:
+                        return r[Path].from_failure(admitted)
+                    cls._validate_module_rename_capture(
+                        native, root, (before, after), candidate
+                    )
+                authored = candidate[before]
+                cls._module_resource_changes(
+                    cls._module_step_changes(native, root, (before, after), candidate),
                     candidate,
-                    source,
-                    intermediate,
-                    declared_files=tuple(virtual),
+                    before,
+                    after,
                 )
-                if quoted.failure:
-                    return r[Path].from_failure(quoted)
-            finally:
-                native.close()
-        if intermediate.parent != target.parent:
-            native = FlextInfraUtilitiesRopeRuntimeModules.snapshot_project(
-                project, candidate, declared_files=tuple(virtual)
-            )
-            try:
-                mover = FlextInfraUtilitiesRopeRuntime.create_move(
-                    native, cls._resource(native, root, intermediate), None
+                settled = cls._module_foreign_imports(
+                    authored, (after, candidate)
+                ).flat_map(
+                    lambda _kept, step=(native, before, after): (
+                        cls._module_quoted_sources(
+                            step[0],
+                            candidate,
+                            *step[1:],
+                            declared_files=tuple(virtual),
+                        )
+                    )
                 )
-                changes = mover.get_changes(
-                    native.get_folder(target.parent.relative_to(root).as_posix()),
-                    resources=tuple(
-                        cls._resource(native, root, path)
-                        for path in candidate
-                        if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
-                    ),
-                )
-                cls._module_resource_changes(changes, candidate, intermediate, target)
-                quoted = cls._module_quoted_sources(
-                    native,
-                    candidate,
-                    intermediate,
-                    target,
-                    declared_files=tuple(virtual),
-                )
-                if quoted.failure:
-                    return r[Path].from_failure(quoted)
+                if settled.failure:
+                    return r[Path].from_failure(settled)
             finally:
                 native.close()
         return r[Path].ok(intermediate)
+
+    @staticmethod
+    def _module_foreign_imports(
+        authored: str, moved: tuple[Path, MutableMapping[Path, str]]
+    ) -> p.Result[bool]:
+        """Keep the foreign imports of a moved module as they were written.
+
+        Native Move spells every import from its regular package, so a module
+        below a namespace package loses its first name: ``google.protobuf``
+        becomes ``protobuf``.
+
+        Returns:
+            True once the source is restored, or the shortened import with no
+            single origin.
+
+        """
+        known = {
+            name
+            for node in ast.walk(ast.parse(authored))
+            for name in (
+                [node.module]
+                if isinstance(node, ast.ImportFrom) and node.module
+                else [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else []
+            )
+        }
+        path, candidate = moved
+        source = candidate[path].encode()
+        starts = [0, *accumulate(map(len, source.splitlines(keepends=True)))]
+        edits: list[tuple[int, str, str]] = []
+        for node in ast.walk(ast.parse(candidate[path])):
+            names = (
+                [node.module]
+                if isinstance(node, ast.ImportFrom) and node.module and not node.level
+                else [alias.name for alias in node.names]
+                if isinstance(node, ast.Import)
+                else []
+            )
+            for name in names:
+                origins = [item for item in known if item.endswith(f".{name}")]
+                if name in known or not origins:
+                    continue
+                if len(origins) > 1 or isinstance(node, ast.Import):
+                    return r[bool].fail(
+                        f"{path}: the move shortens the import of {min(origins)}"
+                        f" to {name}"
+                    )
+                place = starts[node.lineno - 1] + node.col_offset
+                edits.append((
+                    source.index(name.encode(), place + len("from")),
+                    name,
+                    origins[0],
+                ))
+        for place, name, origin in sorted(edits, reverse=True):
+            source = source[:place] + origin.encode() + source[place + len(name) :]
+        candidate[path] = source.decode()
+        return r[bool].ok(value=True)
+
+    @classmethod
+    def _module_nested_readers(
+        cls,
+        project: p.Infra.RopeProject,
+        root: Path,
+        paths: tuple[Path, Path],
+        candidate: MutableMapping[Path, str],
+    ) -> None:
+        """Retarget every reader that imports the moving module from its package."""
+        previous, current = (
+            FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+                path.parent, project_root=root, source_project=project
+            )
+            for path in paths
+        )
+        route = (frozenset({previous}), frozenset({paths[0].stem}), current)
+        for path in cls._module_readers(candidate, paths[0]):
+            candidate[path] = cls._module_nested_imports(
+                project, (root, path), candidate[path], route
+            )
+
+    @classmethod
+    def _module_nested_imports(
+        cls,
+        project: p.Infra.RopeProject,
+        location: tuple[Path, Path],
+        text: str,
+        route: tuple[frozenset[str], frozenset[str], str],
+    ) -> str:
+        """Retarget the ``from package import name`` forms no other owner covers.
+
+        Native Move and the barrel rewrite own the absolute statements at module
+        level. For an import guarded by ``TYPE_CHECKING`` or local to a function
+        native Move adds a second, unguarded one and leaves the old one behind,
+        and a relative import spells no barrel.
+
+        Returns:
+            The source with each routed name imported from its new package.
+
+        """
+        barrels, names, destination = route
+        tree = ast.parse(text)
+        nested = [
+            node
+            for node, origin in cls._import_origins(project, location, tree)
+            if (node.level or node not in tree.body)
+            and not names.isdisjoint(alias.name for alias in node.names)
+            and origin in barrels
+        ]
+        nested.sort(key=lambda item: (item.lineno, item.col_offset), reverse=True)
+        for node in nested:
+            text = cls._module_nested_import(text, node, names, destination)
+        return text
+
+    @staticmethod
+    def _import_origins(
+        project: p.Infra.RopeProject, location: tuple[Path, Path], tree: ast.Module
+    ) -> Sequence[tuple[ast.ImportFrom, str]]:
+        """Resolve the package every ``from`` import of a source reads.
+
+        Returns:
+            Each statement, wherever it stands, with its absolute origin.
+
+        """
+        root, path = location
+        parts = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            path.parent, project_root=root, source_project=project
+        ).split(".")
+        return [
+            (
+                node,
+                ".".join((
+                    *(parts[: len(parts) - node.level + 1] if node.level else ()),
+                    *((node.module,) if node.module else ()),
+                )),
+            )
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+        ]
+
+    @classmethod
+    def module_absolute_imports(
+        cls, project: p.Infra.RopeProject, location: tuple[Path, Path], text: str
+    ) -> str:
+        """Spell the relative imports of a moving module from the project root.
+
+        Returns:
+            The source, which reads the same modules from any package.
+
+        """
+        relative = [
+            item
+            for item in cls._import_origins(project, location, ast.parse(text))
+            if item[0].level
+        ]
+        relative.sort(
+            key=lambda item: (item[0].lineno, item[0].col_offset), reverse=True
+        )
+        for node, origin in relative:
+            names = frozenset(alias.name for alias in node.names)
+            text = cls._module_nested_import(text, node, names, origin)
+        return text
+
+    @staticmethod
+    def _module_republishes(path: Path, text: str, source: Path) -> bool:
+        """Whether an initializer only publishes, so the generator renews it.
+
+        An authored initializer outside the module's own packages reads the
+        module as any other consumer does.
+
+        Returns:
+            True for a generated initializer and for each enclosing package.
+
+        """
+        return path.name == c.Infra.INIT_PY and (
+            path.parent in source.parents or text.startswith(c.Infra.AUTOGEN_MARKER)
+        )
+
+    @classmethod
+    def _module_family_readers(
+        cls,
+        project: p.Infra.RopeProject,
+        paths: tuple[Path, Path],
+        candidate: MutableMapping[Path, str],
+        published: tuple[str, frozenset[str]],
+    ) -> None:
+        """Read the moved names through the package that publishes them now.
+
+        ``from project import _family`` keeps ``_family.Name`` lazy, which breaks
+        import cycles, so the reader keeps a package object: the new one.
+        """
+        module, exports = published
+        root = Path(project.root.real_path).resolve()
+        destination = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
+            paths[1].parent, project_root=root, source_project=project
+        )
+        parent, _, package = destination.rpartition(".")
+        for path, text in tuple(candidate.items()):
+            if not parent or not any(name in text for name in exports):
+                continue
+            tree = ast.parse(text)
+            for node, origin in cls._import_origins(project, (root, path), tree):
+                for alias in node.names:
+                    family = f"{origin}.{alias.name}"
+                    bound = alias.asname or alias.name
+                    reads = cls._module_family_reads(tree, bound)
+                    if (
+                        family != destination
+                        and module.startswith(f"{family}.")
+                        and "" not in reads
+                        and not reads.isdisjoint(exports)
+                        and cls._module_family_free(
+                            project, (root, path), candidate[path], destination
+                        )
+                    ):
+                        candidate[path] = cls._module_family_reader(
+                            candidate[path],
+                            (bound, exports),
+                            (alias, f"from {parent} import {package}"),
+                        )
+
+    @classmethod
+    def _module_family_free(
+        cls,
+        project: p.Infra.RopeProject,
+        location: tuple[Path, Path],
+        text: str,
+        destination: str,
+    ) -> bool:
+        """Whether a source binds the name of a package to nothing but it.
+
+        Returns:
+            True when no other binding of the name exists.
+
+        """
+        package = destination.rpartition(".")[2]
+        tree = ast.parse(text)
+        sites = [
+            node for node in ast.walk(tree) if package in cls._node_bound_names(node)
+        ]
+        same = [
+            node
+            for node, origin in cls._import_origins(project, location, tree)
+            for alias in node.names
+            if (alias.asname or alias.name) == package
+            and f"{origin}.{alias.name}" == destination
+        ]
+        return len(sites) == len(same)
+
+    @staticmethod
+    def _module_family_reads(tree: ast.Module, bound: str) -> frozenset[str]:
+        """Read what a source takes from one package object.
+
+        Returns:
+            Each attribute, with an empty name when the object itself is used or
+            another statement binds the same name.
+
+        """
+        attributes = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == bound
+        ]
+        names = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and node.id == bound
+        ]
+        sites = [
+            node
+            for node in ast.walk(tree)
+            if bound in FlextInfraUtilitiesRopeClassMove._node_bound_names(node)
+        ]
+        plain = len(names) == len(attributes) and len(sites) == 1
+        return frozenset({
+            *(node.attr for node in attributes),
+            *(() if plain else ("",)),
+        })
+
+    @staticmethod
+    def _module_family_reader(
+        text: str,
+        moved: tuple[str, frozenset[str]],
+        route: tuple[ast.alias, str],
+    ) -> str:
+        """Take the moved attributes of one package object from the new package.
+
+        Returns:
+            The source, which drops the old package once nothing reads it.
+
+        """
+        bound, exports = moved
+        old, statement = route
+        package = statement.rpartition(" ")[2]
+        tree = ast.parse(text)
+        source = text.encode()
+        starts = [0, *accumulate(map(len, source.splitlines(keepends=True)))]
+        reads = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == bound
+        ]
+        edits = [
+            (
+                starts[node.value.lineno - 1] + node.value.col_offset,
+                len(bound.encode()),
+                package,
+            )
+            for node in reads
+            if node.attr in exports
+        ]
+        owner = next(
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and any((alias.asname or alias.name) == bound for alias in node.names)
+        )
+        start = starts[owner.lineno - 1] + owner.col_offset
+        end = starts[(owner.end_lineno or owner.lineno) - 1] + (
+            owner.end_col_offset or 0
+        )
+        added = f"\n{' ' * owner.col_offset}{statement}"
+        if source[end:].startswith(f"{added}\n".encode()) or any(
+            isinstance(node, ast.ImportFrom) and ast.unparse(node) == statement
+            for node in tree.body
+        ):
+            added = ""
+        if all(node.attr in exports for node in reads):
+            owner.names = [
+                alias
+                for alias in owner.names
+                if (alias.name, alias.asname) != (old.name, old.asname)
+            ]
+            kept = ast.unparse(owner) if owner.names else ""
+            edits.append((start, end - start, f"{kept}{added}" or statement))
+        else:
+            edits.append((end, 0, added))
+        for place, size, words in sorted(edits, reverse=True):
+            source = source[:place] + words.encode() + source[place + size :]
+        return source.decode()
+
+    @classmethod
+    def _module_object_reader(
+        cls,
+        project: p.Infra.RopeProject,
+        source: Path,
+        candidate: Mapping[Path, str],
+        published: tuple[str, frozenset[str]],
+    ) -> str | None:
+        """Find a module or package object through which the moved names are read.
+
+        A block-level ``import`` of the module would leave its block, a star
+        import names nothing, and neither an attribute read through a package
+        object, written or named by a string, nor a module read inside an
+        f-string can be retargeted natively.
+
+        Returns:
+            The first such import, or ``None`` when every reader names its imports.
+
+        """
+        module, exports = published
+        root = Path(project.root.real_path).resolve()
+        parts = module.split(".")
+        packages = {".".join(parts[:size]) for size in range(1, len(parts))}
+        attributes = {f"{package}.{name}" for package in packages for name in exports}
+        for path, text in candidate.items():
+            if cls._module_republishes(path, text, source) or not any(
+                name in text for name in exports
+            ):
+                continue
+            tree = ast.parse(text)
+            formatted = {
+                name.id
+                for node in ast.walk(tree)
+                if isinstance(node, ast.JoinedStr)
+                for name in ast.walk(node)
+                if isinstance(name, ast.Name)
+            }
+            objects = {
+                alias.asname or alias.name.partition(".")[0]: (
+                    alias.name if alias.asname else alias.name.partition(".")[0]
+                )
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Import)
+                for alias in node.names
+                if alias.name.partition(".")[0] == parts[0]
+            }
+            bound = (
+                [
+                    (node, alias.name)
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Import) and node not in tree.body
+                    for alias in node.names
+                    if alias.name == module or alias.name in packages
+                ]
+                + [
+                    (node, f"{origin}.{alias.name}")
+                    for node, origin in cls._import_origins(project, (root, path), tree)
+                    for alias in node.names
+                    if (
+                        f"{origin}.{alias.name}" in packages
+                        and not cls._module_family_reads(
+                            tree, alias.asname or alias.name
+                        ).isdisjoint({"", *exports})
+                    )
+                    or (alias.name == "*" and origin in {module, *packages})
+                    or (
+                        f"{origin}.{alias.name}" == module
+                        and (alias.asname or alias.name) in formatted
+                    )
+                ]
+                + [
+                    (node, spelled)
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Attribute)
+                    and node.attr in exports
+                    and (spelled := cls._module_attribute(node, objects)) in attributes
+                ]
+                + [
+                    (node, name.value)
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Call)
+                    and any(
+                        isinstance(item, ast.Name | ast.Attribute)
+                        and cls._module_attribute(item, objects) in packages
+                        for item in (*node.args, *(key.value for key in node.keywords))
+                    )
+                    for name in (*node.args, *(key.value for key in node.keywords))
+                    if isinstance(name, ast.Constant) and name.value in exports
+                ]
+            )
+            if bound:
+                return f"{path}:{bound[0][0].lineno} ({bound[0][1]})"
+        return None
+
+    @staticmethod
+    def _module_attribute(node: ast.expr, objects: Mapping[str, str]) -> str:
+        """Spell a name or attribute from the package its first name is bound to.
+
+        Returns:
+            The absolute dotted name.
+
+        """
+        first, dot, rest = ast.unparse(node).partition(".")
+        return f"{objects.get(first, first)}{dot}{rest}"
+
+    @staticmethod
+    def _module_nested_import(
+        text: str, node: ast.ImportFrom, names: frozenset[str], package: str
+    ) -> str:
+        """Import the routed names of one statement from another package.
+
+        Returns:
+            The source, with the other names still read from their package.
+
+        """
+        kept = [item for item in node.names if item.name not in names]
+        moved = [item for item in node.names if item.name in names]
+        statements = [ast.ImportFrom(module=package, names=moved, level=0)]
+        if kept:
+            statements.insert(
+                0, ast.ImportFrom(module=node.module, names=kept, level=node.level)
+            )
+        lines = text.encode(c.DEFAULT_ENCODING).splitlines(keepends=True)
+        first, last = node.lineno - 1, (node.end_lineno or node.lineno) - 1
+        head = lines[first][: node.col_offset].decode(c.DEFAULT_ENCODING)
+        joint = "; " if head.strip() else f"\n{head}"
+        lines[first : last + 1] = [
+            (head + joint.join(map(ast.unparse, statements))).encode(c.DEFAULT_ENCODING)
+            + lines[last][node.end_col_offset :]
+        ]
+        return b"".join(lines).decode(c.DEFAULT_ENCODING)
+
+    @classmethod
+    def _module_rename_admission(
+        cls, project: p.Infra.RopeProject, before: Path, after: Path
+    ) -> p.Result[bool]:
+        """Refuse a rename whose new name would capture another module's imports.
+
+        Returns:
+            True when the new name is free in the source folder.
+
+        """
+        folders = {
+            Path(folder.real_path).resolve() for folder in project.get_source_folders()
+        }
+        shadowed = project.find_module(after.stem) if before.parent in folders else None
+        if shadowed is not None:
+            return r[bool].fail(
+                "module intermediate would capture the imports of"
+                f" {after.stem!r} ({shadowed.real_path}): choose another"
+                " destination stem"
+            )
+        return r[bool].ok(value=True)
+
+    @classmethod
+    def _module_step_changes(
+        cls,
+        native: p.Infra.RopeProject,
+        root: Path,
+        paths: tuple[Path, Path],
+        candidate: Mapping[Path, str],
+    ) -> p.Infra.RopeChangeSet:
+        """Rename a module inside its directory, or move it to another one.
+
+        Returns:
+            The native changes of the module and of every source that names it.
+
+        """
+        before, after = paths
+        resource = cls._resource(native, root, before)
+        resources = tuple(
+            cls._resource(native, root, path)
+            for path in cls._module_readers(candidate, before)
+        )
+        if before.parent == after.parent:
+            return FlextInfraUtilitiesRopeRuntime.rename_changes(
+                native,
+                resource,
+                None,
+                after.stem,
+                options=m.Infra.RopeRenameOptions(resources=resources),
+            )
+        return FlextInfraUtilitiesRopeRuntime.create_move(
+            native, resource, None
+        ).get_changes(
+            native.get_folder(after.parent.relative_to(root).as_posix()),
+            resources=resources,
+        )
+
+    @staticmethod
+    def _module_readers(
+        candidate: Mapping[Path, str], module: Path
+    ) -> tuple[Path, ...]:
+        """Select the sources one native module change can edit.
+
+        Every reference to a module spells its stem, so Rope analyses only the
+        module and the sources that carry that word.
+
+        Returns:
+            The module itself and each Python source that names it.
+
+        """
+        return tuple(
+            path
+            for path, text in candidate.items()
+            if path.suffix in c.Infra.PYTHON_SOURCE_SUFFIXES
+            and (path == module or module.stem in text)
+        )
 
     @classmethod
     def _validate_module_rename_capture(

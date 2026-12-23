@@ -56,6 +56,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesReleaseForge,
     FlextInfraUtilitiesRope,
     FlextInfraUtilitiesSemanticCutover,
+    FlextInfraUtilitiesSiblingDomains,
     FlextInfraUtilitiesTransformerHeader,
     FlextInfraWorktreeLifecycle,
     FlextInfraWorktreeProvisioning,
@@ -126,6 +127,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraWorktreeLifecycle,
         FlextInfraWorktreeProvisioning,
         FlextInfraUtilitiesDerivationCache,
+        FlextInfraUtilitiesSiblingDomains,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 
