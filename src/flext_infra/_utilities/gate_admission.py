@@ -683,12 +683,15 @@ class FlextInfraUtilitiesGateAdmission:
         ``lease`` is the owner's heartbeat state: the reclaimed event and the
         renewal failures. The wait has no deadline: a queued route obeys the
         queue until it is admitted, and the admitted route's own budget bounds
-        its execution.
+        its execution. Polling backs off up to ``poll_seconds_max`` while the
+        queue state does not change.
 
         Returns:
             The admitted ticket.
 
         """
+        policy = config.Infra.gate_admission
+        delay = policy.poll_seconds
         reported = ""
         while True:
             with cls._queue_lock(root):
@@ -743,7 +746,10 @@ class FlextInfraUtilitiesGateAdmission:
             if state != reported:
                 u.Cli.emit_raw(f"{state}\n", error=True)
                 reported = state
-            time.sleep(config.Infra.gate_admission.poll_seconds)
+                # Any progress resets the interval; a quiet queue backs off.
+                delay = policy.poll_seconds
+            time.sleep(delay)
+            delay = min(delay * 2, policy.poll_seconds_max)
 
     @staticmethod
     def _verify_lease(

@@ -260,18 +260,33 @@ class FlextInfraUtilitiesCodegenFilePlan:
 
     @staticmethod
     def generated_source(path: Path) -> bool:
-        """Prove a source file is a generator projection from its declared marker.
+        """Prove a source file is a generator projection from its own header.
 
-        A generated file opens with one of the declared generator headers; its
-        content is the generator's obligation, owned by the template that
-        renders it. Read failures propagate.
+        Read failures propagate, an undecodable source included.
 
         Returns:
-            Whether the file's first line carries a declared generator header.
+            Whether the file's header carries a declared ownership marker.
 
         """
         with path.open(encoding=c.DEFAULT_ENCODING) as handle:
-            return handle.readline().startswith(c.Infra.AUTOGEN_MARKER)
+            header = "".join(islice(handle, c.Infra.GENERATED_HEADER_LINES))
+        return FlextInfraUtilitiesCodegenFilePlan.generated_content(
+            header.encode(c.DEFAULT_ENCODING)
+        )
+
+    @staticmethod
+    def generated_content(content: bytes) -> bool:
+        """Prove bytes are a generator projection from their own header.
+
+        A generated or partly generated file names its owner in its first
+        lines, as a comment or as a JSON member. A path never proves it, and a
+        file without a header is its author's work.
+
+        Returns:
+            Whether the header carries a declared ownership marker.
+
+        """
+        return c.Infra.GENERATED_HEADER_RE.match(content) is not None
 
     @staticmethod
     def required_file_states(
