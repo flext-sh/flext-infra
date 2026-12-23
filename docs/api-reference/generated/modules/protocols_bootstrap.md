@@ -1,10 +1,10 @@
 # flext_infra.protocols_bootstrap
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 ::: flext_infra.protocols_bootstrap
 

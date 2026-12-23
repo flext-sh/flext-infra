@@ -298,7 +298,7 @@ class TestsFlextInfraScriptDispatchMakefile:
                 "docs generate",
             ],
         )
-        tm.ok("# @flext-regenerate: make gen" in rendered)
+        tm.ok("# @flext-regenerate: make check" in rendered)
         handler_policies: MutableMapping[str, p.Infra.CustomHandlerPolicy] = dict(
             make_config.custom_handler_policies,
         )
