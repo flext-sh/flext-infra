@@ -13,11 +13,11 @@ import tokenize
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraRopeContractBindings:
     """Prove lexical identity and execution order without publishing unsafe edits."""
 
@@ -61,11 +61,9 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "carrier", ["model", "function"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("carrier", ["model", "function"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("imports", "metadata", "variant"),
         [
             (
@@ -154,7 +152,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_imported_type_and_metadata_aliases_protect_discriminator(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         infra_subprocess: p.Cli.CommandRunner,
@@ -269,8 +267,8 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "statement",
         [
             "assert (retained := predicate(value)) is not None",
@@ -351,8 +349,8 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "assert True; effect()\n",
@@ -376,7 +374,7 @@ class TestsFlextInfraRopeContractBindings:
         """Unsupported native slices fail before an edit or a source write exists."""
         workspace, path = rope_contract_consumer
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="complete standalone statement"
         ):
             u.Infra.plan_contract_rules(
@@ -387,8 +385,8 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             "AssertionError = ValueError\nassert True\n",
@@ -412,7 +410,7 @@ class TestsFlextInfraRopeContractBindings:
         """LOAD_ASSERTION_ERROR must not become a shadowed lexical constructor."""
         workspace, path = rope_contract_consumer
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="requires unshadowed builtins"
         ):
             u.Infra.plan_contract_rules(
@@ -423,13 +421,13 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "source",
         [
             *(
@@ -513,13 +511,13 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("argument", "expression"),
         [
             ("()", "()"),
@@ -577,13 +575,13 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-defaulted-field-metadata"),
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "arguments",
         [
             "description='Required'",
@@ -625,17 +623,17 @@ class TestsFlextInfraRopeContractBindings:
         )
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
         if arguments in {"(), default=()", "default=(), default_factory=tuple"}:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(TypeError):
+            with FlextInfraTestRunner.nodes.raises(TypeError):
                 runpy.run_path(str(path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         u.Tests.contract_rule_targets("pydantic-required-field-metadata"),
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "annotation",
         [
             "Type()",
@@ -682,7 +680,7 @@ class TestsFlextInfraRopeContractBindings:
             for rule in u.Infra.declared_contract_rules(workspace.repository_root)
             if rule.id == "pydantic-required-field-metadata"
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cannot reorder authored calls"
         ):
             u.Infra.plan_contract_rules(workspace, {path: source}, rules)
@@ -690,7 +688,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unset_private_annotation_preserves_native_descriptor_behavior(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -713,7 +711,7 @@ class TestsFlextInfraRopeContractBindings:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_metadata_admission_preserves_nonfields_and_homonyms(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -748,8 +746,8 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         [
             {
@@ -772,7 +770,7 @@ class TestsFlextInfraRopeContractBindings:
         )
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
         before = runpy.run_path(str(path))["evidence"]
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match="shadow"):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="shadow"):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
                 rope_workspace=rope,
@@ -782,7 +780,7 @@ class TestsFlextInfraRopeContractBindings:
         tm.that(runpy.run_path(str(path))["evidence"], eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_dictionary_constructor_retains_its_own_contract(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -811,8 +809,8 @@ class TestsFlextInfraRopeContractBindings:
         tm.ok(runpy.run_path(str(path))["evidence"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "rope_contract_consumer",
         [
             {
@@ -822,7 +820,7 @@ class TestsFlextInfraRopeContractBindings:
         ],
         indirect=True,
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("source", "diagnostic"),
         [
             (
@@ -867,9 +865,7 @@ class TestsFlextInfraRopeContractBindings:
         rope, path = rope_contract_consumer
         path.write_text(source, encoding=c.DEFAULT_ENCODING)
         before = runpy.run_path(str(path))["evidence"]
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match=diagnostic
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=diagnostic):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
                 rope_workspace=rope,

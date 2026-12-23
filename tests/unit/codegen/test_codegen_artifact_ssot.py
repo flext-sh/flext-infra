@@ -9,18 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenArtifactSsot:
     """Property contracts that remain valid for arbitrary configured artifacts."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="module")
+    @FlextInfraTestRunner.nodes.fixture(scope="module")
     @staticmethod
     def codegen() -> p.Infra.CodegenConfigSpec:
         """Return the production configuration consumed by every projection.
@@ -60,12 +59,12 @@ class TestsFlextInfraCodegenArtifactSsot:
         return payload
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_undeclared_artifact_dependency_rejects_the_catalog(
         cls, codegen: p.Infra.CodegenConfigSpec
     ) -> None:
         """A dependency on an undeclared artifact fails while the catalog validates."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="outside the graph:"
         ):
             m.Infra.TemplatesSpec.model_validate(
@@ -73,7 +72,7 @@ class TestsFlextInfraCodegenArtifactSsot:
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cyclic_artifact_dependencies_fail_every_graph_query(
         cls, codegen: p.Infra.CodegenConfigSpec
     ) -> None:
@@ -82,17 +81,17 @@ class TestsFlextInfraCodegenArtifactSsot:
             cls._linked_catalog(codegen, cycle=True)
         )
         first = min(catalog.catalog)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cyclic dependency graph:"
         ):
             _ = catalog.artifact_order
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="cyclic dependency graph:"
         ):
             catalog.artifact_closure(frozenset({first}))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_configuration_load_never_starts_the_graph_engine() -> None:
         """A fresh process validates the whole configuration without NetworkX."""
         loaded = tm.ok(
@@ -114,7 +113,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(loaded, eq="False")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_order_puts_every_dependency_first(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -132,7 +131,7 @@ class TestsFlextInfraCodegenArtifactSsot:
             tm.ok(set(requirements) <= closure)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_artifact_names_are_unique(codegen: p.Infra.CodegenConfigSpec) -> None:
         """Reject ambiguous projection keys at the typed owner."""
         names = tuple(artifact.name for artifact in codegen.artifacts)
@@ -141,7 +140,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.ok(all(names))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_template_entries_keep_every_declared_field(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -157,7 +156,7 @@ class TestsFlextInfraCodegenArtifactSsot:
                 tm.that(getattr(entry, name), eq=getattr(declaration, name))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_vscode_maps_are_exact_projections(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -179,7 +178,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(dict(codegen.vscode_watcher_exclude_map), eq=expected_watchers)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_scan_is_exact_projection(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -196,7 +195,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(len(expected), eq=len(set(expected)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ignore_artifacts_are_exact_projection(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -210,8 +209,8 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(len(expected), eq=len(set(expected)))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -251,10 +250,10 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_source_must_be_a_directory() -> None:
         """A generated source names a package tree, never a single file."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="must be a directory"
         ):
             m.Infra.CodegenArtifactSpec(
@@ -264,7 +263,7 @@ class TestsFlextInfraCodegenArtifactSsot:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ignore_sections_account_for_every_artifact(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -287,8 +286,8 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(unaccounted, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "profile",
         [c.Infra.MakeProfile.WORKSPACE, c.Infra.MakeProfile.STANDALONE],
     )
@@ -337,7 +336,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_makefile_has_one_owner_for_every_declared_profile(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -355,7 +354,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(set(entries[0].profiles), eq=declared_profiles)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_commit_workflow_provisions_before_primary_validation(
         codegen: p.Infra.CodegenConfigSpec,
     ) -> None:
@@ -370,7 +369,7 @@ class TestsFlextInfraCodegenArtifactSsot:
         tm.that(pre_commit[-1].phase, eq=c.Infra.CheckPhase.PRIMARY)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_vscode_document_consumes_projection_maps(
         tmp_path: Path,
         codegen: p.Infra.CodegenConfigSpec,

@@ -9,17 +9,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
-@flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-    "stale_model_base", [False, True]
-)
-@flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+@FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.parametrize("stale_model_base", [False, True])
+@FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
 def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,
@@ -151,7 +149,7 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
     )
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 def test_models_infra_inherited_members_keep_native_static_types(
     tmp_path: Path,
     native_consumer: p.Tests.NativeConsumer,

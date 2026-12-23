@@ -8,17 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraWorktreeService
+from flext_infra import FlextInfraTestRunner, FlextInfraWorktreeService
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
     """Group cohesive worktree behavior."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_list_reports_the_primary_worktree(self, tmp_path: Path) -> None:
         """List is read-only and reports Git's canonical registry."""
         repository = self._repository(tmp_path)
@@ -32,7 +31,7 @@ class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
 
         tm.that(listed, has=f"worktree {repository}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_remove_retires_the_isolated_lane(
         self,
         tmp_path: Path,
@@ -79,7 +78,7 @@ class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
         tm.fail(lane.exists())
         tm.that(u.Tests.git_ref_exists(repository, f"refs/heads/{branch}"), eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_add_creates_the_canonical_lane_and_refuses_a_second_one(
         self,
         tmp_path: Path,
@@ -134,7 +133,7 @@ class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
             has=f"worktree branch is already registered: {branch}",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lane_path_escapes_a_dirty_outer_project_ancestor(
         self,
         tmp_path: Path,
@@ -159,7 +158,7 @@ class TestsFlextInfraWorktreePaths(u.Tests.WorktreeFixture):
             eq='[dependency-groups]\ndescription = "dirty outer WIP"\n',
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_same_named_repositories_use_distinct_lane_namespaces(
         self,
         tmp_path: Path,

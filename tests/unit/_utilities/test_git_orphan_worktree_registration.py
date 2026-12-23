@@ -9,11 +9,10 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraWorktreeService
+from flext_infra import FlextInfraTestRunner, FlextInfraWorktreeService
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraGitOrphanWorktreeRegistration:
@@ -27,7 +26,7 @@ class TestsFlextInfraGitOrphanWorktreeRegistration:
         shutil.rmtree(orphan)
         return repository, orphan.resolve()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_listing_types_the_orphan_and_status_on_it_fails_typed(
         self,
         tmp_path: Path,
@@ -59,7 +58,7 @@ class TestsFlextInfraGitOrphanWorktreeRegistration:
         tm.that(status.error, has="cannot open git repository")
         tm.that(isinstance(status.exception, OSError), truth=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_lane_names_the_stale_registration_and_never_prunes(
         self,
         tmp_path: Path,

@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +22,7 @@ class TestsFlextInfraRopeImports:
     """Validate fail-fast behavior for Rope import utility wrappers."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_self_imports_preserve_recursive_protocol_hints(
         tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -74,10 +74,8 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "statements", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("statements", [False, True])
     def test_projected_syntax_error_retains_source_resource(
         tmp_path: Path, *, statements: bool
     ) -> None:
@@ -94,7 +92,7 @@ class TestsFlextInfraRopeImports:
                 if statements
                 else u.Infra.source_import_targets
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 u.Infra.rope_syntax_errors()
             ) as rejected:
                 inventory(rope.rope_project, planned, resource=resource)
@@ -103,7 +101,7 @@ class TestsFlextInfraRopeImports:
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_projected_multiline_generics_preserve_import_source(
         tmp_path: Path,
     ) -> None:
@@ -152,7 +150,7 @@ class TestsFlextInfraRopeImports:
         tm.that(source_path.read_text(encoding="utf-8"), eq=physical)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalize_imports_removes_orphaned_imports_and_formats(
         tmp_path: Path,
     ) -> None:
@@ -193,7 +191,7 @@ class TestsFlextInfraRopeImports:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normalize_imports_preserves_quoted_cast_types(
         tmp_path: Path,
     ) -> None:
@@ -227,11 +225,11 @@ class TestsFlextInfraRopeImports:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_source", "expected_change"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from __future__ import annotations\n\n"
                     "import os\n\n\n"
@@ -241,7 +239,7 @@ class TestsFlextInfraRopeImports:
                 False,
                 id="already-clean",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from __future__ import annotations\n\n"
                     "import os\n"
@@ -277,38 +275,38 @@ class TestsFlextInfraRopeImports:
         tm.ok(result, eq=expected_change, is_=bool)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_source", "occurrence", "expected"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\nclass A:\n    y = p.X\n", "p.X", True, id="class"
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\ndef f():\n    return p.Z\n",
                 "p.Z",
                 True,
                 id="function",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "if flag:\n    from x import p\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="conditional",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "from x import p\nfrom y import p\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="twice",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "def f():\n    from x import p\n    return p.Z\nq = p.Y\n",
                 "p.Y",
                 False,
                 id="local",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 "q = p.Y\nfrom x import p\n", "p.Y", False, id="later"
             ),
         ],

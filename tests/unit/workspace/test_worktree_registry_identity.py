@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorktreeRegistryIdentity:
@@ -104,7 +104,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
         u.Tests.git_run(linked, "config", "--file", shared, "--unset", "core.worktree")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_per_worktree_primary_declaration_authenticates_its_checkout(
         self, tmp_path: Path
     ) -> None:
@@ -138,8 +138,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
                 eq=primary.resolve(),
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("absolute", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("absolute", [False, True])
     def test_linked_submodule_authenticates_its_configured_primary(
         self, tmp_path: Path, *, absolute: bool
     ) -> None:
@@ -188,7 +188,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             eq=registry_before,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_initialization_clears_a_foreign_worktree_hint(
         self, tmp_path: Path
     ) -> None:
@@ -217,8 +217,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         ).primary_root
         tm.that(resolved.is_relative_to(tmp_path), truth=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("attached", [False, True])
     def test_member_lane_uses_its_governing_superproject_declaration(
         self, tmp_path: Path, *, attached: bool
     ) -> None:
@@ -277,10 +277,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         path.parent.mkdir(exist_ok=True)
         tm.ok(u.Cli.yaml_dump(path, {"Infra": {"codegen": dict(delta)}}))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "has_own_declaration", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("has_own_declaration", [False, True])
     def test_declared_branch_ignores_unconsumed_policy(
         self, tmp_path: Path, *, has_own_declaration: bool
     ) -> None:
@@ -306,7 +304,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         if not has_own_declaration:
             tm.fail(u.Infra.resolve_integration_branch(root), has="integration_branch")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_published_policy_requires_the_exact_declared_ref(
         self, tmp_path: Path
     ) -> None:
@@ -332,7 +330,7 @@ class TestsFlextInfraWorktreeRegistryIdentity:
             eq=explicit,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_follow_superproject_uses_parents_branch_declaration(
         self, tmp_path: Path
     ) -> None:
@@ -359,8 +357,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         )
         tm.that(tm.ok(u.Infra.resolve_integration_branch(linked)), eq=branch)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         [
             "missing-config",
@@ -411,8 +409,8 @@ class TestsFlextInfraWorktreeRegistryIdentity:
         tm.ok(linked.is_dir())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("bare", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("bare", [False, True])
     def test_regular_and_bare_registries_preserve_native_identity(
         tmp_path: Path, *, bare: bool
     ) -> None:

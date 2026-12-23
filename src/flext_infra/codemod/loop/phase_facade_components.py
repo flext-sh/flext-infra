@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseFacadeComponents:
@@ -144,13 +144,11 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             return r[bool].from_failure(planned)
         if not planned.value:
             return r[bool].ok(value=False)
-        return (
-            FlextInfraTransformersSemanticPublication.publish_semantic_artifact_plans(
-                planned.value,
-                repository_root=root,
-                options=m.Infra.SemanticPublicationOptions(projection_roots=(root,)),
-            ).map(bool)
-        )
+        return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+            planned.value,
+            repository_root=root,
+            options=m.Infra.SemanticPublicationOptions(projection_roots=(root,)),
+        ).map(bool)
 
 
 __all__: list[str] = ["FlextInfraCodemodLoopPhaseFacadeComponents"]

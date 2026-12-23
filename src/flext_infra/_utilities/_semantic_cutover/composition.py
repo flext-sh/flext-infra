@@ -10,7 +10,7 @@ import ast
 from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, m, p, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -26,11 +26,9 @@ from flext_infra._utilities._rope._analysis import (
 )
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
+    FlextInfraUtilitiesSemanticBaseAddition,
     FlextInfraUtilitiesSemanticCutoverEdits,
     FlextInfraUtilitiesSemanticCutoverOwnMro,
-)
-from flext_infra._utilities._semantic_cutover.base_addition import (
-    FlextInfraUtilitiesSemanticBaseAddition,
 )
 
 
@@ -237,7 +235,7 @@ class FlextInfraUtilitiesSemanticComposition(
     @classmethod
     def _rewrite_test_facade_source(
         cls,
-        module: t.Infra.RopeSourceModule,
+        module: p.Infra.RopeSourceModule,
         source: str,
         package: str,
         letter: str,

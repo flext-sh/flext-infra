@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, t, tm, u
 
 
@@ -57,7 +56,7 @@ class TestsFlextInfraReleaseCalledCiPermissions:
         scopes = adapter.validate_python(caller["permissions"])
         return {scope: cls.levels[str(level)] for scope, level in scopes.items()}
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_caller_covers_called_ci_for_every_declared_distribution(self) -> None:
         """Maintenance distributions and ordinary ones both start the release."""
         dists = (*config.Infra.codegen.ci_infra_maintenance, "fixture-ordinary-dist")

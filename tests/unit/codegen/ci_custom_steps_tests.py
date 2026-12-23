@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
 
@@ -62,7 +62,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
             custom_post_steps=custom_post_steps,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_steps_precede_every_approval_verb(self) -> None:
         """The pre-approval block lands verbatim before the first approval step."""
         rendered = self._render_ci(custom_steps=self.block)
@@ -70,7 +70,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
         tm.that(rendered.count(self.block), eq=1)
         tm.ok(rendered.index(self.block) < rendered.index("id: approval-"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_post_steps_follow_every_approval_verb(self) -> None:
         """A failure diagnostic lands after the last approval step it observes."""
         post = (
@@ -83,7 +83,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
         tm.ok(rendered.rindex("id: approval-") < rendered.index(post))
         tm.ok(rendered.index(self.block) < rendered.index(post))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_release_plan_receives_the_pre_approval_block_before_setup(self) -> None:
         """The release guard installs through the same declared extension."""
         rendered = self._render(
@@ -94,7 +94,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
         tm.that(rendered.count(self.block), eq=1)
         tm.ok(rendered.index(self.block) < rendered.index("name: Boot"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_docs_job_receives_the_block_before_its_gates(self) -> None:
         """Docs runs the same ``make check``, so it needs the same runtime steps."""
         rendered = self._render(
@@ -105,7 +105,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
         tm.that(rendered.count(self.block), eq=1)
         tm.ok(rendered.index(self.block) < rendered.index("run: make build"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_project_declaring_nothing_changes_nothing(self) -> None:
         """Without a custom-steps file the workflow carries no project block."""
         rendered = self._render_ci()
@@ -113,7 +113,7 @@ class TestsFlextInfraCodegenCiCustomSteps:
         tm.that(rendered, lacks="Project-owned steps")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_the_extension_file_sits_beside_the_workflows() -> None:
         """GitHub parses everything inside ``workflows``; a step list is not one.
 

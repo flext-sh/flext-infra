@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.docs import FlextInfraDocAuditor
 from tests import c, m, tm
 
@@ -25,29 +25,23 @@ class TestsFlextInfraAuditorContract:
         tm.fail("strict_mode" in FlextInfraDocAuditor.model_fields)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("strict", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("strict", [False, True])
     def test_retired_strict_control_is_rejected(*, strict: bool) -> None:
         """Test retired strict control is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            c.ValidationError, match="strict"
-        ):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError, match="strict"):
             m.Infra.AuditScopeParams.model_validate({"strict": strict})
 
     @staticmethod
     def test_invalid_json_fails_at_request_ingress() -> None:
         """Test invalid json fails at request ingress."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            c.ValidationError, match="Invalid JSON"
-        ):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError, match="Invalid JSON"):
             m.Infra.AuditScopeParams.model_validate_json("{invalid json}")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("budget", [0, 5, 5.5])
+    @FlextInfraTestRunner.nodes.mark.parametrize("budget", [0, 5, 5.5])
     def test_default_and_scope_budgets_are_rejected(budget: float) -> None:
         """Test default and scope budgets are rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            c.ValidationError, match="budgets"
-        ):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError, match="budgets"):
             m.Infra.AuditScopeParams.model_validate({
                 "budgets": (budget, {"test-project": budget}),
             })
@@ -55,9 +49,7 @@ class TestsFlextInfraAuditorContract:
     @staticmethod
     def test_scope_budget_without_default_is_rejected() -> None:
         """Test scope budget without default is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            c.ValidationError, match="budgets"
-        ):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError, match="budgets"):
             m.Infra.AuditScopeParams.model_validate({
                 "budgets": (None, {"test-project": 3}),
             })

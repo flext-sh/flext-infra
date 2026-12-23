@@ -10,8 +10,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import c, m, tm, u
 
 
@@ -59,8 +58,8 @@ class TestsFlextInfraApiAliasCutover:
         return root, sources
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "base", "expected"),
         [
             ("from sample_pkg import s", "s", "FlextSampleService"),
@@ -152,8 +151,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer", "reason"),
         [
             (
@@ -177,7 +176,7 @@ class TestsFlextInfraApiAliasCutover:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=reason),
+            FlextInfraTestRunner.nodes.raises(ValueError, match=reason),
         ):
             u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.COMPAT_ALIAS,
@@ -191,15 +190,15 @@ class TestsFlextInfraApiAliasCutover:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("owner_file", "owner_module"),
         [
             ("api.py", "flext_sample.api"),
             ("models.py", "flext_sample.models"),
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "consumer_source",
         [
             "from {owner_module} import sample\n\nfacade = sample\n",
@@ -256,8 +255,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.that(by_path[consumer], lacks="import sample")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module", "receiver"),
         [
             ("flext_sample.api as sample_api", "sample_api"),
@@ -351,8 +350,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.ok(converged, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("consumer_source", "diagnostic"),
         [
             (
@@ -458,8 +457,8 @@ class TestsFlextInfraApiAliasCutover:
         tm.fail(planned, has=diagnostic)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("module_import", "receiver"),
         [
             ("import flext_sample.api as sample_api", "sample_api"),
@@ -468,7 +467,7 @@ class TestsFlextInfraApiAliasCutover:
             ("import flext_sample.api", "flext_sample.api"),
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "reflection",
         [
             'getattr(sample_api, "sample")',
@@ -521,7 +520,7 @@ class TestsFlextInfraApiAliasCutover:
         tm.fail(planned, has="reflective")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_published_alias_is_a_declared_facade_alias(tmp_path: Path) -> None:
         """A name the owner publishes in its own ``__all__`` is never retired."""
         owner = tmp_path / "flext-sample/src/flext_sample/api.py"

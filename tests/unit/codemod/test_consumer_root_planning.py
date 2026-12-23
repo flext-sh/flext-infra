@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner, codemod
+from flext_infra import FlextInfraTestRunner
+from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, tm, u
 
 # Each test builds a workspace and plans its full source closure: the work is
@@ -33,7 +34,7 @@ class TestsFlextInfraConsumerRootPlanning:
         (receiver / c.PYPROJECT_FILENAME).unlink()
 
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
 
         tm.that(receiver.resolve() in seed.consumer_roots, truth=True)
@@ -58,14 +59,14 @@ class TestsFlextInfraConsumerRootPlanning:
             encoding=c.DEFAULT_ENCODING,
         )
         seed = tm.ok(
-            codemod.FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
+            FlextInfraCodemodSemanticApply.build_source_plan(root, (receiver,))
         )
         sources = {
             path: path.read_text(encoding=c.DEFAULT_ENCODING)
             for path in (source, consumer)
         }
 
-        with codemod.FlextInfraCodemodSemanticApply.planning_workspace(
+        with FlextInfraCodemodSemanticApply.planning_workspace(
             root, seed, sources
         ) as rope:
             resource = tm.not_none(rope.resource(consumer))

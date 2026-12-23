@@ -362,7 +362,7 @@ class FlextInfraModelsTransformers:
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(frozen=True)
 
         project: Annotated[
-            t.Port[t.Infra.RopeProject],
+            t.Port[p.Infra.RopeProject],
             m.Field(description="Rope project snapshot holding the editable sources"),
         ]
         root: Annotated[Path, m.Field(description="Physical project root")]

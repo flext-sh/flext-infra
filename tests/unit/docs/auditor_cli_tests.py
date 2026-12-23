@@ -8,18 +8,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
-from tests import tm, u
+from flext_infra import FlextInfraCli, FlextInfraTestRunner
+from tests import t, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-from tests import t
-
 # Real auditor CLI work dominates this module; measured up to 2.06 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraAuditorCli:
@@ -31,7 +28,7 @@ class TestsFlextInfraAuditorCli:
         tm.that(FlextInfraCli.infra_main(["docs", "audit", "--help"]), eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_auditor_main_writes_reports_for_selected_project(
         tmp_path: Path,
     ) -> None:
@@ -63,9 +60,7 @@ class TestsFlextInfraAuditorCli:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "package_entrypoint", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("package_entrypoint", [False, True])
     def test_auditor_main_finding_exits_nonzero(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -94,7 +89,7 @@ class TestsFlextInfraAuditorCli:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "option", ["--strict", "--strict-mode", "--no-strict"]
     )
     def test_auditor_cli_rejects_removed_modes(
@@ -116,7 +111,7 @@ class TestsFlextInfraAuditorCli:
         tm.fail((workspace / ".reports/docs/audit-report.md").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_auditor_cli_medium_finding_exits_nonzero(tmp_path: Path) -> None:
         """A policy finding stays reported and fails the public entrypoint."""
         workspace = u.Tests.create_docs_workspace(tmp_path)

@@ -17,12 +17,10 @@ import re
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import pytest
-
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, config, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _MEMBER = "fixture-member"
 
@@ -30,7 +28,7 @@ _MEMBER = "fixture-member"
 class TestsFlextInfraGenRespectsInvocationScope:
     """Generation delegates the complete composition through one scope owner."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def rendered_makefile(
         tmp_path: Path,
@@ -63,7 +61,9 @@ class TestsFlextInfraGenRespectsInvocationScope:
             if target:
                 name = target.group(1)
                 if name is None:
-                    pytest.fail("matched builtin target has no name")
+                    FlextInfraTestRunner.nodes.fail(
+                        "matched builtin target has no name"
+                    )
                 current = name
                 bodies[name] = []
                 continue
@@ -75,7 +75,7 @@ class TestsFlextInfraGenRespectsInvocationScope:
             current = None
         return bodies
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_recipe_mixes_project_and_repository_roots(
         self,
         rendered_makefile: str,
@@ -102,10 +102,8 @@ class TestsFlextInfraGenRespectsInvocationScope:
         tm.that(project_scoped, has="_builtin_gen_all")
         tm.that(mixed, eq={})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "members", [(), (_MEMBER,)]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("members", [(), (_MEMBER,)])
     def test_gen_has_one_codegen_owner(
         self, tmp_path: Path, members: t.StrTuple
     ) -> None:

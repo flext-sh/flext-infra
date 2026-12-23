@@ -9,10 +9,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraDocumentationLanguage:
@@ -137,16 +137,14 @@ class TestsFlextInfraDocumentationLanguage:
             )
             theme = parsed["theme"]
             if not isinstance(theme, dict):
-                flext_infra.FlextInfraTestRunner.nodes.fail(
-                    "the rendered theme must be a mapping"
-                )
+                FlextInfraTestRunner.nodes.fail("the rendered theme must be a mapping")
             tm.that(theme["language"], eq="pt-BR")
         tm.that(english, lacks="  language:")
         tm.that(english, has="name: Switch to dark mode")
         tm.that(u.Infra.docs_project_mkdocs(self._scope(tmp_path), {}), eq=english)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "language", ["pt", "PT-BR", "fr", "", None, 1]
     )
     def test_unsupported_locale_fails_before_effects(
@@ -155,15 +153,15 @@ class TestsFlextInfraDocumentationLanguage:
         """Strict authorial and projected ingress refuse unknown language values."""
         project = u.Tests.project_spec("locale-project").model_dump()
         project["documentation_language"] = language
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="documentation_language"
         ):
             m.Infra.ProjectSpec.model_validate(project)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="unsupported documentation_language"
         ):
             u.Infra.docs_documentation_language({"documentation_language": language})
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="documentation_language"
         ):
             m.Infra.DocScope.model_validate({

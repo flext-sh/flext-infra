@@ -11,9 +11,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 
-import flext_infra
 from flext_infra import config
 from tests import tm
 
@@ -46,7 +46,7 @@ class TestsFlextInfraCustomMakeSurfaceIsSingle:
     @staticmethod
     def test_no_template_emits_a_second_custom_surface() -> None:
         """No shipped template references a custom surface other than custom.mk."""
-        templates_root = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates_root = Path(str(files("flext_infra"))) / "templates"
         offenders = sorted(
             str(path.relative_to(templates_root))
             for path in templates_root.rglob("*.j2")

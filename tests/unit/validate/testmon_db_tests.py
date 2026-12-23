@@ -9,8 +9,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.validate import FlextInfraTestmonDbInspector
 from tests import p, tm
 
@@ -30,7 +29,7 @@ class TestsFlextInfraTestmonDbInspector:
             pre_run_digest=None,
         )
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(FileNotFoundError):
+        with FlextInfraTestRunner.nodes.raises(FileNotFoundError):
             inspector.execute()
 
     @staticmethod
@@ -63,7 +62,7 @@ class TestsFlextInfraTestmonDbInspector:
         db.parent.mkdir()
         db.write_text("not a sqlite database", encoding="utf-8")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(sqlite3.DatabaseError):
+        with FlextInfraTestRunner.nodes.raises(sqlite3.DatabaseError):
             FlextInfraTestmonDbInspector(
                 repository_root=repository_root,
                 db_path=db,
@@ -71,7 +70,7 @@ class TestsFlextInfraTestmonDbInspector:
             ).execute()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_healthy_new_db_is_reported_created(tmp_path: Path) -> None:
         """A healthy database with no input digest is reported as created."""
         repository_root = tmp_path / "checkout"

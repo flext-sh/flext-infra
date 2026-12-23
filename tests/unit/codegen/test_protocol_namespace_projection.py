@@ -11,23 +11,21 @@ from pathlib import Path
 from textwrap import indent
 from typing import Literal
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import FlextInfraGatesPyrefly
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProtocolNamespaceProjection:
     """Check namespace MRO and nested contracts through a fresh public import."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("aliased", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "parameterized", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("aliased", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("parameterized", [False, True])
     def test_protocol_marker_beside_concrete_parts_is_refused(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -116,9 +114,9 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_class_aliases_project_native_owners_for_typed_consumers(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -242,12 +240,12 @@ class TestsFlextInfraProtocolNamespaceProjection:
         tm.that(checked.result.passed, eq=True, msg=checked.raw_output)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("family", ["p", "m"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict", ["renamed", "losing", "annotation"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("annotated", [False, True])
     def test_class_aliases_reject_unproven_owner_identity(
         tmp_path: Path,
         family: Literal["p", "m"],
@@ -316,10 +314,8 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "marker_base", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("marker_base", [False, True])
     def test_alias_only_namespace_is_not_an_interface(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -409,7 +405,7 @@ class TestsFlextInfraProtocolNamespaceProjection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_override_alias_follows_native_c3_order(tmp_path: Path) -> None:
         """An alias that overrides the C3 owner stays; ``Generic`` is no part."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)

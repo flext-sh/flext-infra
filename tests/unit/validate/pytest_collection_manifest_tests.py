@@ -9,12 +9,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.validate import FlextInfraPytestRunner
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestCollectionManifest:
@@ -79,7 +78,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
         return (project / "utilities-loaded.txt").read_text(encoding="utf-8")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
     def test_unrequested_manifest_keeps_utilities_facade_unloaded(
         self,
         tmp_path: Path,
@@ -90,7 +89,7 @@ class TestsFlextInfraPytestCollectionManifest:
         tm.that(self._collect(tmp_path, reportlog=reportlog), eq="False")
         tm.that(list(tmp_path.glob("*.json")), eq=[])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("reportlog", [False, True])
     def test_runner_requested_manifest_publishes_the_collected_items(
         self,
         tmp_path: Path,
@@ -190,7 +189,7 @@ class TestsFlextInfraPytestCollectionManifest:
             ).read_text(),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def failed_markdown_project(cached_runner_project: Path) -> Path:
         """Perform the failing first markdown run and return its project.
@@ -205,7 +204,7 @@ class TestsFlextInfraPytestCollectionManifest:
         return cached_runner_project
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_markdown_first_cause_survives_sdk_fallback(
         cached_runner_project: Path,
     ) -> None:
@@ -228,7 +227,7 @@ class TestsFlextInfraPytestCollectionManifest:
         tm.ok(bool(receipt.violations))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_markdown_warm_run_has_no_leaked_monitoring(
         failed_markdown_project: Path,
     ) -> None:
@@ -255,7 +254,7 @@ class TestsFlextInfraPytestCollectionManifest:
         tm.that(attempt.first_exception_type, eq=None)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_collection_manifest_preserves_file_failure(
         cached_runner_project: Path,
     ) -> None:
@@ -270,7 +269,7 @@ class TestsFlextInfraPytestCollectionManifest:
         )
         runner = u.Tests.PytestRunner.runner_for(cached_runner_project)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             FileNotFoundError, match=r"testmon-selection\.json"
         ):
             runner.execute()

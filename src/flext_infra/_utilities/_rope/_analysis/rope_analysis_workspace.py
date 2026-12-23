@@ -127,7 +127,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
         cls,
         file_path: Path,
         resolved_root: Path,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         directory_facts: MutableMapping[Path, tuple[Path | None, str]],
     ) -> p.Infra.RopeModuleIndexEntry | None:
         """Index one source, or ``None`` for a generated stub or an ignored path.
@@ -194,7 +194,7 @@ class FlextInfraUtilitiesRopeAnalysisWorkspace:
     @classmethod
     def _collect_modules(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         resolved_root: Path,
         files: tuple[Path, ...],
         directory_facts: MutableMapping[Path, tuple[Path | None, str]],

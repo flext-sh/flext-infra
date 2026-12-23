@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, tm, u
 
@@ -20,7 +20,7 @@ class TestsFlextInfraRopeSignaturePatch:
     """Validate signature token walking against annotated call parameters."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_objects_walk_annotated_call_parameters(tmp_path: Path) -> None:
         """Two multiline annotated parameters no longer break the AST walk.
 
@@ -58,7 +58,7 @@ class TestsFlextInfraRopeSignaturePatch:
         tm.that([item.name for item in objects], has=c.HandlerMode.COMMAND)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_objects_walk_full_signature_shapes(tmp_path: Path) -> None:
         """Positional-only, vararg, keyword-only and kwargs walk in order."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(
@@ -90,7 +90,7 @@ class TestsFlextInfraRopeSignaturePatch:
         tm.that([item.name for item in objects], has="shapes")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scope_at_walks_pep701_nested_quotes(tmp_path: Path) -> None:
         """Rope resolves scope when an f-string expression reuses quote style."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(

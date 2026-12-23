@@ -1087,7 +1087,7 @@ class FlextInfraUtilitiesLintRecipes(
     @staticmethod
     def _raised_names(
         raised: t.Infra.AstRaiseStatement,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> frozenset[str]:
         """Return the exception names one ``raise`` statement raises.
 
@@ -1108,7 +1108,7 @@ class FlextInfraUtilitiesLintRecipes(
                     ".", maxsplit=1
                 )[-1]
             })
-        node: t.Infra.RopeAstNode = raised
+        node: p.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None:
             if (
                 isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.ExceptHandler)
@@ -1135,7 +1135,7 @@ class FlextInfraUtilitiesLintRecipes(
         cls,
         function: t.Infra.AstFunctionDefinition,
         raised: t.Infra.AstRaiseStatement,
-        parents: Mapping[int, t.Infra.RopeAstNode],
+        parents: Mapping[int, p.Infra.RopeAstNode],
     ) -> str:
         """Return the clause under which one ``raise`` statement runs.
 
@@ -1175,7 +1175,7 @@ class FlextInfraUtilitiesLintRecipes(
             )
             if stated:
                 return f"if {stated}"
-        node: t.Infra.RopeAstNode = raised
+        node: p.Infra.RopeAstNode = raised
         while (parent := parents.get(id(node))) is not None and parent is not function:
             if isinstance(parent, FlextInfraUtilitiesRopeAnalysis.Tree.If):
                 test = FlextInfraUtilitiesRopeAnalysis.Tree.unparse(parent.test)

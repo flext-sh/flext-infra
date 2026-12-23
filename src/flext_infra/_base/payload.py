@@ -8,14 +8,14 @@ from __future__ import annotations
 
 from flext_cli import t
 
-from flext_infra._protocols import FlextInfraProtocolsBase
+from flext_infra import p
 
 
 class FlextInfraBasePayload:
     """Private FLEXT payload builder for shared command services."""
 
     def command_payload(
-        self: FlextInfraProtocolsBase.CommandPayloadContext,
+        self: p.Infra.CommandPayloadContext,
     ) -> t.JsonMapping:
         """Return the normalized shared command payload once.
 

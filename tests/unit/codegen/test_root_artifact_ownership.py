@@ -8,19 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from tests import c, m, tm, u
 from tests.unit.codegen import conform_support
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRootArtifactOwnership:
     """Prove codegen config is the sole root-artifact ownership catalog."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_envrc_template_covers_every_repository_profile() -> None:
         """Every generated repository owns the same direnv activation contract."""
         entry = next(
@@ -32,7 +31,7 @@ class TestsFlextInfraRootArtifactOwnership:
         tm.that(set(entry.profiles), eq=set(c.Infra.MakeProfile))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_governed_artifacts_have_one_explicit_policy() -> None:
         """Test governed artifacts have one explicit policy."""
         configured = config.Infra.codegen.managed_file_specs
@@ -55,7 +54,7 @@ class TestsFlextInfraRootArtifactOwnership:
             tm.that(owned.policy, eq="full")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_packaged_github_template_is_declared() -> None:
         """Keep the packaged GitHub tree and typed render manifest bijective."""
         template_root = (
@@ -80,7 +79,7 @@ class TestsFlextInfraRootArtifactOwnership:
         tm.that(physical, eq=declared)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_github_managed_owner_must_be_full() -> None:
         """Reject weaker policies for every config-declared GitHub artifact.
 
@@ -107,13 +106,13 @@ class TestsFlextInfraRootArtifactOwnership:
             if Path(destination).parts[:1] == (".github",):
                 ownership["policy"] = "merge"
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="must be full-managed"
         ):
             type(spec).model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conform_uses_one_fixed_point_plan(infra_git_repo: Path) -> None:
         """Test conform uses one fixed point plan."""
         root = infra_git_repo
@@ -175,7 +174,7 @@ class TestsFlextInfraRootArtifactOwnership:
         """The conform plan is a repository-local, offline inventory."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_plan_never_fetches_origin(infra_git_repo: Path) -> None:
             """Planning consumes the existing origin ref without network access."""
             root = infra_git_repo

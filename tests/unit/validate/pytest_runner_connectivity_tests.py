@@ -14,7 +14,7 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import m, tm, u
 
 
@@ -22,8 +22,8 @@ class TestsFlextInfraPytestRunnerConnectivity:
     """Exercise actual setup, call, teardown, JUnit and canonical classification."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "owner_skip", [True, False], ids=["owner", "forged"]
     )
     def test_only_owned_connectivity_skips_are_accepted(

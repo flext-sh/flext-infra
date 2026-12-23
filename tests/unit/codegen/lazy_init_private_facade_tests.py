@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
 
@@ -16,7 +16,7 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
     """Private declarations are published by their immediate initializer."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_private_facade_publishes_its_immediate_module(
         tmp_path: Path,
     ) -> None:
@@ -48,7 +48,7 @@ class TestsFlextInfraCodegenLazyInitPrivateFacade:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_package_publishes_only_its_direct_exports(tmp_path: Path) -> None:
         """Direct service and private planner owners keep separate export surfaces."""
         repository_root, package_root = u.Tests.create_lazy_init_workspace(tmp_path)

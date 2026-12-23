@@ -25,13 +25,11 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import FlextInfraCli, FlextInfraConfig, c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _WAIT_SECONDS = 180.0
 # A blocked waiter plus the ticket blocking it.
@@ -174,7 +172,7 @@ class TestsFlextInfraGateAdmission:
             if process is not None and process.poll() is not None:
                 status = tm.ok(process.wait(timeout=_WAIT_SECONDS))
                 if not path.exists():
-                    pytest.fail(
+                    FlextInfraTestRunner.nodes.fail(
                         f"{path} never appeared (exit {status}): {process.stderr}"
                     )
             tm.that(time.monotonic() < deadline, eq=True, msg=f"never appeared: {path}")
@@ -195,7 +193,7 @@ class TestsFlextInfraGateAdmission:
                     tm.that(ticket.admitted_at is None, eq=True)
                     return
             time.sleep(0.05)
-        pytest.fail(f"Gate process {process.pid} did not queue")
+        FlextInfraTestRunner.nodes.fail(f"Gate process {process.pid} did not queue")
 
     @staticmethod
     def _tickets(tmp_path: Path) -> list[Path]:
@@ -220,7 +218,7 @@ class TestsFlextInfraGateAdmission:
             record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
             if record.pid == process.pid:
                 return path
-        pytest.fail(f"process {process.pid} wrote no ticket")
+        FlextInfraTestRunner.nodes.fail(f"process {process.pid} wrote no ticket")
 
     @classmethod
     def _release(cls, tmp_path: Path, name: str, process: p.Cli.ManagedProcess) -> int:
@@ -230,7 +228,7 @@ class TestsFlextInfraGateAdmission:
     @staticmethod
     def test_a_lane_holds_one_queued_process_of_any_gate(
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch,
     ) -> None:
         """Um ticket vivo do repositório recusa o segundo, de qualquer gate."""
         for key, value in TestsFlextInfraGateAdmission._environment(
@@ -244,7 +242,7 @@ class TestsFlextInfraGateAdmission:
         )
         try:
             with (
-                flext_infra.FlextInfraTestRunner.nodes.raises(
+                FlextInfraTestRunner.nodes.raises(
                     RuntimeError, match="a second enqueue is refused"
                 ),
                 u.Infra.gate_admitted("tests", tmp_path, None),
@@ -254,7 +252,7 @@ class TestsFlextInfraGateAdmission:
             os.close(lock)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mutating_gate_waits_for_an_overlapping_workspace(
         cls,
         tmp_path: Path,
@@ -282,7 +280,7 @@ class TestsFlextInfraGateAdmission:
         tm.that((member / f"{gate}.started").exists(), eq=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conflict_blocked_head_does_not_stall_an_unrelated_workspace(
         cls,
         tmp_path: Path,
@@ -334,8 +332,8 @@ class TestsFlextInfraGateAdmission:
             os.close(lock)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("status", [0, 17])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("status", [0, 17])
     def test_native_gate_preserves_child_status(
         cls, tmp_path: Path, status: int
     ) -> None:
@@ -367,7 +365,7 @@ class TestsFlextInfraGateAdmission:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_gate_bounds_child_execution(cls, tmp_path: Path) -> None:
         """The admitted child cannot outlive the declared execution budget."""
         output = cls._native_gate(tmp_path, "import time; time.sleep(60)", "2")
@@ -418,8 +416,8 @@ class TestsFlextInfraGateAdmission:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @pytest.mark.parametrize("hot", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("hot", [False, True])
     def test_gates_are_admitted_one_at_a_time_in_fifo_order(
         cls, tmp_path: Path, *, hot: bool
     ) -> None:
@@ -461,7 +459,7 @@ class TestsFlextInfraGateAdmission:
         tm.that(f"{first} pid" in gates[second].stderr, eq=True)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_normal_pressure_admits_one_and_queues_the_second(
         cls, tmp_path: Path
     ) -> None:
@@ -542,7 +540,7 @@ class TestsFlextInfraGateAdmission:
         tm.that((tmp_path / "slow.ended").exists(), eq=False)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_queue_wait_never_counts_against_the_budget(cls, tmp_path: Path) -> None:
         """A waiter queued longer than its budget still runs once admitted."""
         environment = cls._environment(tmp_path, "normal")
@@ -585,7 +583,7 @@ class TestsFlextInfraGateAdmission:
             helper.join(timeout=_WAIT_SECONDS)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dead_holder_frees_its_slot_by_liveness(cls, tmp_path: Path) -> None:
         """A killed holder's slot goes to the next waiter without any TTL wait."""
         environment = cls._environment(tmp_path, "normal")
@@ -658,7 +656,7 @@ class TestsFlextInfraGateAdmission:
         tmp_path: Path,
         environment: dict[str, str],
         snapshot: Path,
-        capfd: pytest.CaptureFixture[str],
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """One holder samples the snapshot; a second process stays silent."""
         first = cls._gate(environment, "first")
@@ -756,7 +754,7 @@ class TestsFlextInfraGateAdmission:
         """Prove full-gate exclusivity, converging-check queueing and gate naming."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
             """A full gate runs alone: the next process of the lane is refused."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
@@ -789,7 +787,7 @@ class TestsFlextInfraGateAdmission:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        @FlextInfraTestRunner.nodes.mark.parametrize(
             ("selection", "expected"),
             [
                 (True, c.Infra.GATE_ADMISSION_MODIFICATION),
@@ -839,7 +837,7 @@ class TestsFlextInfraGateAdmission:
             tm.that(converging.grace_seconds, eq=plain.grace_seconds)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_recorded_mod_full_refuses_under_the_route_gate_name(
             tmp_path: Path,
         ) -> None:
@@ -862,7 +860,7 @@ class TestsFlextInfraGateAdmission:
             tm.that((tmp_path / f"{name}.started").exists(), eq=False)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_converging_checks_serialize_per_host(tmp_path: Path) -> None:
             """Converging checks run one at a time on the host, any workspace."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "normal")
@@ -900,9 +898,9 @@ class TestsFlextInfraGateAdmission:
         """Prove an expired, missing or undeclared snapshot admits with one WARNING."""
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_expired_pressure_snapshot_admits_with_one_warning(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """An expired snapshot never blocks: it admits at the declared capacity."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "high")
@@ -920,9 +918,9 @@ class TestsFlextInfraGateAdmission:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_missing_pressure_snapshot_admits_with_one_warning(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """A declared snapshot that does not exist never blocks either."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "high")
@@ -933,9 +931,9 @@ class TestsFlextInfraGateAdmission:
             )
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_undeclared_snapshot_resolves_from_the_typed_config(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """Without the override variable the declared path is read, warned once."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
@@ -957,7 +955,7 @@ class TestsFlextInfraGateAdmission:
                 time.sleep(0.2)
 
         @staticmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_hung_main_thread_with_a_live_heartbeat_is_expired(
             tmp_path: Path,
         ) -> None:
@@ -988,7 +986,7 @@ class TestsFlextInfraGateAdmission:
             )
 
         @classmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_a_late_heartbeat_never_earns_a_second_expiry_signal(
             cls, tmp_path: Path
         ) -> None:
@@ -1056,7 +1054,7 @@ class TestsFlextInfraGateAdmission:
         """Prove the queue is obeyed: the wait has no deadline of its own."""
 
         @classmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_the_route_budget_is_armed_only_after_admission(
             cls, tmp_path: Path
         ) -> None:
@@ -1109,7 +1107,7 @@ class TestsFlextInfraGateAdmission:
                 )
 
         @classmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_a_process_outside_the_owner_ancestry_obeys_the_queue(
             cls, tmp_path: Path
         ) -> None:
@@ -1164,7 +1162,7 @@ class TestsFlextInfraGateAdmission:
                     tm.ok(background.wait(timeout=_WAIT_SECONDS))
 
         @classmethod
-        @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+        @FlextInfraTestRunner.nodes.mark.slow
         def test_a_descendant_in_a_new_session_inherits_its_ancestor_ticket(
             cls, tmp_path: Path
         ) -> None:

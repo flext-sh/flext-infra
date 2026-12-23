@@ -123,7 +123,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
 
     @staticmethod
     def _statement_imported_modules(
-        node: t.Infra.RopeAstNode,
+        node: p.Infra.RopeAstNode,
         package: str,
         sources: Mapping[str, tuple[str, bool]],
     ) -> tuple[str, ...]:
@@ -893,7 +893,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
         raise ValueError(msg)
 
     @staticmethod
-    def _binds_alias(node: t.Infra.RopeAstNode, alias: str) -> bool:
+    def _binds_alias(node: p.Infra.RopeAstNode, alias: str) -> bool:
         """Return whether a non-import lexical node binds ``alias``.
 
         Returns:
@@ -922,14 +922,14 @@ class FlextInfraUtilitiesPrivateImportFacades:
         cls,
         tree: t.Infra.AstModule,
         rewritten_bindings: AbstractSet[str],
-    ) -> Iterable[t.Infra.RopeAstNode]:
+    ) -> Iterable[p.Infra.RopeAstNode]:
         """Exclude class attributes, but retain lexical bindings in methods.
 
         Yields:
             Nodes whose bindings can capture a public module facade.
 
         """
-        pending: list[tuple[t.Infra.RopeAstNode, bool]] = [(tree, False)]
+        pending: list[tuple[p.Infra.RopeAstNode, bool]] = [(tree, False)]
         deferred_annotations = any(
             isinstance(statement, FlextInfraUtilitiesRopeAnalysis.Tree.ImportFrom)
             and statement.module == "__future__"
@@ -973,7 +973,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             Whether a rewritten binding is evaluated in the class body.
 
         """
-        pending: list[t.Infra.RopeAstNode] = list(declaration.body)
+        pending: list[p.Infra.RopeAstNode] = list(declaration.body)
         while pending:
             node = pending.pop()
             if (
@@ -991,10 +991,10 @@ class FlextInfraUtilitiesPrivateImportFacades:
 
     @staticmethod
     def _class_evaluation_children(
-        node: t.Infra.RopeAstNode,
+        node: p.Infra.RopeAstNode,
         *,
         deferred_annotations: bool,
-    ) -> Iterable[t.Infra.RopeAstNode]:
+    ) -> Iterable[p.Infra.RopeAstNode]:
         """Select expressions that retain the enclosing class namespace.
 
         Yields:

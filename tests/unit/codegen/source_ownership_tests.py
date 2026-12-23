@@ -8,22 +8,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.codegen import FlextInfraCodegenLazyInit
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSourceOwnership:
     """Exercise the native source reader through its public planning facade."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "width", ["short", "wrapped"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("width", ["short", "wrapped"])
     def test_future_local_exports_keep_the_elected_package_resource(
         tmp_path: Path, installed_dependency_path: Path, width: str
     ) -> None:
@@ -82,8 +79,8 @@ class TestsFlextInfraSourceOwnership:
             tm.fail(package.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "surface",
         [
             c.Infra.CodegenConformSurface.LAZY_INIT,
@@ -170,8 +167,8 @@ class TestsFlextInfraSourceOwnership:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
     def test_dependency_membership_is_not_project_ownership(
         tmp_path: Path, *, nested: bool
     ) -> None:

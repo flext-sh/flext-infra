@@ -6,8 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, m, tm, u
 
 
@@ -15,7 +14,7 @@ class TestsFlextInfraAuditorCommandSyntax:
     """Prove which documented command forms the audit accepts or rejects."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "tool", ["uv", "mkdocs", "ruff", "pyrefly", "pre-commit"]
     )
     def test_tool_filename_is_not_a_command(tool: str) -> None:
@@ -109,7 +108,7 @@ class TestsFlextInfraAuditorCommandSyntax:
             description="An operation with a named file input.",
             arguments=("FILE",),
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="No closing quotation"
         ):
             u.Infra.docs_command_contract_content_issues(
@@ -119,7 +118,7 @@ class TestsFlextInfraAuditorCommandSyntax:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "name", ["MATCH", "UNDECLARED_ARGUMENT"]
     )
     def test_allowed_input_does_not_hide_a_later_forbidden_selector(name: str) -> None:
@@ -172,9 +171,7 @@ Make surfaces and documentation are changed at their canonical owner.
         tm.that(issues[0].message, has="invented Make selector")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "value", ["Y", "N", "", "invalid"]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("value", ["Y", "N", "", "invalid"])
     def test_rejects_legacy_apply_flag_on_a_declared_verb(value: str) -> None:
         """The exterminated `APPLY` flag is rejected in documented commands."""
         verb = next(spec.name for spec in config.Infra.codegen.make.verbs)

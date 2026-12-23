@@ -101,3 +101,6 @@ class TestsFlextInfraPyprojectConformSupport:
             )
             for floor in config.Infra.codegen.scaffold.project.dev
         )
+
+
+__all__: list[str] = ["TestsFlextInfraPyprojectConformSupport"]

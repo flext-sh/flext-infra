@@ -11,8 +11,7 @@ from collections.abc import Sequence
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, m, p, t, tm, u
 
 
@@ -63,7 +62,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=rendered,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "variant", ["same", "extras", "marker", "origin"]
     )
     def test_development_composition_preserves_complete_requirement_identity(
@@ -187,7 +186,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
             f"{groups}\n"
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
@@ -235,11 +234,11 @@ class TestsFlextInfraPyprojectDependencyGroups:
         )
         tm.that(tm.ok(self._conform(rendered, role)), eq=rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "group_name",
         [str(c.Infra.DEV), str(c.Infra.DependencyGroup.CODEGEN)],
     )
@@ -305,7 +304,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=rendered,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
@@ -408,11 +407,11 @@ class TestsFlextInfraPyprojectDependencyGroups:
             )["examples"],
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "variant", ["extra", "marker", "bounded", "origin"]
     )
     def test_internal_floor_yields_only_its_unbounded_matching_dimension(
@@ -470,11 +469,11 @@ class TestsFlextInfraPyprojectDependencyGroups:
             eq=conformed,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "role",
         [c.Infra.MakeProfile.STANDALONE, c.Infra.MakeProfile.WORKSPACE],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("name", ["dev", "codegen"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("name", ["dev", "codegen"])
     def test_extra_name_does_not_migrate_its_requirements_into_a_group(
         self,
         role: c.Infra.MakeProfile,
@@ -520,7 +519,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
         )
         tm.that(tm.ok(self._conform(rendered, role)), eq=rendered)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "groups",
         [
             'dev = [{include-group = "missing"}]',
@@ -564,7 +563,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
         result = self._conform(source, c.Infra.MakeProfile.STANDALONE)
         tm.ok(result.failure)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "entry",
         [
             '{"include-group" = "examples", unexpected = "value"}',
@@ -578,7 +577,7 @@ class TestsFlextInfraPyprojectDependencyGroups:
     ) -> None:
         """The typed parser exposes malformed tables before they can be rewritten."""
         source = self._source(f"dev = [{entry}]\nexamples = []")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match="validation errors for DependencyGroupEntries",
         ):

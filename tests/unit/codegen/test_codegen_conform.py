@@ -11,8 +11,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.codegen import (
     FlextInfraCodegenConform,
     FlextInfraCodegenMakeBootstrap,
@@ -23,7 +22,7 @@ from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, e, m, p, r, t, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
-pytestmark = [flext_infra.FlextInfraTestRunner.nodes.mark.slow]
+pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 
 
 def _assert_conform_check_reaches_fixed_point(root: Path) -> None:
@@ -42,7 +41,7 @@ def _assert_conform_check_reaches_fixed_point(root: Path) -> None:
 class TestsFlextInfraCodegenConform:
     """Prove one SSOT for project creation and existing-tree conformance."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(scope="module")
+    @FlextInfraTestRunner.nodes.fixture(scope="module")
     @staticmethod
     def conformed_template(
         tmp_path_factory: t.Tests.TempPathFactory,
@@ -85,7 +84,7 @@ class TestsFlextInfraCodegenConform:
         u.Tests.commit_git_changes(template, "Seed conformed lifecycle fixture")
         return template
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def partial_repository_declarations(
         tmp_path: Path,
@@ -164,7 +163,7 @@ class TestsFlextInfraCodegenConform:
         return root, legacy
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_partial_repository_migration_preserves_declared_project_and_dispatch(
         partial_repository_declarations: tuple[Path, p.Infra.WorkspaceManifestSpec],
     ) -> None:
@@ -222,8 +221,8 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "field", ["project", "integration", "read_only"]
     )
     def test_partial_repository_migration_rejects_explicit_conflicts(
@@ -320,8 +319,8 @@ class TestsFlextInfraCodegenConform:
         )
         return root, request, published, original
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("operation", "mode"),
         [
             ("generate", c.Infra.CodegenConformMode.APPLY),
@@ -350,13 +349,11 @@ class TestsFlextInfraCodegenConform:
             scope=c.Infra.CodegenConformScope.SELF,
             mode=mode,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             e.OperationError, match="declares a variable"
         ):
             u.Tests.conform_plan_result(root, request)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            e.OperationError, match=r"custom\.mk"
-        ):
+        with FlextInfraTestRunner.nodes.raises(e.OperationError, match=r"custom\.mk"):
             (
                 infra.codegen_generate(request)
                 if operation == "generate"
@@ -364,8 +361,8 @@ class TestsFlextInfraCodegenConform:
             )
         tm.that(custom.read_text(encoding=c.DEFAULT_ENCODING), eq=declaration)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["concurrent-edit", "lazy-failure", "docs-failure"]
     )
     def test_public_apply_failure_publishes_nothing(
@@ -399,7 +396,7 @@ class TestsFlextInfraCodegenConform:
             tm.that(TestsFlextInfraConformSupport.project_tree(root), eq=before)
             return
         if scenario == "lazy-failure":
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="is not in the subpath"
             ):
                 FlextInfraCodegenConform.execute_request(
@@ -421,7 +418,7 @@ class TestsFlextInfraCodegenConform:
         tm.that(published.read_bytes(), eq=foreign)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_pyproject_plan_preserves_authored_dependency_declarations(
         tmp_path: Path,
     ) -> None:
@@ -520,7 +517,7 @@ class TestsFlextInfraCodegenConform:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setext_underline_is_accepted_as_ordinary_content(
         self,
         infra_git_repo: Path,
@@ -533,7 +530,7 @@ class TestsFlextInfraCodegenConform:
 
         tm.ok(applied)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_extra_verb_shadowing_a_canonical_builtin_fails_loud(
         self,
         infra_git_repo: Path,
@@ -541,7 +538,7 @@ class TestsFlextInfraCodegenConform:
         """A config-declared collision is rejected, never silently dropped."""
         canonical = config.Infra.codegen.make.verbs[0].name
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="must never shadow canonical make.verbs builtins"
         ):
             self._conform_with_rendered_makefile(
@@ -552,7 +549,7 @@ class TestsFlextInfraCodegenConform:
         tm.that((infra_git_repo / c.Infra.MAKEFILE_FILENAME).exists(), eq=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_recovers_declared_managed_pyproject_conflict(
         infra_git_repo: Path,
     ) -> None:
@@ -609,7 +606,7 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_make_uses_declared_native_uv(
         infra_git_repo: Path,
     ) -> None:
@@ -651,7 +648,7 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_manifest_converges_to_identical_tree(
         tmp_path: Path,
         conformed_template: Path,
@@ -696,7 +693,7 @@ class TestsFlextInfraCodegenConform:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_python_root_outside_env_dirs_still_reaches_a_fixed_point(
         infra_git_repo: Path,
     ) -> None:
@@ -756,7 +753,7 @@ class TestsFlextInfraCodegenConform:
         _assert_conform_check_reaches_fixed_point(root)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_rendered_directory_is_not_a_python_root(
         infra_git_repo: Path,
     ) -> None:
@@ -785,7 +782,7 @@ class TestsFlextInfraCodegenConform:
 
     # Two conform apply cycles plus a check exercise the slow integration harness.
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_manifestless_existing_root_plans_artifacts_without_project_spec(
         infra_git_repo: Path,
     ) -> None:
@@ -847,7 +844,7 @@ class TestsFlextInfraCodegenConform:
         _assert_conform_check_reaches_fixed_point(root)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_root_catalog_profile_projects_no_coverage_floor(
         tmp_path: Path,
     ) -> None:
@@ -914,7 +911,7 @@ class TestsFlextInfraCodegenConform:
         )
         tm.that(report, lacks="fail_under")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def rendered_upstream_consumer(tmp_path: Path) -> Path:
         """Generate a standalone consumer against its declared upstream project.
@@ -937,7 +934,7 @@ class TestsFlextInfraCodegenConform:
         return root
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_root_inherits_declared_upstream_facets(
         rendered_upstream_consumer: Path,
     ) -> None:
@@ -954,7 +951,7 @@ class TestsFlextInfraCodegenBootstrap:
     """Prove empty-project bootstrap and the generated public consumer."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("state", "kind"),
         (
             ("new", c.Infra.ProjectKind.INTERNAL),
@@ -1075,7 +1072,7 @@ class TestsFlextInfraCodegenBootstrap:
     # These end-to-end scenarios scaffold a project and run its console entry
     # point in a fresh interpreter. The slow marker opts into the single
     # config-owned slow-item budget; tests must not restate that policy locally.
-    @flext_infra.FlextInfraTestRunner.nodes.fixture(
+    @FlextInfraTestRunner.nodes.fixture(
         scope="module", params=["flext-demo", "flext-member"]
     )
     @staticmethod
@@ -1112,7 +1109,7 @@ class TestsFlextInfraCodegenBootstrap:
         )
         return root
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def bootstrapped_standalone_project(
         tmp_path: Path,
@@ -1133,7 +1130,7 @@ class TestsFlextInfraCodegenBootstrap:
         return root
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_project_is_complete_and_idempotent(
         bootstrapped_standalone_project: Path,
         bootstrapped_standalone_template: Path,
@@ -1206,7 +1203,7 @@ class TestsFlextInfraCodegenBootstrap:
         tm.ok((root / ".env.example").is_file())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_project_runs_cli_and_generated_tests(
         bootstrapped_standalone_project: Path,
     ) -> None:
@@ -1233,7 +1230,7 @@ class TestsFlextInfraCodegenBootstrap:
         )
         tm.that(
             tm.ok(runner.execute_file()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
         tm.that(
             u.Tests.PytestRunner.summary(root / runner.reports),

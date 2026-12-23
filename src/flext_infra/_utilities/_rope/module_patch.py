@@ -15,7 +15,6 @@ from pathlib import Path
 from rope.base import simplify
 
 from flext_infra import c, m, p, r
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
@@ -142,11 +141,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
-            (
-                FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=rendered
-                ),
-            ),
+            (m.Infra.SourceRewrite(start=start, end=end, text=rendered),),
         ).new_contents
 
     @staticmethod
@@ -585,7 +580,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                         resource,
                         current,
                         (
-                            FlextInfraModelsTransformers.SourceRewrite(
+                            m.Infra.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
                             ),
                         ),
@@ -673,9 +668,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                     *((f"{origin}import {kept}",) if kept else ()),
                     *clauses,
                 ))
-                statement = FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=text
-                )
+                statement = m.Infra.SourceRewrite(start=start, end=end, text=text)
                 return (*edits, statement), ()
         return (), tuple(violations)
 
@@ -718,7 +711,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             if (member := members.match(source, found.end()))
         ):
             return (), (), (), True
-        if named is not None and alias:
+        if named is not None and alias and "." not in named[1]:
             clause = f"from {named[0]} import {named[1]} as {alias}"
             return (), (clause,), (), False
         finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
@@ -772,12 +765,19 @@ class FlextInfraUtilitiesRopeModulePatch:
                 target, end = route(owner, member.group()), member.end()
             if target is None:
                 retained = True
+            elif not target[1]:
+                line = source.count("\n", 0, start) + 1
+                blocked.append((
+                    line,
+                    f"{target[0]} does not publish {source[start:end]}",
+                ))
             elif cls._reads_published_name(module, start, target, lexical, route):
-                clauses[target] = None
+                # A name another import already binds needs no second clause.
+                bound = lexical[0].lookup(target[1].partition(".")[0])
+                if bound is None or bound is lexical[1]:
+                    clauses[target] = None
                 edits.append(
-                    FlextInfraModelsTransformers.SourceRewrite(
-                        start=start, end=end, text=target[1]
-                    )
+                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1
@@ -785,7 +785,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                 blocked.append((line, f"{source[start:end]}: {taken}"))
         return (
             tuple(edits),
-            tuple(f"from {package} import {name}" for package, name in clauses),
+            tuple(
+                dict.fromkeys(
+                    f"from {package} import {name.partition('.')[0]}"
+                    for package, name in clauses
+                )
+            ),
             tuple(blocked),
             retained or bool(blocked),
         )
@@ -805,15 +810,16 @@ class FlextInfraUtilitiesRopeModulePatch:
 
         """
         home, binding = lexical
-        bound = home.lookup(target[1])
+        package, name = target[0], target[1].partition(".")[0]
+        bound = home.lookup(name)
         reader = module.get_source_binding_index().context_at(offset).environment
-        return reader.lookup(target[1]) is bound and (
+        return reader.lookup(name) is bound and (
             bound is None
             or bound is binding
             or (
                 isinstance(bound, p.Infra.RopeImportedName)
                 and route(bound.imported_module.module_name or "", bound.imported_name)
-                == target
+                == (package, name)
             )
         )
 

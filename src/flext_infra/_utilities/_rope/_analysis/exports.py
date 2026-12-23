@@ -22,7 +22,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
 
     @staticmethod
     def scope_definitions(
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
     ) -> Sequence[p.Infra.ScopeDefinition]:
         """Return every def/class scope in a module via rope's semantic tree.
 
@@ -47,7 +47,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
     @staticmethod
     def _collect_scope_definitions(
         *,
-        scope: t.Infra.RopeScope,
+        scope: p.Infra.RopeScope,
         is_module_level: bool,
         definitions: MutableSequence[p.Infra.ScopeDefinition],
     ) -> None:
@@ -71,7 +71,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             )
 
     @staticmethod
-    def _scope_kind(scope: t.Infra.RopeScope) -> c.Infra.RopeScopeKind:
+    def _scope_kind(scope: p.Infra.RopeScope) -> c.Infra.RopeScopeKind:
         """Map rope's ``get_kind()`` to the typed enum.
 
         Rope documents ``None`` for comprehension scopes, which maps to
@@ -87,7 +87,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
         return c.Infra.RopeScopeKind(raw_kind)
 
     @staticmethod
-    def _scope_name(scope: t.Infra.RopeScope) -> str:
+    def _scope_name(scope: p.Infra.RopeScope) -> str:
         """Return the def/class name backing one rope scope.
 
         Returns:

@@ -17,12 +17,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, FlextInfraTestRunner
 from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -150,7 +149,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             path.read_bytes(),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_report_observes_every_declared_repository(
         self,
         tmp_path: Path,
@@ -200,7 +199,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         gh_log = tmp_path / "bin" / f"{c.Infra.GH}.log"
         tm.that(gh_log.read_text(encoding="utf-8"), has="pr list")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_over_unchanged_tree_republishes_identical_receipt(
         self,
         tmp_path: Path,
@@ -224,7 +223,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
 
         tm.that(receipt_path.read_bytes(), eq=first)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fail_on_policy_fails_only_selected_observed_classes(
         self,
         tmp_path: Path,
@@ -259,7 +258,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(member_row.unmerged_branches, eq=1)
         tm.that(member_row.open_pull_requests, eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failing_gh_fails_the_verb_without_a_receipt(
         self,
         tmp_path: Path,
@@ -276,7 +275,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
 
         tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).is_file())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_provider_pull_requests_are_reported_with_their_head(
         self,
         tmp_path: Path,
@@ -336,7 +335,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         native = tm.not_none(native)
         return native.parent.parent / c.Infra.CHECK_REPORT_SARIF_FILENAME, project
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_explicit_invocation_counts_only_its_own_executed_gates(
         self,
         tmp_path: Path,
@@ -364,7 +363,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(row.lint_findings, eq=project.gates[c.Infra.LINT].finding_count)
         tm.that(row.pyrefly_findings, eq=project.gates[c.Infra.PYREFLY].finding_count)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_gate_stays_unknown_and_duplicate_receipts_fail(
         self,
         tmp_path: Path,
@@ -390,7 +389,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
                 (root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).read_bytes(), eq=before
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_selected_receipts_never_publish_green_quality(
         self,
         tmp_path: Path,
@@ -423,7 +422,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             tm.that(self._fleet_gaps(root, selected), ne=0)
             tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unexecuted_gates_remain_unknown_in_selected_receipt(
         self,
         tmp_path: Path,
@@ -461,7 +460,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
         tm.that(row.lint_findings, eq=lint.finding_count)
         tm.that(row.pyrefly_findings, eq=None)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_native_verdict_is_not_a_quality_count(
         self,
         tmp_path: Path,
@@ -497,7 +496,7 @@ class TestsFlextInfraWorkspaceFleetGaps:
             tm.that(self._fleet_gaps(root, selected), ne=0)
         tm.fail((root / c.Infra.FLEET_GAPS_REPORT_RELATIVE_PATH).exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_file_scoped_receipt_never_claims_full_project_quality(
         self,
         tmp_path: Path,

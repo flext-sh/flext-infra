@@ -11,11 +11,11 @@ from importlib.util import cache_from_source
 from os import getpid
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.validate import FlextInfraValidateFreshImport
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 def _write_lazy_package(
@@ -107,7 +107,7 @@ class TestsFlextInfraFreshImportPublication:
     """Prove fresh-import verification against the real publication contract."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration", ["nonpackage", "package", "undeclared", "invalid"]
     )
     def test_absent_layout_requires_explicit_valid_nonpackage_metadata(
@@ -134,7 +134,7 @@ class TestsFlextInfraFreshImportPublication:
             tm.fail(outcome)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("linked", [False, True])
     def test_namespace_requires_a_physical_directory_chain(
         tmp_path: Path, suite_runtime_root: Path, *, linked: bool
     ) -> None:
@@ -168,7 +168,7 @@ class TestsFlextInfraFreshImportPublication:
             tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "missing_export"),
         [
             ("", False),
@@ -242,7 +242,7 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.passed, eq=True, msg=str(report.violations))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("eager", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("eager", [False, True])
     def test_eager_binding_fails_while_the_generated_lazy_initializer_passes(
         tmp_path: Path,
         suite_runtime_root: Path,
@@ -359,13 +359,11 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "script_group", ["scripts", "gui-scripts"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "target_exists", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("target_exists", [False, True])
     def test_declared_script_failure_blocks_publication(
         tmp_path: Path,
         suite_runtime_root: Path,
@@ -454,9 +452,7 @@ class TestsFlextInfraFreshImportPublication:
         tm.that(report.violations[0], has="Traceback")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "dependency_present", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("dependency_present", [False, True])
     def test_declared_consumer_catches_exports_omitted_from_plan(
         tmp_path: Path,
         suite_runtime_root: Path,

@@ -9,12 +9,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, tm, u
 
 pytestmark = [
-    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
-    flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission"),
 ]
 
 
@@ -110,7 +110,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             encoding=c.Infra.ENCODING_DEFAULT,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_plan_uses_installed_sibling_without_publishing_it(
         self,
         tmp_path: Path,
@@ -210,7 +210,7 @@ class TestsFlextInfraLazyInitWorkspaceElection:
             parent=f"{child.name}_absent",
             class_name="FlextWsChildConstants",
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             AssertionError, match="resolves nowhere"
         ):
             _ = self._run_plan(workspace, child_repo, check_only=True)

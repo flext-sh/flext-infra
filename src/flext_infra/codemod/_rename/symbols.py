@@ -12,7 +12,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
-from flext_infra import c, m, p, t, u
+from flext_infra import c, m, p, u
 
 
 class FlextInfraCodemodRenameSymbols:
@@ -1045,7 +1045,7 @@ class FlextInfraCodemodRenameSymbols:
         sources: Mapping[Path, str],
         ordered_paths: Sequence[Path],
         root: Path,
-    ) -> Mapping[Path, t.Infra.RopeFile]:
+    ) -> Mapping[Path, p.Infra.RopeFile]:
         """Authenticate every planned source against its live Rope resource.
 
         Returns:
@@ -1056,7 +1056,7 @@ class FlextInfraCodemodRenameSymbols:
             ValueError: If Rope input changed after authentication.
 
         """
-        resources: MutableMapping[Path, t.Infra.RopeFile] = {}
+        resources: MutableMapping[Path, p.Infra.RopeFile] = {}
         for path in ordered_paths:
             resource = project.get_resource(path.relative_to(root).as_posix())
             if not u.Infra.file_resource(resource):
@@ -1090,7 +1090,7 @@ class FlextInfraCodemodRenameSymbols:
             Mapping[Path, str],
             Mapping[Path, frozenset[tuple[str, ...]]],
         ],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         plan: tuple[
             MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
             bool,
@@ -1189,7 +1189,7 @@ class FlextInfraCodemodRenameSymbols:
         project: p.Infra.RopeProject,
         identity: tuple[str, str, str],
         sources: Mapping[Path, str],
-        inventory: tuple[Sequence[Path], Mapping[Path, t.Infra.RopeResource]],
+        inventory: tuple[Sequence[Path], Mapping[Path, p.Infra.RopeResource]],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
     ) -> None:
         """Extend the existing campaign to bare imports of its native source owner."""
@@ -1294,7 +1294,7 @@ class FlextInfraCodemodRenameSymbols:
         identity: tuple[str, str, str],
         corpus: tuple[
             Mapping[Path, str],
-            Mapping[Path, t.Infra.RopeResource],
+            Mapping[Path, p.Infra.RopeResource],
         ],
         planned: MutableMapping[Path, MutableSequence[p.Infra.SourceRewrite]],
         *,

@@ -9,14 +9,13 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, tm, u
-from tests.unit.codegen.ci_matrix_support import TestsFlextInfraCodegenCiMatrixSupport
+from tests.unit.codegen import TestsFlextInfraCodegenCiMatrixSupport
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.slow
+@FlextInfraTestRunner.nodes.mark.slow
 class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSupport):
     """Prove static analysis and container source visibility contracts."""
 
@@ -68,7 +67,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             tm.that(comments, has=exclusion.rule_key)
             tm.that(comments, has=exclusion.resource_key)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sonarcloud_properties_projects_ssot_scope(
         self,
         rendered_project: Path,
@@ -82,7 +81,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         self._assert_sonarcloud_scope(rendered)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_project_depends_on_its_declared_upstream(
         rendered_project: Path,
     ) -> None:
@@ -108,7 +107,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         tm.that(inputs.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_qlty_excludes_the_generated_family_facades(
         rendered_project: Path,
     ) -> None:
@@ -127,7 +126,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             tm.that(rendered, has=f'"**/{family.module}.py"')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_qlty_ignores_mandated_command_metadata_in_duplication(
         rendered_project: Path,
     ) -> None:
@@ -148,7 +147,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             has='filter_patterns = ["(import_statement _)", "(comment)"]',
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_sonarcloud_tests_root_is_always_materialized_by_conform(
         self,
         infra_git_repo: Path,
@@ -188,7 +187,7 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
         self._assert_sonarcloud_scope(rendered)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_root_dockerignore_reincludes_bootstrap_surface() -> None:
         """Hand-maintained root .dockerignore admits clean-machine bootstrap files."""
         root = Path(__file__).resolve().parents[3]

@@ -558,7 +558,7 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
     @staticmethod
     def _provider_file(
         provider_resource: p.Infra.RopeResource,
-    ) -> tuple[Path, t.Infra.RopeFile]:
+    ) -> tuple[Path, p.Infra.RopeFile]:
         """Resolve a provider resource to its physical module file.
 
         A package resolves to its initializer.

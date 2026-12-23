@@ -10,11 +10,11 @@ import re
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
+from flext_infra.codegen import FlextInfraTouchedSources
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraUtilitiesformatting:
@@ -106,7 +106,7 @@ class TestsFlextInfraUtilitiesformatting:
         tm.that(published, has=untouched)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("multiline", [False, True])
     def test_publication_formats_disjoint_edits_and_retains_authored_debt(
         tmp_path: Path,
         *,
@@ -233,13 +233,11 @@ class TestsFlextInfraUtilitiesformatting:
         document = tool_config_document.model_copy(
             update={"settings": {**tool_config_document.settings, "ruff": ()}}
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            KeyError, match="line-length"
-        ):
+        with FlextInfraTestRunner.nodes.raises(KeyError, match="line-length"):
             u.Infra.native_tool_setting(document, "ruff", "line-length", int)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("rewrite", [False, True])
     def test_generated_initializer_keeps_upstream_imports_in_one_pass(
         tmp_path: Path, *, rewrite: bool
     ) -> None:
@@ -282,7 +280,7 @@ class TestsFlextInfraUtilitiesformatting:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
+    @FlextInfraTestRunner.nodes.mark.parametrize("width_factor", [1, 2])
     def test_staged_formatting_uses_destination_policy_without_publication(
         tmp_path: Path,
         width_factor: int,
@@ -341,7 +339,7 @@ class TestsFlextInfraUtilitiesformatting:
             )
         )
         tm.that(output.stdout.strip(), eq=str(sum(values)))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError):
+        with FlextInfraTestRunner.nodes.raises(SyntaxError):
             u.Infra.normalize_source(root, path, "values = [\n")
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
@@ -430,10 +428,10 @@ class TestsFlextInfraUtilitiesformatting:
         path = package / "published.py"
         missing = package / "removed.py"
         tm.ok(u.Cli.atomic_write_text_file(path, "import sys\n\nvalues=[1,2]\n"))
-        u.Infra.normalize_touched_files((path, path, missing), root)
+        tm.ok(FlextInfraTouchedSources.normalize((path, path, missing), root))
         normalized = path.read_text(encoding=c.DEFAULT_ENCODING)
         tm.fail("import sys" in normalized)
-        u.Infra.normalize_touched_files((path, missing), root)
+        tm.fail(tm.ok(FlextInfraTouchedSources.normalize((path, missing), root)))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=normalized)
         tm.fail(missing.exists())
         output = tm.ok(

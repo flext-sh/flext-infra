@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -23,7 +22,7 @@ class TestsFlextInfraConstantsCensusOwnership:
     """The constants contract overrides a containing file's behavior family."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_ancestor_cannot_elect_a_source_family(
         tmp_path: Path,
     ) -> None:
@@ -60,7 +59,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=u.Infra.facade_families()["c"].suffix)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_family_directory_owns_a_conflicting_facade_filename(
         tmp_path: Path,
     ) -> None:
@@ -100,7 +99,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=filename_owner.suffix)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_conflicting_family_directories_fail_before_classification(
         tmp_path: Path,
     ) -> None:
@@ -123,7 +122,7 @@ class TestsFlextInfraConstantsCensusOwnership:
         )
         with (
             infra.rope_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="ambiguous facade family directories"
             ),
         ):
@@ -134,8 +133,8 @@ class TestsFlextInfraConstantsCensusOwnership:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
     def test_exported_constants_keep_their_declared_family(
         tmp_path: Path,
         *,
@@ -177,8 +176,8 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.expected_tier, eq=family.suffix)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relative_module",
         [
             "_utilities/base.py",
@@ -187,7 +186,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             "service.py",
         ],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("typing_import", "name", "annotation"),
         [
             ("from typing import ClassVar", "PROTOCOL_TOKEN", "ClassVar[str]"),
@@ -239,7 +238,7 @@ class TestsFlextInfraConstantsCensusOwnership:
             tm.that(item.actual_tier, ne=expected_family)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_user_final_homonym_remains_an_attribute(tmp_path: Path) -> None:
         """A user-defined Final name does not prove an immutable declaration."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -269,7 +268,7 @@ class TestsFlextInfraConstantsCensusOwnership:
         tm.that(declaration.kind, eq="attribute")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_initializer_declares_no_census_object(
         tmp_path: Path,
     ) -> None:

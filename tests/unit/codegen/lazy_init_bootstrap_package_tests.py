@@ -10,7 +10,7 @@ import ast
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -21,10 +21,8 @@ class TestsFlextInfraLazyInitBootstrapPackage:
     """Every initializer publishes its owning modules' declared contract."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "subpackage_first", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("subpackage_first", [False, True])
     def test_shipped_bootstrap_packages_publish_their_declared_classes(
         *, subpackage_first: bool
     ) -> None:
@@ -107,7 +105,7 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(output.stdout, has="declared bootstrap exports resolved")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_bootstrap_root_publishes_helpers_outside_lazy_mapping(
         tmp_path: Path,
     ) -> None:
@@ -152,11 +150,11 @@ class TestsFlextInfraLazyInitBootstrapPackage:
         tm.that(set(mapping), eq={"PublishedOwner"})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "class_name", ["PublishedOwner", "DifferentDeclaredType"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "module_name",
         [
             "owner",

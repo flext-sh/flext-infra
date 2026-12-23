@@ -71,6 +71,7 @@ if TYPE_CHECKING:
         FlextInfraCodegenVersionFile,
         FlextInfraGatesCodegenQuality,
         FlextInfraStagedPackage,
+        FlextInfraTouchedSources,
     )
     from flext_infra.codemod import (
         FlextInfraApplyRenames,
@@ -372,6 +373,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraTestmonDbInspector": "flext_infra.validate",
     "FlextInfraTextPatternScanner": "flext_infra.validate",
     "FlextInfraToolTablesPhase": "flext_infra.deps.phases",
+    "FlextInfraTouchedSources": "flext_infra.codegen",
     "FlextInfraTransformersSemantic": "flext_infra.transformers",
     "FlextInfraTypes": "flext_infra",
     "FlextInfraUtilities": "flext_infra",
@@ -566,6 +568,7 @@ __all__ = (
     "FlextInfraTestmonDbInspector",
     "FlextInfraTextPatternScanner",
     "FlextInfraToolTablesPhase",
+    "FlextInfraTouchedSources",
     "FlextInfraTransformersSemantic",
     "FlextInfraTypes",
     "FlextInfraUtilities",
