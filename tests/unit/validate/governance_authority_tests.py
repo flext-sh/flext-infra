@@ -94,10 +94,17 @@ class TestsFlextInfraGovernanceAuthority:
         # about the law. Collapse runs of whitespace and assert the sentence
         # itself.
         """Test flext law requires automated structural rewires."""
+        # The flext-law skill is now a delta of the global catalog owned by
+        # flext-sh/flext and materialized into the agent homes by ai-hub. It is
+        # no longer a tracked projection inside flext-infra, so read it from the
+        # root checkout's own delta (the only place it is still authored) and
+        # fall back to the global catalog when the root delta is absent.
+        law_path = self._repository_root() / ".agents/skills/flext-law/SKILL.md"
+        if not law_path.is_file():
+            law_path = Path.home() / ".agents/skills/flext-law/SKILL.md"
+        tm.that(law_path.is_file(), eq=True)
         law = " ".join(
-            (self._repository_root() / ".agents/skills/flext-law/SKILL.md")
-            .read_text(encoding="utf-8")
-            .split(),
+            law_path.read_text(encoding="utf-8").split(),
         )
 
         for required in (
