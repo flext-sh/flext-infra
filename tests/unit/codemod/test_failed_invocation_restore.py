@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraCli
+from flext_infra import FlextInfraCli, FlextInfraTestRunner
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from tests import c, m, t, tm, u
@@ -19,7 +18,7 @@ class TestsFlextInfraFailedInvocationProgress:
     """Failures preserve accepted progress and newer independent source states."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mod_unknown_selection_fails_before_effects(
         mod_workspace: Path,
         capsys: t.Tests.CaptureFixture[str],
@@ -50,7 +49,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(sample.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_publication_preserves_progress_and_newer_source(
         mod_workspace: Path,
     ) -> None:
@@ -107,7 +106,7 @@ class TestsFlextInfraFailedInvocationProgress:
         tm.that(unrelated.read_text(encoding="utf-8"), eq=newer)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_formatter_exception_preserves_preexisting_accepted_progress(
         mod_workspace: Path,
     ) -> None:

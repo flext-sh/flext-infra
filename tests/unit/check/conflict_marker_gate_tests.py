@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.check import FlextInfraGateRegistry
 from tests import c, m, tm, u
 
@@ -17,10 +17,8 @@ class TestsFlextInfraConflictMarkerGate:
     """Unpublished files, source failures and native severities remain blocking."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "conflicted", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("conflicted", [False, True])
     def test_sealed_inventory_checks_candidate_bytes_without_git(
         tmp_path: Path, *, conflicted: bool
     ) -> None:
@@ -58,7 +56,7 @@ class TestsFlextInfraConflictMarkerGate:
         return root
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_runtime_owner_does_not_replace_the_git_inventory(tmp_path: Path) -> None:
         """A physical runtime and an absent candidate retain the real Git scope."""
         root = TestsFlextInfraConflictMarkerGate._root(tmp_path)
@@ -69,14 +67,14 @@ class TestsFlextInfraConflictMarkerGate:
             repository_root=root, reports_dir=root, runtime_root=root
         )
         tm.ok(gate.check(root, context).result.passed)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="nonempty source inventory"
         ):
             gate.check(root, context.model_copy(update={"candidate_files": ()}))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "control", c.Infra.MERGE_CONFLICT_CONTROLS
     )
     def test_untracked_control_line_blocks(
@@ -108,7 +106,7 @@ class TestsFlextInfraConflictMarkerGate:
         tm.that(source.read_text(encoding="utf-8"), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_decorative_separator_is_not_a_git_conflict(tmp_path: Path) -> None:
         """Long equals lines remain ordinary source through the public gate."""
         root = TestsFlextInfraConflictMarkerGate._root(tmp_path)
@@ -134,7 +132,7 @@ class TestsFlextInfraConflictMarkerGate:
         tm.that(result.issues, eq=())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_binary_and_literal_symlink_are_not_followed(tmp_path: Path) -> None:
         """The scanner reads bytes and never follows a source link outside Git."""
         root = TestsFlextInfraConflictMarkerGate._root(tmp_path)
@@ -156,7 +154,7 @@ class TestsFlextInfraConflictMarkerGate:
         tm.that(result.raw_output, has="checked=")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scoped_path_cannot_escape_the_owner(tmp_path: Path) -> None:
         """Parent traversal is rejected before the foreign file is read."""
         root = TestsFlextInfraConflictMarkerGate._root(tmp_path)
@@ -165,9 +163,7 @@ class TestsFlextInfraConflictMarkerGate:
         gate = tm.not_none(
             FlextInfraGateRegistry.default().create(c.Infra.CONFLICT_MARKERS, root)
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="outside the project"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="outside the project"):
             gate.check_files(
                 (root / ".." / outside.name,),
                 root,
@@ -175,10 +171,8 @@ class TestsFlextInfraConflictMarkerGate:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "severity", list(c.Infra.GateSeverity)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("severity", list(c.Infra.GateSeverity))
     def test_no_finding_severity_becomes_approval(
         severity: c.Infra.GateSeverity,
     ) -> None:

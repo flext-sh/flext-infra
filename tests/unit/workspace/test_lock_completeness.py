@@ -9,7 +9,7 @@ from __future__ import annotations
 from json import dumps
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceLockCompleteness,
@@ -31,7 +31,7 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         return tm.ok(FlextInfraWorkspaceDetector.resolution_context(root)).lock_path
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_leaf_omissions_have_fresh_empty_groups() -> None:
         """UV omits empty edge collections without omitting package identity."""
         payload = (
@@ -54,8 +54,8 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "missing", ["name", "version", "source"]
     )
     def test_required_locked_identity_never_defaults(missing: str) -> None:
@@ -65,11 +65,11 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             '"source":{"registry":"https://example.com/simple"}}'
         )
         payload = package.model_dump_json(by_alias=True, exclude={missing})
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=missing):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match=missing):
             m.Infra.LockedPackage.model_validate_json(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_edge_identity_and_groups_survive_round_trip() -> None:
         """Typed defaults preserve provided sources, extras, groups and markers."""
         payload = """{
@@ -99,8 +99,8 @@ class TestsFlextInfraWorkspaceLockCompleteness:
             eq=package,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-native"], indirect=True
     )
     def test_a_native_lock_passes_without_mutation(
@@ -114,8 +114,8 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.ok(FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project))
         tm.that(lock.read_bytes(), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-malformed"], indirect=True
     )
     def test_malformed_manifest_groups_fail_without_lock_mutation(
@@ -137,8 +137,8 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.fail(FlextInfraWorkspaceLockCompleteness.verify_lock(locked_project))
         tm.that(lock.read_bytes(), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-partial"], indirect=True
     )
     def test_a_partial_lock_fails_loud_without_repairing_it(
@@ -171,8 +171,8 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         )
         tm.that(lock.read_bytes(), eq=before)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["lock-completeness-stale"], indirect=True
     )
     def test_a_requirement_drift_names_upg_without_relocking(
@@ -198,14 +198,14 @@ class TestsFlextInfraWorkspaceLockCompleteness:
         tm.that(lock.read_bytes(), eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_the_infra_checkout_lock_is_complete() -> None:
         """The repository's own committed lock always passes its own gate."""
         root = Path(__file__).parents[3]
         tm.ok(FlextInfraWorkspaceLockCompleteness.verify_lock(root))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_toml_array_transport_validates_through_the_json_boundary(
         tmp_path: Path,
     ) -> None:

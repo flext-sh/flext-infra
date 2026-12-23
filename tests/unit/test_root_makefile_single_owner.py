@@ -11,9 +11,9 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 
-import flext_infra
 from flext_infra import config
 from tests import c, tm
 
@@ -37,7 +37,7 @@ class TestsFlextInfraRootMakefileSingleOwner:
     @staticmethod
     def test_no_divergent_workspace_makefile_template_remains() -> None:
         """The retired dedicated workspace Makefile template no longer exists."""
-        templates_root = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates_root = Path(str(files("flext_infra"))) / "templates"
         dedicated = templates_root / "workspace_makefile.mk.j2"
 
         tm.fail(dedicated.exists())
@@ -45,7 +45,7 @@ class TestsFlextInfraRootMakefileSingleOwner:
     @staticmethod
     def test_generic_template_carries_the_single_custom_include() -> None:
         """The sole template injects the one custom-include directive from SSOT."""
-        templates_root = Path(flext_infra.__file__).resolve().parent / "templates"
+        templates_root = Path(str(files("flext_infra"))) / "templates"
         generic = (templates_root / "project" / "base" / "Makefile.j2").read_text(
             encoding="utf-8",
         )

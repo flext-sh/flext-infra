@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseFacadeComponents
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, e, tm, u
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from tests import p
 
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _READER = (
     '"""Reader part."""\n\n'
@@ -468,10 +468,10 @@ class TestsFlextInfraFacadeForwarders:
             cwd=root,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("extra", "reason"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/extension.py": _EXTENSION.format(
                         doc="Same name.", base="Reader", name="sheet_read"
@@ -480,7 +480,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheetExtension already declares it",
                 id="name-taken",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet:\n"
@@ -495,7 +495,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet also publishes it as sheet_open",
                 id="two-names",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet(\n"
@@ -510,7 +510,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet also publishes it as read_workbook",
                 id="inherited-name",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "sheet.py": _IMPORTS
                     + "class FlextSampleUtilitiesSheet(\n"
@@ -525,7 +525,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheet itself declares read_workbook",
                 id="own-override",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/reader.py": _READER.replace("read_workbook", "_read"),
                     "sheet.py": _IMPORTS
@@ -548,7 +548,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilities itself declares _read",
                 id="root-override",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/reader.py": _READER.replace(
                         "    MODES = ", "    KIND: sheet_read\n    MODES = "
@@ -557,12 +557,12 @@ class TestsFlextInfraFacadeForwarders:
                 "the body of FlextSampleUtilitiesSheetReader reads that name",
                 id="captured-name",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {"_sheet/holder.py": _NESTED},
                 "Inner already declares it",
                 id="nested-name-taken",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "other.py": _EXTENSION.format(
                         doc="Other domain.", base="Reader", name="other"
@@ -571,7 +571,7 @@ class TestsFlextInfraFacadeForwarders:
                 "FlextSampleUtilitiesSheetExtension also publishes it as read_workbook",
                 id="another-publisher",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/user.py": _USER.format(
                         declared="unrelated",
@@ -582,7 +582,7 @@ class TestsFlextInfraFacadeForwarders:
                 r"BLOCKED-ON-ROPE-CAPABILITY: unresolved receiver at \S+user\.py:24",
                 id="unresolved-receiver",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 {
                     "_sheet/user.py": _USER.format(
                         declared="read_workbook",
@@ -594,7 +594,7 @@ class TestsFlextInfraFacadeForwarders:
                 id="structural-receiver",
             ),
             *(
-                flext_infra.FlextInfraTestRunner.nodes.param(
+                FlextInfraTestRunner.nodes.param(
                     {
                         "_sheet/user.py": _USER.format(
                             declared="unrelated", annotation="type", call=call
@@ -638,9 +638,7 @@ class TestsFlextInfraFacadeForwarders:
         before = {path: path.read_bytes() for path in family.rglob("*.py")}
         with (
             FlextInfraRopeWorkspace.open_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                e.OperationError, match=reason
-            ),
+            FlextInfraTestRunner.nodes.raises(e.OperationError, match=reason),
         ):
             FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
         tm.that({path: path.read_bytes() for path in family.rglob("*.py")}, eq=before)

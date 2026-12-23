@@ -416,8 +416,8 @@ class FlextInfraUtilitiesRopeSource(FlextInfraUtilitiesRopeRuntimeBase):
 
     @staticmethod
     def rewrite_source_at_offsets(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         changes: Sequence[tuple[int, int, str]],
         *,
         apply: bool = True,

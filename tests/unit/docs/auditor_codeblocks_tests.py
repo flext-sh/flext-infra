@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.docs import FlextInfraDocAuditor
 from tests import c, m, p, tm, u
 
 # Real codeblock auditing over a materialized workspace dominates this module;
 # measured up to 2.09 s at load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,7 +24,7 @@ class TestsFlextInfraAuditorCodeblocks:
     """Regression tests for docs codeblock and exported-docstring auditing."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("style", "preferred", "other"),
         [("single", "'a'", '"a"'), ("double", '"a"', "'a'")],
     )
@@ -177,7 +177,7 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.that(issues[0].issue_type, eq="python_codeblock")
         tm.that(issues[0].file, eq="docs/broken.md")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match="Ruff could not fix"
         ):
             u.Infra.fix_python_codeblocks(
@@ -267,7 +267,7 @@ class TestsFlextInfraAuditorCodeblocks:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "check", ["python-fence-language", "all"]
     )
     def test_fence_language_audit_reports_hidden_python(
@@ -309,7 +309,7 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.ok(report.passed)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "example",
         [
             # flext-core docs/architecture/clean-architecture.md:59
@@ -367,7 +367,7 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.that(repaired, eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "info", ["text", "text notest", "{.text .notest}"]
     )
     def test_promotion_keeps_declared_text_language(info: str) -> None:
@@ -401,7 +401,7 @@ class TestsFlextInfraAuditorCodeblocks:
         tm.that(issues[0].issue_type, eq="python_codeblock")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("info", "promoted"),
         [
             ("tex", "python"),

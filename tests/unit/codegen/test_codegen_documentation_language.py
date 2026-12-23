@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, t, tm, u
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenDocumentationLanguage:
@@ -48,7 +48,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
         )
         return u.Tests.codegen_file_text(file)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nondefault_projection_roundtrips_to_strict_scope(
         self, tmp_path: Path
     ) -> None:
@@ -65,7 +65,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
         )
         tm.that(scope.documentation_language, eq="pt-BR")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_absent_and_explicit_english_have_identical_projection_bytes(
         self, tmp_path: Path
     ) -> None:
@@ -87,7 +87,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
             eq=u.Tests.toml_table_at(absent, "tool", "flext", "docs"),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_custom_docs_survive_language_projection_and_reset(
         self, tmp_path: Path
     ) -> None:
@@ -137,7 +137,7 @@ class TestsFlextInfraCodegenDocumentationLanguage:
         path.write_text(reset, encoding=c.DEFAULT_ENCODING)
         tm.that(self._plan(root, None), eq=reset)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_core_namespace_remains_a_causal_ingress_failure(
         self, tmp_path: Path
     ) -> None:

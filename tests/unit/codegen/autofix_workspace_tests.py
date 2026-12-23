@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.codegen import FlextInfraCodegenFixer
 from tests import c, p, tm, u
 
@@ -76,7 +76,7 @@ class TestsFlextInfraCodegenAutofixWorkspace:
             )
         return project
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_without_pyproject_excluded_from_run(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -117,7 +117,7 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         tm.ok("external-project" not in project_names)
         tm.that(project_names, has="test-proj")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_without_src_returns_empty(self, tmp_path: Path) -> None:
         """Test project without src returns empty."""
         project = tmp_path / "no-src-proj"
@@ -134,7 +134,7 @@ class TestsFlextInfraCodegenAutofixWorkspace:
         tm.that(result.violations_skipped, empty=True)
         tm.that(result.files_modified, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_files_modified_tracks_affected_files(
         self, tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:

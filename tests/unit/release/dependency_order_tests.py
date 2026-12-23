@@ -13,12 +13,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
 # Real dependency-order work dominates this module; measured 2.012 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,7 +43,7 @@ class TestsFlextInfraReleaseDependencyOrder:
             encoding="utf-8",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_precedes_dependent(self, tmp_path: Path) -> None:
         """Place a dependency in an earlier wave than everything requiring it."""
         self._write_project(tmp_path, "flext-core", ())
@@ -62,7 +62,7 @@ class TestsFlextInfraReleaseDependencyOrder:
         tm.ok(flattened.index("flext-core") < flattened.index("flext-cli"))
         tm.ok(flattened.index("flext-cli") < flattened.index("flext-ldap"))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_without_internal_dependency_lands_in_first_wave(
         self,
         tmp_path: Path,
@@ -83,7 +83,7 @@ class TestsFlextInfraReleaseDependencyOrder:
         tm.ok("flext-meltano" in waves[0])
         tm.ok("flext-core" in waves[0])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_selected_project_appears_exactly_once(self, tmp_path: Path) -> None:
         """Emit each selected project once so no upload is skipped or repeated."""
         self._write_project(tmp_path, "flext-core", ())
@@ -102,7 +102,7 @@ class TestsFlextInfraReleaseDependencyOrder:
         tm.that(len(flattened), eq=3)
         tm.that(len(set(flattened)), eq=3)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_cycle_fails_naming_its_path(self, tmp_path: Path) -> None:
         """Reject a cyclic graph and name the cycle path that cannot be ordered."""
         self._write_project(tmp_path, "flext-alpha", ("flext-beta>=0.1.0",))
@@ -118,7 +118,7 @@ class TestsFlextInfraReleaseDependencyOrder:
             has="cyclic dependency graph: flext-alpha -> flext-beta -> flext-alpha",
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_outside_the_selection_is_not_an_edge(
         self,
         tmp_path: Path,

@@ -261,6 +261,36 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 break
         return order.index(c.Infra.IMPORT_LAW_OTHER_LAYER)
 
+    @classmethod
+    def import_package_open(cls, module: str, package: str) -> bool:
+        """Judge whether a module may import from one package of its project.
+
+        A public package is open to its whole project. A facade family is read
+        by its own modules, by its facade and by layer zero, which loads before
+        the facades exist (ADR-005). Any other private package is read by the
+        package that contains it.
+
+        Returns:
+            Whether the package is open to the module.
+
+        """
+        private = tuple(part.startswith("_") for part in package.split("."))
+        if not any(private):
+            return True
+        reader = module.replace("._", ".").split(".")
+        owner = package.replace("._", ".").split(".")
+        if owner[1] not in {
+            family.module
+            for family in FlextInfraUtilitiesCodegenNamespace.facade_families().values()
+        }:
+            return reader[: private.index(True)] == owner[: private.index(True)]
+        layers = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        return (
+            reader[:2] == owner[:2]
+            or layers[cls.module_import_layer(module)]
+            in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+        )
+
     @staticmethod
     @cache
     def pytest_plugin_modules() -> frozenset[str]:

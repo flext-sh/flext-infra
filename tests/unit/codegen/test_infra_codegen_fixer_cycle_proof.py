@@ -14,8 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from flext_infra.codegen import FlextInfraCodegenFixer
 from tests import m, p, tm, u
 
@@ -83,17 +82,15 @@ class TestsFlextInfraCodegenFixerCycleProof:
     """Behavior contract for the fixer's cycle proof and import rebinding."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_missing_repository_propagates_discovery_failure(tmp_path: Path) -> None:
         """A missing repository cannot produce a successful empty fix report."""
         missing = tmp_path / "missing"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            RuntimeError, match=str(missing)
-        ):
+        with FlextInfraTestRunner.nodes.raises(RuntimeError, match=str(missing)):
             FlextInfraCodegenFixer(repository_root=missing).fix_workspace()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_auto_fix_flags_modules_in_a_runtime_cycle(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -121,7 +118,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(flagged, has="cycle_pkg.beta")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_auto_fix_passes_an_acyclic_tree(
         tmp_path: Path, session_runtime: p.Tests.SessionRuntime
     ) -> None:
@@ -142,7 +139,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that([result for result in results if _reports_import_cycle(result)], eq=[])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_root_import_binds_own_package_symbol_to_own_package(
         tmp_path: Path,
     ) -> None:
@@ -191,7 +188,7 @@ class TestsFlextInfraCodegenFixerCycleProof:
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_root_import_preserves_foreign_package_identity(
         tmp_path: Path,
     ) -> None:

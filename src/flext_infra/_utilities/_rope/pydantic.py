@@ -15,7 +15,6 @@ from functools import cache
 from pathlib import Path
 
 from flext_infra import c, m, p, t
-from flext_infra._models import FlextInfraModelsBase
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntime
 from flext_infra._utilities._rope._analysis import (
@@ -109,7 +108,7 @@ class FlextInfraUtilitiesRopePydantic:
             yield c.Infra.PYDANTIC_MODEL_REBUILD_NAME, position[0]
 
     @staticmethod
-    def module_from_text(source: str, filename: str) -> t.Infra.RopeAstNode:
+    def module_from_text(source: str, filename: str) -> p.Infra.RopeAstNode:
         """Parse one in-memory module text inside the Rope family owner.
 
         Returns:
@@ -151,7 +150,7 @@ class FlextInfraUtilitiesRopePydantic:
                 )
 
     @staticmethod
-    def _declares_description(value: t.Infra.RopeAstNode | None) -> bool:
+    def _declares_description(value: p.Infra.RopeAstNode | None) -> bool:
         """Whether field metadata is an ``m.Field`` carrying a description.
 
         Returns:
@@ -173,7 +172,7 @@ class FlextInfraUtilitiesRopePydantic:
         )
 
     @staticmethod
-    def member_map(node: t.Infra.RopeAstNode) -> Mapping[str, str]:
+    def member_map(node: p.Infra.RopeAstNode) -> Mapping[str, str]:
         """Flatten one module's declared members to name -> annotation text.
 
         Returns:
@@ -226,9 +225,9 @@ class FlextInfraUtilitiesRopePydantic:
         # Collect from package's model base (FlextInfraModelsBase)
         base_presets = {
             name
-            for name in dir(FlextInfraModelsBase)
-            if isinstance(getattr(FlextInfraModelsBase, name, None), type)
-            and issubclass(getattr(FlextInfraModelsBase, name), base)
+            for name in dir(m.Infra)
+            if isinstance(getattr(m.Infra, name, None), type)
+            and issubclass(getattr(m.Infra, name), base)
         }
         return frozenset(facade_presets | base_presets)
 

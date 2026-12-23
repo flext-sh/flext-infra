@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import FlextInfraSettings, tm
 
 
@@ -28,7 +28,7 @@ class TestsFlextInfraSettingsConfig:
     @staticmethod
     def test_namespaced_settings_reject_an_undeclared_field() -> None:
         """``extra=forbid`` survives the move of ConfigDict to its typings owner."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError):
+        with FlextInfraTestRunner.nodes.raises(ValueError):
             FlextInfraSettings(Infra={"not_a_field": True})
 
 

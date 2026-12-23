@@ -10,18 +10,15 @@ import sys
 from collections.abc import MutableMapping
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from tests import c, m, tm, u
-from tests.unit.codegen._utility_facade_projection.publication import (
-    UtilityFacadePublication,
-)
+from tests.unit.codegen._utility_facade_projection import UtilityFacadePublication
 
 
 class UtilityFacadeBehavior(UtilityFacadePublication):
     """Exercise behavior relocation and public facade dispatch."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_moved_service_retires_its_utility_composition(
         self,
         tmp_path: Path,
@@ -191,8 +188,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
             )
         return proposed
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relation", ["isolated", "inherited", "foreign-only"]
     )
     def test_behavior_owners_follow_the_imported_package_lineage(
@@ -295,7 +292,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="scoped")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_t_with_competing_owners_is_not_a_migration(
         self,
         tmp_path: Path,
@@ -319,7 +316,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         self._converged_projection(root, sources, relocated=False)
         tm.that(consumer.read_text(encoding="utf-8"), eq=sources[consumer])
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_contextual_u_call_keeps_facade_dispatch(
         self,
         tmp_path: Path,
@@ -364,11 +361,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("runtime_source", "facade_source", "closing_checks", "relocation_fragments"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from {package} import t\n"
                     "class Runtime:\n"
@@ -394,7 +391,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 ),
                 id="relocated-staticmethod-runtime",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "class Runtime:\n"
                     "    @classmethod\n"
@@ -511,11 +508,11 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(result.outcome), eq=True, msg=result.stderr)
         tm.that(result.stdout, has="rejected")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("runtime_source", "facade_source"),
         [
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "from {package}.{directory}.adapter import AdapterOwner\n"
                     "class Runtime:\n    @staticmethod\n    def parse(value):\n"
@@ -530,7 +527,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 ),
                 id="direct-adapter-runtime",
             ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
+            FlextInfraTestRunner.nodes.param(
                 (
                     "class Runtime:\n    @classmethod\n    def parse(cls, value):\n"
                     "        return cls.value_adapter().validate_python(value)\n"
@@ -590,10 +587,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
         tm.that(output.stdout, has="nested")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "alias", ["leaf", "u\u0301"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("alias", ["leaf", "u\u0301"])
     def test_aliased_owner_projection_preserves_unicode_and_lexical_scopes(
         self,
         tmp_path: Path,
@@ -683,8 +678,8 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         )
         tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "conflict", ["unpublished", "shadowing"]
     )
     def test_behavior_cutover_rejects_unavailable_destination_without_mutation(
@@ -730,7 +725,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 if conflict == "shadowing"
                 else "relocated behavior is not reachable through public utilities:"
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=cause):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match=cause):
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                     rope_workspace=rope,
@@ -738,3 +733,6 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                 )
         for path, content in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=content)
+
+
+__all__: list[str] = ["UtilityFacadeBehavior"]

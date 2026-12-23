@@ -9,8 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, m, tm, u
 
 
@@ -35,7 +34,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_selection_replaces_the_suite_root_and_includes_slow_items(
         cached_runner_project: Path,
     ) -> None:
@@ -68,7 +67,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_without_a_selection_the_run_is_unchanged(
         cached_runner_project: Path,
     ) -> None:
@@ -91,7 +90,7 @@ class TestsFlextInfraPytestRunnerSelection:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_entries_outside_the_test_root_fail_loudly(
         cached_runner_project: Path,
     ) -> None:
@@ -113,7 +112,7 @@ class TestsFlextInfraPytestRunnerSelection:
             f"{target}::test_case",
         )
         for entry in refused:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"target_selection|test (target|node)"
             ):
                 u.Tests.PytestRunner.runner_for(
@@ -121,7 +120,7 @@ class TestsFlextInfraPytestRunnerSelection:
                 )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_symlinked_entries_and_directories_are_refused(
         cached_runner_project: Path, tmp_path: Path
     ) -> None:
@@ -143,15 +142,13 @@ class TestsFlextInfraPytestRunnerSelection:
             f"{target}/link_probe.py",
             f"{target}/escape_probe/foreign_probe.py",
         ):
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=r"test target"
-            ):
+            with FlextInfraTestRunner.nodes.raises(ValueError, match=r"test target"):
                 u.Tests.PytestRunner.runner_for(
                     cached_runner_project, target_selection=(entry,)
                 )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_entries_of_two_projects_are_refused(cached_runner_project: Path) -> None:
         """One run has one declared owner: a nested project cannot be mixed in."""
         target = config.Infra.codegen.make.testmon_cache.target_directory
@@ -168,7 +165,7 @@ class TestsFlextInfraPytestRunnerSelection:
             "def test_case() -> None:\n    assert True\n",
             encoding=c.Infra.ENCODING_DEFAULT,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match=r"single declared project owner"
         ):
             u.Tests.PytestRunner.runner_for(
@@ -177,7 +174,7 @@ class TestsFlextInfraPytestRunnerSelection:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_the_rendered_recipe_passes_entries_as_literal_data(
         tmp_path: Path,
     ) -> None:
@@ -222,7 +219,7 @@ class TestsFlextInfraPytestRunnerSelection:
         tm.that(unselected.strip(), eq="")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.unit
+    @FlextInfraTestRunner.nodes.mark.unit
     def test_the_request_boundary_carries_the_selection(
         cached_runner_project: Path,
     ) -> None:

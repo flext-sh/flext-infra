@@ -22,14 +22,11 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
-import flext_infra
-from flext_infra import FlextInfraConfig
+from flext_infra import FlextInfraConfig, FlextInfraTestRunner
 from tests import c, m, p, tm, u
 from tests.fixtures import TestsFlextInfraGateAdmissionHolder
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 @contextmanager
@@ -80,7 +77,7 @@ def _finish_holder(
     tm.that(tm.ok(waiter.wait(timeout=_READY_SECONDS)), eq=0)
 
 
-@flext_infra.FlextInfraTestRunner.nodes.fixture
+@FlextInfraTestRunner.nodes.fixture
 def queue(tmp_path: Path) -> Generator[Path]:
     """Isolate the admission queue in ``tmp_path`` and declare an idle host.
 
@@ -170,7 +167,7 @@ def _hook_marker(admission_class: str | None) -> Mapping[str, str | None]:
     return {variable.hook_admission.variable: admission_class}
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionBudget:
     """Prove one run per host, the obedient wait, safe holder expiry and the sweep."""
 
@@ -492,9 +489,7 @@ class TestsFlextInfraGateAdmissionBudget:
             _scoped_environment({
                 c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)
             }),
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=str(snapshot)
-            ),
+            FlextInfraTestRunner.nodes.raises(ValueError, match=str(snapshot)),
         ):
             u.Infra.gate_admission_hot(tmp_path)
 
@@ -871,7 +866,7 @@ class TestsFlextInfraGateAdmissionBudget:
         tm.that((queue / c.Infra.GATE_ADMISSION_QUEUE_LOCK).exists(), eq=True)
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionClasses:
     """Prove the interactive class of ADR-032 amendment 2026-12-11 item 3."""
 
@@ -1007,7 +1002,7 @@ class TestsFlextInfraGateAdmissionClasses:
         """A route without an interactive form cannot borrow the hook's class."""
         with (
             _scoped_environment(_hook_marker("interactive")),
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="cannot take an interactive"
             ),
             u.Infra.gate_admitted(
@@ -1021,7 +1016,7 @@ class TestsFlextInfraGateAdmissionClasses:
         """A misspelled marker never falls back to a class."""
         with (
             _scoped_environment(_hook_marker("urgent")),
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="names no admission class"
             ),
         ):
@@ -1034,7 +1029,7 @@ class TestsFlextInfraGateAdmissionClasses:
         raised = declared.gate_admission.model_copy(
             update={"capacity": declared.execution_budget.max_parallel}
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="exceeds execution_budget"
         ):
             type(declared).model_validate({
@@ -1043,7 +1038,7 @@ class TestsFlextInfraGateAdmissionClasses:
             })
 
 
-@pytest.mark.usefixtures("queue")
+@FlextInfraTestRunner.nodes.mark.usefixtures("queue")
 class TestsFlextInfraGateAdmissionPressureAbsence:
     """Prove ADR-032 amendment 2026-12-12: who consults the pressure snapshot."""
 
@@ -1074,7 +1069,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_managed_host_warns_once_without_a_traceback(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """An unexpected absence is one diagnostic WARNING, never an exception."""
         snapshot = cls._declared_snapshot(tmp_path)
@@ -1090,7 +1088,10 @@ class TestsFlextInfraGateAdmissionPressureAbsence:
 
     @classmethod
     def test_a_ci_runner_does_not_consult_the_snapshot(
-        cls, queue: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+        cls,
+        queue: Path,
+        tmp_path: Path,
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """Absent by design on a CI runner: no warning, and no read of the file."""
         snapshot = cls._declared_snapshot(tmp_path)
@@ -1129,7 +1130,7 @@ class TestsFlextInfraGateAdmissionDuplicate:
         )
         try:
             with (
-                flext_infra.FlextInfraTestRunner.nodes.raises(
+                FlextInfraTestRunner.nodes.raises(
                     RuntimeError,
                     match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
                 ),
@@ -1150,7 +1151,7 @@ class TestsFlextInfraGateAdmissionDuplicate:
         )
         try:
             with (
-                flext_infra.FlextInfraTestRunner.nodes.raises(
+                FlextInfraTestRunner.nodes.raises(
                     RuntimeError, match="one queued process per lane"
                 ),
                 u.Infra.gate_admitted(c.Infra.VERB_TEST, tmp_path, None),

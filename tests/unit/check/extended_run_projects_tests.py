@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.check import FlextInfraWorkspaceChecker
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +22,7 @@ class TestsFlextInfraRunProjects:
     """Verify project execution through the public checker methods."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_gate_selection_fails(tmp_path: Path) -> None:
         """Test empty gate selection fails."""
         project = u.Tests.mk_project(tmp_path, "p1", with_src=True)
@@ -36,7 +36,7 @@ class TestsFlextInfraRunProjects:
         tm.fail(result, has="at least one quality gate is required")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_gates_fail(tmp_path: Path) -> None:
         """Test invalid gates fail."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
@@ -48,7 +48,7 @@ class TestsFlextInfraRunProjects:
         tm.fail(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_without_pyproject_fails_loudly(tmp_path: Path) -> None:
         """Test project without pyproject fails loudly."""
         u.Tests.mk_project(tmp_path, "p1", with_src=True)
@@ -62,7 +62,7 @@ class TestsFlextInfraRunProjects:
         tm.fail((tmp_path / "reports" / "p1").exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_project_selection_fails_loudly(tmp_path: Path) -> None:
         """Test empty project selection fails loudly."""
         result = FlextInfraWorkspaceChecker(repository_root=tmp_path).run_projects(
@@ -96,8 +96,8 @@ class TestsFlextInfraRunProjects:
         return member
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "report_name",
         [c.Infra.CHECK_REPORT_MARKDOWN_FILENAME, c.Infra.CHECK_REPORT_SARIF_FILENAME],
     )
@@ -127,7 +127,7 @@ class TestsFlextInfraRunProjects:
         tm.that(invocation.parent, eq=tmp_path / "reports")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fail_fast_stops_after_first_failed_project(tmp_path: Path) -> None:
         """Test fail fast stops after first failed project."""
         checker = FlextInfraWorkspaceChecker(repository_root=tmp_path)
@@ -148,7 +148,7 @@ class TestsFlextInfraRunProjects:
         tm.that(len(result.value), eq=1)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_projects_reports_mixed_project_errors(tmp_path: Path) -> None:
         """Test run projects reports mixed project errors."""
         checker = FlextInfraWorkspaceChecker(repository_root=tmp_path)
@@ -173,7 +173,7 @@ class TestsFlextInfraRunProjects:
         tm.that(result.value[1].total_findings, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_project_returns_single_project_result(tmp_path: Path) -> None:
         """Test run project returns single project result."""
         checker = FlextInfraWorkspaceChecker(repository_root=tmp_path)

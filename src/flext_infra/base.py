@@ -9,18 +9,16 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Self, override
 
-from flext_cli import m, r
+from flext_cli import r
 from flext_core import FlextService
 
-from flext_infra import FlextInfraSettings, c, p, u
+from flext_infra import FlextInfraSettings, c, m, p, u
 from flext_infra._base import FlextInfraBasePayload
-from flext_infra._models import FlextInfraModelsBase
-from flext_infra._protocols import FlextInfraProtocolsBase
 
 
 class FlextInfraServiceBase[TDomainResult](
     FlextService[TDomainResult],
-    FlextInfraModelsBase.CommandContext,
+    m.Infra.CommandContext,
     FlextInfraBasePayload,
 ):
     """Domain command context shared by all flext-infra CLI services.
@@ -61,7 +59,7 @@ class FlextInfraServiceBase[TDomainResult](
         return [project for project in projects if project.name in selected]
 
     @staticmethod
-    def _report_execution[ReportT: FlextInfraProtocolsBase.ValidationReportOutcome](
+    def _report_execution[ReportT: p.Infra.ValidationReportOutcome](
         report_result: p.Result[ReportT],
     ) -> p.Result[bool]:
         """Map one validation report onto the boolean outcome a validator returns.

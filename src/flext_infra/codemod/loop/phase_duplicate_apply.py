@@ -11,11 +11,8 @@ from pathlib import Path
 
 from flext_infra import c, p, r
 from flext_infra.codemod import FlextInfraCodemodDuplicateApply
-from flext_infra.refactor._census import (
-    FlextInfraRefactorCensusCollectHelpers,
-    FlextInfraRefactorCensusFilters,
-)
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.refactor import FlextInfraRefactorCensus
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseDuplicateApply:
@@ -98,7 +95,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                 ),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return FlextInfraTransformersSemantic.edit_file_plans(
             root, outcome.edits, owner=FlextInfraCodemodLoopPhaseDuplicateApply.name
         )
 
@@ -114,14 +111,14 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         """
         project_objects: dict[str, list[p.Infra.Object]] = {}
         for module in rope_workspace.modules():
-            if not FlextInfraRefactorCensusCollectHelpers.production_module(
+            if not FlextInfraRefactorCensus.production_module(
                 module,
-            ) or FlextInfraRefactorCensusCollectHelpers.generated_module(
+            ) or FlextInfraRefactorCensus.generated_module(
                 rope_workspace, module.file_path
             ):
                 continue
             convention = rope_workspace.convention(module.file_path)
-            project = FlextInfraRefactorCensusCollectHelpers.project_name_for_module(
+            project = FlextInfraRefactorCensus.project_name_for_module(
                 module,
                 convention,
             )
@@ -134,7 +131,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                     include_references=False,
                 ),
             )
-        return FlextInfraRefactorCensusFilters.duplicate_groups(
+        return FlextInfraRefactorCensus.duplicate_groups(
             tuple(project_objects.values()),
         )
 

@@ -9,11 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, infra, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraPytestRunnerHarness:
@@ -24,9 +23,7 @@ class TestsFlextInfraPytestRunnerHarness:
         return command[command.index("-m", 3) + 1]
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_harness_scope_selects_only_the_harness_gates(
         cached_runner_project: Path,
         *,
@@ -90,15 +87,13 @@ class TestsFlextInfraPytestRunnerHarness:
                 if marker not in policy.harness_gate_markers
             ),
         ):
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="harness-gate-marker"
             ):
                 runner.model_copy(update={"harness_marker": marker}).harness_markers()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "ci_context", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("ci_context", [False, True])
     def test_other_scopes_still_deselect_the_harness_gates(
         cached_runner_project: Path,
         *,
@@ -156,7 +151,7 @@ class TestsFlextInfraPytestRunnerHarness:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_harness_scope_executes_only_the_harness_gates(
         cached_runner_project: Path,
     ) -> None:
@@ -253,7 +248,7 @@ class TestsFlextInfraPytestRunnerHarness:
         tm.that(runner.tooling is elected, truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_empty_harness_scope_reports_no_tests_collected(
         cached_runner_project: Path,
     ) -> None:

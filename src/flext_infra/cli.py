@@ -35,7 +35,7 @@ class FlextInfraCli(FlextInfraCliDispatchService):
             The resulting ``int``.
 
         """
-        return FlextInfraFlextInfraCprofile.infra_main(args)
+        return FlextInfraFlextInfraCprofile.capture(lambda: FlextInfraCli().main(args))
 
 
 __all__: list[str] = ["FlextInfraCli"]

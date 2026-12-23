@@ -9,7 +9,7 @@ from __future__ import annotations
 from importlib import import_module
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, config, t, tm, u
 
 
@@ -17,7 +17,7 @@ class TestsFlextInfraPytestConfigReceipts:
     """A FLEXT checkout's config root always yields its leaf receipts."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("publication", "publish_class"),
         [("instance", False), ("class", True), ("lazy", False)],
         ids=["instance", "class", "lazy"],
@@ -86,7 +86,7 @@ class TestsFlextInfraPytestConfigReceipts:
             recorder.unbind()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lazily_published_config_root_writes_leaf_receipts(
         tmp_path: Path,
     ) -> None:
@@ -121,7 +121,7 @@ class TestsFlextInfraPytestConfigReceipts:
         tm.that(bool(recorder.retained), truth=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_recording_starts_after_project_conftest_configuration(
         cached_runner_project: Path,
     ) -> None:
@@ -142,5 +142,5 @@ class TestsFlextInfraPytestConfigReceipts:
 
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK,
         )

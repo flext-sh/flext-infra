@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, r, tm, u
 
 pytestmark = [
-    flext_infra.FlextInfraTestRunner.nodes.mark.slow,
-    flext_infra.FlextInfraTestRunner.nodes.mark.remote,
+    FlextInfraTestRunner.nodes.mark.slow,
+    FlextInfraTestRunner.nodes.mark.remote,
 ]
 
 
@@ -133,7 +133,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
         u.Tests.commit_git_changes(root, "Declare additional governed member")
         return root / added.path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upg_materializes_member_before_resolving_workspace_lock(
         self,
         tmp_path: Path,

@@ -12,7 +12,9 @@ from typing import TYPE_CHECKING, ClassVar
 
 from flext_cli import FlextCli
 
-from flext_infra import c, r, services, u
+from flext_infra import c, r, u
+from flext_infra.services import FlextInfraRunService
+from flext_infra.services import FlextInfraRunPlatform
 from flext_infra.services import FlextInfraCliRouteService
 
 if TYPE_CHECKING:
@@ -76,8 +78,8 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             return self.finalize_result(
                 r.fail("expected -- COMMAND", error_code=c.ErrorCode.VALIDATION_ERROR)
             )
-        return services.FlextInfraRunService(
-            scope=services.FlextInfraRunPlatform.scope
+        return FlextInfraRunService(
+            scope=FlextInfraRunPlatform.scope
         ).execute(args[1:])
 
     def print_help(self) -> None:

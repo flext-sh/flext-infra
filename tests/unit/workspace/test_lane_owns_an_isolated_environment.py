@@ -9,11 +9,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import FlextInfraWorktreeService
+from flext_infra import FlextInfraTestRunner, FlextInfraWorktreeService
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
@@ -81,7 +80,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
     def _lane(repository: Path, branch: str) -> Path:
         return u.Tests.WorktreeFixture.native_lane(repository, branch)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_runs_in_lane_and_creates_real_physical_environment(
         self,
         tmp_path: Path,
@@ -117,7 +116,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
             truth=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_foreign_environment_symlink_is_rejected_without_following_target(
         self,
         tmp_path: Path,
@@ -140,7 +139,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         )
         tm.that(lane_venv.is_symlink(), truth=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_initializes_lane_gitlink_without_mutating_primary(
         self,
         tmp_path: Path,
@@ -161,7 +160,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
         tm.that((lane / "member" / c.GIT_DIR_NAME).exists(), truth=True)
         tm.that((repository / "member" / c.GIT_DIR_NAME).exists(), truth=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_existing_real_lane_environment_is_preserved(self, tmp_path: Path) -> None:
         """Test existing real lane environment is preserved."""
         repository = self._repository(tmp_path)
@@ -176,7 +175,7 @@ class TestsFlextInfraLaneOwnsAnIsolatedEnvironment:
             sentinel.read_text(encoding=c.DEFAULT_ENCODING) == "local\n", truth=True
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_add_only_creates_git_lane_without_setup(self, tmp_path: Path) -> None:
         """ADD registers the Git lane and provisions no environment in it."""
         repository = self._repository(tmp_path)

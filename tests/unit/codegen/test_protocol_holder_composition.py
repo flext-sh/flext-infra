@@ -9,10 +9,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsProtocolHolderComposition:
@@ -135,7 +135,7 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_part_holder_composes_into_public_facade(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -179,7 +179,7 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_annotated_field_of_mutable_model_stays_writable(
         cls, tmp_path: Path
     ) -> None:
@@ -219,7 +219,7 @@ class TestsProtocolHolderComposition:
         tm.that(attributes, has="root")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_mirror_inherits_local_base_mirror_without_repeating_fields(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -279,7 +279,7 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_mirror_package_receives_importable_initializer(
         cls, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -326,8 +326,8 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "authored_scope",
         [
             "        @property\n        def root(self) -> str: ...\n",
@@ -380,7 +380,7 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_holder_replaces_its_stale_disk_copy_in_the_aggregate(
         cls, tmp_path: Path
     ) -> None:
@@ -445,8 +445,8 @@ class TestsProtocolHolderComposition:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "upstream", [None, ("flext_cli", "FlextCliProtocols")]
     )
     def test_copy_port_base_derives_from_facade_composition(

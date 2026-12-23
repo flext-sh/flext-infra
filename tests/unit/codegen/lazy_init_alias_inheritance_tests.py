@@ -10,10 +10,10 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 def _external_parent_child_sources(
@@ -57,10 +57,8 @@ class TestsFlextInfraLazyInitAliasInheritance:
     """
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "publishes_result", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("publishes_result", [False, True])
     def test_authored_parent_only_serves_its_published_inherited_letters(
         tmp_path: Path, *, publishes_result: bool
     ) -> None:
@@ -117,10 +115,8 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "renamed_checkout", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("renamed_checkout", [False, True])
     def test_declared_alias_identity_survives_checkout_rename(
         tmp_path: Path,
         *,
@@ -163,7 +159,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_parent_retains_operational_result_alias_in_child(
         tmp_path: Path,
     ) -> None:
@@ -229,7 +225,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_child_inherits_exactly_the_indexed_parent_letters(
         tmp_path: Path,
     ) -> None:
@@ -280,7 +276,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(generated, lacks="from flext_test_inherit_parent import c, m, p, ")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_parent_letters_come_from_the_nearest_exporter(
         tmp_path: Path,
     ) -> None:
@@ -308,7 +304,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dependency_groups_and_entry_points_are_never_inherited(
         tmp_path: Path,
     ) -> None:
@@ -345,7 +341,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upstream_letters_survive_regeneration_of_a_literal_map_parent(
         tmp_path: Path,
     ) -> None:
@@ -370,7 +366,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(u.Tests.run_lazy_init(repository_root, check_only=True), eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_letters_cross_a_namespace_directory_intermediate_facade(
         tmp_path: Path,
     ) -> None:
@@ -416,7 +412,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
         tm.that(inherited, has="r")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_declared_parent_resolving_nowhere_fails_loud(tmp_path: Path) -> None:
         """A declared parent that resolves nowhere escapes as the first failure."""
         repository_root, child_root = u.Tests.create_lazy_init_workspace(
@@ -435,7 +431,7 @@ class TestsFlextInfraLazyInitAliasInheritance:
 
         # Planning runs once and exposes the first failure with its traceback;
         # nothing converts it into a result on the way out.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError,
             match=(
                 "lazy-init: declared facade parent 'flext_ghost_parent_zzz'"

@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import FlextInfraGatesRuntimeIntegrity
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +42,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         tm.that(execution.requested_components, has=c.Infra.ENVIRONMENT_SYNC)
         return execution.components[c.Infra.ENVIRONMENT_SYNC]
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["environment-sync-fresh"], indirect=True
     )
     def test_an_environment_installed_from_the_lock_passes(
@@ -52,7 +52,7 @@ class TestsFlextInfraRuntimeIntegrityEnvironmentSync:
         _, project = provisioned_infra_checkout
         tm.ok(self._environment_sync(project).result.passed)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provisioned_infra_checkout", ["environment-sync-stale"], indirect=True
     )
     def test_an_environment_older_than_the_lock_fails_naming_setup(

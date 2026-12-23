@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import overload
 
-from flext_infra import c, t
+from flext_infra import c, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeRuntimeBase,
@@ -32,7 +32,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
         *,
         line: int,
         symbol: str,
-        pyname: t.Infra.RopePyName | None = None,
+        pyname: p.Infra.RopePyName | None = None,
     ) -> int | None:
         """Return the absolute offset of one exact identifier token on a line.
 
@@ -102,7 +102,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
         return matching_offsets[0] if matching_offsets else None
 
     @staticmethod
-    def resolvable_module_resource(resource: t.Infra.RopeResource) -> bool:
+    def resolvable_module_resource(resource: p.Infra.RopeResource) -> bool:
         """Whether the resource can own a Python module for rope's resolver.
 
         A plain data directory (no ``__init__.py``, no sibling source module)
@@ -121,29 +121,29 @@ class FlextInfraUtilitiesRopeCorePyModule:
     @staticmethod
     @overload
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-    ) -> t.Infra.RopeSourceModule: ...
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
+    ) -> p.Infra.RopeSourceModule: ...
 
     @staticmethod
     @overload
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeParsedModule: ...
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeParsedModule: ...
 
     @staticmethod
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeParsedModule:
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeParsedModule:
         """Resolve modules and packages with Python's namespace precedence.
 
         A sibling source module takes precedence over an uninitialized data
         directory; an initialized package retains precedence over that module.
 
         Returns:
-            The resulting ``t.Infra.RopeParsedModule``.
+            The resulting ``p.Infra.RopeParsedModule``.
 
         Raises:
             TypeError: The native result is not parsed, or a file returned a
@@ -165,9 +165,9 @@ class FlextInfraUtilitiesRopeCorePyModule:
     @classmethod
     def package_initializer(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         package: str,
-    ) -> t.Infra.RopeSourceModule | None:
+    ) -> p.Infra.RopeSourceModule | None:
         """Elect a package's source initializer without executing it.
 
         The project's module finder elects the package folder, searching the
@@ -196,13 +196,13 @@ class FlextInfraUtilitiesRopeCorePyModule:
 
     @staticmethod
     def resolve_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeModuleImports:
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeModuleImports:
         """Resolve the module import table, raising when rope cannot build it.
 
         Returns:
-            The resulting ``t.Infra.RopeModuleImports``.
+            The resulting ``p.Infra.RopeModuleImports``.
 
         Raises:
             RuntimeError: If rope module import table unavailable for.
@@ -228,7 +228,7 @@ class FlextInfraUtilitiesRopeCorePyModule:
                 f"{resource.path}: {type(exc).__name__}: {exc!s}"
             )
             raise RuntimeError(msg) from exc
-        result: t.Infra.RopeModuleImports = module_imports
+        result: p.Infra.RopeModuleImports = module_imports
         return result
 
 

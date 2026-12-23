@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import FlextInfraGatesRuffLint
 from tests import c, config, p, tm, u
 
@@ -60,8 +60,8 @@ class TestsFlextInfraPromotedCommandHeader:
             )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("width", [WIDTH, 40, 200])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("width", [WIDTH, 40, 200])
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_header_round_trips_within_width(
         cls,
         fixture_tree: p.Tests.FixtureTree,
@@ -86,7 +86,7 @@ class TestsFlextInfraPromotedCommandHeader:
             tm.that(loaded.what, eq=path.stem)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rendered_header_clears_comment_and_width_findings(
         cls, fixture_tree: p.Tests.FixtureTree, tmp_path: Path
     ) -> None:
@@ -133,7 +133,7 @@ class TestsFlextInfraPromotedCommandHeader:
         tm.that(rendered.issues, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("header", "missing"),
         [
             ("# /// script\n# dependencies = []\n# ///\n", True),
@@ -142,7 +142,7 @@ class TestsFlextInfraPromotedCommandHeader:
         ],
         ids=["no-command-table", "invalid-toml", "two-script-blocks"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_script_block_defects_keep_their_error_class(
         tmp_path: Path,
         header: str,

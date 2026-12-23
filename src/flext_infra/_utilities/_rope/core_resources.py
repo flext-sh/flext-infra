@@ -10,7 +10,7 @@ import operator
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, t
+from flext_infra import c, p
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
 
@@ -19,9 +19,9 @@ class FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def resolve_resource_from_path(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_path: Path,
-    ) -> t.Infra.RopeFile | None:
+    ) -> p.Infra.RopeFile | None:
         """Return rope File for a filesystem Path, or None if outside project.
 
         ``None`` is the documented "unresolvable" outcome: the path sits
@@ -50,17 +50,17 @@ class FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def fetch_python_resource(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_path: Path,
         *,
         skip_protected: bool = False,
         skip_settings: bool = False,
         skip_init_py: bool = False,
-    ) -> t.Infra.RopeFile | None:
+    ) -> p.Infra.RopeFile | None:
         """Resolve a Python source as a Rope resource, or None when skipped.
 
         Returns:
-            The resulting ``t.Infra.RopeFile | None``.
+            The resulting ``p.Infra.RopeFile | None``.
 
         """
         if not FlextInfraUtilitiesRopeCoreResources._python_resource_allowed(
@@ -103,8 +103,8 @@ class FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def python_resources(
-        rope_project: t.Infra.RopeProject,
-    ) -> Sequence[t.Infra.RopeFile]:
+        rope_project: p.Infra.RopeProject,
+    ) -> Sequence[p.Infra.RopeFile]:
         """Return native Python resources from their project's source election.
 
         Every yielded resource passed the ``file_resource`` predicate, so the
@@ -128,7 +128,7 @@ class FlextInfraUtilitiesRopeCoreResources:
         )
 
     @staticmethod
-    def python_file_paths(rope_project: t.Infra.RopeProject) -> Sequence[Path]:
+    def python_file_paths(rope_project: p.Infra.RopeProject) -> Sequence[Path]:
         """Return stable Python file paths for one Rope project.
 
         Returns:
@@ -158,8 +158,8 @@ class FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def resource_file_path(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Path | None:
         """Resolve one Rope resource back to an absolute filesystem path.
 

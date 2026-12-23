@@ -22,9 +22,7 @@ from pydantic.warnings import UnsupportedFieldAttributeWarning
 from typing_extensions import TypeForm
 
 from flext_infra import c, config, m, p, r, s, settings, t, u
-from flext_infra.workspace._environment import (
-    FlextInfraWorkspaceEnvironmentProvenanceModuleSource,
-)
+from flext_infra.workspace import FlextInfraWorkspaceEnvironment
 
 
 class FlextInfraValidateFreshImport(s[bool]):
@@ -443,7 +441,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         """
         return (
             "from flext_core import c, p, r, t, u\n"
-            + getsource(FlextInfraWorkspaceEnvironmentProvenanceModuleSource)
+            + getsource(FlextInfraWorkspaceEnvironment)
             + "\nclass FlextInfraValidateFreshImport:\n"
             + "\n".join(
                 indent(dedent(getsource(method)), "    ")

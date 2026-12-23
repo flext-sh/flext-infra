@@ -14,11 +14,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
@@ -64,7 +63,7 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
             properties,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_root_excludes_members_and_standalone_does_not(
         self,
         tmp_path: Path,
@@ -98,8 +97,8 @@ class TestsFlextInfraCodegenSonarcloudWorkspaceScope:
         )
         tm.that(standalone_cpd, eq=tuple(sonarcloud.cpd_exclusions))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "test_directory", ["cases", "nested/scenarios"]
     )
     def test_native_test_directories_are_included_only_in_their_repository(

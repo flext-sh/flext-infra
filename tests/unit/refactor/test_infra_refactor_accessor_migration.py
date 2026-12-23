@@ -10,8 +10,7 @@ import ast
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import config, infra
+from flext_infra import FlextInfraTestRunner, config, infra
 from flext_infra.codemod.loop import FlextInfraCodemodLoopPhaseAccessorRename
 from flext_infra.refactor import (
     FlextInfraAccessorMigrationOrchestrator,
@@ -19,7 +18,7 @@ from flext_infra.refactor import (
 )
 from tests import c, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,7 +82,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
     """Behavior contract for test_infra_refactor_accessor_migration."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_catalog_rules_resolve_against_one_original_source(tmp_path: Path) -> None:
         """Earlier renames must not shift later rules' semantic coordinates."""
         workspace, origin_file, foreign_file = _materialize_fixture(tmp_path)
@@ -117,7 +116,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             tm.that(actual.count((name, replacement)), eq=2)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_preview_limit_does_not_limit_validation(tmp_path: Path) -> None:
         """A display limit cannot remove a candidate from lint accounting."""
         workspace, origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -152,7 +151,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_selection_includes_member_without_root_selector(
         tmp_path: Path,
     ) -> None:
@@ -178,8 +177,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("captured", [False, True])
     def test_model_receiver_retains_declaring_parameter_identity(
         tmp_path: Path,
         *,
@@ -241,7 +240,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         ).unwrap()
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_removed_model_accessors_migrate_real_public_consumers(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -384,7 +383,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(planned.warning_count, eq=0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_removed_accessor_with_unknown_receiver_fails_before_publication(
         tmp_path: Path,
     ) -> None:
@@ -401,14 +400,14 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         u.Tests.provision_checkout(workspace)
         with u.Tests.authenticated_rope_workspace(project) as rope:
             phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="accessor receiver"
             ):
                 phase.apply(project, rope)
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_removed_accessor_with_subclass_field_override_fails_before_publication(
         tmp_path: Path,
     ) -> None:
@@ -447,14 +446,14 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             ).unwrap()
             with u.Tests.authenticated_rope_workspace(project) as rope:
                 phase = FlextInfraCodemodLoopPhaseAccessorRename(rope.rope_project)
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match="accessor backing field"
                 ):
                     phase.apply(project, rope)
             tm.that(consumer.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_reports_pending_change_and_writes_nothing(
         tmp_path: Path,
     ) -> None:
@@ -475,7 +474,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source_before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dry_run_publishes_the_report_receipt(tmp_path: Path) -> None:
         """Every run publishes a typed receipt in the Git-owned evidence root."""
         workspace, _origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -500,7 +499,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(published.workspace, eq=str(workspace))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_renames_origin_owned_and_leaves_foreign_homonym(
         tmp_path: Path,
     ) -> None:
@@ -531,7 +530,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(skipped_reasons, empty=False)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_apply_is_idempotent_on_the_second_pass(tmp_path: Path) -> None:
         """A second pass over the migrated tree finds nothing left to rename."""
         workspace, origin_file, _foreign_file = _materialize_fixture(tmp_path)
@@ -554,7 +553,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=migrated_source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_filter_selects_bindings_without_truncating_consumers(
         tmp_path: Path,
     ) -> None:
@@ -582,7 +581,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.ok(filtered.value.files_scanned > 0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_manual_warnings_preserve_real_sdk_overrides(
         tmp_path: Path,
     ) -> None:
@@ -639,8 +638,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(warning_names, lacks="get_source_folders")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "decorator", ["", "@staticmethod\n    ", "@classmethod\n    "]
     )
     def test_core_prefix_policy_discovers_methods_outside_legacy_catalog(
@@ -678,8 +677,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "snapshot_case", ["original", "source", "project"]
     )
     def test_manual_warnings_authenticate_the_original_snapshot(
@@ -709,7 +708,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                         ],
                     )
                 else:
-                    with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    with FlextInfraTestRunner.nodes.raises(
                         ValueError,
                         match="accessor discovery source differs from Rope snapshot",
                     ):
@@ -724,7 +723,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_functions_retain_nested_class_method_discovery(
         tmp_path: Path,
     ) -> None:
@@ -775,7 +774,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_parameterized_sdk_base_retains_its_introducing_contract(
         tmp_path: Path,
     ) -> None:
@@ -812,8 +811,8 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "base", ["MissingBase", "MissingBase[str]", "KnownBase, MissingBase[str]"]
     )
     def test_unresolved_owned_accessor_ancestry_fails_before_changes(
@@ -830,7 +829,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         )
         _ = origin_file.write_text(source, encoding="utf-8")
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="unresolved accessor class ancestry: Owned"
         ):
             _ = FlextInfraAccessorMigrationOrchestrator(
@@ -842,7 +841,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(origin_file.read_text(encoding="utf-8"), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_facade_namespace_selects_utilities_and_external_consumers(
         tmp_path: Path,
     ) -> None:
@@ -890,13 +889,13 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
         tm.that(foreign_file.read_text(encoding="utf-8"), eq=_legacy_module_source())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_namespace_is_not_successful_empty_selection(
         tmp_path: Path,
     ) -> None:
         """Unknown facade contracts must fail instead of returning green zero."""
         workspace, _origin_file, _foreign_file = _materialize_fixture(tmp_path)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="accessor namespace selected no published facade"
         ):
             _ = FlextInfraAccessorMigrationOrchestrator(

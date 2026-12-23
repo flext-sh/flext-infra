@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.docs import FlextInfraDocFixer
 from tests import c, tm, u
 
@@ -39,9 +39,7 @@ class TestsFlextInfraFixerInternals:
         """Test docs maybe fix link rejects http."""
         target = f"{c.Infra.DOCS_INSECURE_WEB_SCHEME}://example.invalid"
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="use HTTPS"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="use HTTPS"):
             u.Infra.docs_maybe_fix_link(tmp_path / "README.md", target)
 
     @staticmethod
@@ -61,10 +59,8 @@ class TestsFlextInfraFixerInternals:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "separator", ["\n", "\n\n", "\n\n\n"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("separator", ["\n", "\n\n", "\n\n\n"])
     def test_fix_keeps_closing_fence_on_its_own_line(
         tmp_path: Path,
         separator: str,
@@ -98,7 +94,7 @@ class TestsFlextInfraFixerInternals:
         tm.that(fixed, has="## After The Block")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fix_updates_docs_readme_when_apply_is_enabled(
         tmp_path: Path,
     ) -> None:

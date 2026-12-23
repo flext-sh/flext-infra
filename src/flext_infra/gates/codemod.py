@@ -2,7 +2,7 @@
 
 Runs the same ``refactor mod --check`` route ``make mod`` rewrites from
 (ADR-028 Decision 18): every source an unpublished Rope candidate would write
-is a blocking finding, beside the project's runtime import cycles.
+is a blocking finding, beside the import-law verdict of the project.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -50,7 +50,10 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         project_dir: Path,
         ctx: p.Infra.GateContext,
     ) -> p.Infra.GateExecution:
-        """Check the whole repository: a Rope candidate spans modules.
+        """Judge the imports the selected sources write.
+
+        A Rope candidate and an import cycle span modules: the check of the
+        whole repository owns them.
 
         Returns:
             The resulting ``m.Infra.GateExecution``.
@@ -59,10 +62,23 @@ class FlextInfraGatesCodemod(FlextInfraGates):
             FileNotFoundError: If a requested file does not exist.
 
         """
+        if not files:
+            return self.check(project_dir, ctx)
         for path in files:
             if not path.is_file():
                 raise FileNotFoundError(path)
-        return self.check(project_dir, ctx)
+        started = time.monotonic()
+        issues = u.Infra.codemod_import_law_issues(project_dir, files)
+        return self._build_gate_execution(
+            m.Infra.GateExecutionParams.model_validate({
+                "project_dir": project_dir,
+                "verdict": not issues,
+                "issues": issues,
+                "raw_output": "\n".join(issue.formatted for issue in issues),
+                "started": started,
+            }),
+            ctx,
+        )
 
     @override
     def _build_check_command(
@@ -94,7 +110,7 @@ class FlextInfraGatesCodemod(FlextInfraGates):
         project_dir: Path,
         ctx: p.Infra.GateContext,
     ) -> tuple[bool, Sequence[p.Infra.Issue]]:
-        """Report each pending publication and each runtime import cycle.
+        """Report each pending publication and the import-law verdict.
 
         Returns:
             Whether the check passed, and its issues.

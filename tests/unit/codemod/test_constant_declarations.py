@@ -9,22 +9,22 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraConstantDeclarations:
     """Typing identities select class constants without capturing homonyms."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "provider",
         ["flext_core", "flext_cli", "flext_tests"],
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "binding",
         [
             ("from typing import Final", "Final"),
@@ -79,8 +79,8 @@ class TestsFlextInfraConstantDeclarations:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relative", ["_constants/values.py", "consumer.py"]
     )
     def test_nonconstant_final_bindings_keep_their_contract(
@@ -109,7 +109,7 @@ class TestsFlextInfraConstantDeclarations:
         constant_candidate({path: source}, ())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_shadowed_classvar_fails_before_a_source_edit(
         constants_workspace: tuple[Path, Path],
         constant_candidate: t.Tests.SourceCandidate,
@@ -125,7 +125,7 @@ class TestsFlextInfraConstantDeclarations:
             "class Values:\n"
             "    TOKEN: Final[str] = 'consumer-token'\n"
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="destination ClassVar is shadowed"
         ):
             constant_candidate({path: source}, ())

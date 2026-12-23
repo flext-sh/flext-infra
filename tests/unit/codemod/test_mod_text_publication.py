@@ -8,18 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codemod import FlextInfraModTextGateEngine
 from tests import c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraModTextPublication:
     """Exercise text-phase publication, rewrite receipts, and scope election."""
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_catalogue_id_collision_fails_before_publication(
         self,
         mod_workspace: Path,
@@ -51,7 +50,7 @@ class TestsFlextInfraModTextPublication:
         tm.fail(result, has="duplicate text rule id")
         tm.that(first.read_bytes(), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_python_replacement_never_publishes_batch(
         self,
         mod_workspace: Path,
@@ -69,7 +68,7 @@ class TestsFlextInfraModTextPublication:
         ).unwrap()
         originals = (first.read_bytes(), second.read_bytes())
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as rejected:
+        with FlextInfraTestRunner.nodes.raises(SyntaxError) as rejected:
             FlextInfraModTextGateEngine.scan(mod_workspace, fix=True)
         tm.that(rejected.value.filename, eq=str(first))
         tm.that(rejected.value.text, has="value =")
@@ -99,7 +98,7 @@ class TestsFlextInfraModTextPublication:
             u.Cli.atomic_write_text_file(path, 'value = "before"\n').unwrap()
         return first, second
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_text_plan_retains_working_effects_and_original_physical_receipts(
         self,
         mod_workspace: Path,
@@ -141,7 +140,7 @@ class TestsFlextInfraModTextPublication:
         _report, fixed = tm.ok(FlextInfraModTextGateEngine.plan(mod_workspace))
         tm.that(fixed, empty=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_destination_keeps_the_text_candidate_unpublished(
         self,
         mod_workspace: Path,
@@ -160,7 +159,7 @@ class TestsFlextInfraModTextPublication:
         tm.that(first.read_bytes(), eq=b'value = "before"\n')
         tm.that(second.read_text(encoding="utf-8"), eq=generated)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_later_source_retains_its_cause_and_valid_rewrite(
         self,
         mod_workspace: Path,
@@ -168,13 +167,13 @@ class TestsFlextInfraModTextPublication:
         """A decoding failure escapes with its native cause before any effect."""
         first, second = self._publication_inputs(mod_workspace)
         second.write_bytes(b"\xff")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(UnicodeDecodeError):
+        with FlextInfraTestRunner.nodes.raises(UnicodeDecodeError):
             FlextInfraModTextGateEngine.scan(mod_workspace, fix=True)
 
         tm.that(first.read_bytes(), eq=b'value = "before"\n')
         tm.that(second.read_bytes(), eq=b"\xff")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_invalid_python_replacement_preserves_unpublished_sibling_effects(
         self,
         mod_workspace: Path,
@@ -206,9 +205,9 @@ class TestsFlextInfraModTextPublication:
             for rule in tm.ok(FlextInfraModTextGateEngine.load_rules(mod_workspace))
             if rule.rule_id == "malformed-second"
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as expected:
+        with FlextInfraTestRunner.nodes.raises(SyntaxError) as expected:
             compile(f"{malformed_rule.replace}\n", str(second), "exec")
-        with flext_infra.FlextInfraTestRunner.nodes.raises(SyntaxError) as rejected:
+        with FlextInfraTestRunner.nodes.raises(SyntaxError) as rejected:
             FlextInfraModTextGateEngine.scan(mod_workspace, fix=True)
         tm.that(rejected.value.args, eq=expected.value.args)
         tm.that(rejected.value.filename, eq=expected.value.filename)
@@ -217,7 +216,7 @@ class TestsFlextInfraModTextPublication:
         tm.that(first.read_bytes(), eq=b'value = "before"\n')
         tm.that(second.read_bytes(), eq=original_second)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_linked_destination_failure_preserves_valid_sibling_and_link(
         self,
         mod_workspace: Path,
@@ -237,7 +236,7 @@ class TestsFlextInfraModTextPublication:
         tm.that(second.read_bytes(), eq=original)
         tm.that(alias.read_bytes(), eq=original)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_text_plans_publish_through_the_shared_owner(
         self,
         mod_workspace: Path,
@@ -263,7 +262,7 @@ class TestsFlextInfraModTextPublication:
             tm.that(path.read_bytes(), eq=b'value = "after"\n')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_scan_proves_rewrite_receipt_and_fixed_point(
         mod_workspace: Path,
     ) -> None:
@@ -315,7 +314,7 @@ class TestsFlextInfraModTextPublication:
         tm.that(final.findings, eq=0)
         # This optional migration precondition deliberately does not promise
         # idempotence once the invocation has consumed its exact matches.
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match=r"expected 1 finding\(s\), scan produced 0"
         ):
             FlextInfraModTextGateEngine.scan(
@@ -331,8 +330,8 @@ class TestsFlextInfraModTextPublication:
         tm.that(rewritten, lacks="serialization_lock_execute(paths, timeout)")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("fix", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("fix", [False, True])
     def test_scan_requires_declared_receipt_to_match_exactly(
         mod_workspace: Path,
         *,
@@ -352,7 +351,7 @@ class TestsFlextInfraModTextPublication:
             ),
         )
         original = (mod_workspace / "sample.py").read_bytes()
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             RuntimeError, match=r"expected 2 finding\(s\), scan"
         ):
             FlextInfraModTextGateEngine.scan(
@@ -363,7 +362,7 @@ class TestsFlextInfraModTextPublication:
         tm.that((mod_workspace / "sample.py").read_bytes(), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_load_rules_rejects_unknown_keys_and_duplicate_ids(
         mod_workspace: Path,
     ) -> None:
@@ -408,11 +407,9 @@ class TestsFlextInfraModTextPublication:
         valid = tm.ok(FlextInfraModTextGateEngine.load_rules(mod_workspace))
         tm.ok({"first", "second"} <= {rule.rule_id for rule in valid})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "scope", ["include", "exclude"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("scope", ["include", "exclude"])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "'src/**'",
@@ -459,7 +456,7 @@ class TestsFlextInfraModTextPublication:
             )
             tm.that(tuple(path.read_bytes() for path in paths), eq=originals)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_valid_scope_scan_and_fix_elect_the_same_sources(
         self,
         mod_workspace: Path,
@@ -511,8 +508,8 @@ class TestsFlextInfraModTextPublication:
             eq=0,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "scopes", ["", "    include: []\n    exclude: []\n"]
     )
     def test_omitted_and_empty_scopes_preserve_typed_defaults(
@@ -549,7 +546,7 @@ class TestsFlextInfraModTextPublication:
             tm.that(path.read_text(encoding="utf-8"), eq='value = "after"\n')
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_include_and_exclude_globs_elect_exact_targets(
         mod_workspace: Path,
     ) -> None:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.gates import (
     FlextInfraGates,
     FlextInfraGatesPyrefly,
@@ -24,11 +24,11 @@ class TestsFlextInfraOwnedPythonCoverage:
     """Native checks include all owned roots without importing entrypoints."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "relative_path", ["infra/probe.py", "automation/probe.py", "entry.py"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "gate_class",
         [
             FlextInfraGatesRuffLint,

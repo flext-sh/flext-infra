@@ -11,7 +11,7 @@ from typing import NoReturn
 
 from flext_cli import u
 
-from flext_infra import c, config, e, m, p
+from flext_infra import FlextInfraConfigMakeContract, c, config, e, m, p
 from flext_infra._utilities import (
     FlextInfraUtilitiesBase,
     FlextInfraUtilitiesCodegenFacades,
@@ -36,7 +36,6 @@ from flext_infra._utilities._rope import FlextInfraUtilitiesRopeModulePatch
 from flext_infra._utilities._rope._analysis import (
     FlextInfraUtilitiesRopeAnalysisWorkspace,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 class FlextInfraUtilitiesCodegen(
@@ -95,6 +94,18 @@ class FlextInfraUtilitiesCodegen(
                 and (workspace_root / path / c.Infra.MISE_LOCK_FILENAME).is_file()
             ),
         )
+
+    @staticmethod
+    def uv_link_mode(
+        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
+    ) -> str:
+        """Resolve the uv link mode, a repository override before the toolchain's.
+
+        Returns:
+            The elected uv link mode.
+
+        """
+        return repository.uv_link_mode or toolchain.uv_link_mode
 
     @staticmethod
     def codegen_raise_failure(scope: Path, failure: p.FailureLike) -> NoReturn:

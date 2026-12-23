@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from tests import c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraSemanticRenameAtomicity:
     """A rename never publishes without the consumer rewire planned with it."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rewire_failure_publishes_no_module_rename(tmp_path: Path) -> None:
         """A stale rewire target aborts the whole candidate before any effect.
 

@@ -6,13 +6,11 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, t, tm, u
-from tests.unit.codegen.test_release_checkout_credentials import (
-    TestsFlextInfraReleaseCheckoutCredentials as Release,
-)
+from tests.unit.codegen import TestsFlextInfraReleaseCheckoutCredentials
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleaseTagTrigger:
@@ -27,7 +25,7 @@ class TestsFlextInfraReleaseTagTrigger:
 
         """
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            Release.render_release()["jobs"]
+            TestsFlextInfraReleaseCheckoutCredentials.render_release()["jobs"]
         )
         return u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs[name])
 
@@ -35,7 +33,9 @@ class TestsFlextInfraReleaseTagTrigger:
     def test_triggers_cover_integration_branch_tags_and_dispatch() -> None:
         """The branch versions, the prefixed tag publishes, dispatch retries."""
         triggers = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
-            Release.render_release()[c.ParserBooleanToken.ON]
+            TestsFlextInfraReleaseCheckoutCredentials.render_release()[
+                c.ParserBooleanToken.ON
+            ]
         )
         tm.that(
             triggers["push"],

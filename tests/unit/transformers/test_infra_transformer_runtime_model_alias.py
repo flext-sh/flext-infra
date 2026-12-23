@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
+from flext_infra import FlextInfraTestRunner
 from tests import c, m, tm, u
 
 if TYPE_CHECKING:
@@ -95,7 +95,7 @@ class TestsFlextInfraRuntimeModelAlias:
     """Keep a runtime model's alias import at runtime, not under TYPE_CHECKING."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_model_class_body_alias_gets_a_module_level_import(
         tmp_path: Path,
     ) -> None:
@@ -185,7 +185,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(updated, eq=_AUTHORED_PROTOCOL_USES_ALIASES)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_protocol_header_binds_bare_and_renamed_annotation_providers(
         tmp_path: Path,
     ) -> None:
@@ -227,7 +227,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(outcome.stdout.strip(), eq="True")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_renamed_module_import_remains_available_to_runtime_bases(
         tmp_path: Path,
     ) -> None:
@@ -252,7 +252,7 @@ class TestsFlextInfraRuntimeModelAlias:
         tm.that(outcome.stdout.strip(), eq="value")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_local_imports_do_not_supply_a_module_runtime_binding(
         tmp_path: Path,
     ) -> None:

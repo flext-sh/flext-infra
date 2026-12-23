@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 
-import flext_infra
-from flext_infra import config
+from flext_infra import FlextInfraTestRunner, config
 from flext_infra.codegen import FlextInfraCodegenConform
 from tests import c, m, p, t, tm
 
@@ -50,9 +49,7 @@ class TestsFlextInfraCustomHandlerPolicyIsProfileAware:
         tm.that(declared - covered, empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", tuple(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", tuple(c.Infra.MakeProfile))
     def test_profile_permissions_follow_declared_overrides(
         profile: c.Infra.MakeProfile,
     ) -> None:
@@ -78,10 +75,8 @@ class TestsFlextInfraCustomHandlerPolicyIsProfileAware:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "allow_public_targets", [False, True]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize("allow_public_targets", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "allow_toolchain_declarations", [False, True]
     )
     def test_validator_honours_the_permissions_it_is_given(

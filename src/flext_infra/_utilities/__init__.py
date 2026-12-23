@@ -111,9 +111,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities.private_import_facades import (
         FlextInfraUtilitiesPrivateImportFacades,
     )
-    from flext_infra._utilities.private_import_validation import (
-        FlextInfraUtilitiesPrivateImportValidation,
-    )
     from flext_infra._utilities.process import FlextInfraUtilitiesProcess
     from flext_infra._utilities.project import FlextInfraUtilitiesProject
     from flext_infra._utilities.project_discovery import (
@@ -248,7 +245,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesNetwork": ".network",
     "FlextInfraUtilitiesPrivateImportAncestry": ".private_import_ancestry",
     "FlextInfraUtilitiesPrivateImportFacades": ".private_import_facades",
-    "FlextInfraUtilitiesPrivateImportValidation": ".private_import_validation",
     "FlextInfraUtilitiesProcess": ".process",
     "FlextInfraUtilitiesProject": ".project",
     "FlextInfraUtilitiesProjectDiscovery": ".project_discovery",
@@ -341,7 +337,6 @@ __all__ = (
     "FlextInfraUtilitiesNetwork",
     "FlextInfraUtilitiesPrivateImportAncestry",
     "FlextInfraUtilitiesPrivateImportFacades",
-    "FlextInfraUtilitiesPrivateImportValidation",
     "FlextInfraUtilitiesProcess",
     "FlextInfraUtilitiesProject",
     "FlextInfraUtilitiesProjectDiscovery",

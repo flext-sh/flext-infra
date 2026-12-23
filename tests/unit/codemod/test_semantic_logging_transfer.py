@@ -8,15 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-import flext_infra
-from flext_infra import infra
+from flext_infra import FlextInfraTestRunner, infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.workspace import FlextInfraRopeWorkspace
 from tests import c, m, r, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,8 +23,8 @@ class TestsFlextInfraSemanticLoggingTransfer:
     """Native receivers, old owners and generated exports cut over together."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             "complete",
@@ -68,7 +65,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
         }
         if case == "source-drift":
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match=r"source|directory|identity"
             ):
                 TestsFlextInfraSemanticLoggingTransfer._plan_logging_source_drift(
@@ -92,9 +89,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             }
             with (
                 infra.rope_workspace(root) as workspace,
-                flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match=messages[case]
-                ),
+                FlextInfraTestRunner.nodes.raises(ValueError, match=messages[case]),
             ):
                 FlextInfraCodemodSemanticApply.apply(
                     root,
@@ -122,7 +117,9 @@ class TestsFlextInfraSemanticLoggingTransfer:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         layout = u.Infra.layout(root)
         if layout is None:
-            pytest.fail("logging fixture must have a declared package layout")
+            FlextInfraTestRunner.nodes.fail(
+                "logging fixture must have a declared package layout"
+            )
         namespace, owner = layout.package_name, layout.class_stem
         domain = u.derive_class_stem(u.Infra.package_alias(package_name=namespace))
         TestsFlextInfraSemanticLoggingTransfer._write_logging_sources(
@@ -145,7 +142,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
         tm.ok(u.Tests.materialize_lazy_init(u.Tests.create_lazy_init_service(root)))
         projection = u.Infra.render_utility_facade(package)
         if projection is None:
-            pytest.fail(
+            FlextInfraTestRunner.nodes.fail(
                 "the logging utility owner must have a native facade projection"
             )
         rendered = tm.ok(projection)
