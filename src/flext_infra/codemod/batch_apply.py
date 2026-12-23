@@ -125,9 +125,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             seed_renames = self._preview_module_names()
             if seed_renames.failure:
                 return r[t.Cli.ResultValue].from_failure(seed_renames)
-        text_pending, cycles = self._catalog_verdicts(validate_receipts=True)
+        text_pending, findings = self._catalog_verdicts(validate_receipts=True)
         pending_count = (
-            text_pending.findings + seed_renames.value + len(cycles) + len(candidate)
+            text_pending.findings + seed_renames.value + len(findings) + len(candidate)
         )
         renames_pending = self._pending_renames()
         if renames_pending.failure:
@@ -138,7 +138,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 f"({text_pending.actionable} actionable), "
                 f"{len(candidate)} pending semantic publication(s), "
                 f"{seed_renames.value} pending module rename(s), "
-                f"{len(cycles)} module(s) in runtime import cycles and "
+                f"{len(findings)} import-law finding(s) and "
                 f"{renames_pending.value} pending CSV-rename occurrence(s)",
                 error_data={"text": text_pending.model_dump(mode="json")},
             )
@@ -897,21 +897,21 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     def _catalog_verdicts(
         self, *, validate_receipts: bool
     ) -> tuple[p.Infra.ModTextReport, tuple[p.Infra.Issue, ...]]:
-        """Observe the whole-catalog text and import-cycle verdicts.
+        """Observe the whole-catalog text and import-law verdicts.
 
         A runtime import cycle (ENFORCE-006/ENFORCE-051) blocks the fixed
         point exactly as it blocks check's verdict.
 
         Returns:
-            The text report and the runtime import cycles.
+            The text report and the import-law findings.
 
         """
-        cycles = u.Infra.codemod_import_cycle_issues(self.repository_root)
+        findings = u.Infra.codemod_import_law_issues(self.repository_root)
         return (
             FlextInfraModTextGateEngine.scan(
                 self.repository_root, fix=False, validate_receipts=validate_receipts
             ).unwrap(),
-            cycles,
+            findings,
         )
 
     def _verdict_message(
@@ -926,14 +926,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         Returns:
             The fixed-point failure message, or ``None`` when the joint
             semantic, callback and text fixed point is verified with zero
-            remaining text findings and no runtime import cycle.
+            remaining text findings and no import-law finding.
 
         """
         before, phase_states = states
         if any(state != before for state in phase_states):
             return "mod cross-phase cycle returned to its starting source state"
-        current_text, cycles = self._catalog_verdicts(validate_receipts=False)
-        self.progress.emit("mod: observed the catalog and import-cycle verdicts")
+        current_text, findings = self._catalog_verdicts(validate_receipts=False)
+        self.progress.emit("mod: observed the catalog and import-law verdicts")
         if current_text.actionable:
             return (
                 "mod made no progress with "
@@ -942,10 +942,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         self._emit_residuals(current_text)
         # ENFORCE-006: the runtime import graph, not a syntax rule, decides a
         # cycle; any cycle at the fixed point blocks, like check's verdict.
-        for issue in cycles:
+        for issue in findings:
             self.progress.emit(f"mod: {issue.file}: {issue.message}")
-        if cycles:
-            return f"mod: {len(cycles)} module(s) remain in runtime import cycles"
+        if findings:
+            return f"mod: {len(findings)} import-law finding(s) remain"
         if current_text.findings:
             return (
                 f"mod: fixed point retains {current_text.findings} text "

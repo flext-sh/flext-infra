@@ -92,7 +92,9 @@ class TestsFlextInfraCodegenRenderPurityGolden:
         rendered: str = tm.ok(
             FlextInfraCodegenConform.Generate.render_vscode_settings(project),
         )
-        settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(rendered)
+        settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(rendered)
+        )
 
         for key, value in expected.items():
             tm.that(settings[key], eq=value, msg=f"{environment}: {key}")

@@ -79,11 +79,11 @@ class FlextInfraDocsGeneratorBundle:
             )
             if projected.failure:
                 return result_type.from_failure(projected)
-            desired = projected.value
-            if not u.Infra.generated_content(desired.encode(c.DEFAULT_ENCODING)):
-                desired = u.Infra.stamp_generated(
-                    desired, ownership.value.policy, suffix=source.value.path.suffix
-                )
+            desired = u.Infra.stamp_generated(
+                projected.value,
+                ownership.value.policy,
+                suffix=source.value.path.suffix,
+            )
             plans.append(
                 m.Infra.CodegenFilePlan(
                     project=root,

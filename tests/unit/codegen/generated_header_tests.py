@@ -113,7 +113,9 @@ class TestsFlextInfraGeneratedHeader:
             and entry.ownership.tracking == "versioned"
             and profile in entry.profiles
             # The fixture declares no release, so its workflows are not selected.
-            and entry.destination in planned
+            and not entry.requires_release_protocol
+            # The fixture workspace provides no bootstrap distribution.
+            and entry.bootstrap_distribution is None
         }
         tm.that(governed, empty=False)
         failures: dict[str, str] = {}
@@ -138,6 +140,22 @@ class TestsFlextInfraGeneratedHeader:
         path = tmp_path / "artifact.toml"
         with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=str(path)):
             self._plan(path, b"key = 1\n", policy=policy)
+
+    def test_plan_with_another_policy_is_refused(self, tmp_path: Path) -> None:
+        """A partly generated file never passes for a generated one."""
+        path = tmp_path / "artifact.toml"
+        for marker, policy in (
+            (f"{c.Infra.GENERATED_KEY} full", "merge"),
+            (f"{c.Infra.GENERATED_KEY} merge", "full"),
+            (c.Infra.GENERATED_NOTICE, "merge"),
+        ):
+            content = f"# {marker}\nkey = 1\n".encode()
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match=f"not {policy}: {path}"
+            ):
+                self._plan(path, content, policy=policy)
+        earlier = f"# {c.Infra.GENERATED_NOTICE}\nkey = 1\n".encode()
+        tm.that(self._plan(path, earlier, policy="full").desired_content, eq=earlier)
 
     def test_plan_exemptions_follow_the_declaration(self, tmp_path: Path) -> None:
         """Only a governed, versioned file owes a header."""

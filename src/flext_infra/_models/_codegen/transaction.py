@@ -90,10 +90,17 @@ class FlextInfraModelsCodegenTransaction:
                 self.policy is not None
                 and self.tracking == "versioned"
                 and self.desired_content is not None
-                and c.Infra.GENERATED_HEADER_RE.match(self.desired_content) is None
             ):
-                msg = f"governed file has no generated header: {self.path}"
-                raise ValueError(msg)
+                header = c.Infra.GENERATED_HEADER_RE.match(self.desired_content)
+                if header is None:
+                    msg = f"governed file has no generated header: {self.path}"
+                    raise ValueError(msg)
+                # Markers without a policy only ever named whole files, and the
+                # one Python header serves every policy.
+                named = (header["policy"] or b"full").decode()
+                if named != self.policy and self.path.suffix != c.Infra.EXT_PYTHON:
+                    msg = f"header names {named}, not {self.policy}: {self.path}"
+                    raise ValueError(msg)
             move_source = self.move_source
             move_escapes = move_source is not None and (
                 not move_source.is_absolute()

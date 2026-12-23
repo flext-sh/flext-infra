@@ -1,6 +1,6 @@
 # flext_infra.pytest_profile
 
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+<!-- @flext-generated: full -->
 
 <!-- TOC START -->
 

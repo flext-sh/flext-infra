@@ -1,6 +1,6 @@
 # flext_infra.protocols_bootstrap
 
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+<!-- @flext-generated: full -->
 
 <!-- TOC START -->
 

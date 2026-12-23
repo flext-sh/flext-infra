@@ -1,6 +1,6 @@
 # flext_infra.cprofile
 
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+<!-- @flext-generated: full -->
 
 <!-- TOC START -->
 
