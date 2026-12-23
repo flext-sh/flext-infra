@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(rope): resolve a base exported by the family lazy initializer (flext-89v5g)
+  (#3424)
 - chore(merge-null): retire 8 superseded lane tips without content (#3422)
 - perf(rope): move a module before renaming it (#3421)
 - chore(wip): flext-uxgyo work-in-progress save (#3420)
