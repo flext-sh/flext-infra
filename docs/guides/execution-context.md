@@ -818,8 +818,8 @@ read access only for declared consumers.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
 a produced release commit still receives its own blocking CI because token-created
-pull requests do not trigger another workflow automatically. Publication continues
-to require explicit tag dispatch and successful candidate CI.
+pull requests do not trigger another workflow automatically. Publication follows
+the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
 `version-ci` reads the release branch head and checks it against the version
 job's SHA before dispatching `ci.yml` on that branch. It needs only
@@ -896,6 +896,16 @@ same complete invocation deadline. Historical commands
 are receipts for their own source epochs, not aliases or executable instructions
 for this catalog. An undeclared old target is corrected at the documentation
 owner, never bypassed through raw pytest or another dispatcher.
+
+### Amendment 2026-12-22: publish on v* tag
+
+Publication triggers on the push of a `v*` tag; the integration-branch push only
+versions (opens or updates the release pull request) and never publishes. A tag
+publishes only when its commit is a release commit and candidate CI, or an
+admitted same-tree proof, is green; the job builds through `make release-build`
+and attaches assets through `make release-publish`. Dispatch with an existing tag
+rebuilds and republishes. The project's orchestrator verb creates the tag
+(ai-hub: `ai-hub wip tag`, bead `aihub-vkb1j.59`); the workflow never pushes tags.
 
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
