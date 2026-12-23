@@ -822,23 +822,30 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication follows
 the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
-`version-ci` dispatches CI and Release plan on the release branch with the
-exact SHA it just verified. Release plan reads the open, non-draft release
-pull request from the same repository and checks its head against the checkout
-before applying the existing title and version guards. Dispatch accepts no
-caller-provided title. The read-only `candidate` job records the checked-out commit. Only
-non-draft pull requests can reuse a successful same-tree run. Dispatch always
-runs the declared CI gates. The final `proof` job checks the candidate against
-the event SHA and the release SHA after CI succeeds or a pull request reuses
-verified evidence. A changed branch head, failed gate or missing checkout
-cannot supply that proof.
+`version-ci` reads the release branch head and checks it against the version
+job's SHA before dispatching CI and Release plan on that branch with that exact
+SHA. It needs only `contents: read` and `actions: write`. Each dispatched
+workflow receives `workflow_dispatch` and runs with its own job permissions,
+which attaches its checks to the release branch head. Release plan reads the
+open, non-draft release pull request from the same repository and checks its
+head against the checkout before applying the existing title and version guards.
+Dispatch accepts no caller-provided title.
 
-Automatic `candidate-ci` inherits the `push` event. Both release paths attempt
-the configured exact-key cache restore without publishing a cache. A version
-stamp can change the cache key through `pyproject.toml` while leaving the locks
-unchanged. Pull requests then install cold until the next scheduled or
-dispatched base run saves the new entry. This affects cache reuse only; the
-required checks and test coverage remain unchanged.
+The read-only `candidate` job records the checked-out commit. Only non-draft
+pull requests can reuse a successful same-tree run. Dispatch always runs the
+declared CI gates. The final `proof` job checks the candidate against the event
+SHA and the release SHA after CI succeeds or a pull request reuses verified
+evidence. A changed branch head, failed gate or missing checkout cannot supply
+that proof.
+
+Automatic `candidate-ci` inherits the `push` event. CI saves analysis state per
+commit and reserves Mise and tool cache publication for direct CI dispatches on
+the integration or default branch, so both release paths attempt the configured
+exact-key cache restore without publishing those caches. A version stamp can
+change the cache key through `pyproject.toml` while leaving the locks unchanged.
+Pull requests then install cold until the next dispatched base run saves the new
+entry. This affects cache reuse only; the required checks and test coverage
+remain unchanged.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
