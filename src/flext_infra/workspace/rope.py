@@ -511,7 +511,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.PrivateAttr(default_factory=dict)
     )
     _module_object_cache: MutableMapping[
-        tuple[str, bool, bool],
+        tuple[str, bool, frozenset[str] | None],
         tuple[p.Infra.Object, ...],
     ] = m.PrivateAttr(default_factory=dict)
 
@@ -818,7 +818,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         for key in tuple(self._module_object_cache):
             # Reference counts/sites are workspace-wide facts: a changed use
             # affects a provider even when its own declaration is unchanged.
-            if key[0] in affected_names or key[2]:
+            if key[0] in affected_names or key[2] != frozenset():
                 del self._module_object_cache[key]
         for key in tuple(self._module_policy_cache):
             if key[0] in affected_names:
@@ -1155,6 +1155,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         *,
         include_local_scopes: bool = True,
         include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> Sequence[p.Infra.Object]:
         """Return Rope-only discovered objects for one module path.
 
@@ -1163,7 +1164,11 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         resolved_file = self._source_path(file_path)
-        cache_key = (str(resolved_file), include_local_scopes, include_references)
+        cache_key = (
+            str(resolved_file),
+            include_local_scopes,
+            reference_kinds if include_references else frozenset[str](),
+        )
         if cache_key in self._module_object_cache:
             return self._module_object_cache[cache_key]
         objects = u.Infra.objects(
@@ -1171,6 +1176,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             resolved_file,
             include_local_scopes=include_local_scopes,
             include_references=include_references,
+            reference_kinds=reference_kinds,
         )
         self._module_object_cache[cache_key] = objects
         return objects
