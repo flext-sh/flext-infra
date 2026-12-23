@@ -220,14 +220,14 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         rule: p.Infra.RopeContractRule,
         resources: Sequence[p.Infra.RopeResource],
     ) -> Sequence[tuple[str, str]]:
-        """Specialize explicit argument shapes, leaving matching/writing to Rope.
+        """Select ordered rule pairs or specialize explicit field arguments.
 
         Returns:
             Native pattern/goal pairs retaining each metadata keyword capture.
 
         """
         if not rule.defaulted_field:
-            return ((rule.pattern, rule.goal),)
+            return ((rule.pattern, rule.goal), *rule.variants.items())
         templates: MutableMapping[tuple[str, str], None] = {}
         field = f"${{{rule.call_target}}}"
         default = f"${{{rule.value_default}}}"

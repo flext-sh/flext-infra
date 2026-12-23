@@ -69,6 +69,12 @@ concurrent identity change rejects the complete text batch.
 
 ## Semantic Identity Migrations (`Rope`)
 
+For a Rope restructure rule, `variants` maps each additional pattern to its
+replacement. The planner applies the primary pair first, then the variants in
+declaration order against the proposed source. All pairs share the rule's
+scope, identity constraints and destination checks. Declare literal attribute
+names in separate pairs when migrating several methods on the same receiver.
+
 Python identity migrations are not Sed rules. Rope resolves each occurrence's
 binding and lexical scope, and the guarded semantic publisher admits a rewrite only when
 the replacement expression is proven in that scope. Admission refuses rebound source and

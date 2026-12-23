@@ -9,10 +9,10 @@ waiter expires and sweeps. Admission is FIFO within a workspace within each admi
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
-route never takes one (ADR-032 amendment 2026-12-11). While the host load per
-host CPU is above the execution budget ceiling, or the host-pressure level the
-host-budget owner publishes is not normal, the host is hot and no batch
-waiter is admitted, even with no holder. Commit hooks are exempt from the
+route never takes one (ADR-032 amendment 2026-12-11). Above the load ceiling,
+the first eligible batch waiter may start only when all admission classes
+are idle and the host-budget owner reports current normal pressure.
+High or critical pressure holds all batch work. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
 (operator order 2026-12-18): the run budget is armed only after admission, so
@@ -90,7 +90,7 @@ class FlextInfraUtilitiesGateAdmission:
         return cls._state_home().joinpath(*c.Infra.GATE_ADMISSION_STATE_PARTS)
 
     @classmethod
-    def gate_admission_hot(cls, root: Path) -> str | None:
+    def gate_admission_hot(cls, root: Path, *, idle: bool = False) -> str | None:
         """Name why the host is too hot to admit a run, or ``None`` when it is not.
 
         The host is hot while the load per host CPU, read from the declared
@@ -98,11 +98,10 @@ class FlextInfraUtilitiesGateAdmission:
         the published host-pressure level is not normal. The snapshot is the
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
-        A hot host admits
-        nobody, even with no holder, until the load falls, except a run of
-        the projected pre-commit hook (``PREK_HOOK_STAGE=pre-commit``), which
-        ``_await_admission`` admits without this check (operator decision
-        2026-12-12); capacity, holders and workspace conflicts still apply.
+        A current normal snapshot allows an idle queue to start one gate
+        under load. Without that evidence the load ceiling still applies.
+        Projected pre-commit hooks remain subject to capacity and workspace
+        conflicts even when exempt from pressure checks (2026-12-12).
         An expired or missing snapshot never blocks (operator decision
         2026-12-10): it logs one WARNING per snapshot (path and mtime,
         recorded in ``root``), never with an exception traceback. A CI runner
@@ -120,11 +119,14 @@ class FlextInfraUtilitiesGateAdmission:
 
         """
         load = FlextInfraUtilitiesBase.host_load_per_cpu()
-        if load > config.Infra.execution_budget.load_per_cpu_ceiling:
-            return f"host load {load:.2f} per CPU"
+        load_reason = (
+            f"host load {load:.2f} per CPU"
+            if load > config.Infra.execution_budget.load_per_cpu_ceiling
+            else None
+        )
         override = u.Cli.process_env().get(c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV)
         if override is None and cls._ci_runner():
-            return None
+            return load_reason
         if override is None:
             path = cls._state_home() / config.Infra.codegen.make.admission.pressure_file
         else:
@@ -144,7 +146,7 @@ class FlextInfraUtilitiesGateAdmission:
             cls._warn_once(
                 root, f"{path} {stamp}", f"host pressure snapshot {path} is missing"
             )
-            return None
+            return load_reason
         try:
             snapshot = m.Infra.HostPressureSnapshot.model_validate_json(raw)
         except m.ValidationError as error:
@@ -158,9 +160,9 @@ class FlextInfraUtilitiesGateAdmission:
                 f"host pressure snapshot {path} is {age:.0f}s old, "
                 f"valid for {snapshot.valid_seconds}s",
             )
-            return None
+            return load_reason
         if snapshot.level is c.Infra.HostPressureLevel.NORMAL:
-            return None
+            return None if idle and age >= 0 else load_reason
         return f"host pressure {snapshot.level}"
 
     @staticmethod
@@ -478,115 +480,6 @@ class FlextInfraUtilitiesGateAdmission:
                 durability=c.Cli.WriteDurability.SCRATCH,
             ).unwrap()
 
-    @classmethod
-    def gate_health_record(
-        cls,
-        repository: Path,
-        gate: str,
-        *,
-        success: bool,
-    ) -> None:
-        """Record the outcome of a check/tests run for heavy-op gating.
-
-        Writes (or replaces) the latest entry for ``gate`` with its ``status``.
-        CI runners and the pre-push hook are not exempt here: health is recorded
-        in every context so heavy ops can see the real state.
-
-        """
-        root = cls.gate_admission_root()
-        root.mkdir(parents=True, exist_ok=True)
-        health_gate = f"health-{gate}"
-        now = datetime.now(UTC)
-        record = m.Infra.GateRunRecord(
-            gate=health_gate,
-            status="success" if success else "failure",
-            selection=(),
-            repository=str(repository),
-            admitted_at=now,
-            finished_at=now,
-        )
-        ledger = cls._ledger_path(root, repository)
-        with cls._queue_lock(root):
-            kept = [
-                earlier
-                for earlier in cls._ledger(root, repository)
-                if earlier.gate != health_gate
-            ]
-            ledger.parent.mkdir(exist_ok=True)
-            u.Cli.atomic_write_text_file(
-                ledger,
-                "".join(f"{entry.model_dump_json()}\n" for entry in (*kept, record)),
-                durability=c.Cli.WriteDurability.SCRATCH,
-            ).unwrap()
-
-    @classmethod
-    def gate_health_refuse(
-        cls, repository: Path, *, gates: Sequence[str] = ("check", "tests")
-    ) -> None:
-        """Refuse a heavy op when the named gates' health is failed or stale.
-
-        Missing records are allowed (first-run grace). Exempt contexts (CI,
-        remote, pre-push, the generation inside ``make check``) bypass.
-        Generation names only ``check``: it projects files and never depends on
-        a green test run (operator 2026-11-22). A Makefile without the
-        converge variable is a stale projection whose check cannot mark its own
-        generation; regenerating it is the only remediation, so it is admitted
-        and the regenerated check binds from then on.
-
-        Raises:
-            SystemExit: When the last recorded health is a failure or stale.
-
-        """
-        converge = config.Infra.codegen.make.ci.converge_variable
-        if cls._repeat_exempt() or u.Cli.process_env().get(converge):
-            return
-        makefile = repository / c.Infra.MAKEFILE_FILENAME
-        if makefile.is_file() and f"{converge}=1" not in makefile.read_text(
-            encoding="utf-8"
-        ):
-            return
-        root = cls.gate_admission_root()
-        root.mkdir(parents=True, exist_ok=True)
-        repeat = config.Infra.gate_admission.repeat
-        windows = {
-            f"health-{gate}": window
-            for gate, window in (
-                ("check", repeat.check.window_seconds),
-                ("tests", repeat.tests_full.window_seconds),
-            )
-            if gate in gates
-        }
-        remediation = {
-            "health-check": "make check",
-            "health-tests": "make tests",
-        }
-        with cls._queue_lock(root):
-            records = cls._ledger(root, repository)
-        now = datetime.now(UTC)
-        for health_gate, window in windows.items():
-            matches = [r for r in records if r.gate == health_gate]
-            if not matches:
-                continue
-            last = matches[-1]
-            elapsed = (now - last.finished_at).total_seconds()
-            if last.status != "success":
-                u.Cli.emit_raw(
-                    f"gate admission: refused heavy operation in {repository}: "
-                    f"last {remediation[health_gate]} failed at "
-                    f"{last.finished_at.isoformat(timespec='seconds')}; "
-                    f"repair and rerun it before heavy work.\n",
-                    error=True,
-                )
-                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
-            if elapsed >= window:
-                u.Cli.emit_raw(
-                    f"gate admission: refused heavy operation in {repository}: "
-                    f"last green {remediation[health_gate]} is "
-                    f"{elapsed:.0f}s old (window {window}s); rerun it.\n",
-                    error=True,
-                )
-                raise SystemExit(c.Infra.GATE_ADMISSION_REFUSED_EXIT_CODE)
-
     @staticmethod
     def _ci_runner() -> bool:
         """Report whether this gate runs on a CI runner.
@@ -806,10 +699,11 @@ class FlextInfraUtilitiesGateAdmission:
                 holders, waiting = cls._class_queue(live.values(), kind)
                 capacity = cls._class_capacity(kind)
                 # Workspace conflicts read every holder, whatever its class.
+                admitted = cls._admitted_records(live.values())
                 blocked = next(
                     (
                         record
-                        for record in cls._admitted_records(tuple(live.values()))
+                        for record in admitted
                         if cls._workspace_conflict(mine, record)
                     ),
                     None,
@@ -817,15 +711,11 @@ class FlextInfraUtilitiesGateAdmission:
                 eligible = (
                     len(holders) < capacity
                     and blocked is None
-                    and cls._may_pass_blocked_waiters(
-                        mine,
-                        waiting,
-                        cls._admitted_records(tuple(live.values())),
-                    )
+                    and cls._may_pass_blocked_waiters(mine, waiting, admitted)
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
-                    cls.gate_admission_hot(root)
+                    cls.gate_admission_hot(root, idle=not admitted)
                     if eligible
                     and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
                     != c.Infra.SETUP_PRE_COMMIT_STAGE

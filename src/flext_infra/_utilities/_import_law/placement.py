@@ -406,7 +406,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             if not cls._import_law_runtime_uses(state, bound):
                 continue
             if cls._import_law_is_reverse(state, node, alias):
-                reads = cls._import_law_runtime_reads(state, bound)
+                reads = state.runtime_reads.get(bound, ())
                 positions = ", ".join(
                     f"{read.lineno}:{read.col_offset + 1}" for read in reads
                 )

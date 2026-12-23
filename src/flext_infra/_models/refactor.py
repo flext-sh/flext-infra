@@ -846,6 +846,10 @@ class FlextInfraModelsRefactor(
             m.Field(description="Module facts of the pass"),
         ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
+        runtime_reads: Annotated[
+            Mapping[str, tuple[t.Port[ast.Name], ...]],
+            m.Field(description="Runtime loads by binding in AST walk order"),
+        ]
         parents: Annotated[
             Mapping[int, t.Port[ast.AST]],
             m.Field(description="Child node id to parent node map"),

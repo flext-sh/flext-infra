@@ -386,6 +386,42 @@ class TestsFlextInfraGateAdmissionBudget:
         tm.that(tm.ok(waiter.wait(timeout=_READY_SECONDS)), eq=0)
 
     @staticmethod
+    def test_idle_progress_requires_current_normal_pressure(tmp_path: Path) -> None:
+        """Authorize one idle start under load only with current normal pressure."""
+        snapshot = tmp_path / "pressure.json"
+        budget = FlextInfraConfig.fetch_global().Infra.execution_budget
+        hot = budget.load_per_cpu_ceiling + _HOT
+        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, hot)
+        with _scoped_environment({
+            c.Infra.GATE_ADMISSION_PRESSURE_FILE_ENV: str(snapshot)
+        }):
+            tm.that(
+                u.Infra.gate_admission_hot(tmp_path, idle=True) is not None, eq=True
+            )
+            for level, offset in (
+                ("high", 0),
+                ("critical", 0),
+                ("normal", -7200),
+                ("normal", 7200),
+                ("normal", 0),
+            ):
+                observed = datetime.now(UTC) + timedelta(seconds=offset)
+                snapshot.write_text(
+                    json.dumps({
+                        "level": level,
+                        "observed_at": observed.isoformat(),
+                        "valid_seconds": 3600,
+                    }),
+                    encoding="utf-8",
+                )
+                tm.that(u.Infra.gate_admission_hot(tmp_path) is not None, eq=True)
+                tm.that(
+                    u.Infra.gate_admission_hot(tmp_path, idle=True) is None,
+                    eq=level == "normal" and offset == 0,
+                )
+            TestsFlextInfraGateAdmissionBudget._wait_for_slot(tmp_path, hot)
+
+    @staticmethod
     def test_the_pre_commit_hook_is_admitted_on_a_hot_host(
         tmp_path: Path,
     ) -> None:

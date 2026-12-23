@@ -12,6 +12,8 @@ import runpy
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from flext_cli import config as cli_config
+
 from flext_infra import u
 from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import FlextInfraWorktreeService, c, config, infra, m, p, t, tm
@@ -842,9 +844,8 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
         ) -> Path:
             """Write the minimum typed project used by real Git fixtures.
 
-            The internal dependency declares its own direct Git source: the
-            requirement line is the authority conform canonicalizes, and a
-            source-less internal dependency fails loudly.
+            Declare the upstream and the generated CLI's direct runtime
+            supplier before the bootstrap fixture resolves its lock.
 
             Returns:
                 The resulting ``Path``.
@@ -853,11 +854,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             root.mkdir(parents=True, exist_ok=True)
             pyproject = root / c.PYPROJECT_FILENAME
             repository_url = cls.governed_repository_url(distribution)
-            provider = TestsFlextInfraUtilitiesProjectFixture.provider()
-            internal_source = (
-                f"git+{provider.base_url.rstrip('/')}/flext-core.git@"
-                f"{TestsFlextInfraUtilitiesProjectFixture.provider_branch()}"
-            )
+            fixture = TestsFlextInfraUtilitiesProjectFixture
             workspace_fixture = TestsFlextInfraUtilitiesWorkspaceFixture
             tooling_requirements = ", ".join(
                 f'"{item}"'
@@ -871,9 +868,11 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
             # license and upstream from live PEP 621 metadata (no fabricated
             # spec) — every governed fixture must declare all three.
             python_required = config.Infra.codegen.toolchain.python_required_version
-            spec = TestsFlextInfraUtilitiesProjectFixture.project_spec(
-                distribution,
-            )
+            spec = fixture.project_spec(distribution)
+            runtime = [fixture.flext_source(spec.upstream)]
+            if package and spec.cli_module and distribution != cli_config.Cli.name:
+                runtime.append(fixture.flext_source(cli_config.Cli.name))
+            dependencies = ", ".join(f'"{item}"' for item in dict.fromkeys(runtime))
             pyproject.write_text(
                 f'[project]\nname = "{distribution}"\n'
                 f'version = "{config.Infra.initial_project_version}"\n'
@@ -881,7 +880,7 @@ class TestsFlextInfraUtilitiesWorkspaceFixture:
                 f'requires-python = "{python_required}"\n'
                 'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
                 f'license = "{spec.license}"\n'
-                f'dependencies = ["flext-core @ {internal_source}"]\n'
+                f"dependencies = [{dependencies}]\n"
                 f'[project.urls]\nRepository = "{repository_url}"\n{tooling}',
                 encoding="utf-8",
             )

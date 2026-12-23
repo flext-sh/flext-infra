@@ -94,7 +94,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             document[c.ParserBooleanToken.ON]
         )
         tm.that(set(triggers), eq={"push", "workflow_dispatch"})
-        tm.that(triggers["push"], eq={"branches": ["develop"]})
+        tm.that(triggers["push"], eq={"branches": ["develop"], "tags": ["v*"]})
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
         tm.that(
@@ -104,7 +104,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                 "(github.event_name == 'push' && "
                 "github.ref_type == 'branch' && "
                 "github.ref_name == 'develop' && "
-                "github.sha != '')"
+                "github.sha != '') || "
+                "(github.event_name == 'push' && github.ref_type == 'tag')"
             ),
         )
         permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
@@ -153,11 +154,16 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             tm.that(checkout_inputs["ref"], eq=inputs["ref"])
         publish = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["publish"])
         tm.that(
-            publish["if"],
+            " ".join(str(publish["if"]).split()),
             eq=(
-                "github.event_name == 'workflow_dispatch' && "
+                "${{ !cancelled() && needs.identity.result == 'success' && "
+                "(github.ref_type == 'tag' || "
+                "github.event_name == 'workflow_dispatch') && "
                 "needs.identity.outputs.release_commit == 'true' && "
-                "needs.candidate-ci.result == 'success'"
+                "(needs.candidate-ci.result == 'success' || "
+                "(github.event_name == 'push' && "
+                "needs.identity.outputs.proven == 'true' && "
+                "needs.candidate-ci.result == 'skipped')) }}"
             ),
         )
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
@@ -197,6 +203,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             " ".join(str(version["if"]).split()),
             eq=(
                 "${{ !cancelled() && needs.identity.result == 'success' && "
+                "github.ref_type == 'branch' && "
                 "needs.identity.outputs.release_commit == 'false' && "
                 "(needs.candidate-ci.result == 'success' || "
                 "(github.event_name == 'push' && "

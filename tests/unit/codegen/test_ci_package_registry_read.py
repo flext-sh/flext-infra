@@ -92,13 +92,13 @@ class TestsFlextInfraCiPackageRegistryRead:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "packages_read", [False, True]
     )
-    def test_release_ci_callers_grant_exact_reusable_permissions(
+    def test_release_ci_grants_exact_call_and_dispatch_permissions(
         self,
         dist: t.NonEmptyStr,
         *,
         packages_read: bool,
     ) -> None:
-        """Every caller grants exactly the scopes its rendered callee requires.
+        """Only the reusable caller needs the combined scopes of the CI jobs.
 
         Raises:
             ValueError: If a rendered job declares an unknown permission level.
@@ -121,8 +121,8 @@ class TestsFlextInfraCiPackageRegistryRead:
                 elif level not in {"none", "read"}:
                     msg = f"Unsupported GitHub permission level: {level}"
                     raise ValueError(msg)
-        for name in ("candidate-ci", "version-ci"):
-            tm.that(release[name], eq=required)
+        tm.that(release["candidate-ci"], eq=required)
+        tm.that(release["version-ci"], eq={"actions": "write", "contents": "read"})
         expected_ci_permissions: t.MutableJsonMapping = {
             "actions": "write",
             "contents": "read",
