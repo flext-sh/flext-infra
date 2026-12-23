@@ -71,17 +71,6 @@ class FlextInfraConstantsRefactor:
         "settings",
     })
     "Root singletons and import layers of the config/settings law (ADR-005)."
-    IMPORT_LAW_LAYER_ZERO_ROOTS: ClassVar[frozenset[str]] = frozenset({"lazy"})
-    """Module roots classified layer zero: the lazy loader alone.
-
-    The lazy loader runs before a package root installs its lazy exports, so
-    it cannot import its own namespace without a cycle; it is the only
-    exception (operator decision 2026-11-19). Every other module, settings and
-    config included, imports through the lazy package initializer: a root
-    executes only the lazy loader, so no other module re-enters the bootstrap.
-    The modules the loader itself executes stay layer zero through the
-    captured bootstrap closure.
-    """
     IMPORT_LAW_PYTEST_PLUGIN_GROUP: ClassVar[str] = "pytest11"
     """Entry-point group whose registered modules are layer zero for pytest.
 
@@ -298,6 +287,8 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Issue code of an import outside the one canonical lazy form.
+    CODEMOD_IMPORT_FORM_CODE: ClassVar[str] = "ban-noncanonical-import"
     # A module-level ``NAME = NEW`` binding between these identifier shapes
     # is a compatibility alias unless the module's own ``__all__`` publishes
     # NAME; dunder and private names never match.

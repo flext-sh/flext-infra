@@ -7,7 +7,8 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Generator
+import re
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -489,6 +490,221 @@ class FlextInfraUtilitiesRopeModulePatch:
                 if renamed.failure:
                     return renamed
                 current = renamed.value
+
+    @classmethod
+    def bind_published_names(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        source: str,
+        *,
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> tuple[str, tuple[tuple[int, str], ...]]:
+        """Bind every published name through the lazy package that publishes it.
+
+        ADR-028 Decision 10 forbids a name reached through a package or module
+        object (``pkg.Name``) and a name imported from a module path. ``route``
+        elects the package and name for one ``(owner, name)`` read.
+
+        Returns:
+            The candidate text and the line and reason of each read that no
+            route can bind.
+
+        Raises:
+            ValueError: If the supplied native module has no source resource.
+
+        """
+        resource = module.get_resource()
+        if resource is None:
+            msg = "published names require a source resource"
+            raise ValueError(msg)
+        while True:
+            with cls.candidate_module(module, source) as candidate:
+                edits, violations = cls._published_name_edits(candidate, route)
+            if not edits:
+                return source, violations
+            source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+                resource, source, edits
+            ).new_contents
+
+    @classmethod
+    def _published_name_edits(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> tuple[tuple[p.Infra.SourceRewrite, ...], tuple[tuple[int, str], ...]]:
+        """Plan the first import whose names a lazy package publishes.
+
+        Returns:
+            The edits of that import, or the reads left without a route once
+            no import can change.
+
+        """
+        source = module.source_code
+        violations: list[tuple[int, str]] = []
+        for entry in module.get_source_binding_index().import_layouts():
+            start, end = entry.region
+            for selected in entry.aliases:
+                edits, clauses, blocked, retained = cls._published_reads(
+                    module, entry, selected, route
+                )
+                violations.extend(blocked)
+                if not clauses:
+                    continue
+                kept = ", ".join(
+                    f"{name} as {local}" if local else name
+                    for name, local, _ in (
+                        item for item in entry.aliases if retained or item != selected
+                    )
+                )
+                origin = f"from {entry.module_name} " if entry.module_name else ""
+                indent = source[source.rfind("\n", 0, start) + 1 : start]
+                text = f"\n{indent}".join((
+                    *((f"{origin}import {kept}",) if kept else ()),
+                    *clauses,
+                ))
+                statement = FlextInfraModelsTransformers.SourceRewrite(
+                    start=start, end=end, text=text
+                )
+                return (*edits, statement), ()
+        return (), tuple(violations)
+
+    @classmethod
+    def _published_reads(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        entry: p.Infra.RopeSourceImportLayout,
+        selected: tuple[str, str | None, tuple[int, int]],
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> tuple[
+        tuple[p.Infra.SourceRewrite, ...],
+        tuple[str, ...],
+        tuple[tuple[int, str], ...],
+        bool,
+    ]:
+        """Route the reads of one imported name or package object.
+
+        Returns:
+            The read edits, the import clauses that serve them, the reads no
+            route binds, and whether the original import is still read.
+
+        """
+        imported, alias, _ = selected
+        source = module.source_code
+        local = alias or imported
+        home = module.get_source_binding_index().context_at(entry.region[0]).environment
+        binding = home.lookup(local)
+        named = route(entry.module_name, imported) if entry.module_name else None
+        owner = ".".join(filter(None, (entry.module_name, imported)))
+        if binding is None or named == (entry.module_name, imported):
+            return (), (), (), True
+        if named is not None and not named[1]:
+            line = source.count("\n", 0, entry.region[0]) + 1
+            return (), (), ((line, f"{named[0]} does not publish {owner}"),), True
+        members = c.Infra.IDENTIFIER_PATTERN
+        if named is None and not any(
+            route(owner, member.group())
+            for found in re.finditer(rf"\b{re.escape(local)}\.", source)
+            if (member := members.match(source, found.end()))
+        ):
+            return (), (), (), True
+        if named is not None and alias:
+            clause = f"from {named[0]} import {named[1]} as {alias}"
+            return (), (clause,), (), False
+        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+            module.pycore.project, local, binding, imports=False
+        )
+        return cls._routed_reads(
+            module,
+            tuple(
+                read.get_word_range()
+                for read in finder.find_occurrences(pymodule=module)
+            ),
+            (owner, named),
+            (home, binding),
+            route,
+        )
+
+    @classmethod
+    def _routed_reads(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        reads: tuple[tuple[int, int], ...],
+        origin: tuple[str, tuple[str, str] | None],
+        lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> tuple[
+        tuple[p.Infra.SourceRewrite, ...],
+        tuple[str, ...],
+        tuple[tuple[int, str], ...],
+        bool,
+    ]:
+        """Rewrite each native read to the published name that serves it.
+
+        Returns:
+            The read edits, the import clauses that serve them, the reads no
+            route binds, and whether the original import is still read.
+
+        """
+        owner, named = origin
+        source = module.source_code
+        edits: list[p.Infra.SourceRewrite] = []
+        clauses = {} if named is None else {named: None}
+        blocked: list[tuple[int, str]] = []
+        retained = False
+        for start, name_end in reads:
+            target, end = named, name_end
+            if named is None:
+                member = c.Infra.IDENTIFIER_PATTERN.match(source, end + 1)
+                if source[end : end + 1] != "." or member is None:
+                    retained = True
+                    continue
+                target, end = route(owner, member.group()), member.end()
+            if target is None:
+                retained = True
+            elif cls._reads_published_name(module, start, target, lexical, route):
+                clauses[target] = None
+                edits.append(
+                    FlextInfraModelsTransformers.SourceRewrite(
+                        start=start, end=end, text=target[1]
+                    )
+                )
+            else:
+                line = source.count("\n", 0, start) + 1
+                taken = f"name {target[1]} of {target[0]} is already taken"
+                blocked.append((line, f"{source[start:end]}: {taken}"))
+        return (
+            tuple(edits),
+            tuple(f"from {package} import {name}" for package, name in clauses),
+            tuple(blocked),
+            retained or bool(blocked),
+        )
+
+    @staticmethod
+    def _reads_published_name(
+        module: p.Infra.RopeSourceModule,
+        offset: int,
+        target: tuple[str, str],
+        lexical: tuple[p.Infra.RopeScope, p.Infra.RopePyName],
+        route: Callable[[str, str], tuple[str, str] | None],
+    ) -> bool:
+        """Report whether the published name is free, or already bound to it.
+
+        Returns:
+            Whether a read at ``offset`` can use the published name directly.
+
+        """
+        home, binding = lexical
+        bound = home.lookup(target[1])
+        reader = module.get_source_binding_index().context_at(offset).environment
+        return reader.lookup(target[1]) is bound and (
+            bound is None
+            or bound is binding
+            or (
+                isinstance(bound, p.Infra.RopeImportedName)
+                and route(bound.imported_module.module_name or "", bound.imported_name)
+                == target
+            )
+        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeModulePatch"]

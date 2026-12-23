@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from flext_infra._utilities._codemod import (
+    FlextInfraUtilitiesCodemodImportFormRules,
     FlextInfraUtilitiesCodemodImportLawRules,
     FlextInfraUtilitiesCodemodProject,
     FlextInfraUtilitiesCodemodTypeSetRules,
@@ -14,6 +15,7 @@ from flext_infra._utilities._codemod import (
 
 
 class FlextInfraUtilitiesCodemod(
+    FlextInfraUtilitiesCodemodImportFormRules,
     FlextInfraUtilitiesCodemodImportLawRules,
     FlextInfraUtilitiesCodemodProject,
     FlextInfraUtilitiesCodemodTypeSetRules,
