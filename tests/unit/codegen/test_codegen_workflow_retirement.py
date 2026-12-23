@@ -11,7 +11,7 @@ from pathlib import Path
 import flext_infra
 from flext_infra import FlextInfraCli, config, infra
 from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import c, tm, u
 from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
 
 
@@ -19,53 +19,6 @@ class TestsFlextInfraCodegenWorkflowRetirement:
     """Exercise scaffold and existing-tree conformance through the public facade."""
 
     pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
-
-    @staticmethod
-    def _declared_workspace(
-        root: Path,
-        *,
-        publishes_release: bool,
-    ) -> p.Infra.WorkspaceSpec:
-        """Declare release capability through the real repository manifest.
-
-        Returns:
-            The resulting ``m.Infra.WorkspaceSpec``.
-
-        """
-        TestsFlextInfraConformSupport.seed_infra_package_tree(root)
-        manifest_path = u.Tests.write_standalone_workspace_manifest(
-            root,
-            config.Infra.name,
-        )
-        (manifest,) = tm.ok(u.Infra.load_workspace_manifest(root))
-        manifest = manifest.model_copy(
-            update={
-                "repository": manifest.repository.model_copy(
-                    update={"publishes_release": publishes_release},
-                ),
-            },
-        )
-        tm.ok(u.Cli.yaml_dump(manifest_path, manifest.model_dump(mode="json")))
-        declaration = m.Infra.RepositoryDeltaSpec.model_validate({
-            "publishes_release": publishes_release,
-            "project": manifest.project,
-        })
-        tm.ok(
-            u.Cli.yaml_dump(
-                manifest_path.with_name(c.Infra.CODEGEN_CONFIG_FILENAME),
-                {
-                    "Infra": {
-                        "codegen": {
-                            "repository": declaration.model_dump(
-                                mode="json",
-                                exclude_unset=True,
-                            ),
-                        },
-                    },
-                },
-            ),
-        )
-        return tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -85,7 +38,7 @@ class TestsFlextInfraCodegenWorkflowRetirement:
     ) -> None:
         """Catalog ownership and target policy govern retirement for every header."""
         root = infra_git_repo
-        spec = TestsFlextInfraCodegenWorkflowRetirement._declared_workspace(
+        spec = TestsFlextInfraConformSupport.declare_release_workspace(
             root,
             publishes_release=declared_release,
         )
@@ -177,7 +130,7 @@ class TestsFlextInfraCodegenWorkflowRetirement:
     ) -> None:
         """The public workflow command converges for both repository policies."""
         root = infra_git_repo
-        TestsFlextInfraCodegenWorkflowRetirement._declared_workspace(
+        TestsFlextInfraConformSupport.declare_release_workspace(
             root,
             publishes_release=declared_release,
         )

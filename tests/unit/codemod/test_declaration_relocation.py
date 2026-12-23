@@ -53,19 +53,22 @@ class TestsFlextInfraDeclarationRelocation:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("lazy", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "consumer_name", ["_config.py", "_settings.py"]
+        "role",
+        sorted(
+            c.Infra.IMPORT_LAW_ROOT_SINGLETONS | c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
+        ),
     )
     def test_settings_imports_do_not_promote_family_payload_to_layer_zero(
         tmp_path: Path,
-        consumer_name: str,
+        role: str,
         *,
         lazy: bool,
     ) -> None:
-        """Family payloads retain their finding, never gaining a leaf-import bypass."""
+        """Only bootstrap consumers report the preserved family imports."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = package / "_models"
         family.mkdir()
-        consumer = package / consumer_name
+        consumer = package / f"_{role}.py"
         owner = family / "config.py"
         base = family / "base.py"
         sources = {
@@ -86,6 +89,7 @@ class TestsFlextInfraDeclarationRelocation:
                 "class Config(ModelsBase):\n    payload = Payload\n"
             ),
         }
+        original = sources.copy()
         for path, source in sources.items():
             path.write_text(source, encoding="utf-8")
         with infra.rope_workspace(root) as rope:
@@ -97,27 +101,27 @@ class TestsFlextInfraDeclarationRelocation:
                 ),
             )
             tm.that(planned, eq=())
-            proposed = dict(sources)
-            proposed.update({edit.file_path: edit.updated_source for edit in planned})
-            tm.that(consumer.read_text(encoding="utf-8"), eq=sources[consumer])
-            tm.that(
-                proposed[consumer],
-                lacks="._models.config import ConfigPayload as Payload",
+            tm.that(sources, eq=original)
+            findings = u.Infra.declaration_relocation_findings(rope, sources)
+            expected = (
+                (
+                    f"{package.name}._models.ConfigPayload",
+                    f"{package.name}._models.ModelsBase",
+                )
+                if role in c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
+                else ()
             )
-            tm.that(proposed[consumer], has="._models import ConfigPayload as Payload")
-            tm.that(proposed[consumer], has="._models.base import ModelsBase")
-            findings = u.Infra.declaration_relocation_findings(rope, proposed)
-            tm.that(len(findings), eq=2)
+            tm.that(tuple(item.declaration for item in findings), eq=expected)
             repeated = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                     rope_workspace=rope,
-                    sources=proposed,
+                    sources=sources,
                 ),
             )
             tm.that(repeated, eq=())
-        for path, source in proposed.items():
-            path.write_text(source, encoding="utf-8")
+        for path, source in original.items():
+            tm.that(path.read_text(encoding="utf-8"), eq=source)
         result = tm.ok(
             u.Cli.run(
                 (
@@ -141,14 +145,18 @@ class TestsFlextInfraDeclarationRelocation:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS)
+    )
     def test_own_reexport_rebinds_to_its_real_external_provider(
         tmp_path: Path,
+        role: str,
     ) -> None:
         """Rope proves the external identity before changing a declaration import."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         family = package / "_models"
         family.mkdir()
-        consumer = package / "_config.py"
+        consumer = package / f"_{role}.py"
         sources = {
             family / "__init__.py": "from flext_core import m\n__all__ = ['m']\n",
             consumer: (
@@ -168,6 +176,7 @@ class TestsFlextInfraDeclarationRelocation:
             )
             proposed = dict(sources)
             proposed.update({edit.file_path: edit.updated_source for edit in edits})
+            tm.that(proposed[consumer], ne=sources[consumer])
             tm.that(u.Infra.declaration_relocation_findings(rope, proposed), eq=())
         for path, source in proposed.items():
             path.write_text(source, encoding="utf-8")
@@ -215,8 +224,12 @@ class TestsFlextInfraDeclarationRelocation:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_settings_imports_do_not_evade_illegal_declaration_owners(
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "role", sorted(c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS)
+    )
+    def test_layer_zero_imports_do_not_evade_illegal_declaration_owners(
         tmp_path: Path,
+        role: str,
     ) -> None:
         """A non-config model leaf remains a finding, never a direct-import bypass."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -227,7 +240,7 @@ class TestsFlextInfraDeclarationRelocation:
             family / "__init__.py": (
                 f"from {package.name}._models.payload import Payload\n"
             ),
-            package / "_config.py": (
+            package / f"_{role}.py": (
                 f"from {package.name}._models import Payload\n"
                 "class Config:\n    payload = Payload\n"
             ),
@@ -448,11 +461,20 @@ class TestsFlextInfraDeclarationRelocation:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_local_destination_capture_refuses_without_mutation(tmp_path: Path) -> None:
-        """Test local destination capture refuses without mutation."""
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("before", "after"),
+        [
+            ("def build()", "def build(m)"),
+            ("    return Original", "    m = object()\n    return Original"),
+        ],
+    )
+    def test_local_destination_capture_refuses_without_mutation(
+        tmp_path: Path, before: str, after: str
+    ) -> None:
+        """Parameters and assignments cannot shadow the relocated facade."""
         root, sources = TestsFlextInfraDeclarationRelocationSupport.seed(tmp_path)
         consumer = next(path for path in sources if path.name == "consumer.py")
-        sources[consumer] = sources[consumer].replace("def build()", "def build(m)")
+        sources[consumer] = sources[consumer].replace(before, after)
         consumer.write_text(sources[consumer], encoding="utf-8")
         with (
             infra.rope_workspace(root) as rope,
@@ -502,6 +524,14 @@ class TestsFlextInfraDeclarationRelocation:
                 if edit.file_path.parent.name
                 == u.Infra.facade_family_declared_by(c.Infra.MODELS_PY).directory
             )
+            providers = tuple(
+                module
+                for module, names in u.Infra.source_import_targets(
+                    rope.rope_project, target.updated_source
+                )
+                if "Decimal" in names
+            )
+            tm.that(providers, eq=("decimal",))
         published = tmp_path / "published_decimal.py"
         published.write_text(target.updated_source, encoding="utf-8")
         spec = importlib.util.spec_from_file_location("published_decimal", published)

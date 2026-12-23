@@ -85,9 +85,9 @@ class TestsFlextInfraCodegenRepositoryRootScope:
         tm.ok(
             infra.codegen_generate(
                 m.Infra.CodegenGenerateRequest(
-                    root=root,
+                    root=member,
                     what=c.Infra.CodegenConformSurface.ENVRC,
-                    scope=c.Infra.CodegenConformScope.ALL,
+                    scope=c.Infra.CodegenConformScope.SELF,
                 ),
             ),
         )

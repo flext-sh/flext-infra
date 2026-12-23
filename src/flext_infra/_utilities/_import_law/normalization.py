@@ -521,13 +521,12 @@ class FlextInfraUtilitiesImportLawNormalization(
 
         """
         project_root, file_path = location
-        import_graph = inputs[0]
-        sources = inputs[1]
+        import_graph, sources, project = inputs
         located = (
             None
             if file_path.name == c.Infra.INIT_PY
             else cls.import_namespace(
-                project_root, file_path, sources=sources, source_project=inputs[2]
+                project_root, file_path, sources=sources, source_project=project
             )
         )
         if located is None:
@@ -536,16 +535,15 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         namespace_dir, module = located
         namespace = FlextInfraUtilitiesProjectDiscovery.package_name_for_dir(
-            namespace_dir, project_root=project_root, source_project=inputs[2]
+            namespace_dir, project_root=project_root, source_project=project
         )
         root_exports = cls.import_lazy_exports(
-            project_root, namespace, sources=sources, source_project=inputs[2]
+            project_root, namespace, sources=sources, source_project=project
         )
         if root_exports is None:
             return r[tuple[p.Infra.ImportLawPass | None, str]].fail(
                 f"{namespace_dir} is a namespace without an owned package init",
             )
-        project = inputs[2]
         if import_graph is None or project is None:
             return r[tuple[p.Infra.ImportLawPass | None, str]].fail(
                 "import normalization requires its captured runtime graph "
@@ -556,9 +554,11 @@ class FlextInfraUtilitiesImportLawNormalization(
         )
         if candidate.failure:
             return r[tuple[p.Infra.ImportLawPass | None, str]].from_failure(candidate)
-        current = candidate.value
-        tree = ast.parse(current, filename=str(file_path))
+        tree = ast.parse(candidate.value, filename=str(file_path))
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        deferred = cls._import_law_deferred_class_lines(
+            tree, parents, module, member_resolver
+        )
         state = m.Infra.ImportLawPass(
             scope=m.Infra.ImportLawScope(
                 project_root=project_root.resolve(),
@@ -589,11 +589,12 @@ class FlextInfraUtilitiesImportLawNormalization(
             root_exports=root_exports,
             sources=sources,
             source_project=project,
-            deferred_class_lines=cls._import_law_deferred_class_lines(
-                tree, parents, module, member_resolver
-            ),
+            deferred_class_lines=deferred,
+            runtime_reads=cls._import_law_runtime_read_index(tree, parents, deferred),
         )
-        return r[tuple[p.Infra.ImportLawPass | None, str]].ok(value=(state, current))
+        return r[tuple[p.Infra.ImportLawPass | None, str]].ok(
+            value=(state, candidate.value)
+        )
 
     @classmethod
     def _import_law_refreshed_tree(
@@ -617,6 +618,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         """
         tree = ast.parse(current, filename=str(state.scope.file_path))
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        deferred = cls._import_law_deferred_class_lines(
+            tree, parents, state.scope.module, member_resolver
+        )
         return state.model_copy(
             update={
                 "tree": tree,
@@ -625,8 +629,9 @@ class FlextInfraUtilitiesImportLawNormalization(
                 "scope": state.scope.model_copy(
                     update={"own_exports": cls._import_law_declared_exports(tree)},
                 ),
-                "deferred_class_lines": cls._import_law_deferred_class_lines(
-                    tree, parents, state.scope.module, member_resolver
+                "deferred_class_lines": deferred,
+                "runtime_reads": cls._import_law_runtime_read_index(
+                    tree, parents, deferred
                 ),
             },
         )
@@ -741,7 +746,7 @@ class FlextInfraUtilitiesImportLawNormalization(
         for node in cls._import_law_iter_imports(state.tree):
             for alias in node.names:
                 bound = alias.asname or alias.name.partition(".")[0]
-                for read in cls._import_law_runtime_reads(state, bound):
+                for read in state.runtime_reads.get(bound, ()):
                     context: list[str] = []
                     child: ast.AST = read
                     parent = state.parents.get(id(read))

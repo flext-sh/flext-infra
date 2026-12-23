@@ -12,11 +12,120 @@ from pathlib import Path
 
 from flext_infra import config, infra
 from flext_infra.codegen import FlextInfraCodegenConform
+from flext_infra.workspace import FlextInfraWorkspaceDetector
 from tests import c, m, p, tm, u
 
 
 class TestsFlextInfraConformSupport:
     """Shared project fixtures for conformance and Make runtime contracts."""
+
+    @staticmethod
+    def declare_release_workspace(
+        root: Path,
+        *,
+        publishes_release: bool,
+    ) -> p.Infra.WorkspaceSpec:
+        """Declare release capability through the real repository manifest.
+
+        Returns:
+            The resulting ``m.Infra.WorkspaceSpec``.
+
+        """
+        TestsFlextInfraConformSupport.seed_infra_package_tree(root)
+        manifest_path = u.Tests.write_standalone_workspace_manifest(
+            root,
+            config.Infra.name,
+        )
+        (manifest,) = tm.ok(u.Infra.load_workspace_manifest(root))
+        manifest = manifest.model_copy(
+            update={
+                "repository": manifest.repository.model_copy(
+                    update={"publishes_release": publishes_release},
+                ),
+            },
+        )
+        tm.ok(u.Cli.yaml_dump(manifest_path, manifest.model_dump(mode="json")))
+        declaration = m.Infra.RepositoryDeltaSpec.model_validate({
+            "publishes_release": publishes_release,
+            "project": manifest.project,
+        })
+        tm.ok(
+            u.Cli.yaml_dump(
+                manifest_path.with_name(c.Infra.CODEGEN_CONFIG_FILENAME),
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": declaration.model_dump(
+                                mode="json",
+                                exclude_unset=True,
+                            ),
+                        },
+                    },
+                },
+            ),
+        )
+        return tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+
+    @staticmethod
+    def activation_checkout(tmp_path: Path, template: Path) -> Path:
+        """Copy and activate the template at its new physical root.
+
+        Returns:
+            The isolated checkout with its own Mise and direnv approval.
+
+        """
+        root = u.Tests.resolved_make_checkout(
+            template, tmp_path, c.Infra.MakeProfile.STANDALONE
+        )
+        u.Tests.copy_tracked_mise_seeds(root, source_root=template)
+        tm.ok(
+            u.Cli.run(["direnv", "allow", str(root)], m.Cli.RunRequest(cwd=root)).map(
+                lambda _: True
+            )
+        )
+        return root
+
+    @staticmethod
+    def rejected_setup_environment(root: Path) -> dict[str, str]:
+        """Stop real setup at network admission before installing any tool.
+
+        Returns:
+            An isolated Git configuration with a forbidden URL rewrite.
+
+        """
+        global_config = root / "isolated.gitconfig"
+        global_config.write_text(
+            '[url "https://fixture-user:fixture-credential-sentinel@github.com/"]\n'
+            "\tinsteadOf = git@github.com:\n",
+            encoding="utf-8",
+        )
+        return {
+            "GIT_CONFIG_GLOBAL": str(global_config),
+            "GIT_CONFIG_NOSYSTEM": c.ParserBooleanToken.ONE,
+        }
+
+    @staticmethod
+    def assert_unprovisioned_failure(
+        root: Path, stderr: str, *, in_ci: bool = False
+    ) -> None:
+        """CI requires its interpreter. Local Make first runs frozen setup."""
+        report_path = root / c.Infra.WORKSPACE_BOOTSTRAP_REPORT_RELATIVE_PATH
+        if in_ci:
+            tm.that(
+                stderr,
+                has=["missing environment interpreter", "make setup creates it"],
+            )
+            tm.fail(report_path.exists())
+            return
+        tm.that(stderr, has="Global Git URL rewrite configuration embeds credentials")
+        tm.that(stderr, lacks="fixture-credential-sentinel")
+        report = m.Infra.WorkspaceOperationReport.model_validate_json(
+            report_path.read_bytes()
+        )
+        (receipt,) = report.receipts
+        tm.that(receipt.stage, eq="network-auth")
+        tm.that(receipt.native_exit_code, eq=2)
+        tm.that(receipt.completed, eq=False)
 
     @staticmethod
     def declare_new_project(

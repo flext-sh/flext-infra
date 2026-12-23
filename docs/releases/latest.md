@@ -1,4 +1,4 @@
-# Release v0.12.19
+# Release v0.12.20
 
 <!-- TOC START -->
 
@@ -10,7 +10,7 @@
 
 ## Scope
 
-- Release version: 0.12.19
+- Release version: 0.12.20
 - Projects packaged: 2
 
 ## Projects impacted
@@ -20,6 +20,55 @@
 
 ## Pull requests since last release
 
+- test(pytest): prove timeout cleanup against the live process boundary (#3408)
+- test(ci): distinguish release dispatch from reusable workflow permissions (#3407)
+- test(codegen): opt into member snapshots in the convergence fixture (#3406)
+- fix(codemod): preserve external imports and reject payload capture in functions
+  (#3405)
+- test(codemod): verify original family bindings and lazy bootstrap findings (#3404)
+- fix(cli): start admitted profiling before resolving the command facade (#3403)
+- test(codegen): verify automatic setup and CI interpreter prerequisites (#3402)
+- fix(release): replay version-only lock changes on integration updates (#3401)
+- fix(release): keep generator provenance current on self-release (#3400)
+- fix(provision): isolate Mise tracking and admit one idle gate under normal pressure
+  (#3397)
+- fix(setup): protect ignored files during submodule alignment (#3399)
+- fix(setup): regenerate safe submodule checkout recipe (#3396)
+- perf(semantic-cutover): scope the prefix renames to files that spell the name (#3398)
+- fix(codemod): apply ordered variants in Rope semantic migrations (#3393)
+- fix(codemod): name each unresolved duplicate group in the phase failure (#3395)
+- fix(codegen): restore make gen and verify workspace provisioning locks (#3394)
+- perf(semantic-cutover): refine the rename delta inside changed line blocks (#3392)
+- fix(codemod): never plan differing homonyms as duplicates (#3391)
+- perf(codemod): look up literal returns by value, not per constant scan (#3390)
+- fix(mod): publish the duplicate cure and verify it on the previewed tree (#3389)
+- test(check): cover CI failing on a stale projection (#3387)
+- fix(protocols): project only supplier packages this project imports (#3388)
+- fix(docs): reject a Git older than the strict build's revision history (#3386)
+- fix(import-law): repair normalizer root causes and self-facade utilities (#3385)
+- fix(mod): detect compat aliases and facade letter rebinds natively (#3382)
+- fix(mod): read Rope's own tree for empty branches; repair slow-test residue (#3381)
+- feat(check): fail commit hook and CI on stale projections (ADR-037 amendment) (#3384)
+- fix(nesting): resolve the model preset in its defining module (#3383)
+- perf(mod): compare a literal's declaration only with names defined where it is (#3378)
+- refactor(mod): retire the ast-grep native findings engine (#3376)
+- fix(tests): read the consumer-root planning helpers through one u (#3379)
+- refactor(gates): codemod gate reports pending Rope publications (#3377)
+- fix(upg): trust a member's distinct Mise manifest before resolving it (#3375)
+- refactor(mod): retire the ast-grep runtime (#3373)
+- fix(codemod): match typing guards only in modules holding an empty branch (#3372)
+- fix(mod): report pending semantic publications in check mode (#3371)
+- fix(codemod): import the facade letter from the package that publishes it (#3370)
+- fix(rope): unchecked-out submodules are not import roots (#3369)
+- fix(codemod): admit the promoted command entrypoint as a main guard (#3368)
+- fix(setup): drop the prepared-gitlink guard that never takes effect (#3367)
+- fix(release): grant called CI maintenance permissions by flag (#3366)
+- perf(mod): elect source owners and literal constant patterns once (#3365)
+- wip(sweep): preserve uncommitted work (#3360)
+- test(git): configure the fixture identity before committing changes (#3362)
+- fix(make): clear the deprecated UV\_NATIVE\_TLS from the native environment (#3364)
+- fix(pytest): let a local tests-full warm the make tests selection (#3363)
+- chore(release): v0.12.19 (#3327)
 - test(codemod): give the symbolic binding workspace a repository and its facades
   (#3359)
 - perf(rope): reuse one base resolver per facade and share source inventories (#3358)

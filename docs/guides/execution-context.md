@@ -432,6 +432,12 @@ duplicate universal rule bodies. Establish the actual public runtime contract,
 repair its existing owner and prove the real consumer before changing tests;
 tests and gates confirm behavior rather than define it.
 
+An activated local verb runs the checkout's own `make setup` when its physical
+runtime interpreter is absent. This also applies to pre-push checks and verbs
+with `OPTIONS=N`. Setup rejects credential-bearing global Git URL rewrites
+before tool installation. Help and contract display skip provisioning. CI provisions
+the checkout before invoking its verbs.
+
 **Approved native cutover (`flext-0029c`).** Provisioning uses native Mise and uv,
 not a custom Python bootstrap or its translation into AWK, shell, Taplo or another
 lock/installer parser. Acquire Mise through its official installation mechanism;
@@ -804,22 +810,24 @@ push.
 
 Dispatch retains the optional `tag` input and always runs canonical candidate CI.
 Tag dispatch keeps the existing publication path. Dispatch without a tag validates
-the event's exact SHA and runs versioning only. Reusable CI retains the caller's
-event context, including Infra's authored `make tests-full` qualification for
-`workflow_dispatch`; a reused pull-request CI proof never substitutes for that manual scope.
+the event's exact SHA and runs versioning only. The reusable `candidate-ci`
+call retains the caller's event and supplies the identity job's exact SHA.
+It grants the permissions required by the called jobs, including package
+read access only for declared consumers.
 `make release-version` remains the sole owner of planning and release-lane effects.
 Its final nonempty SHA receives `version-ci` only when it differs from the candidate
 already approved by upstream or manual CI. An unchanged SHA reuses that proof;
 a produced release commit still receives its own blocking CI because token-created
-pull requests do not trigger another workflow automatically. Publication continues
-to require explicit tag dispatch and successful candidate CI.
+pull requests do not trigger another workflow automatically. Publication follows
+the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
-Automatic `version-ci` and `candidate-ci` inherit the `push` event and attempt
-the configured exact-key cache restore. They never publish a cache. A version
-stamp can change the cache key through `pyproject.toml` while leaving the locks
-unchanged. Pull requests then install cold until the next scheduled or
-dispatched base run saves the new entry. This affects cache reuse only; the
-required checks and test coverage remain unchanged.
+`version-ci` reads the release branch head and checks it against the version
+job's SHA before dispatching `ci.yml` on that branch. It needs only
+`contents: read` and `actions: write`. The dispatched workflow receives
+`workflow_dispatch` and runs with its own job permissions. This attaches the
+check to the release branch head. CI saves analysis state per commit and
+reserves Mise and tool cache publication for direct CI dispatches on the
+integration or default branch.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
@@ -888,6 +896,16 @@ same complete invocation deadline. Historical commands
 are receipts for their own source epochs, not aliases or executable instructions
 for this catalog. An undeclared old target is corrected at the documentation
 owner, never bypassed through raw pytest or another dispatcher.
+
+### Amendment 2026-12-22: publish on v* tag
+
+Publication triggers on the push of a `v*` tag; the integration-branch push only
+versions (opens or updates the release pull request) and never publishes. A tag
+publishes only when its commit is a release commit and candidate CI, or an
+admitted same-tree proof, is green; the job builds through `make release-build`
+and attaches assets through `make release-publish`. Dispatch with an existing tag
+rebuilds and republishes. The project's orchestrator verb creates the tag
+(ai-hub: `ai-hub wip tag`, bead `aihub-vkb1j.59`); the workflow never pushes tags.
 
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
@@ -2814,8 +2832,11 @@ The root public Make interface
 owns generation; the retired `make gen-editor` spelling is not an execution route.
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
-The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}` by default.
+The declared generation-time environment token binds the repository's own
+`.venv`, anchored at `${workspaceFolder}`: the committed projection must serve
+the repository cloned alone, where that environment lives inside it. An attached
+workspace shares one runtime locally, but that convenience never rewrites a
+member's committed editor settings (operator decision 2026-12-21).
 `relative_runtime_keys` declares consumers that require a raw relative path
 instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
 [its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
@@ -2823,8 +2844,7 @@ expands home-relative paths and resolves workspace-relative paths against the
 first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
 path unchanged and verify the complete executable destination. Other declared
 settings and project overrides retain their existing variable binding.
-Opening an attached member alone still selects the workspace environment;
-opening an independent project selects that project's environment. A nearby
+An independent project selects that project's environment; a nearby
 `.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;
@@ -3504,10 +3524,13 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- While the 1-minute load per host CPU read from `load_source` is above
-  `load_per_cpu_ceiling`, or the host-pressure level of the published snapshot is
-  not normal, the host is hot and no batch waiter is admitted, even with no
-  holder. The snapshot path resolves from `make.admission.pressure_file` under
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
+  queue can admit one eligible batch waiter if the host publishes a current
+  normal pressure reading. The queue checks all classes for holders under its
+  lock. FIFO order, class capacity and workspace conflicts still apply.
+  A missing, expired or future reading cannot authorize progress over the
+  ceiling. High or critical pressure always holds batch work.
+  The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
   makes the host hot: it logs one WARNING per snapshot (path and mtime, recorded in
@@ -4477,6 +4500,12 @@ authenticated source inventory. External providers keep their native Rope
 identity through a snapshot-owned external project and read the captured bytes.
 Physical file changes remain inputs to publication CAS, rather than changing
 the source graph while a plan is being computed.
+Payload relocation follows nested declaration owners only inside the target
+package. For an external import, Rope's declared module resource establishes
+the boundary. The payload keeps that import and alias, including when a public
+Python module reexports a native extension. Destination conflicts still fail.
+Before replacing a reference, the planner checks function parameters and
+local bindings so a moved payload cannot be captured by a different name.
 Rope owns module, regular-package and namespace precedence; Infra validates the
 native resource it returns without maintaining another election algorithm.
 Absolute and relative lookups share one native-folder validation boundary.
@@ -5954,6 +5983,11 @@ its existing manifest authority and native exception behavior.
 
 ## Import normalization
 
+Each parsed module owns one index of runtime reads by binding. Placement and
+diagnostics read the same ordered nodes. A rewrite rebuilds that index with
+the new tree, parent links and deferred class facts. A typing guard excludes
+its body only. Its else branch still contributes runtime reads.
+
 The import-law utility owns one source planner for generation, modification,
 lint repair and verification. It consumes the existing workspace snapshot and
 proposed source cohort through a functional port; native source-engine objects
@@ -6228,7 +6262,12 @@ Generation's public execution class is
 inherited planning and execution methods through this facade. The private
 execution part remains an implementation supplier and has no public export.
 
-The infrastructure CLI profiler starts before importing its public CLI facade.
+With profiling enabled, the module entrypoint admits the destination and starts
+the profiler before resolving the lazy public CLI facade. The console facade
+uses the same command owner when called directly. A signal during import leaves
+a native checkpoint and prints the interrupted stack. Direct calls preserve
+the caller's SIGTERM action. The module runs under the process adapter, whose
+forwarded signal status is preserved after checkpoint publication.
 Each completed invocation retains a uniquely named raw profile beside the latest
 profile through that same publisher. It also retains the previous completed
 artifact before replacing the latest path, including profiles from older launchers

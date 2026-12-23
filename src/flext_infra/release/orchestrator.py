@@ -117,19 +117,29 @@ class FlextInfraReleaseOrchestrator(
             return r[bool].from_failure(exists)
         if exists.value.strip():
             return r[bool].fail(f"release tag already exists: {plan.value.tag}")
-        integration = self._integration_branch(root)
-        if integration.failure:
-            return r[bool].from_failure(integration)
+        target = self._integration_branch(root).flat_map(
+            lambda branch: u.Infra.read_project_metadata_result(root).map(
+                lambda metadata: (branch, metadata.project.name)
+            )
+        )
+        if target.failure:
+            return r[bool].from_failure(target)
+        branch, name = target.value
         published = u.Infra.git_publish_lane(
             m.Infra.GitLaneRequest(
                 repo_root=root,
                 branch=c.Infra.RELEASE_BRANCH,
-                base=integration.value,
+                base=branch,
                 subject=c.Infra.RELEASE_COMMIT_SUBJECT.format(version=plan.value.next),
                 body_file=self._release_dir(root, plan.value.tag)
                 / c.Infra.RELEASE_PULL_REQUEST_BODY_FILENAME,
             ),
-            lambda: self._stamp_release(ctx, plan.value, integration.value),
+            lambda: self._stamp_release(ctx, plan.value, branch),
+            replay={
+                c.Infra.UV_LOCK_FILENAME: lambda content: u.Infra.render_release_lock(
+                    content, name, plan.value.next
+                ),
+            },
         )
         if published.success:
             self.logger.info("release_version_pull_request", version=plan.value.next)

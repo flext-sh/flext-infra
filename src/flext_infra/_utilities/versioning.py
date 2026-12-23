@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 from packaging.version import InvalidVersion, Version
 
-from flext_infra import c, m, p, r, t
+from flext_infra import c, config, m, p, r, t
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -219,6 +219,22 @@ class FlextInfraUtilitiesVersioning:
         return r[str].ok(highest_tag)
 
     @staticmethod
+    def render_pyproject_header(content: str, generator_version: str) -> str:
+        """Replace the generated header, retaining authored comments.
+
+        Returns:
+            The manifest with one header naming the requested generator.
+
+        """
+        source = content.lstrip()
+        if source.startswith(c.Infra.BANNER):
+            source = source.removeprefix(c.Infra.BANNER)
+            if source.startswith(c.Infra.RENDERED_BY_MARKER):
+                source = source.partition("\n")[2]
+        stamp = f"{c.Infra.RENDERED_BY_MARKER}{generator_version}"
+        return f"{c.Infra.BANNER}{stamp}\n{source.lstrip()}"
+
+    @staticmethod
     def render_project_version(content: str, version: str) -> p.Result[str]:
         """Render one canonical project-version update without writing it.
 
@@ -236,7 +252,13 @@ class FlextInfraUtilitiesVersioning:
         if u.Cli.toml_item_child(project, c.Infra.VERSION) is None:
             return r[str].fail("missing [project] version")
         u.Cli.toml_sync_value(project, c.Infra.VERSION, version)
-        return r[str].ok(u.Cli.toml_dumps(document))
+        rendered = u.Cli.toml_dumps(document)
+        name = u.Cli.toml_value(project, "name")
+        if name == config.Infra.name and content.startswith(c.Infra.BANNER):
+            rendered = FlextInfraUtilitiesVersioning.render_pyproject_header(
+                rendered, version
+            )
+        return r[str].ok(rendered)
 
     @staticmethod
     def project_version_plan(
@@ -294,10 +316,7 @@ class FlextInfraUtilitiesVersioning:
             )
             if captured.failure:
                 return result.from_failure(captured)
-            try:
-                source = (captured.value.content or b"").decode(c.DEFAULT_ENCODING)
-            except UnicodeError as exc:
-                return result.fail_op("read release lock", exc)
+            content = captured.value.content or b""
         else:
             committed = u.Cli.run(
                 (c.Infra.GIT, "show", f"{base}:{c.Infra.UV_LOCK_FILENAME}"),
@@ -305,21 +324,22 @@ class FlextInfraUtilitiesVersioning:
             )
             if committed.failure:
                 return result.from_failure(committed)
-            source = committed.value.stdout
-        return FlextInfraUtilitiesVersioning._release_lock_version(
-            source, name, version
-        )
+            content = committed.value.stdout.encode(c.DEFAULT_ENCODING)
+        return FlextInfraUtilitiesVersioning.render_release_lock(content, name, version)
 
     @staticmethod
-    def _release_lock_version(source: str, name: str, version: str) -> p.Result[bytes]:
-        """Change only the root package version in the lock snapshot.
+    def render_release_lock(content: bytes, name: str, version: str) -> p.Result[bytes]:
+        """Apply only the project's version stamp to the supplied lock.
 
         Returns:
-            The only lock bytes the release may write.
+            The exact bytes a release may publish for this root package.
 
         """
         result = r[bytes]
-        document = u.Cli.toml_parse_text(source)
+        try:
+            document = u.Cli.toml_parse_text(content.decode(c.DEFAULT_ENCODING))
+        except UnicodeError as exc:
+            return result.fail_op("read release lock", exc)
         if document is None:
             return result.fail("invalid uv.lock")
         packages = u.Cli.toml_item_child(document, "package")
