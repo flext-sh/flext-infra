@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
-from typing import ClassVar
 
 from flext_infra import r, u
 from flext_infra.validate import FlextInfraPytestRunner
@@ -30,8 +29,6 @@ from tests._utilities import (
 
 class TestsFlextInfraUtilitiesToolingFixture:
     """Executable, Make, and toolchain-environment fixture helpers."""
-
-    _CLOSURES_DIRECTORY: ClassVar[str] = "dependency-closures"
 
     class PytestRunner:
         """Own the public runner fixtures shared by runtime validation tests."""
@@ -544,8 +541,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
             digest.update(f"{name}\0{wheel}\0".encode())
         for requirement in requirements:
             digest.update(f"{requirement}\0".encode())
-        closures = TestsFlextInfraUtilitiesToolingFixture._CLOSURES_DIRECTORY
-        closure = directory / closures / digest.hexdigest()
+        closure = directory / "dependency-closures" / digest.hexdigest()
         closure.parent.mkdir(parents=True, exist_ok=True)
         created = u.Cli.run(
             (str(uv), "venv", "--python", sys.executable, str(closure)),
@@ -592,9 +588,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
             The binding result.
 
         """
-        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
-        closure_site = next(closure.glob("lib/python*/site-packages"), None)
-        if fixture_site is None or closure_site is None:
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, closure
+        )
+        if binding is None:
             return r[bool].fail(
                 f"fixture environment has no site-packages: {environment}"
             )
@@ -604,9 +601,44 @@ class TestsFlextInfraUtilitiesToolingFixture:
             destination = fixture_bin / executable.name
             if not destination.exists() and not destination.is_symlink():
                 destination.symlink_to(executable)
-        return u.Cli.files_write_text(
+        return u.Cli.files_write_text(*binding)
+
+    @staticmethod
+    def _closure_binding(environment: Path, closure: Path) -> tuple[Path, str] | None:
+        """Return the site file that binds ``closure`` and its exact text.
+
+        Returns:
+            The path and content, or absence when either has no site-packages.
+
+        """
+        fixture_site = next(environment.glob("lib/python*/site-packages"), None)
+        closure_site = next(closure.glob("lib/python*/site-packages"), None)
+        if fixture_site is None or closure_site is None:
+            return None
+        return (
             fixture_site / "flext-fixture-dependencies.pth",
             f"import site; site.addsitedir({str(closure_site)!r})\n",
+        )
+
+    @staticmethod
+    def _linked_by_bound_closure(environment: Path, destination: Path) -> bool:
+        """Return whether ``destination`` is the link its bound closure received.
+
+        Returns:
+            True only for the same executable of the closure this environment
+            binds; another session's or another digest's closure is foreign.
+
+        """
+        directory = destination.readlink().parent
+        binding = TestsFlextInfraUtilitiesToolingFixture._closure_binding(
+            environment, directory.parent
+        )
+        return (
+            binding is not None
+            and binding[0].is_file()
+            and binding[0].read_text(encoding=c.DEFAULT_ENCODING) == binding[1]
+            and destination.readlink()
+            == directory.parent / destination.parent.name / destination.name
         )
 
     @classmethod
@@ -720,12 +752,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 raise FileNotFoundError(msg)
             destination = bin_dir / name
             if destination.is_symlink():
-                linked = destination.resolve(strict=True)
-                # The environment owner links its session closure's executables.
-                closures = TestsFlextInfraUtilitiesToolingFixture._CLOSURES_DIRECTORY
-                if (
-                    linked == source.resolve(strict=True)
-                    or linked.parents[2].name == closures
+                if destination.resolve(strict=True) == source.resolve(
+                    strict=True
+                ) or TestsFlextInfraUtilitiesToolingFixture._linked_by_bound_closure(
+                    environment, destination
                 ):
                     continue
                 msg = (
