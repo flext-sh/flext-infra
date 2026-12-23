@@ -195,5 +195,34 @@ class TestsProtocolRetiredModelProjection:
             )
         tm.that(self._generate(root, check_only=True), eq=0)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_model_moved_to_another_module_retires_its_old_mirror(
+        self, tmp_path: Path
+    ) -> None:
+        """The mirror of the module a model left retires whole, unread."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        old_mirror = package / "_protocols" / "legacy.py"
+        sources = self._stale_sources(package)
+        sources[old_mirror] = sources[old_mirror].replace(
+            self._stale_contract("Ledger", "total"),
+            self._stale_contract("Packet", "visible"),
+        )
+        self._write(sources)
+
+        self._generate(root)
+
+        tm.fail(old_mirror.exists())
+        tm.that(
+            (package / "_protocols" / "payload.py").read_text(encoding="utf-8"),
+            has="class Packet(",
+        )
+        tm.that(
+            (package / "protocols.py").read_text(encoding="utf-8"),
+            lacks="FlextInfraProtocolsLegacy",
+        )
+        tm.that(self._generate(root, check_only=True), eq=0)
+
 
 __all__: list[str] = ["TestsProtocolRetiredModelProjection"]

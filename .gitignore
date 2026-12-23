@@ -19,6 +19,7 @@
 .harnesskit/
 .trigger-tree/
 .crewmarshal/
+.cto-toolkit/
 .forge/
 .githubclip/
 .hordev/

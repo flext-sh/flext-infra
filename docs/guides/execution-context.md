@@ -10,6 +10,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Runtime is the authority](#runtime-is-the-authority)
   - [Post-install cold atomic resource ownership](#post-install-cold-atomic-resource-ownership)
   - [Native-bootstrap task route: flext-0029c](#native-bootstrap-task-route-flext-0029c)
+  - [Amendment 2026-12-22: publish on v\* tag](#amendment-2026-12-22-publish-on-v-tag)
   - [Catalog, Templates, and Semantic Refactoring Boundaries](#catalog-templates-and-semantic-refactoring-boundaries)
 - [Canonical architecture checkpoints](#canonical-architecture-checkpoints)
   - [Mod Service, Workspace Sessions, and Receipt Verification](#mod-service-workspace-sessions-and-receipt-verification)
@@ -2309,10 +2310,13 @@ and selects neither `check-full` nor `tests-full`. Neither workflow declares a
 `full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
 `make tests-full` after successful prior steps when `github.event_name` is
-`workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
-caller's event context, so a manually dispatched caller can also satisfy this
-condition. Ordinary push and pull-request approval retain setup, primary checking
-and incremental fast tests.
+`workflow_dispatch` and both `expected_sha` and `ref` are empty, without a
+`full_check` input. A nonempty `expected_sha` identifies the automatic
+`version-ci` dispatch. A nonempty `ref` identifies a reusable call, which retains
+its caller's event context: a manually dispatched Release validates its candidate
+through that call. Neither is an operator request for the full inventory, so both
+run only the canonical gates. Ordinary push, pull-request and release approval
+retain setup, primary checking and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
@@ -3071,6 +3075,8 @@ Conformance and member propagation preserve existing locks. Release version
 stamping uses `make upg UPG_RELEASE_LOCK=1` to refresh only the existing root UV
 lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
+CI refuses `make upg`; the generated Makefile admits only this mode, and only in
+the `version` job of the repository's own Release workflow.
 External consumer propagation runs its
 declared generation and repair verbs; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
@@ -3611,8 +3617,9 @@ prefix for these verbs.
 - The budget is armed after admission through the flext-cli process deadline
   (`u.Cli.process_deadline_scope`), so time in the queue never counts. At
   `budget_seconds - grace_seconds` the kernel one-shot timer fires, the process
-  supervisor stops the owned children, and the route exits 124. Tests keep the
-  deadline of their native pytest runner and arm no route budget.
+  supervisor stops the owned children, and the route exits 124. A test route arms
+  the sum of its per-project suite clocks plus the termination reserve; an
+  unselected `make tests-full` owns no suite clock and arms no route budget.
 - A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` while
   the ticket's owner covers it (is the process or a real ancestor), and then neither
   queues nor arms a second budget. A detached or background process is no longer

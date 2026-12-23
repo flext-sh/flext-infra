@@ -1655,6 +1655,7 @@ Infra:
         - ".trigger-tree/"
         # Project-level state the session plugins write beside the sources.
         - ".crewmarshal/"
+        - ".cto-toolkit/"
         - ".forge/"
         - ".githubclip/"
         - ".hordev/"

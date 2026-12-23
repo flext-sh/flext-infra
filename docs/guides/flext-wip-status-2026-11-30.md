@@ -872,12 +872,12 @@ receipt][v18-sonar-analyses] identifies analysis
 for `c33f9b697c11899cb213fa6ae5e6e24b59994fce`. The [public new-code security
 query][v18-sonar-issues] reports four OPEN findings:
 
-| Finding                | Rule                   | Source at `c33f9b69`                               |
-| ---------------------- | ---------------------- | -------------------------------------------------- |
-| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 4  |
-| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 10 |
-| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 30 |
-| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link]      |
+| Finding                | Rule                   | Source at `c33f9b69`                          |
+| ---------------------- | ---------------------- | --------------------------------------------- |
+| `AaHDJM8o__TgKab75PGM` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 4      |
+| `AaHDJM8o__TgKab75PGN` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 10     |
+| `AaHDJM8o__TgKab75PGO` | `yaml:S2068`           | Rule-test snapshot at `c33f9b69`, line 30     |
+| `AaFW-IYcx7x0cPygmn5y` | `pythonsecurity:S8707` | [`clock.py:467`, `os.link`][v18-profile-link] |
 
 Finding identity is verified. Attribution to the profiling delivery and
 exploitability remain **unverified**. Native CI success does not erase this
