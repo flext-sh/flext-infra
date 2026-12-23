@@ -1,10 +1,10 @@
 # flext_infra.syntax_tree
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 ::: flext_infra.syntax_tree
 

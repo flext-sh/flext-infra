@@ -72,6 +72,8 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
     ) -> p.Result[p.Cli.AuthenticatedTemplateRender]:
         """Retain the original resource or Jinja observations with its text.
 
+        The text names its own declared policy, so no template types it.
+
         Returns:
             The native authenticated payload, or the first read/render failure.
 
@@ -91,13 +93,22 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 return result_type.fail(
                     f"authenticated resource has no bytes: {source}"
                 )
-            return result_type.create_from_callable(
+            loaded = result_type.create_from_callable(
                 lambda: m.Cli.AuthenticatedTemplateRender(
                     rendered=content.decode(c.DEFAULT_ENCODING),
                     source_states=(captured.value,),
                 )
             )
-        return u.Cli.template_render_authenticated(source, context)
+        else:
+            loaded = u.Cli.template_render_authenticated(source, context)
+        return loaded.map(
+            lambda render: m.Cli.AuthenticatedTemplateRender(
+                rendered=u.Infra.stamp_governed(
+                    codegen, entry.destination, render.rendered
+                ),
+                source_states=render.source_states,
+            )
+        )
 
     @staticmethod
     def _artifact_dependency_plans(
@@ -437,7 +448,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         cls,
         repository_root: Path,
         rendered: str,
-        _render_inputs: p.Infra.CodegenRenderInputs | None,
+        render_inputs: p.Infra.CodegenRenderInputs | None,
     ) -> p.Result[str]:
         """Replace only the declared closure keys, retaining authored YAML.
 
@@ -465,7 +476,15 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         if overlay.failure:
             return r[str].from_failure(overlay)
         u.Cli.yaml_overlay_preserving_order(parsed.value, overlay.value)
-        return u.Cli.yaml_roundtrip_dump_text(parsed.value)
+        codegen = (
+            config.Infra.codegen if render_inputs is None else render_inputs.codegen
+        )
+        # Parsing the render dropped its header; the live document may lack one.
+        return u.Cli.yaml_roundtrip_dump_text(parsed.value).map(
+            lambda text: u.Infra.stamp_governed(
+                codegen, f"config/{c.Infra.INFRA_CONFIG_FILENAME}", text
+            )
+        )
 
     @staticmethod
     def _release_declaration(

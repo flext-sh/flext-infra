@@ -1,10 +1,10 @@
 # flext_infra.pytest
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 ::: flext_infra.pytest
 

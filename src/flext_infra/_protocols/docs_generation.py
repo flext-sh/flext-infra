@@ -106,6 +106,11 @@ class FlextInfraProtocolsDocsGeneration:
             """Official external documentation references."""
             ...
 
+        @property
+        def generated_header(self) -> str:
+            """The canonical generated-file marker."""
+            ...
+
     @runtime_checkable
     class DocsRootInputs(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""

@@ -1,10 +1,10 @@
 # flext_infra.test_runner
 
+<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
+
 <!-- TOC START -->
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 ::: flext_infra.test_runner
 

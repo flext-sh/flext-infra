@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import difflib
+import re
 from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from itertools import islice
 from typing import TYPE_CHECKING
@@ -260,18 +261,90 @@ class FlextInfraUtilitiesCodegenFilePlan:
 
     @staticmethod
     def generated_source(path: Path) -> bool:
-        """Prove a source file is a generator projection from its declared marker.
+        """Prove a source file is a generator projection from its own header.
 
-        A generated file opens with one of the declared generator headers; its
-        content is the generator's obligation, owned by the template that
-        renders it. Read failures propagate.
+        Read failures propagate, an undecodable source included.
 
         Returns:
-            Whether the file's first line carries a declared generator header.
+            Whether the file's header carries a declared ownership marker.
 
         """
         with path.open(encoding=c.DEFAULT_ENCODING) as handle:
-            return handle.readline().startswith(c.Infra.AUTOGEN_MARKER)
+            header = "".join(islice(handle, c.Infra.GENERATED_HEADER_LINES))
+        return FlextInfraUtilitiesCodegenFilePlan.generated_content(
+            header.encode(c.DEFAULT_ENCODING)
+        )
+
+    @staticmethod
+    def generated_content(content: bytes) -> bool:
+        """Prove bytes are a generator projection from their own header.
+
+        A generated or partly generated file names its owner in its first
+        lines, as a comment or as a JSON member. A path never proves it, and a
+        file without a header is its author's work.
+
+        Returns:
+            Whether the header carries a declared ownership marker.
+
+        """
+        return c.Infra.GENERATED_HEADER_RE.match(content) is not None
+
+    @staticmethod
+    def stamp_generated(content: str, policy: str, *, suffix: str) -> str:
+        """Name the ownership policy of one file in its own comment syntax.
+
+        Stamping again replaces the earlier line, so a merged file that already
+        carries it reaches a fixed point.
+
+        Returns:
+            The content with exactly one policy line in its header.
+
+        Raises:
+            ValueError: If the content does not open as its format requires.
+
+        """
+        formats = c.Infra.GENERATED_HEADER_FORMATS
+        preamble, line = formats.get(suffix, formats[""])
+        opening = preamble.match(content)
+        if opening is None:
+            msg = f"generated header has no place in this {suffix} content"
+            raise ValueError(msg)
+        before, _, after = line.partition("{}")
+        earlier = rf"{re.escape(before + c.Infra.GENERATED_KEY)} \w+{re.escape(after)}"
+        body = re.sub(rf"\A{earlier}", "", content[opening.end() :])
+        stamp = line.format(f"{c.Infra.GENERATED_KEY} {policy}")
+        return f"{opening.group()}{stamp}{body}"
+
+    @staticmethod
+    def stamp_governed(
+        codegen: p.Infra.CodegenConfigSpec,
+        destination: str,
+        rendered: str,
+        *,
+        suffix: str | None = None,
+    ) -> str:
+        """Stamp one artifact with the policy its catalog entry declares.
+
+        A runtime-local file is its operator's content, and every Python
+        projection opens with the one header its importers test. ``suffix`` names
+        the format of a file whose name does not, as JSON that accepts comments.
+
+        Returns:
+            The stamped text, or the text of an artifact that owes no stamp.
+
+        """
+        for spec in codegen.managed_file_specs:
+            if (
+                spec.path.as_posix() == destination
+                and spec.tracking == "versioned"
+                and not rendered.startswith(c.Infra.AUTOGEN_MARKER)
+            ):
+                if spec.path.suffix == c.Infra.EXT_PYTHON:
+                    return f"{c.Infra.AUTOGEN_HEADER}\n{rendered}"
+                return FlextInfraUtilitiesCodegenFilePlan.stamp_generated(
+                    rendered, spec.policy, suffix=suffix or spec.path.suffix
+                )
+        return rendered
 
     @staticmethod
     def required_file_states(

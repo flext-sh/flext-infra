@@ -1579,7 +1579,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
         plan = self.file_plan(
             target.root,
             destination,
-            rendered.value.rendered,
+            u.Infra.stamp_governed(codegen, destination, rendered.value.rendered),
             mode=managed[0].mode,
         )
         if plan.failure:
@@ -2291,6 +2291,7 @@ class FlextInfraCodegenConformExistingPlan(FlextInfraCodegenConformEditor):
                         desired_mode=None,
                         owner=request.governed.owner,
                         policy=request.governed.policy,
+                        tracking=request.governed.tracking,
                     ),
                     True,
                 ),
