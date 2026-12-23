@@ -397,6 +397,30 @@ class TestsFlextInfraFacadeForwarders:
             cwd=root,
         )
 
+    def test_a_method_that_declares_another_result_stays_authored(
+        self, tmp_path: Path
+    ) -> None:
+        """Callers keep the promised result type; a second run changes nothing."""
+        root, family = self._workspace(
+            tmp_path,
+            "name, strict=strict",
+            {"_sheet/reader.py": _READER.replace("-> str:", "-> object:")},
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(
+            facade, has="def sheet_read(name: str, *, strict: bool = False) -> str:"
+        )
+        tm.that(facade, lacks="def sheet_write")
+        converted = {path: path.read_bytes() for path in root.rglob("*.py")}
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.that(
+                tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
+                eq=False,
+            )
+        tm.that({path: path.read_bytes() for path in root.rglob("*.py")}, eq=converted)
+
     def test_a_method_that_changes_the_call_stays_authored(
         self, tmp_path: Path
     ) -> None:
