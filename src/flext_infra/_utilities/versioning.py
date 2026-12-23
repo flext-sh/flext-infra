@@ -194,7 +194,7 @@ class FlextInfraUtilitiesVersioning:
             The highest release tag under PEP 440, or ``""`` when none exist.
 
         """
-        prefix = c.Infra.TAG_FORMAT.format(version="")
+        prefix = c.Infra.TAG_PREFIX
         highest_version: Version | None = None
         highest_tag = ""
         for raw_tag in tags:

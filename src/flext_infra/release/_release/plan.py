@@ -159,7 +159,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         ahead = (
             u.Infra.version_is_newer(
                 final.value,
-                latest.removeprefix(c.Infra.TAG_FORMAT.format(version="")),
+                latest.removeprefix(c.Infra.TAG_PREFIX),
             )
             if latest
             else r[bool].ok(value=True)
@@ -297,7 +297,7 @@ class FlextInfraReleaseReleasePlan(FlextInfraReleaseReleasePublish):
         latest = selected.value
         if latest:
             stale = u.Infra.version_is_newer(
-                latest.removeprefix(c.Infra.TAG_FORMAT.format(version="")),
+                latest.removeprefix(c.Infra.TAG_PREFIX),
                 current,
             )
             if stale.failure:
