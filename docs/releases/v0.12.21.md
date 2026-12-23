@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- perf(codemod): facade-components searches the references of classes only (flext-a9qlf)
+  (#3437)
 - fix(codegen): route a facade part to its family package in generated initializers
   (#3434)
 - chore(wip): flext-4bsbj work-in-progress save (#3432)
