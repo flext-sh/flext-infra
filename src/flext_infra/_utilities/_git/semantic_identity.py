@@ -33,6 +33,8 @@ class FlextInfraUtilitiesGitSemanticIdentity(FlextInfraUtilitiesGitRepo):
 
         The caller defines _flext_visit_checkout and _flext_visit_primary.
         Only ambient Git variables require the local environment probe.
+        Source the script or run it with ``bash -e``: a refusal returns from
+        its top level.
 
         Returns:
             A script leaving the physical checkout and outer primary paths.
@@ -104,14 +106,14 @@ if [ -n "${_flext_common}" ]; then
             fi
             if ! _flext_facts "${_flext_tracker_project}" &&
                [ "${#_flext_fact[@]}" -lt 3 ]; then
-                echo "ai-hub: tracker checkout has a different Git identity" >&2
+                echo "tracker checkout has a different Git identity" >&2
                 return 1
             fi
         fi
         _flext_anchor="${_flext_fact[0]}"
         if [[ ! -e "${_flext_tracker_project}/.git" ||
               ! "${_flext_anchor}" -ef "${_flext_common}" ]]; then
-            echo "ai-hub: tracker checkout has a different Git identity" >&2
+            echo "tracker checkout has a different Git identity" >&2
             return 1
         fi
         _flext_visit_primary "${_flext_tracker_project}"
