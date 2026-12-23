@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(codegen): route a facade part to its family package in generated initializers
+  (#3434)
 - chore(wip): flext-4bsbj work-in-progress save (#3432)
 - fix(git): restore the shell checkout walk dropped by a merge (#3433)
 - feat(codemod): strict import law and convergent facades (flext-q0tbh) (#3427)
