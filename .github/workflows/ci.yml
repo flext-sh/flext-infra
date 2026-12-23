@@ -184,6 +184,25 @@ jobs:
 
       - name: Initialize submodules (shallow)
         run: git submodule update --init --recursive --depth 1 --single-branch --jobs 1
+      # Why: a pull request that changes only documentation skips the make
+      # steps while this required job still reports a result. Other events and
+      # explicit candidates run every gate. --no-renames keeps a file moved
+      # into the documentation visible as a code deletion.
+      - name: Detect code changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && inputs.ref == '' && github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ -n "${BASE_SHA}" ]; then
+            git cat-file -e "${BASE_SHA}^{commit}" ||
+              git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+            changed="$(git diff --name-only --no-renames "${BASE_SHA}" HEAD -- . ':(exclude,glob)docs/**' ':(exclude,glob)**/*.md' ':(exclude,glob)mkdocs.yml')"
+            [ -n "${changed}" ] || code=false
+          fi
+          printf 'code=%s\n' "${code}" >> "${GITHUB_OUTPUT}"
       # Why: GitHub runners expose umask 002, so git checkout materializes
       # group-writable modes (0664) for tracked files. Canonical Mise
       # artifacts demand exact modes (0o644) and the conform gate fails loud
@@ -277,18 +296,21 @@ jobs:
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make setup (blocking)
         id: approval-setup
+        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: make setup
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make check (blocking)
         id: approval-check-primary
+        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: make check
       # CI approval, one visible step per ci workflow row (setup -> check -> tests).
       - name: make tests (blocking)
         id: approval-tests-primary
+        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: make tests
