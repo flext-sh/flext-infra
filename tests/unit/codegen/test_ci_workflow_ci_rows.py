@@ -144,7 +144,9 @@ class TestsFlextInfraCiWorkflowCiRows:
         """The full native test inventory runs only on explicit manual dispatch.
 
         Release dispatches the same workflow and always names its verified
-        commit in ``expected_sha``, so that automatic run is not an opt-in.
+        commit in ``expected_sha``, so that automatic run is not an opt-in. A
+        reusable call names its candidate in ``ref`` and keeps the caller's
+        event, so a manually dispatched Release is no opt-in either.
         """
         full = next(
             step
@@ -159,9 +161,18 @@ class TestsFlextInfraCiWorkflowCiRows:
             full["if"],
             eq=(
                 "${{ success() && github.event_name == 'workflow_dispatch' && "
-                "inputs.expected_sha == '' }}"
+                "inputs.expected_sha == '' && inputs.ref == '' }}"
             ),
         )
+        # The other project-owned steps need the environment `make setup`
+        # provisions, which a documentation-only pull request never has.
+        custom = u.json_list_adapter().validate_python(
+            tm.ok(u.Cli.yaml_parse(f"steps:\n{spec.custom_post_steps}"))["steps"]
+        )
+        for item in custom:
+            step = u.json_mapping_adapter().validate_python(item)
+            if step["name"] != full["name"]:
+                tm.that(step["if"], has="steps.changes.outputs.code == 'true'")
         prefix = "make "
         observed = tuple(
             command
@@ -246,6 +257,9 @@ class TestsFlextInfraCiWorkflowCiRows:
             u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["workflow_dispatch"]),
             eq={},
         )
+        # A path that lets a pull request skip the ci make steps is checked here.
+        push = u.Cli.JSON_MAPPING_ADAPTER.validate_python(triggers["push"])
+        tm.that(push["paths"], has=list(spec.docs_only_globs))
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(workflow["jobs"])
         docs_job = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["docs-quality"])
         steps = [

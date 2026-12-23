@@ -6,8 +6,11 @@ name: Docs
     branches:
       - main
       - 0.12.0-dev
+    # Every path that lets a pull request skip the ci make steps is checked
+    # here once it is integrated: both workflows read the same declared globs.
     paths:
       - "docs/**"
+      - "**/*.md"
       - "mkdocs.yml"
       - "pyproject.toml"
 

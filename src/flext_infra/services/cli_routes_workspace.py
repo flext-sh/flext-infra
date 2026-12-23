@@ -241,8 +241,7 @@ class FlextInfraWorkspaceRoutes:
         if members.failure:
             return r[int].from_failure(members)
         budget = u.Infra.gate_admission_suite_budget(
-            len(members.value) + 1,
-            harness=execution_mode is c.Infra.PytestExecutionMode.HARNESS,
+            execution_mode, len(members.value) + 1, selected=bool(params.tests)
         )
         with u.Infra.gate_admitted(gate, params.repository_root, budget) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
@@ -409,8 +408,8 @@ class FlextInfraWorkspaceRoutes:
 
         The child ``make`` inherits the admitted ticket, so every route it
         starts runs inside the check's own queue slot. It runs under its own
-        deadline (the declared ``converge`` budget plus the kill grace), so a
-        complete check, which carries no route budget, still bounds it.
+        deadline (the declared ``converge`` budget plus the kill grace), so it
+        cannot spend the part of the route budget the gates own.
 
         Returns:
             The convergence exit status, or its original failure with the

@@ -2,9 +2,10 @@
       # SPDX-License-Identifier: MIT
       # Revision 2026-12-13.9; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
       # Keep slow Make contracts out of the general lane. Reuse this job's
-      # checkout and tools for the affected PRs only.
+      # checkout and tools for the affected PRs only. A documentation-only pull
+      # request provisions nothing, so none of these steps can run there.
       - name: Verify changed Make provisioning contracts
-        if: ${{ success() && github.event_name == 'pull_request' }}
+        if: ${{ success() && github.event_name == 'pull_request' && steps.changes.outputs.code == 'true' }}
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           MAKE_CONTRACTS: >-
@@ -55,7 +56,7 @@
           fi
           make tests TESTS="$MAKE_CONTRACTS"
       - name: Verify changed testing and codemod contracts
-        if: ${{ success() && github.event_name == 'pull_request' }}
+        if: ${{ success() && github.event_name == 'pull_request' && steps.changes.outputs.code == 'true' }}
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PYTEST_CONTRACTS: >-
@@ -116,7 +117,7 @@
           fi
           make tests TESTS="$PYTEST_CONTRACTS"
       - name: Verify generated standalone consumers
-        if: ${{ success() && github.event_name == 'pull_request' }}
+        if: ${{ success() && github.event_name == 'pull_request' && steps.changes.outputs.code == 'true' }}
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           CONSUMER_CONTRACTS: >-
@@ -138,7 +139,7 @@
           fi
           make tests TESTS="$CONSUMER_CONTRACTS"
       - name: Verify native protocol projection convergence
-        if: ${{ success() && github.event_name == 'pull_request' }}
+        if: ${{ success() && github.event_name == 'pull_request' && steps.changes.outputs.code == 'true' }}
         timeout-minutes: 10
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -206,9 +207,11 @@
       # A manual dispatch is the explicit opt-in for the full native test
       # inventory. Release dispatches this workflow by itself and names the
       # commit it verified in expected_sha: that automatic run keeps the
-      # canonical gates of a pull request and requests no full inventory.
+      # canonical gates of a pull request and requests no full inventory. A
+      # reusable call keeps its caller's event and names its candidate in ref:
+      # a manually dispatched Release requests no full inventory either.
       # The complete checker phase is the operator-reserved on-demand local
       # form and never runs in CI (operator 2026-12-01).
       - name: Full native test qualification
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.expected_sha == '' }}
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.expected_sha == '' && inputs.ref == '' }}
         run: make tests-full

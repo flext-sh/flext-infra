@@ -9,9 +9,12 @@ name: Docs
 {%- for branch in ci_trigger_branches %}
       - {{ branch }}
 {%- endfor %}
+    # Every path that lets a pull request skip the ci make steps is checked
+    # here once it is integrated: both workflows read the same declared globs.
     paths:
-      - "docs/**"
-      - "mkdocs.yml"
+{%- for glob in docs_only_globs %}
+      - "{{ glob }}"
+{%- endfor %}
       - "pyproject.toml"
 {% for repository in workspace_repositories %}
       - "{{ repository.path }}/**"
