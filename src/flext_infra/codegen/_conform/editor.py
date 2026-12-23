@@ -77,7 +77,12 @@ class FlextInfraCodegenConformEditor(
             path=target.root / c.PYPROJECT_FILENAME,
             toolchain_root=self.state.repository_root,
             taplo_version=codegen.toolchain.tool_versions["taplo"],
-        ).map(lambda text: (text, tooling.value.sources))
+        ).map(
+            lambda text: (
+                u.Infra.stamp_governed(codegen, c.PYPROJECT_FILENAME, text),
+                tooling.value.sources,
+            )
+        )
 
     def _plan_existing_editor(
         self,

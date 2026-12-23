@@ -1154,8 +1154,10 @@ class TestsFlextInfraCodegenBootstrap:
             ),
         )
         plan = tm.ok(planner.check_managed(request)).plan
-        editor_settings = u.Cli.JSON_MAPPING_ADAPTER.validate_json(
-            settings_path.read_text(encoding=c.DEFAULT_ENCODING),
+        editor_settings = tm.ok(
+            FlextInfraCodegenConform.Generate.parse_vscode_settings(
+                settings_path.read_text(encoding=c.DEFAULT_ENCODING)
+            )
         )
         TestsFlextInfraCodegenBootstrap._assert_editor_settings(
             settings_path,

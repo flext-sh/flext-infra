@@ -1,5 +1,7 @@
 # flext-infra Documentation
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Start Here](#start-here)
@@ -10,9 +12,7 @@
 
 <!-- TOC END -->
 
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
-
-- Version: `0.12.21`
+- Version: `0.12.20`
 - Project class: `infra`
 - Package: `flext_infra`
 - Description: FLEXT Infrastructure Tooling - Build automation, code generation, and
