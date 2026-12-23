@@ -790,18 +790,71 @@ class TestsFlextInfraGateAdmissionBudget:
             tm.ok(child.wait(timeout=30))
 
     @staticmethod
-    def test_every_suite_route_declares_a_run_budget() -> None:
+    def test_a_bounded_suite_route_declares_a_run_budget() -> None:
         """The suite budget is the native per-project clock plus its reserve."""
         policy = FlextInfraConfig.fetch_global().Infra.tooling.tools.pytest
         grace = policy.termination_grace_seconds
-        suite = u.Infra.gate_admission_suite_budget(4)
-        tm.that(suite.budget_seconds, eq=4 * policy.run_timeout_seconds + grace)
-        tm.that(suite.grace_seconds, eq=grace)
-        harness = u.Infra.gate_admission_suite_budget(1, harness=True)
-        tm.that(
-            harness.budget_seconds,
-            eq=policy.harness_run_timeout_seconds + grace,
+        mode = c.Infra.PytestExecutionMode
+        for execution_mode, selected, clock in (
+            (mode.GLOBAL_INCREMENTAL, False, policy.run_timeout_seconds),
+            (mode.GLOBAL_INCREMENTAL, True, policy.run_timeout_seconds),
+            (mode.FULL, True, policy.run_timeout_seconds),
+            (mode.HARNESS, False, policy.harness_run_timeout_seconds),
+        ):
+            budget = tm.not_none(
+                u.Infra.gate_admission_suite_budget(
+                    execution_mode, 4, selected=selected
+                )
+            )
+            tm.that(budget.budget_seconds, eq=4 * clock + grace)
+            tm.that(budget.grace_seconds, eq=grace)
+
+    @staticmethod
+    def test_an_unselected_full_run_holds_a_ticket_without_a_deadline(
+        cached_runner_project: Path,
+    ) -> None:
+        """The public full route never bounds a run its runner leaves unbounded."""
+        u.Tests.write_project_beads_config(cached_runner_project, "runner-sample")
+        u.Tests.git_bootstrap(
+            cached_runner_project,
+            (
+                "remote",
+                "set-url",
+                c.Infra.GIT_ORIGIN,
+                u.Tests.WorktreeFixture.governed_repository_url("runner-sample"),
+            ),
         )
+        observed = cached_runner_project.parent / "ticket.json"
+        (cached_runner_project / "tests" / "test_ticket.py").write_text(
+            "import os\nimport pathlib\n\n\n"
+            "def test_ticket() -> None:\n"
+            f"    ticket = os.environ[{c.Infra.GATE_ADMISSION_TICKET_ENV!r}]\n"
+            f"    pathlib.Path({str(observed)!r}).write_bytes(\n"
+            "        pathlib.Path(ticket).read_bytes()\n"
+            "    )\n",
+            encoding="utf-8",
+        )
+        completed = tm.ok(
+            u.Cli.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "flext_infra",
+                    "workspace",
+                    c.Infra.VERB_TEST_FULL,
+                    "--repository-root",
+                    str(cached_runner_project),
+                    "--scope",
+                    c.Infra.CodegenConformScope.SELF.value,
+                ],
+                m.Cli.RunRequest(check=False, cwd=cached_runner_project),
+            )
+        )
+        tm.that(completed.exit_code, eq=0, msg=completed.stdout + completed.stderr)
+        ticket = m.Infra.GateTicket.model_validate_json(observed.read_bytes())
+        tm.that(ticket.gate, eq=c.Infra.VERB_TEST_FULL)
+        tm.that(ticket.budget_seconds, none=True)
+        tm.that(ticket.deadline_at, none=True)
 
     @classmethod
     def test_sweep_deletes_orphan_lock_files_not_held(

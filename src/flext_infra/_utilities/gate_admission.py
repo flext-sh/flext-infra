@@ -278,22 +278,30 @@ class FlextInfraUtilitiesGateAdmission:
 
     @staticmethod
     def gate_admission_suite_budget(
-        repositories: int, *, harness: bool = False
-    ) -> m.Infra.RouteBudgetSpec:
+        execution_mode: c.Infra.PytestExecutionMode,
+        repositories: int,
+        *,
+        selected: bool = False,
+    ) -> m.Infra.RouteBudgetSpec | None:
         """Budget one test run from its native per-project suite clock.
 
         The native runner bounds each project's suite by its configured clock,
         so a run over ``repositories`` checkouts cannot exceed their sum plus
-        the declared termination reserve.
+        the declared termination reserve. An unselected full run owns no suite
+        clock there, so its route owns no budget either. A declared selection
+        always executes under the ordinary suite clock.
 
         Returns:
-            The summed suite budget and its termination grace.
+            The summed suite budget and its termination grace, or ``None`` for
+            an unselected full run.
 
         """
+        if execution_mode is c.Infra.PytestExecutionMode.FULL and not selected:
+            return None
         policy = config.Infra.tooling.tools.pytest
         suite = (
             policy.harness_run_timeout_seconds
-            if harness
+            if execution_mode is c.Infra.PytestExecutionMode.HARNESS and not selected
             else policy.run_timeout_seconds
         )
         grace = policy.termination_grace_seconds
