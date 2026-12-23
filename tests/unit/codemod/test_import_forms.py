@@ -1,0 +1,202 @@
+"""Every import outside the canonical lazy form is a blocking violation.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import flext_infra
+from flext_infra import config
+from tests import c, tm, u
+
+
+class TestsFlextInfraCodemodImportForms:
+    """The verdict names the forbidden form and never the canonical one."""
+
+    @staticmethod
+    def _violations(tmp_path: Path, reader: str, source: str) -> tuple[str, ...]:
+        """Judge one reader module of a package that publishes real exports.
+
+        Returns:
+            The message of every violation, all of them in the reader.
+
+        """
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        name = package.name
+        published = {
+            "__init__.py": {"Owner": ".owner", "Service": ".services"},
+            "services/__init__.py": {"Service": ".service"},
+            "_utilities/__init__.py": {"Part": ".part"},
+        }
+        modules = {
+            "owner.py": "class Owner: ...\n",
+            "services/service.py": "class Service: ...\n",
+            "_utilities/part.py": "class Part: ...\n",
+            reader: source.replace("PACKAGE", name),
+        }
+        for relative, exports in published.items():
+            target = package / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                "from flext_core.lazy import install_lazy_exports\n\n"
+                f"_LAZY_IMPORTS: dict[str, str] = {exports!r}\n"
+                f"__all__ = {tuple(exports)!r}\n\n"
+                "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        for relative, text in modules.items():
+            target = package / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding=c.DEFAULT_ENCODING)
+        issues = u.Infra.codemod_import_form_issues(root)
+        tm.that(
+            {issue.file for issue in issues}
+            <= {(package / reader).relative_to(root).as_posix()},
+            eq=True,
+        )
+        tm.that(
+            {issue.code for issue in issues} <= {c.Infra.CODEMOD_IMPORT_FORM_CODE},
+            eq=True,
+        )
+        return tuple(issue.message for issue in issues)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("reader", "source", "form"),
+        [
+            ("reader.py", "import PACKAGE\n", "binds a package object"),
+            ("reader.py", "from PACKAGE import owner\n", "module object"),
+            ("reader.py", "from PACKAGE import *\n", "star import"),
+            ("reader.py", "from PACKAGE.owner import Owner\n", "is a module path"),
+            ("reader.py", "from .owner import Owner\n", "relative import"),
+            (
+                "reader.py",
+                "def read() -> None:\n    from PACKAGE import Owner\n",
+                "outside the module header",
+            ),
+            *(
+                ("reader.py", source, "loads a module by itself")
+                for source in (
+                    "import importlib\n\nimportlib.import_module('PACKAGE.owner')\n",
+                    "import importlib as i\n\ni.import_module('PACKAGE.owner')\n",
+                    "from importlib import import_module\n\nimport_module('x')\n",
+                    "from importlib import import_module as load\n\nload('x')\n",
+                    "from importlib.util import module_from_spec\n",
+                    "from importlib import util\n\nLOAD = util.module_from_spec\n",
+                    "import runpy\n\nrunpy.run_module('x')\n",
+                    "__import__('x')\n",
+                )
+            ),
+            (
+                "reader.py",
+                "def __getattr__(name: str) -> str:\n    return name\n",
+                "replaces the lazy exports",
+            ),
+            ("reader.py", "class FlextLazyMember: ...\n", "is a stand-in"),
+            ("reader.py", "def defer_lazy_bases() -> None: ...\n", "is a stand-in"),
+            (
+                "reader.py",
+                "from PACKAGE import Owner as standin\n",
+                "a stand-in for its name",
+            ),
+            (
+                "reader.py",
+                "from PACKAGE._utilities import Part\n",
+                "belongs to another family or service",
+            ),
+            (
+                "services/other.py",
+                "from PACKAGE.services import Service\n",
+                "belongs to another family or service",
+            ),
+            ("services/other.py", "import yaml\n", "external library"),
+            (
+                "_utilities/reader.py",
+                "from PACKAGE import Service\n",
+                "belongs to a later layer",
+            ),
+        ],
+    )
+    def test_forbidden_form_is_named(
+        self, tmp_path: Path, reader: str, source: str, form: str
+    ) -> None:
+        """Each forbidden form is one violation that names itself."""
+        messages = self._violations(tmp_path, reader, source)
+
+        tm.that(len(messages), eq=1, msg=repr(messages))
+        tm.that(messages[0], has=form)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("reader", "source"),
+        [
+            ("reader.py", "from pathlib import Path\n\nfrom PACKAGE import Owner\n"),
+            ("utilities.py", "from PACKAGE._utilities import Part\n"),
+            (
+                "reader.py",
+                "from importlib.metadata import version\n\nNOTE = 'import_module'\n",
+            ),
+            (
+                "reader.py",
+                (
+                    "class Reader:\n    def __getattr__(self, name: str) -> str:\n"
+                    "        return name\n"
+                ),
+            ),
+            (
+                "reader.py",
+                (
+                    "from PACKAGE import Owner\n\n\n"
+                    "def __getattr__(name: str) -> Owner:\n"
+                    "    if name == 'owner':\n        return Owner.fetch_global()\n"
+                    "    raise AttributeError(name)\n"
+                ),
+            ),
+            (
+                "_utilities/reader.py",
+                (
+                    "from typing import TYPE_CHECKING\n\n"
+                    "if TYPE_CHECKING:\n    from PACKAGE import Service\n"
+                ),
+            ),
+        ],
+    )
+    def test_canonical_form_is_admitted(
+        self, tmp_path: Path, reader: str, source: str
+    ) -> None:
+        """The name from the lazy package that publishes it is never reported."""
+        tm.that(self._violations(tmp_path, reader, source), empty=True)
+
+    @staticmethod
+    def test_a_selection_is_judged_alone(tmp_path: Path) -> None:
+        """An edit is judged by the sources it writes, with the same verdict."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        written, other = (package / name for name in ("written.py", "other.py"))
+        for path in (written, other):
+            path.write_text(f"import {package.name}\n", encoding=c.DEFAULT_ENCODING)
+
+        whole = u.Infra.codemod_import_form_issues(root)
+        selected = u.Infra.codemod_import_form_issues(root, (written,))
+
+        tm.that(len(whole), eq=2)
+        tm.that(selected, eq=tuple(i for i in whole if i.file.endswith("/written.py")))
+        tm.that(u.Infra.codemod_import_form_issues(root, ()), empty=True)
+
+    @staticmethod
+    def test_scenario_data_is_not_a_reader(tmp_path: Path) -> None:
+        """A scenario tree is data; a module directly in its root is a reader."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        (scenario_root,) = config.Infra.codegen.exclusions.scenario_data_roots
+        for name in ("direct.py", "case/module.py"):
+            target = root / scenario_root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f"import {package.name}\n", encoding=c.DEFAULT_ENCODING)
+
+        tm.that(
+            [issue.file for issue in u.Infra.codemod_import_form_issues(root)],
+            eq=[f"{scenario_root}/direct.py"],
+        )
+
+
+__all__: list[str] = ["TestsFlextInfraCodemodImportForms"]

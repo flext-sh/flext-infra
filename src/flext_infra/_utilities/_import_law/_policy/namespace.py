@@ -283,66 +283,30 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         namespace: str | None = None,
         bootstrap: bool = False,
     ) -> Literal["layer0", "family", "consumer"]:
-        """Classify a module from the canonical singleton and family vocabulary.
+        """Classify a module from its bootstrap fact and the family vocabulary.
 
-        Layer-zero declarations cannot depend on their own namespace, even
-        through a typing guard. Family assembly may retain canonical private
-        imports; it cannot consume the facade it produces. Singleton names
-        identify namespace roots only; nested declarations require native ancestry.
-        Modules registered as pytest11 plugins are layer zero for pytest.
-        Bootstrap membership is supplied explicitly from the captured native
-        graph; this lexical classifier never resolves an installed package.
+        Layer zero is only what the package root executes before its lazy
+        exports exist: the lazy import itself. The caller supplies that fact
+        from the captured native graph; no name or path grants it. A facade
+        family is a direct child of its namespace; a deeper directory that
+        mirrors a family name (``tests/unit/_models``) is ordinary code.
 
         Returns:
             The resulting ``Literal['layer0', 'family', 'consumer']``.
 
         """
-        if bootstrap or module in cls.pytest_plugin_modules():
+        if bootstrap:
             return "layer0"
+        depth = len(namespace.split(".")) if namespace else 1
         families = FlextInfraUtilitiesCodegenNamespace.facade_families()
-        for index, part in enumerate(
-            module.split(".")[len(namespace.split(".")) if namespace else 1 :]
-        ):
-            stem = part.lstrip("_")
-            # A facade family is a direct child of its namespace; a deeper
-            # directory that mirrors a family name (``tests/unit/_models``)
-            # is ordinary code consuming the families.
-            if index == 0 and any(
-                stem == family.module for family in families.values()
-            ):
-                return "family"
-            if index == 0 and any(
-                stem == role or stem.startswith(f"{role}_")
-                for role in c.Infra.IMPORT_LAW_LAYER_ZERO_ROOTS
-            ):
-                return "layer0"
-            if stem in config.Infra.tooling.lazy_init.import_layer_order:
-                return "consumer"
-        return "consumer"
-
-    @classmethod
-    def import_direct_module(
-        cls, namespace_dir: Path, file_path: Path, *, namespace: str
-    ) -> bool:
-        """Return whether one module keeps direct leaf imports.
-
-        The lazy loader (layer zero) and a family ``base.py`` (a ``base.py``
-        inside a private ``_<family>/`` package) retain their direct providers
-        instead of re-entering the namespace's lazy root. This routing
-        constraint does not exempt them from import-boundary validation.
-
-        Returns:
-            Whether the module is exempt from root-alias and lazy routing.
-
-        """
-        relative = file_path.resolve().relative_to(namespace_dir.resolve())
-        module = ".".join((namespace, *relative.with_suffix("").parts))
-        if cls.import_module_role(module, namespace=namespace) == "layer0":
-            return True
         return (
-            len(relative.parts) > 1
-            and relative.name == c.Infra.IMPORT_LAW_FAMILY_BASE_FILE
-            and relative.parts[-2].startswith("_")
+            "family"
+            if any(
+                part.lstrip("_") == family.module
+                for part in module.split(".")[depth : depth + 1]
+                for family in families.values()
+            )
+            else "consumer"
         )
 
     @classmethod
@@ -365,8 +329,8 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
         Returns:
             The published name to absolute defining module mapping, or
-            ``None`` when the dotted name is a module, a missing path or a
-            package of another project.
+            ``None`` when the dotted name is a module, a missing path or,
+            without ``source_project``, a package of another project.
 
         Raises:
             ValueError: If the package init declares its lazy map indirectly.
@@ -375,6 +339,13 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         directory = cls.import_package_dir(
             project_root, package, sources=sources, source_project=source_project
         )
+        if directory is None and source_project is not None:
+            # A package another distribution owns publishes the same way.
+            upstream = source_project.find_module(package)
+            if isinstance(upstream, p.Infra.RopeRoot) and upstream.has_child(
+                c.Infra.INIT_PY
+            ):
+                directory = Path(upstream.real_path)
         if directory is None:
             return None
         init = directory / c.Infra.INIT_PY
