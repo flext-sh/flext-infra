@@ -505,6 +505,37 @@ class TestsFlextInfraSourceMemberResolver:
             )
 
     @staticmethod
+    def test_named_tuple_keeps_its_deferred_annotations(tmp_path: Path) -> None:
+        """A NamedTuple field annotation is text, so it needs no runtime import."""
+        module = tmp_path / "demo" / "ports.py"
+        module.parent.mkdir()
+        text = (
+            '"""Shared ports."""\n\nfrom __future__ import annotations\n\n'
+            "from typing import TYPE_CHECKING, NamedTuple\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from pathlib import Path\n\n\n"
+            "class DemoPorts(NamedTuple):\n"
+            '    """Ports one step shares."""\n\n'
+            "    root: Path\n"
+        )
+        module.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {module: text})) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(
+                project, sources={"demo.ports": (module, text)}
+            )
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo.ports", attributes=("DemoPorts",)
+                    )
+                ),
+                eq=True,
+            )
+
+    @staticmethod
     def test_initializer_lazy_export_resolves_a_family_base(tmp_path: Path) -> None:
         """A base the family initializer exports lazily resolves as declared."""
         package = tmp_path / "demo"

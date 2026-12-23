@@ -81,8 +81,10 @@ class FlextInfraUtilitiesImportLawNormalization(
     # the pass owner emits the aggregate without repeating every class.
     _annotation_classified: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
     _annotation_deferred: ClassVar[t.Infra.MutableSetOf[tuple[str, str, int]]] = set()
-    # Forbidden reads no route repairs; the pass owner drains and fails on them.
-    _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
+    # Direct module imports left by the pass: consumer, line, module and name.
+    _unpublished_imports: ClassVar[t.Infra.MutableSetOf[tuple[Path, int, str, str]]] = (
+        set()
+    )
 
     @classmethod
     def _import_law_annotation_summary(cls) -> None:
@@ -326,12 +328,17 @@ class FlextInfraUtilitiesImportLawNormalization(
         source_project, import_graph, member_resolver = native
         result_type = r[tuple[p.Infra.CodegenFilePlan, ...]]
         plans: list[p.Infra.CodegenFilePlan] = []
+        rewritten: dict[Path, str] = {}
+        cls._unpublished_imports.clear()
+        cls._field_evaluated_names = cls._import_law_field_evaluated_names(
+            sources[path] for path in sources if path.suffix == c.Infra.EXT_PYTHON
+        )
         cls._import_violations -= {
             violation for violation in cls._import_violations if violation[0] in files
         }
         for path in files:
             source = sources[path]
-            if source.startswith(c.Infra.AUTOGEN_MARKER):
+            if cls._import_law_generated(project_root, path, source):
                 continue
             normalized = cls._import_law_normalize_source(
                 location=(project_root, path),
@@ -342,9 +349,16 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
             if normalized.failure:
                 return result_type.from_failure(normalized)
-            if normalized.value == source:
-                continue
-            normalized_source = normalized.value
+            if normalized.value != source:
+                rewritten[path] = normalized.value
+        rewritten.update(
+            cls._import_law_publications(
+                project_root,
+                {**sources, **rewritten},
+                source_project=source_project,
+            )
+        )
+        for path, desired in rewritten.items():
             before = (
                 r[p.Cli.AtomicFileState].ok(snapshot.sources[path].state)
                 if path in snapshot.sources
@@ -357,7 +371,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                     project=project_root,
                     path=path,
                     before=before.value,
-                    desired_content=normalized_source.encode(c.DEFAULT_ENCODING),
+                    desired_content=desired.encode(c.DEFAULT_ENCODING),
                     desired_mode=before.value.mode
                     if before.value.content is not None
                     else config.Infra.codegen.modes.file_default,
@@ -366,9 +380,177 @@ class FlextInfraUtilitiesImportLawNormalization(
             )
         cls._import_law_annotation_summary()
         cls._publication_scan_summary()
+        cls._first_party_packages = None
         # The repairs publish first; what they cannot repair then aborts.
         verdict = r[bool].ok(value=True) if plans else cls.import_violation_verdict()
         return verdict.map(lambda _: tuple(plans))
+
+    @staticmethod
+    def _import_law_generated(project_root: Path, path: Path, source: str) -> bool:
+        """Report whether a generator owns one source, so no repair writes it.
+
+        Returns:
+            Whether the source carries the generated header or lives in a declared
+            generator-owned tree, such as compiled ``protos``.
+
+        """
+        return source.startswith(c.Infra.AUTOGEN_MARKER) or not frozenset(
+            config.Infra.codegen.generated_sources
+        ).isdisjoint(path.relative_to(project_root).parts)
+
+    @classmethod
+    def _import_law_module_path(
+        cls,
+        project_root: Path,
+        module: str,
+        sources: Mapping[Path, str] | None,
+    ) -> Path | None:
+        """Locate one project module file imported by its own dotted path.
+
+        Returns:
+            The module file, or ``None`` for a package or a foreign module.
+
+        """
+        package, _, leaf = module.rpartition(".")
+        if (
+            not package
+            or sources is None
+            or cls.import_package_dir(project_root, module, sources=sources) is not None
+        ):
+            return None
+        directory = cls.import_package_dir(project_root, package, sources=sources)
+        path = directory / f"{leaf}{c.Infra.EXT_PYTHON}" if directory else None
+        return path if path in sources else None
+
+    @classmethod
+    def _import_law_record_unpublished(
+        cls, state: p.Infra.ImportLawPass, sources: Mapping[Path, str] | None
+    ) -> None:
+        """Record every import of the fixed point that still names a module file."""
+        cls._unpublished_imports |= {
+            (state.scope.file_path, node.lineno, node.module, alias.name)
+            for node in cls._import_law_iter_imports(state.tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module
+            and cls._import_law_module_path(
+                state.scope.project_root, node.module, sources
+            )
+            is not None
+            for alias in node.names
+        }
+
+    @classmethod
+    def _import_law_publications(
+        cls,
+        project_root: Path,
+        sources: Mapping[Path, str],
+        *,
+        source_project: p.Infra.RopeProject,
+    ) -> Mapping[Path, str]:
+        """Declare in ``__all__`` the names consumers import by module path.
+
+        The package initializer projects the declaration, and the next pass binds
+        the consumers through it. A name no package can publish is a violation.
+
+        Returns:
+            The rewritten source of every module that gains a declaration.
+
+        """
+        wanted: dict[str, set[str]] = {}
+        for consumer, line, module, name in sorted(cls._unpublished_imports):
+            package = module.rpartition(".")[0]
+            published = (
+                cls.import_lazy_exports(
+                    project_root,
+                    package,
+                    sources=sources,
+                    source_project=source_project,
+                )
+                or {}
+            )
+            owner = cls._import_law_module_path(project_root, module, sources)
+            if owner is None:
+                continue
+            reason = cls._import_law_publication_refusal(
+                (module, name),
+                package,
+                published,
+                generated=cls._import_law_generated(
+                    project_root, owner, sources[owner]
+                ),
+            )
+            if reason is None:
+                wanted.setdefault(
+                    module,
+                    {
+                        export
+                        for export, origin in published.items()
+                        if origin == module
+                    },
+                ).add(name)
+            else:
+                cls._import_violations.add((consumer, f"{consumer}:{line}: {reason}"))
+        planned: dict[Path, str] = {}
+        for module, names in wanted.items():
+            path = cls._import_law_module_path(project_root, module, sources)
+            if path is not None:
+                planned[path] = cls._with_declared_exports(sources[path], names)
+        return planned
+
+    @staticmethod
+    def _import_law_publication_refusal(
+        declared: tuple[str, str],
+        package: str,
+        published: Mapping[str, str],
+        *,
+        generated: bool,
+    ) -> str | None:
+        """Explain why a package cannot publish one module's name.
+
+        Returns:
+            The reason, or ``None`` when the module may declare the name.
+
+        """
+        module, name = declared
+        if name.startswith("_"):
+            return f"{name} is private to {module}"
+        if published.get(name, module) != module:
+            return f"{package} already publishes {name} from {published[name]}"
+        if generated:
+            return f"{module} is generated and does not publish {name}"
+        if name in published:
+            return f"{package} publishes {name}, but the import has no lazy route"
+        return None
+
+    @classmethod
+    def _with_declared_exports(cls, source: str, names: t.Infra.StrSet) -> str:
+        """Return one module declaring ``names`` beside its current exports.
+
+        Returns:
+            The source with one sorted literal ``__all__`` declaration.
+
+        """
+        tree = ast.parse(source)
+        declared = sorted(names | cls._import_law_declared_exports(tree))
+        statement = cls._module_bindings(tree).get("__all__")
+        head, brackets = "__all__: list[str] = ", "[]"
+        lines = source.splitlines()
+        start = end = len(lines)
+        if isinstance(statement, c.Infra.AST_ASSIGNMENT_TYPES) and statement.value:
+            start, end = statement.lineno - 1, statement.end_lineno or statement.lineno
+            segment = ast.get_source_segment(source, statement) or ""
+            value = ast.get_source_segment(source, statement.value) or ""
+            head = segment.removesuffix(value)
+            brackets = "()" if isinstance(statement.value, ast.Tuple) else "[]"
+        else:
+            lines += ["", ""]
+            start = end = len(lines)
+        rendered = [
+            f"{head}{brackets[0]}",
+            *(f'    "{name}",' for name in declared),
+            brackets[1],
+        ]
+        return "\n".join((*lines[:start], *rendered, *lines[end:])) + "\n"
 
     @classmethod
     def import_violation_verdict(cls) -> p.Result[bool]:
@@ -519,6 +701,8 @@ class FlextInfraUtilitiesImportLawNormalization(
                 f"{state.scope.file_path}: import normalization has no "
                 f"validated fixed point; its last two passes changed:\n{drift}",
             )
+        if not state.scope.bootstrap_dependency:
+            cls._import_law_record_unpublished(state, inputs[1])
         if runtime_diagnostics is not None:
             runtime_diagnostics[state.scope.module] = (
                 cls._import_law_runtime_diagnostics(state)
@@ -728,9 +912,9 @@ class FlextInfraUtilitiesImportLawNormalization(
     ) -> tuple[str, str] | None:
         """Elect the lazy package and name that publish ``owner.name``.
 
-        An own name enters through the package that publishes it. Another
-        distribution is entered only through its root: by the same name, or by
-        the root facade whose MRO composes the class.
+        A name of the same project, its test tier included, enters through the package
+        that publishes it. Another distribution is entered only through its root: by the
+        same name, or by the root facade whose MRO composes the class.
 
         Returns:
             The package and the published name, an empty name when another
@@ -746,7 +930,13 @@ class FlextInfraUtilitiesImportLawNormalization(
             source_project=project,
         )
         root = owner.partition(".")[0]
-        if root == namespace.partition(".")[0]:
+        if (
+            root == namespace.partition(".")[0]
+            or cls.import_package_dir(
+                project_root, root, sources=sources, source_project=project
+            )
+            is not None
+        ):
             surface = exports(owner)
             if surface is not None:
                 published, package = name in surface, owner
@@ -1882,38 +2072,6 @@ class FlextInfraUtilitiesImportLawNormalization(
                     return None
                 edges.add(dependency)
         return frozenset(edges)
-
-    @staticmethod
-    def _import_law_declared_exports(tree: ast.Module) -> frozenset[str]:
-        """Return the names one module declares in its literal ``__all__``.
-
-        Returns:
-            The resulting ``frozenset[str]``.
-
-        """
-        for node in tree.body:
-            target = (
-                node.targets[0]
-                if isinstance(node, ast.Assign) and len(node.targets) == 1
-                else node.target
-                if isinstance(node, ast.AnnAssign)
-                else None
-            )
-            value = (
-                node.value if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES) else None
-            )
-            if (
-                isinstance(target, ast.Name)
-                and target.id == "__all__"
-                and isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES)
-            ):
-                return frozenset(
-                    element.value
-                    for element in value.elts
-                    if isinstance(element, ast.Constant)
-                    and isinstance(element.value, str)
-                )
-        return frozenset()
 
 
 __all__: list[str] = ["FlextInfraUtilitiesImportLawNormalization"]

@@ -57,13 +57,48 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                     names = [
                         target.id for target in targets if isinstance(target, ast.Name)
                     ]
-                case ast.AnnAssign(target=ast.Name(id=name)):
+                case (
+                    ast.AnnAssign(target=ast.Name(id=name))
+                    | ast.TypeAlias(name=ast.Name(id=name))
+                ):
                     names = [name]
                 case _:
                     pass
             for bound in names:
                 bindings[bound] = statement
         return bindings
+
+    @staticmethod
+    def _import_law_declared_exports(tree: ast.Module) -> frozenset[str]:
+        """Return the names one module declares in its literal ``__all__``.
+
+        Returns:
+            The resulting ``frozenset[str]``.
+
+        """
+        for node in tree.body:
+            target = (
+                node.targets[0]
+                if isinstance(node, ast.Assign) and len(node.targets) == 1
+                else node.target
+                if isinstance(node, ast.AnnAssign)
+                else None
+            )
+            value = (
+                node.value if isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES) else None
+            )
+            if (
+                isinstance(target, ast.Name)
+                and target.id == "__all__"
+                and isinstance(value, c.Infra.AST_SEQUENCE_DISPLAY_TYPES)
+            ):
+                return frozenset(
+                    element.value
+                    for element in value.elts
+                    if isinstance(element, ast.Constant)
+                    and isinstance(element.value, str)
+                )
+        return frozenset()
 
     @classmethod
     def _declared_binding(

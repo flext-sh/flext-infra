@@ -463,8 +463,11 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             typing_module = FlextInfraUtilitiesRopeRuntimeBase.require_semantic_module(
                 self._project.get_module("typing")
             )
-            protocol = self._resolve(
-                m.Infra.SourceClassReference(target="typing", attributes=("Protocol",))
+            protocol, named_tuple = (
+                self._resolve(
+                    m.Infra.SourceClassReference(target="typing", attributes=(name,))
+                )
+                for name in ("Protocol", "NamedTuple")
             )
             runtime_checkable = typing_module.get_attributes()[
                 "runtime_checkable"
@@ -472,7 +475,8 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # ``typing.Protocol`` constructs ordinarily; its own lineage
             # (``Generic`` is a compiled builtin with no source declaration on
             # Python 3.12+) is part of that proof, not an unknown ancestor.
-            ordinary = {self._object_id, *self._linearize(protocol)}
+            # ``typing.NamedTuple`` keeps a deferred field annotation as text.
+            ordinary = {self._object_id, named_tuple, *self._linearize(protocol)}
             for identity in self._linearize(self._resolve(qualified)):
                 if identity in ordinary:
                     continue

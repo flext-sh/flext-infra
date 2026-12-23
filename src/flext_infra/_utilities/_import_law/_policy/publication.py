@@ -39,6 +39,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
 ):
     """Declare the publication facts of the composed import policy."""
 
+    # Forbidden reads no route repairs; the pass owner drains and fails on them.
+    _import_violations: ClassVar[t.Infra.MutableSetOf[tuple[Path, str]]] = set()
     # Shared publication-scan progress. The heartbeat deadline and the
     # cumulative totals live on the composed policy class so every lookup
     # of a pass throttles against one interval and the aggregate rows carry
@@ -213,11 +215,11 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 scope,
                 f"{owner}.{source_path.stem}",
                 name,
-                frozenset(),
                 sources=sources,
             )
             cls._scan_providers += 1
-            candidates.setdefault(identity, owner)
+            if identity is not None:
+                candidates.setdefault(identity, owner)
         cls._scan_due = cls.codemod_progress(
             f"import publication scan done project={scope.project_root} "
             f"consumers={len(cls._scan_consumers)} lookups={cls._scan_lookups} "
@@ -406,7 +408,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             Canonical identities extended by another declaration.
 
         """
-        ancestors: set[str] = set()
+        ancestors: set[str | None] = set()
         for identity in identities:
             provider, _, symbol = identity.rpartition(".")
             parent = cls.import_package_dir(
@@ -414,7 +416,9 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             if parent is None:
                 continue
-            path = parent / f"{provider.rpartition('.')[2]}.py"
+            path = cls._declaring_source(parent / provider.rpartition(".")[2], sources)
+            if path is None:
+                continue
             tree = ast.parse(
                 path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
@@ -456,11 +460,35 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                                 base.attr
                                 if isinstance(base, ast.Attribute)
                                 else imported.name,
-                                frozenset(),
                                 sources=sources,
                             )
                         )
-        return frozenset(ancestors)
+        return frozenset(filter(None, ancestors))
+
+    @staticmethod
+    def _source_declared(path: Path, sources: Mapping[Path, str] | None) -> bool:
+        """Report whether one module exists in the planned or committed tree.
+
+        Returns:
+            ``True`` when the planned sources, or the disk without them, hold it.
+
+        """
+        return path.is_file() if sources is None else path in sources
+
+    @classmethod
+    def _declaring_source(
+        cls, target: Path, sources: Mapping[Path, str] | None
+    ) -> Path | None:
+        """Return the module file, or the package initializer, behind one path.
+
+        Returns:
+            The declaring source, or ``None`` when neither form exists.
+
+        """
+        for path in (target.with_suffix(".py"), target / c.Infra.INIT_PY):
+            if cls._source_declared(path, sources):
+                return path
+        return None
 
     @classmethod
     def _declaration_identity(
@@ -468,45 +496,89 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         scope: p.Infra.ImportLawScope,
         module: str,
         name: str,
-        seen: frozenset[str],
         *,
         sources: Mapping[Path, str] | None = None,
-    ) -> str:
+    ) -> str | None:
         """Follow explicit reexports to their source, rejecting cyclic bindings.
 
+        A published name no source declares is a violation of the consumer that
+        reads it: the run reports it with the others instead of stopping there.
+
         Returns:
-            The canonical declaration's qualified identity.
+            The canonical declaration's qualified identity, or ``None`` when no
+            source declares it.
 
         Raises:
-            ValueError: When a reexport cycles or has no declared binding.
-            TypeError: When the binding is not a source declaration.
+            ValueError: When a reexport cycles.
 
         """
-        identity = f"{module}.{name}"
-        if identity in seen:
-            msg = f"Cyclic declared public import: {identity}"
-            raise ValueError(msg)
+        seen: set[tuple[str, str]] = set()
+        current = (module, name)
+        while current not in seen:
+            seen.add(current)
+            following = cls._declaration_hop(scope, *current, sources=sources)
+            if following is None:
+                cls._import_violations.add((
+                    scope.file_path,
+                    (
+                        f"{scope.file_path}: {module}.{name} is published, but "
+                        f"{current[0]} does not declare {current[1]}"
+                    ),
+                ))
+                return None
+            if following == current:
+                return ".".join(current)
+            current = following
+        msg = f"Cyclic declared public import: {'.'.join(current)}"
+        raise ValueError(msg)
+
+    @classmethod
+    def _declaration_hop(
+        cls,
+        scope: p.Infra.ImportLawScope,
+        module: str,
+        name: str,
+        *,
+        sources: Mapping[Path, str] | None,
+    ) -> tuple[str, str] | None:
+        """Return where one published name leads next.
+
+        Returns:
+            The module and name it reexports, the pair itself when the module
+            declares it, or ``None`` when nothing does.
+
+        """
         exports = cls.import_lazy_exports(scope.project_root, module, sources=sources)
         if exports is not None and name in exports:
-            return cls._declaration_identity(
-                scope, exports[name], name, seen | {identity}, sources=sources
-            )
+            return exports[name], name
         parent = cls.import_package_dir(
             scope.project_root, module.rpartition(".")[0], sources=sources
         )
-        if parent is None:
-            return identity
-        path = parent / f"{module.rpartition('.')[2]}.py"
-        if not (path.is_file() if sources is None else path in sources):
-            msg = f"Missing declared public import: {identity}"
-            raise ValueError(msg)
-        binding = cls._module_bindings(
-            ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
-            )
-        ).get(name)
+        package = parent / module.rpartition(".")[2] if parent is not None else None
+        if package is None or cls._source_declared(package / f"{name}.py", sources):
+            return module, name
+        path = cls._declaring_source(package, sources)
+        if path is None:
+            return None
+        return cls._source_hop(
+            path.read_text(encoding=c.DEFAULT_ENCODING)
+            if sources is None
+            else sources[path],
+            module,
+            name,
+        )
+
+    @classmethod
+    def _source_hop(cls, source: str, module: str, name: str) -> tuple[str, str] | None:
+        """Return where the binding of one module source leads.
+
+        Returns:
+            The reexported module and name, the pair itself for a declaration,
+            or ``None`` when the source binds and declares nothing by that name.
+
+        """
+        tree = ast.parse(source)
+        binding = cls._module_bindings(tree).get(name)
         if isinstance(binding, ast.ImportFrom):
             alias = next(
                 alias for alias in binding.names if (alias.asname or alias.name) == name
@@ -521,17 +593,18 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 else binding.module
             )
             if target:
-                return cls._declaration_identity(
-                    scope, target, alias.name, seen | {identity}, sources=sources
-                )
+                return target, alias.name
         if isinstance(binding, ast.Assign) and isinstance(binding.value, ast.Name):
-            return cls._declaration_identity(
-                scope, module, binding.value.id, seen | {identity}, sources=sources
-            )
-        if not isinstance(binding, c.Infra.AST_DEFINITION_TYPES):
-            msg = f"Missing declared public import: {identity}"
-            raise TypeError(msg)
-        return identity
+            return module, binding.value.id
+        declared = isinstance(
+            binding,
+            (
+                *c.Infra.AST_DEFINITION_TYPES,
+                *c.Infra.AST_ASSIGNMENT_TYPES,
+                ast.TypeAlias,
+            ),
+        ) or name in cls._import_law_declared_exports(tree)
+        return (module, name) if declared else None
 
     @classmethod
     def model_utility_target(
