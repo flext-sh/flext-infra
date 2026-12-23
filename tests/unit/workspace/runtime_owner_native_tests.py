@@ -21,6 +21,7 @@ class TestsFlextInfraRuntimeOwnerNative:
         "association",
         ["independent", "member", "excluded", "own-workspace", "monorepo", "submodule"],
     )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_native_membership_uses_the_requested_projects_toolchain(
         tmp_path: Path,
         association: str,
