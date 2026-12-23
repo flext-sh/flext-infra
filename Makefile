@@ -1095,7 +1095,10 @@ _builtin-help:
 #       new worktree or a merged tip needs no manual `git submodule update`.
 #       A member with tracked or untracked changes, or a detached HEAD that no
 #       ref contains, fails loud and is never touched: no work is discarded and
-#       a branch keeps its commits. No recursion; nested gitlinks belong to
+#       a branch keeps its commits. A linked lane never advances its members -
+#       their WIP is the lane's own work - and a member with an in-progress
+#       merge is kept, so the commit concluding it is never blocked by setup
+#       (flext-juqqx). No recursion; nested gitlinks belong to
 #       their own setup. Git fetches a recorded commit absent from the clone.
 #       Checkout refuses to overwrite ignored files that collide with the gitlink.
 # Free: no
