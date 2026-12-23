@@ -276,6 +276,32 @@ class FlextInfraUtilitiesGateAdmission:
             grace_seconds=grace_seconds,
         )
 
+    @staticmethod
+    def gate_admission_suite_budget(
+        repositories: int, *, harness: bool = False
+    ) -> m.Infra.RouteBudgetSpec:
+        """Budget one test run from its native per-project suite clock.
+
+        The native runner bounds each project's suite by its configured clock,
+        so a run over ``repositories`` checkouts cannot exceed their sum plus
+        the declared termination reserve.
+
+        Returns:
+            The summed suite budget and its termination grace.
+
+        """
+        policy = config.Infra.tooling.tools.pytest
+        suite = (
+            policy.harness_run_timeout_seconds
+            if harness
+            else policy.run_timeout_seconds
+        )
+        grace = policy.termination_grace_seconds
+        return m.Infra.RouteBudgetSpec(
+            budget_seconds=max(1, repositories) * suite + grace,
+            grace_seconds=grace,
+        )
+
     @classmethod
     @contextmanager
     def gate_admitted(

@@ -28,6 +28,10 @@ class FlextInfraProtocolsReleaseForge:
         one remote read or one remote effect and returns its first failure.
         """
 
+        def release_forge_pr_title(self, root: Path, head: str) -> p.Result[str]:
+            """Read the release title only for this repository and commit."""
+            ...
+
         def release_forge_tag_commit(self, root: Path, tag: str) -> p.Result[str]:
             """Return the commit the remote tag resolves to."""
             ...

@@ -992,6 +992,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
                 "system_packages": (tuple(codegen.ci_system_packages.get(dist, ()))),
                 "packages_read": (dist in codegen.ci_package_registry_read),
                 "infra_maintenance": (dist in codegen.ci_infra_maintenance),
+                "docs_only_globs": codegen.docs_only_globs,
                 "docs_site_publish": (dist not in codegen.docs_site_unpublished),
             }),
         )

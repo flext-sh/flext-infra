@@ -19,6 +19,36 @@ class FlextInfraUtilitiesReleaseForge:
     """Bind every release forge read and effect to one ``gh`` invocation."""
 
     @staticmethod
+    def release_forge_pr_title(root: Path, head: str) -> p.Result[str]:
+        """Resolve the open release request at the checked-out commit.
+
+        Returns:
+            The authenticated title or a failed read, admission or head match.
+
+        """
+        captured = u.Cli.run(
+            [
+                c.Infra.GH,
+                "pr",
+                "view",
+                c.Infra.RELEASE_BRANCH,
+                "--json",
+                "title,headRefOid,state,isDraft,isCrossRepository",
+            ],
+            m.Cli.RunRequest(cwd=root),
+        )
+        if captured.failure:
+            return r[str].from_failure(captured)
+        request = u.validate_value(
+            m.Infra.GithubReleasePullRequest, captured.value.stdout, from_json=True
+        )
+        if request.failure:
+            return r[str].from_failure(request)
+        if request.value.head != head:
+            return r[str].fail("Release pull request no longer matches checkout")
+        return r[str].ok(request.value.title)
+
+    @staticmethod
     def release_forge_tag_commit(root: Path, tag: str) -> p.Result[str]:
         """Return the commit the remote tag resolves to.
 

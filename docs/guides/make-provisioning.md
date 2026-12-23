@@ -512,15 +512,17 @@ selectors whose definitions have no parametrization decorators. The 87-to-38
 comparison is historical; it does not report the new combined inventory.
 Use a native collection receipt for that count.
 
-The producer now admits proof reuse only when `inputs.ref` is empty.
-An explicit candidate skips `proof`. For an otherwise admitted run, `ci`
+Only non-draft pull requests without an explicit `inputs.ref` can reuse
+same-tree evidence. Release dispatch runs the gates and binds the final
+`proof` to the checked-out SHA requested by Release. An explicit reusable
+workflow candidate skips `candidate` and `proof`. For an otherwise admitted run, `ci`
 uses `!cancelled()` so a skipped dependency does not block its gates through
 an implicit `success()` check. The existing failure, draft and event guards
 still apply, and checkout uses `inputs.ref || github.sha`. GitHub's
 [reusable workflow context](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#github-context)
 belongs to the caller; its event SHA cannot attest a different explicit
 candidate. The [status-function contract](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions)
-supports this admission after a skipped proof job.
+supports this admission after a skipped candidate job.
 
 The cache correction limits failed-setup invalidation to returned IDs for
 an exact key and the run's ref. It does not attribute corruption to setup
@@ -539,7 +541,7 @@ consumer, a workspace and a linked member. Compare selected gates, exit codes,
 outputs and cold and warm time. Preserve the current CI checkout until member
 coverage and locked dependency equivalence have independent evidence.
 A change to checkout scope needs reconciliation with the
-[workspace ADR](https://github.com/flext-sh/flext/blob/3013c44a0f41823dbca717e589e79b89620c9987/docs/architecture/adr/038-reproducible-setup-runtime.md).
+[workspace ADR](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/038-reproducible-setup-runtime.md).
 
 Stop on drift, lost coverage, a changed lock during setup, an unexpected
 writer or a failed guard. Revert the consumer pin and projections together.
