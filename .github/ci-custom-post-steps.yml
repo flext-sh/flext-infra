@@ -204,8 +204,11 @@
           test -z "$(git ls-files --others --exclude-standard)"
           git diff --exit-code HEAD -- "${targets[@]}"
       # A manual dispatch is the explicit opt-in for the full native test
-      # inventory. The complete checker phase is the operator-reserved
-      # on-demand local form and never runs in CI (operator 2026-12-01).
+      # inventory. Release dispatches this workflow by itself and names the
+      # commit it verified in expected_sha: that automatic run keeps the
+      # canonical gates of a pull request and requests no full inventory.
+      # The complete checker phase is the operator-reserved on-demand local
+      # form and never runs in CI (operator 2026-12-01).
       - name: Full native test qualification
-        if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.expected_sha == '' }}
         run: make tests-full

@@ -2303,10 +2303,12 @@ and selects neither `check-full` nor `tests-full`. Neither workflow declares a
 `full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
 `make tests-full` after successful prior steps when `github.event_name` is
-`workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
-caller's event context, so a manually dispatched caller can also satisfy this
-condition. Ordinary push and pull-request approval retain setup, primary checking
-and incremental fast tests.
+`workflow_dispatch` and `expected_sha` is empty, without a `full_check` input.
+A nonempty `expected_sha` identifies the automatic `version-ci` dispatch, which
+is not an operator request and runs only the canonical gates. Reusable workflows
+retain the caller's event context, so a manually dispatched caller can also satisfy
+this condition. Ordinary push, pull-request and release approval retain setup,
+primary checking and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not

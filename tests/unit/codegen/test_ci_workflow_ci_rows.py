@@ -141,7 +141,11 @@ class TestsFlextInfraCiWorkflowCiRows:
         steps: tuple[t.JsonMapping, ...],
         approvals: tuple[p.Infra.MakeWorkflowStepSpec, ...],
     ) -> None:
-        """The full native test inventory runs only on explicit dispatch."""
+        """The full native test inventory runs only on explicit manual dispatch.
+
+        Release dispatches the same workflow and always names its verified
+        commit in ``expected_sha``, so that automatic run is not an opt-in.
+        """
         full = next(
             step
             for step in steps
@@ -153,7 +157,10 @@ class TestsFlextInfraCiWorkflowCiRows:
         )
         tm.that(
             full["if"],
-            eq="${{ success() && github.event_name == 'workflow_dispatch' }}",
+            eq=(
+                "${{ success() && github.event_name == 'workflow_dispatch' && "
+                "inputs.expected_sha == '' }}"
+            ),
         )
         prefix = "make "
         observed = tuple(
@@ -197,7 +204,21 @@ class TestsFlextInfraCiWorkflowCiRows:
                 ),
                 f"{spec.make.gate_receipts_directory}/**/check/**/*.sarif",
                 f"{spec.make.gate_receipts_directory}/**/check/**/*.md",
-                f"{spec.make.testmon_cache.reports_directory}/**/junit.xml",
+                *(
+                    f"{spec.make.testmon_cache.reports_directory}/**/{name}"
+                    for name in (
+                        "junit.xml",
+                        "run-context.json",
+                        "run-accounting.json",
+                        "selection-plan.json",
+                        "testmon-selection.json",
+                        "testmon-inventory.json",
+                        "selection-outcome.json",
+                        "suite-outcome.json",
+                        "cache-before.json",
+                        "cache-after.json",
+                    )
+                ),
             ],
         )
         tm.that(upload["include-hidden-files"], eq=True)
@@ -269,4 +290,6 @@ class TestsFlextInfraCiWorkflowCiRows:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(
+                u.json_mapping_adapter().validate_python(payload), m.Infra.MakeSpec
+            )
