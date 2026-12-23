@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- feat(codemod): domain facades inherit their parts instead of forwarding calls
+  (flext-4bsbj) (#3418)
 - fix(codegen): one recognizer names a generated file by its header (#3419)
 - chore(wip): flext-3l126 work-in-progress save (#3415)
 - fix(deps): move rope to the PEP 695 type parameter fix (#3413)
