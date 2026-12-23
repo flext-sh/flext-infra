@@ -12,6 +12,15 @@
 
 ## Pull requests since last release
 
+- feat(codemod): strict import law and convergent facades (flext-q0tbh) (#3427)
+- feat(ci): skip the make steps on documentation-only pull requests (flext-nlnlx)
+  (#3425)
+- fix(release): dispatch CI and release plan on the verified commit (flext-pl283.1)
+  (#3426)
+- feat(codemod): abort on imports without a lazy route (flext-sfy14.1) (#3430)
+- perf(admission): back off the queue poll and protect linked-lane members (flext-qdpiu)
+  (#3431)
+- fix(release): regenerate the manifest after the version bump (flext-5tbeo) (#3423)
 - fix(rope): resolve a base exported by the family lazy initializer (flext-89v5g)
   (#3424)
 - chore(merge-null): retire 8 superseded lane tips without content (#3422)
