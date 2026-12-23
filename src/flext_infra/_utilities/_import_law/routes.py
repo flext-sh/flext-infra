@@ -179,7 +179,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             routed: MutableMapping[str, list[str]] = {}
             for alias in node.names:
                 if node.module in own_family or (
-                    state.scope.direct_imports
+                    state.scope.bootstrap_dependency
                     and (
                         node.module == state.scope.namespace
                         or node.module.startswith(f"{state.scope.namespace}.")
@@ -687,7 +687,7 @@ class FlextInfraUtilitiesImportLawRoutes(
             )
         root_names = (
             ()
-            if scope.direct_imports
+            if scope.bootstrap_dependency
             else tuple(sorted(cls._import_law_unbound_root_aliases(state)))
         )
         if root_names:
@@ -844,7 +844,7 @@ class FlextInfraUtilitiesImportLawRoutes(
 
         """
         scope = state.scope
-        if scope.direct_imports:
+        if scope.bootstrap_dependency:
             return None
         bound = alias.asname or alias.name
         aliases = c.Infra.ALIAS_NAMES | c.Infra.IMPORT_LAW_ROOT_SINGLETONS

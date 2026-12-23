@@ -93,6 +93,36 @@ class TestsFlextInfraGitignoreIsGeneratedFromSsot:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_session_plugin_state_is_ignored_in_every_profile() -> None:
+        """State a session plugin writes beside the sources is never trackable."""
+        state_files = (
+            ".cto-toolkit/learning/patterns.jsonl",
+            ".harnesskit/session-logs/session.json",
+            ".mimosa/hook-state/state.json",
+            ".omo/state.json",
+            ".sisyphus/state.json",
+            ".zcode/plans/plan.md",
+        )
+        workspace = u.Tests.workspace_spec(u.Tests.repository_ref("probe-root"))
+        for profile in (
+            c.Infra.MakeProfile.STANDALONE,
+            c.Infra.MakeProfile.WORKSPACE,
+        ):
+            rendered = tm.ok(
+                u.Infra.render_project_gitignore(
+                    config.Infra.codegen,
+                    profile=profile,
+                    project_name="probe-root",
+                    workspace=workspace,
+                ),
+            )
+            trackable = tuple(
+                path for path in state_files if u.Tests.is_tracked_under(rendered, path)
+            )
+            tm.that(trackable, eq=())
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_gitignore_renders_no_beads_or_gas_city_lines() -> None:
         """flext-infra renders no Beads or Gas City ignore line.
 

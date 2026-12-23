@@ -49,6 +49,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesPytestSuiteStop,
     FlextInfraUtilitiesPythonModel,
     FlextInfraUtilitiesQualifiedNames,
+    FlextInfraUtilitiesQualityLedger,
     FlextInfraUtilitiesRefactorCensus,
     FlextInfraUtilitiesRefactorNamespaceFlext,
     FlextInfraUtilitiesRefactorNamespaceMoves,
@@ -126,6 +127,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraWorktreeLifecycle,
         FlextInfraWorktreeProvisioning,
         FlextInfraUtilitiesDerivationCache,
+        FlextInfraUtilitiesQualityLedger,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

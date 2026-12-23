@@ -633,6 +633,10 @@ class FlextInfraModelsConfigArtifact(
             t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(description="Distributions with explicit native CI maintenance"),
         ]
+        docs_only_globs: Annotated[
+            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
+            m.Field(description="Git glob pathspecs naming documentation-only paths"),
+        ]
         docs_site_unpublished: Annotated[
             t.DocumentInput[tuple[t.NonEmptyStr, ...]],
             m.Field(

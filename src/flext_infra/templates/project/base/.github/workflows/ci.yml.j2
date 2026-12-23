@@ -25,7 +25,13 @@ name: CI
   # CI runs the declared ci-context rows only (setup -> primary check -> fast
   # tests). The complete checker phase is the operator-reserved on-demand local
   # form and is never a CI step (operator 2026-12-01).
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Commit verified by Release before dispatching this branch.
+        required: false
+        type: string
+        default: ""
   pull_request:
     branches:
 {%- for branch in ci_trigger_branches %}
@@ -67,24 +73,27 @@ concurrency:
 # compares that commit's tree with the integrated commit to reuse the proof.
 run-name: {% raw %}"CI ${{ github.event_name }} ${{ inputs.ref || github.sha }}"{% endraw %}
 
+{% set proof_event = "inputs.ref == '' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))" -%}
 jobs:
-  # === SECTION: proof job (managed) ===
+  # === SECTION: candidate job (managed) ===
   # A pull_request run whose merge commit has the exact tree of a commit an
   # earlier successful same-repository CI run validated (a re-run, reopen or
   # rebase without content change) reuses that proof instead of repeating
   # every gate. Explicit candidates, other events, or no proof run the ci job.
-  proof:
-    name: proof
-    if: {% raw %}${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && inputs.ref == '' }}{% endraw %}
+  candidate:
+    name: candidate
+    if: {% raw %}${{ {% endraw %}{{ proof_event }}{% raw %} }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read  # List the CI runs that may already prove this tree.
       contents: read
     outputs:
+      commit: {% raw %}${{ steps.checkout.outputs.commit }}{% endraw %}
       proven: {% raw %}${{ steps.proof.outputs.proven }}{% endraw %}
     steps:
       - name: Checkout
+        id: checkout
         uses: {{ github_actions["checkout"].repository }}@{{ github_actions["checkout"].version }}
         with:
           # The merge commit's parents name the pull request head.
@@ -92,6 +101,28 @@ jobs:
           persist-credentials: false
           ref: {% raw %}${{ github.sha }}{% endraw %}
 {{ ci_tree_proof("github.event_name == 'pull_request'", "CI") }}
+  # End SECTION: candidate job
+
+  # === SECTION: proof job (managed) ===
+  # A failed dependency must produce a failing check, never a skipped success.
+  proof:
+    name: proof
+    needs: [candidate, ci]
+    if: {% raw %}${{ always() && {% endraw %}{{ proof_event }}{% raw %} }}{% endraw %}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify the validated commit
+        env:
+          VALIDATED_SHA: >-
+            {% raw %}${{ needs.candidate.result == 'success' &&
+                (inputs.expected_sha == '' || inputs.expected_sha == github.sha) &&
+                (needs.ci.result == 'success' ||
+                 (github.event_name == 'pull_request' && needs.ci.result == 'skipped' &&
+                  needs.candidate.outputs.proven == 'true')) &&
+                needs.candidate.outputs.commit || '' }}{% endraw %}
+        run: test "$VALIDATED_SHA" = "$GITHUB_SHA"
   # End SECTION: proof job
 
   # === SECTION: ci job (managed) ===
@@ -110,10 +141,10 @@ jobs:
 {%- if packages_read %}
       packages: read
 {%- endif %}
-    needs: proof
-    # A skipped proof job (non-PR event or explicit candidate) still admits
+    needs: candidate
+    # A skipped candidate job (other event or explicit ref) still admits
     # the gates; only a proven tree skips them.
-    if: {% raw %}${{ !cancelled() && needs.proof.result != 'failure' && needs.proof.outputs.proven != 'true' && github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}{% endraw %}
+    if: {% raw %}${{ !cancelled() && needs.candidate.result != 'failure' && needs.candidate.outputs.proven != 'true' && github.event_name != 'issue_comment' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}{% endraw %}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -140,6 +171,25 @@ jobs:
 {%- endif %}
 {%- include "_fragments/private_dependency_auth.j2" %}
 {%- include "_fragments/private_submodules_init.j2" %}
+      # Why: a pull request that changes only documentation skips the make
+      # steps while this required job still reports a result. Other events and
+      # explicit candidates run every gate. --no-renames keeps a file moved
+      # into the documentation visible as a code deletion.
+      - name: Detect code changes
+        id: changes
+        shell: bash
+        env:
+          BASE_SHA: {% raw %}${{ github.event_name == 'pull_request' && inputs.ref == '' && github.event.pull_request.base.sha || '' }}{% endraw %}
+        run: |
+          set -euo pipefail
+          code=true
+          if [ -n "${BASE_SHA}" ]; then
+            git cat-file -e "${BASE_SHA}^{commit}" ||
+              git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+            changed="$(git diff --name-only --no-renames "${BASE_SHA}" HEAD -- .{% for glob in docs_only_globs %} ':(exclude,glob){{ glob }}'{% endfor %})"
+            [ -n "${changed}" ] || code=false
+          fi
+          printf 'code=%s\n' "${code}" >> "${GITHUB_OUTPUT}"
       # Why: GitHub runners expose umask 002, so git checkout materializes
       # group-writable modes (0664) for tracked files. Canonical Mise
       # artifacts demand exact modes (0o644) and the conform gate fails loud
@@ -192,6 +242,7 @@ jobs:
       # CI approval, one visible step per ci workflow row ({{ make.approval_verbs | join(" -> ") }}).
       - name: {{ step.make_command }} (blocking)
         id: {{ approval_id }}
+        if: steps.changes.outputs.code == 'true'
         # Fail fast (operator order 2026-12-13): the first red approval verb
         # ends the run, so no later verb spends runner time after a failure.
         run: {{ step.make_command }}
