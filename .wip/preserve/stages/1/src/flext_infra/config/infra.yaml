@@ -1,0 +1,174 @@
+Infra:
+  name: flext-infra
+  # Seeded into a new project's pyproject by `codegen new`; every later change
+  # goes through `make release` (the protocol is the only version writer).
+  initial_project_version: "0.1.0"
+  # Generic release protocol defaults. Repository-owned eligibility belongs
+  # in the consumer's own Infra declaration.
+  release:
+    # GitHub Releases only; consumers opt into index publication explicitly.
+    publish_index: false
+    publishable_prefixes: []
+    # A consumer workspace that also publishes distributions outside this
+    # prefix declares the extra prefix in its own config/infra.yaml, or in
+    # the gitignored config/infra.local.yaml when it is operator-private
+    # (merged after the tracked layer).
+    # Hash-pinned build backend for the isolated release build
+    # (`uv build --build-constraints … --require-hashes`), rendered at build
+    # time by the release policy phase.
+    build_constraints:
+      - name: hatchling
+        version: 1.32.4
+        hashes:
+          - 08ecf7548fb48205e7f213d70c71e67b8271b7242093dc3f1da578b42c734a2c
+          - c4468f73144c054d2aab4ef0f0378c43b9878bf07f8ffd6b79690e970d375f07
+      - name: packaging
+        version: "26.4"
+        hashes:
+          - 81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+          - c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
+      - name: pathspec
+        version: 1.1.1
+        hashes:
+          - 17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a
+          - a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+      - name: pluggy
+        version: 1.6.0
+        hashes:
+          - 7dcc130b76258d33b90f61b658791dede3486c3e6bfb003ee5c9bfb396dd22f3
+          - e920276dd6813095e9377c0bc5566d94c932c33b27a3e3945d8389c374dd4746
+      # Under `--require-hashes` every resolved build dependency of the
+      # backend is listed here or the isolated build fails to resolve.
+      - name: tomlkit
+        version: "0.15.3"
+        hashes:
+          - a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1
+          - b3c3020ec1a4bd469d12e31fb4da938e7f6ba758cdbec3fd9047db63120eaf81
+      - name: trove-classifiers
+        version: 2026.9.21.13
+        hashes:
+          - 0a9ebc8d4e2f3e8a22848c5258033035bec17a3012ac3fea16dbaa764489eb71
+          - 8b1ff4f9c191b1040b71c37f1e445ab99732911e3cd91de52838453a854d7a17
+  # Operator order 2026-12-10: every agent-run command fits 2 vCPU and 8 GiB,
+  # nothing runs with parallelism above 4, and the host load is measured
+  # before heavy work. Every worker pool derives its width from this block;
+  # a width declared elsewhere (codegen.yaml, tooling.yaml) is only a request.
+  execution_budget:
+    cpu_count: 2
+    nice_floor: 10
+    memory_gib: 8
+    max_parallel: 4
+    # While the 1-minute load average per host CPU is above this ceiling the
+    # host is hot: no heavy gate is admitted, even with no holder, until the
+    # load falls.
+    load_per_cpu_ceiling: 2.0
+    # File whose first field is the 1-minute load average (kernel default).
+    load_source: /proc/loadavg
+  # Heavy gates (check, tests, tests-full, mod and ai-hub's
+  # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+  # admission classes, each with its own capacity and FIFO (amendment
+  # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
+  # and interactive (`interactive.capacity`, only the commit hook's
+  # commit-stage check and its incremental tests, marked by the generated hook
+  # through make.admission.hook_admission). A batch run never takes an
+  # interactive slot and a commit-hook run never waits behind a batch holder.
+  # Host budget arithmetic, validated at load (require_admitted_runs_inside_
+  # budget): (capacity 1 + interactive.capacity 1) admitted runs x
+  # make.admission.max_processes 1 CPU per run = 2 <= execution_budget
+  # max_parallel 4; capacity is never raised to buy latency.
+  # when the host-budget owner publishes high or critical pressure or the host
+  # load per CPU is above the execution-budget ceiling the host is hot and no
+  # waiter is admitted, even with no holder (an expired or missing snapshot
+  # never makes it hot: one WARNING per snapshot). A dead holder frees its slot at once; a live
+  # holder is never reclaimed while its heartbeat is younger than its run
+  # budget, because its liveness lock proves the slot is still owned. A
+  # holder whose heartbeat is older than its run budget is hung: the first
+  # waiter sends SIGALRM (the signal its deadline arms) to the owner alone;
+  # once the termination reserve has passed, one SIGKILL goes to the holder and
+  # to its process group when it leads its own group, else to its
+  # descendants. Every signal goes through a pidfd pinned after the recorded
+  # start time matched, so a reused pid is never signalled.
+  gate_admission:
+    capacity: 1
+    interactive:
+      capacity: 1
+    heartbeat_seconds: 10
+    poll_seconds: 2
+    # Each route arms its budget only after it is admitted. Generation keeps a
+    # 30 s reserve so its profile checkpoint survives a budget kill; check
+    # derives its budget from the gates it runs, tests from tools.pytest. The
+    # 32-member workspace generation plans every repository in one run; the
+    # budget must exceed that work or every run ends in timeout(1) exit 124.
+    generation:
+      budget_seconds: 1800
+      grace_seconds: 30
+    # The convergence (gen, fix, fmt) of a local check runs inside its ticket.
+    # No fix or fmt cost is declared: they ran unbudgeted before admission, so
+    # the term equals the generation budget that covers gen.
+    converge:
+      budget_seconds: 1800
+      grace_seconds: 30
+    modification:
+      # The mod census scans the complete catalog over every first-class root;
+      # a full 686-rule scan costs roughly 200 s before fixes begin, so the
+      # budget must exceed the census or every run ends in timeout(1) exit 124.
+      budget_seconds: 900
+      grace_seconds: 10
+    # A full-weight run that succeeded in a checkout is refused before it
+    # queues while its window is open (exit 75, naming the lighter form).
+    # Failures never count; CI runners and the pre-push hook are not limited.
+    repeat:
+      check:
+        window_seconds: 1800
+        lighter: CHECK_PHASE=primary make check
+      tests_full:
+        window_seconds: 3600
+        lighter: make tests (incremental Testmon selection)
+      mod_full:
+        window_seconds: 7200
+        lighter: make mod RULES=<rule ids>
+      mod_selection:
+        window_seconds: 300
+        lighter: make mod with a different RULES selection
+  # Mod evidence references exact native scan bytes kept in
+  # .reports/refactor/native/<sha256>. After each evidence publication, an
+  # artifact that no published evidence references and that is older than
+  # this retention is removed: no live route outlasts it, so no in-flight
+  # scan loses bytes it has not published yet.
+  mod_evidence:
+    native_artifact_retention_seconds: 86400
+  source_scan:
+    # tests/ and examples/ are first-class code under the same gates as src/;
+    # leaving them out of the scan blinds every analyzer to half the
+    # repository.
+    roots:
+      - src
+      - scripts
+      - tests
+      - examples
+  rope:
+    preferred_import_style: from-global
+    # NOTE (flext-jnm1.1 / flext-jnm1.4): ignored_resources was removed; the names
+    # now derive from the codegen artifact SSOT (config/codegen.yaml artifacts
+    # with source_scan_ignore=true) via CodegenConfigSpec.source_scan_ignored.
+  # CSV-driven rename campaigns applied by the mod verb's rename phase
+  # through the apply-renames engine. A campaign is declared by the
+  # repository that owns the renamed definition, in ITS OWN
+  # config/infra.yaml; this packaged layer declares none. Each entry: csv
+  # (path to an old,new list, relative to the declaring repository's
+  # config/ directory: services/mod.py resolves `<root>/config/<csv>`) and
+  # optional roots (repository-root-relative scan directories; empty
+  # selects the whole repository root). `bindings` expand the scan to every
+  # native consumer of the bound owners, so one declaration in the definer
+  # reaches all consumers. A campaign is declared only once every `new` name
+  # already exists in the released definer.
+  refactor_csv_campaigns:
+    owners:
+      - id: callback:import-normalization
+        kind: callback
+        callback: import-normalization
+      - id: callback:facade-components
+        kind: callback
+        callback: facade-components
+    rewire_directory: config/rewires
+    campaigns: []

@@ -1,0 +1,700 @@
+# AUTO-GENERATED FILE - Source bootstrap legacy protocol holder.
+"""Base protocols for flext-infra project.
+
+Copyright (c) 2025 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
+from types import FunctionType
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from flext_cli import FlextCliProtocols
+
+from flext_infra import t
+
+if TYPE_CHECKING:
+    from flext_cli import p
+
+    from flext_infra._protocols import (
+        FlextInfraProtocolsCensus,
+        FlextInfraProtocolsDeps,
+        FlextInfraProtocolsDocs,
+        FlextInfraProtocolsDocsGeneration,
+        FlextInfraProtocolsGates,
+        FlextInfraProtocolsRefactor,
+        FlextInfraProtocolsWorkspace,
+    )
+    from flext_infra._protocols._codegen import (
+        FlextInfraProtocolsCodegenPipeline,
+        FlextInfraProtocolsCodegenTransaction,
+    )
+    from flext_infra._protocols._config import FlextInfraProtocolsConfigArtifact
+
+if TYPE_CHECKING:
+    from flext_infra import c
+    from flext_infra._protocols import (
+        FlextInfraProtocolsCheck,
+        FlextInfraProtocolsRope,
+        FlextInfraProtocolsWorkspaceSnapshot,
+    )
+
+
+class FlextInfraProtocolsBase:
+    """Base protocols for flext-infra project."""
+
+    @runtime_checkable
+    class CommandPayloadContext(Protocol):
+        """Normalized command values consumed by the shared payload builder."""
+
+        @property
+        def repository_root(self) -> Path: ...
+
+        @property
+        def apply_changes(self) -> bool: ...
+
+        @property
+        def check_only(self) -> bool: ...
+
+        @property
+        def dry_run(self) -> bool: ...
+
+        @property
+        def output_format(self) -> str: ...
+
+        @property
+        def project_filter(self) -> str | None: ...
+
+        @property
+        def report_path(self) -> Path | None: ...
+
+        @property
+        def output_dir(self) -> Path | None: ...
+
+    @runtime_checkable
+    class ValidationReportOutcome(Protocol):
+        """Validation facts consumed by the command execution boundary."""
+
+        @property
+        def passed(self) -> bool: ...
+
+        @property
+        def summary(self) -> str: ...
+
+    @runtime_checkable
+    class CodegenFilePublisher(Protocol):
+        """Normalize and publish the same guarded generation plans.
+
+        The composition root supplies the existing publication owner by
+        reference; consumers never assemble the aggregate utility facade.
+        """
+
+        def normalized_codegen_changes(
+            self,
+            plans: Sequence[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan],
+        ) -> p.Result[tuple[p.Cli.FileChange, ...]]: ...
+
+        def publish_codegen_plans(
+            self,
+            root: Path,
+            plans: Sequence[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan],
+        ) -> p.Result[tuple[Path, ...]]: ...
+
+        def publish_normalized_codegen_plans(
+            self,
+            root: Path,
+            plans: Sequence[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan],
+            changes: Sequence[p.Cli.FileChange],
+        ) -> p.Result[tuple[Path, ...]]: ...
+
+    @runtime_checkable
+    class CodegenExecutionContext(Protocol):
+        """Actual caller runtime and its explicitly bound conform capabilities."""
+
+        @property
+        def settings(self) -> p.Settings: ...
+
+        @property
+        def context(self) -> p.Context: ...
+
+        def codegen_conform_collaborators(
+            self,
+        ) -> FlextInfraProtocolsCodegenPipeline.CodegenConformPorts: ...
+
+    @runtime_checkable
+    class CodegenService(
+        CodegenExecutionContext, FlextCliProtocols.Service[t.JsonDict], Protocol
+    ):
+        """Public codegen operations bound to the caller's execution context."""
+
+        def codegen_generate(
+            self,
+            request: FlextInfraProtocolsConfigArtifact.CodegenGenerateRequest,
+        ) -> p.Result[FlextInfraProtocolsCodegenPipeline.CodegenResult]: ...
+
+        def codegen_conform(
+            self,
+            request: FlextInfraProtocolsConfigArtifact.CodegenConformRequest,
+        ) -> p.Result[FlextInfraProtocolsCodegenPipeline.CodegenResult]: ...
+
+        def mod(
+            self,
+            request: FlextInfraProtocolsRefactor.ModCommand,
+            progress: FlextInfraProtocolsBase.ModProgress,
+        ) -> p.Result[t.Cli.ResultValue]: ...
+
+    @runtime_checkable
+    class FunctionDescriptor(Protocol):
+        """Native descriptor capability used to authenticate its defining function."""
+
+        __func__: FunctionType
+
+    @runtime_checkable
+    class SourceInitializerPlanner(Protocol):
+        """Plan exports for a facade, an initializer/package, or the whole candidate."""
+
+        def __call__(
+            self,
+            root: Path,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ],
+            snapshot: FlextInfraProtocolsWorkspaceSnapshot.WorkspaceSnapshot,
+            selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+        ) -> p.Result[
+            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]: ...
+
+    @runtime_checkable
+    class SourceComponentPlanner(Protocol):
+        """Close a facade or package cohort; no selection means every family."""
+
+        def __call__(
+            self,
+            workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ],
+            selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
+        ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome: ...
+
+    @runtime_checkable
+    class SourceImportNormalizer(Protocol):
+        """Normalize source imports through the caller's explicit service binding."""
+
+        def __call__(
+            self,
+            *,
+            project_root: Path,
+            file_path: Path,
+            source: str,
+            import_graph: Mapping[str, frozenset[str]],
+            sources: Mapping[Path, str],
+        ) -> p.Result[str]:
+            """Return the canonical source, the unchanged source, or the failure."""
+            ...
+
+    @runtime_checkable
+    class SourcePreview(Protocol):
+        """Consumer-owned capability for validating authenticated source views."""
+
+        def preview_sources[T](
+            self,
+            workspace: Path,
+            updates: Mapping[Path, str | None],
+            validator: Callable[[Path, Mapping[Path, Path]], T],
+            *,
+            options: (FlextInfraProtocolsCodegenTransaction.StageSourceOptions)
+            | None = None,
+            storage_root: Path | None = None,
+        ) -> p.Result[T]:
+            """Validate staged updates and retirements while preserving live sources."""
+            ...
+
+    @runtime_checkable
+    class PytestStopController(Protocol):
+        """Native distributed controller's mutable stop request."""
+
+        shouldstop: bool | str
+
+    @runtime_checkable
+    class RenameCampaignRunner(Protocol):
+        """Apply or inspect one validated CSV rename campaign."""
+
+        def run(
+            self,
+            params: FlextInfraProtocolsRefactor.ApplyRenamesInput,
+        ) -> p.Result[FlextInfraProtocolsRefactor.ApplyRenamesReport]: ...
+
+    @runtime_checkable
+    class SemanticRenameCandidateProvider(Protocol):
+        """Select meaningful names from actual declarations, never token counts."""
+
+        def rename_decision(
+            self,
+            declaration: FlextInfraProtocolsCensus.Object,
+        ) -> FlextInfraProtocolsRefactor.SemanticRenameDecision | None: ...
+
+    @runtime_checkable
+    class NativeSemanticRenamePlanner(Protocol):
+        """Native rename capabilities supplied by the application composition root."""
+
+        def inventoried_declaration(
+            self,
+            workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+            qualified_name: str,
+        ) -> FlextInfraProtocolsCensus.Object: ...
+
+        def plan_native_candidates(
+            self,
+            projects: Sequence[FlextInfraProtocolsWorkspaceSnapshot.RopeProject],
+            sources: Mapping[Path, str],
+            decisions: Sequence[FlextInfraProtocolsRefactor.SemanticRenameDecision],
+        ) -> tuple[Mapping[Path, str | None], tuple[tuple[Path, Path], ...]]: ...
+
+    @runtime_checkable
+    class ModProgress(Protocol):
+        """Report long-running mod phases to the calling transport."""
+
+        def emit(self, message: str) -> None: ...
+
+        def emit_pending(self, path: Path) -> None: ...
+
+        def emit_rename(
+            self, report: (FlextInfraProtocolsRefactor.ApplyRenamesReport)
+        ) -> None: ...
+
+    @runtime_checkable
+    class ModExecutionContext(Protocol):
+        """Capabilities supplied by the public API's MRO composition."""
+
+        def rope_workspace(
+            self,
+            repository_root: Path | None = None,
+            rope_repository_root: Path | None = None,
+        ) -> FlextInfraProtocolsRope.RopeWorkspaceDsl: ...
+
+        @staticmethod
+        def source_preview(
+            repository_root: Path,
+        ) -> FlextInfraProtocolsBase.SourcePreview: ...
+
+    @runtime_checkable
+    class ModLoopPlanner(Protocol):
+        """Plan repairs for the batch publisher against a shared Rope snapshot."""
+
+        name: str
+
+        def plan(
+            self,
+            root: Path,
+            rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+            *,
+            sources: Mapping[Path, str],
+        ) -> p.Result[
+            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]: ...
+
+    @runtime_checkable
+    class ModLoopPhase(ModLoopPlanner, Protocol):
+        """Publish standalone repairs before the loop refreshes its scan state."""
+
+        def apply(
+            self,
+            root: Path,
+            rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+        ) -> p.Result[bool]: ...
+
+    @runtime_checkable
+    class CandidateBootstrapPlanner(Protocol):
+        """Conform plan boundary consumed by the candidate campaign."""
+
+        def surface_contract(
+            self,
+            surface: c.Infra.CodegenConformSurface,
+            *,
+            codegen: FlextInfraProtocolsConfigArtifact.CodegenConfigSpec,
+        ) -> FlextInfraProtocolsConfigArtifact.CodegenConformSurfaceContract:
+            """Resolve the declared output set for a recovery surface."""
+            ...
+
+        def plan_repositories(
+            self,
+            request: FlextInfraProtocolsConfigArtifact.CodegenGenerateRequest,
+            inputs: FlextInfraProtocolsConfigArtifact.CodegenInputs,
+        ) -> p.Result[FlextInfraProtocolsCodegenPipeline.CodegenPlan]:
+            """Plan one declared target from its captured inputs without publishing."""
+            ...
+
+    @runtime_checkable
+    class DocsArtifactPlanner(Protocol):
+        """Docs render planned as file changes for the shared publisher."""
+
+        def prepare_bundle(
+            self,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ] = (),
+            source_project: (
+                FlextInfraProtocolsWorkspaceSnapshot.RopeProject | None
+            ) = None,
+        ) -> p.Result[FlextInfraProtocolsDocsGeneration.DocsGenerationBundle]:
+            """Freeze one configured inventory and its consumed inputs."""
+            ...
+
+        def plan_files(
+            self,
+            bundle: FlextInfraProtocolsDocsGeneration.DocsGenerationBundle,
+        ) -> p.Result[
+            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]:
+            """Plan the rendered documentation as file changes."""
+            ...
+
+    @runtime_checkable
+    class DocsArtifactPlannerFactory(Protocol):
+        """Build the docs planner for one conform scope."""
+
+        def __call__(
+            self,
+            *,
+            repository_root: Path,
+            projects: Sequence[str],
+            include_root: bool,
+        ) -> FlextInfraProtocolsBase.DocsArtifactPlanner:
+            """Bind the planner to the repositories conform publishes."""
+            ...
+
+    @runtime_checkable
+    class MarkdownFormatGate(Protocol):
+        """Markdown formatting gate the docs formatter delegates to."""
+
+        def check(
+            self,
+            project_dir: Path,
+            ctx: FlextInfraProtocolsGates.GateContext,
+        ) -> FlextInfraProtocolsCheck.GateExecution:
+            """Report pending formatting without writing."""
+            ...
+
+        def fix(
+            self,
+            project_dir: Path,
+            ctx: FlextInfraProtocolsGates.GateContext,
+        ) -> FlextInfraProtocolsCheck.GateExecution:
+            """Apply formatting."""
+            ...
+
+    @runtime_checkable
+    class MarkdownFormatGateFactory(Protocol):
+        """Build the markdown format gate for one docs scope."""
+
+        def __call__(
+            self,
+            repository_root: Path,
+        ) -> FlextInfraProtocolsBase.MarkdownFormatGate:
+            """Bind the gate to the scope root."""
+            ...
+
+    # These declaration-only
+    # contracts preserve config-model field types across the public p/u facades.
+
+    @runtime_checkable
+    class ModRuleOwnerRunner(Protocol):
+        """Pure semantic/callback owner planned by a focused mod route."""
+
+        name: str
+
+        def plan(
+            self,
+            root: Path,
+            rope_workspace: FlextInfraProtocolsRope.RopeWorkspaceDsl,
+            *,
+            sources: Mapping[Path, str],
+        ) -> p.Result[
+            tuple[FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...]
+        ]: ...
+
+    @runtime_checkable
+    class WorkspaceEnvironmentContracts(Protocol):
+        """Structural contract the direnv gate consumes for static lint.
+
+        Declared here so the gate depends on the typed boundary rather than on
+        the concrete workspace class; one implementor owns the behavior today.
+        """
+
+        @classmethod
+        def envrc_contract_violations(
+            cls,
+            content: str,
+            *,
+            root: Path,
+            resolve_home: bool = True,
+        ) -> tuple[FlextInfraProtocolsWorkspace.EnvironmentContractViolation, ...]:
+            """Return one typed violation per direnv contract issue."""
+            ...
+
+        @classmethod
+        def envrc_local_contract_violations(
+            cls,
+            content: str,
+        ) -> tuple[FlextInfraProtocolsWorkspace.EnvironmentContractViolation, ...]:
+            """Return one typed violation per activation residue in overrides."""
+            ...
+
+    @runtime_checkable
+    class Validator(Protocol):
+        """Contract for validation services."""
+
+        def validate(self, argv: Sequence[str] | None = None) -> p.Result[int]:
+            """Execute validation and return result."""
+            ...
+
+    @runtime_checkable
+    class Checker(Protocol):
+        """Contract for project and workspace quality checking services."""
+
+        def run(
+            self,
+            project: str,
+            gates: Sequence[str],
+        ) -> p.Result[Sequence[FlextInfraProtocolsCheck.ProjectResult]]:
+            """Run quality gates for one project."""
+            ...
+
+    @runtime_checkable
+    class Generator(Protocol):
+        """Contract for artifact and documentation generation services."""
+
+        def generate(
+            self,
+            request: FlextInfraProtocolsDocs.DocsGenerateRequest,
+        ) -> p.Result[Sequence[FlextInfraProtocolsDocs.DocsPhaseReport]]:
+            """Generate project-scoped artifacts for the workspace."""
+            ...
+
+    @runtime_checkable
+    class Discovery(Protocol):
+        """Contract for project discovery services."""
+
+        def discover_projects(
+            self,
+            repository_root: Path,
+        ) -> p.Result[Sequence[FlextInfraProtocolsWorkspace.ProjectInfo]]:
+            """Discover projects in a workspace root."""
+            ...
+
+    @runtime_checkable
+    class DepsService(Protocol):
+        """Service for dependency detection across projects."""
+
+        def discover_project_paths(
+            self,
+            repository_root: Path,
+            *,
+            projects_filter: Sequence[str] | None = None,
+        ) -> p.Result[Sequence[Path]]:
+            """Discover project paths in workspace root."""
+            ...
+
+        def run_deptry(
+            self,
+            project_path: Path,
+            venv_bin: Path,
+        ) -> p.Result[tuple[Sequence[t.JsonMapping], int]]:
+            """Run deptry on a project and return issues."""
+            ...
+
+        def build_project_report(
+            self,
+            project_name: str,
+            deptry_issues: Sequence[t.JsonMapping],
+        ) -> FlextInfraProtocolsDeps.ProjectDependencyReport:
+            """Build project report from deptry issues."""
+            ...
+
+        def run_pip_check(
+            self,
+            repository_root: Path,
+            venv_bin: Path,
+        ) -> p.Result[tuple[Sequence[str], int]]:
+            """Run pip check on workspace and return results."""
+            ...
+
+    @runtime_checkable
+    class DetectorRuntime(Protocol):
+        """Protocol for the detector command the runtime reports through."""
+
+        @property
+        def log(self) -> p.Logger: ...
+
+    @runtime_checkable
+    class XmlElementLike(Protocol):
+        """Typed read-only subset of the safe XML element API from defusedxml.
+
+        ``attrib`` is a read-only property so concrete elements (whose real
+        ``attrib`` is a mutable ``dict``) satisfy the protocol covariantly —
+        consumers only read it.
+        """
+
+        @property
+        def attrib(self) -> Mapping[str, str]: ...
+
+        text: str | None
+
+        def find(self, path: str) -> FlextInfraProtocolsBase.XmlElementLike | None:
+            """Find first matching child element."""
+            ...
+
+        def iter(
+            self,
+            tag: str | None = None,
+        ) -> Iterator[FlextInfraProtocolsBase.XmlElementLike]:
+            """Iterate over matching elements."""
+            ...
+
+    @runtime_checkable
+    class FrozenArbitrary(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+    @runtime_checkable
+    class ProcessExit(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def exit_code(self) -> int:
+            """Exact subprocess return code without remapping."""
+            ...
+
+        @property
+        def classification(self) -> t.NonEmptyStr:
+            """Failure, timeout, or terminating signal."""
+            ...
+
+    @runtime_checkable
+    class SummaryStats(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def verb(self) -> str:
+            """Verb label for the summary block."""
+            ...
+
+        @property
+        def total(self) -> int:
+            """Total processed items."""
+            ...
+
+        @property
+        def success(self) -> int:
+            """Successful items."""
+            ...
+
+        @property
+        def failed(self) -> int:
+            """Failed items."""
+            ...
+
+        @property
+        def skipped(self) -> int:
+            """Skipped items."""
+            ...
+
+        @property
+        def elapsed(self) -> float:
+            """Elapsed time in seconds."""
+            ...
+
+    @runtime_checkable
+    class ProtectedSourceWriteRequest(FrozenArbitrary, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def workspace(self) -> Path:
+            """Repository root used for lint and pytest checks."""
+            ...
+
+        @property
+        def updated_source(self) -> str:
+            """Replacement source content to write."""
+            ...
+
+        @property
+        def gates(self) -> Sequence[str] | None:
+            """Optional lint gate selection for validation."""
+            ...
+
+    @runtime_checkable
+    class LintGateResult(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def tool_name(self) -> t.NonEmptyStr:
+            """Canonical lint tool name."""
+            ...
+
+        @property
+        def errors(self) -> Sequence[str]:
+            """Diagnostic lines reported by the lint tool."""
+            ...
+
+        @property
+        def output(self) -> p.Cli.CommandOutput | None:
+            """Original native streams, duration and process outcome."""
+            ...
+
+        @property
+        def execution_error(self) -> t.NonEmptyStr | None:
+            """Execution or report failure, independent of findings."""
+            ...
+
+    @runtime_checkable
+    class CommandContext(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        repository_root: Path
+        apply_changes: bool
+        check_only: bool
+        dry_run: bool
+        output_format: str
+        project_filter: str | None
+        report_path: Path | None
+        output_dir: Path | None
+
+        @property
+        def root(self) -> Path:
+            """Canonical normalized repository root."""
+            ...
+
+        @property
+        def effective_dry_run(self) -> bool:
+            """Derive the write-mode decision from this request's flags."""
+            ...
+
+    @runtime_checkable
+    class ProtectedSourceWritesRequest(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        workspace: Path
+        expected_sources: Mapping[Path, str | None]
+        gates: Sequence[str] | None
+        post_write: Callable[[], None] | None
+        skip_pytest: bool
+
+    @runtime_checkable
+    class ProtectedFileEditRequest(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        workspace: Path
+        before_source: str
+        edit_fn: Callable[[], None]
+        gates: Sequence[str] | None
+
+
+__all__: list[str] = ["FlextInfraProtocolsBase"]

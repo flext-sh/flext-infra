@@ -1,0 +1,53 @@
+"""Exactly one generator owns every generated Makefile, including the root.
+
+The conform engine (``base/Makefile.j2``) is the SINGLE owner of the generated
+Makefile for every profile. The workspace profile is served by the same
+template with the same local verb bodies, so there is no second, divergent
+generator.
+
+Copyright (c) 2025 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from importlib.resources import files
+from pathlib import Path
+
+from tests import c, config, tm
+
+
+class TestsFlextInfraRootMakefileSingleOwner:
+    """Tests for ``FlextInfraRootMakefileSingleOwner``."""
+
+    @staticmethod
+    def test_single_makefile_entry_owns_every_profile() -> None:
+        """One render entry owns the Makefile for both effective profiles."""
+        entries = tuple(
+            entry
+            for entry in config.Infra.codegen.templates.entries
+            if entry.destination == c.Infra.MAKEFILE_FILENAME
+        )
+
+        tm.that(entries, len=1)
+        tm.that(entries[0].profiles, has=c.Infra.MakeProfile.WORKSPACE)
+        tm.that(entries[0].profiles, has=c.Infra.MakeProfile.STANDALONE)
+
+    @staticmethod
+    def test_no_divergent_workspace_makefile_template_remains() -> None:
+        """The retired dedicated workspace Makefile template no longer exists."""
+        templates_root = Path(str(files("flext_infra"))) / "templates"
+        dedicated = templates_root / "workspace_makefile.mk.j2"
+
+        tm.fail(dedicated.exists())
+
+    @staticmethod
+    def test_generic_template_carries_the_single_custom_include() -> None:
+        """The sole template injects the one custom-include directive from SSOT."""
+        templates_root = Path(str(files("flext_infra"))) / "templates"
+        generic = (templates_root / "project" / "base" / "Makefile.j2").read_text(
+            encoding="utf-8",
+        )
+
+        tm.that(generic, has="{{ makefile_custom_include")
+        tm.that(generic, lacks="workspace_custom.mk")

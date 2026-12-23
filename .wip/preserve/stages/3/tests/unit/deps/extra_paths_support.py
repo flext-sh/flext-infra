@@ -1,0 +1,101 @@
+"""Shared test helpers for extra-path manager contracts.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from tests import FlextInfraExtraPathsManager, c, config
+
+_TEST_REPOSITORY_ROOT = Path(__file__).resolve().parent
+
+
+class TestsFlextInfraExtraPathsSupport:
+    """Factory helpers for validated extra-path manager instances."""
+
+    @staticmethod
+    def expected_pyrefly_paths(
+        project_dir: Path, generated_roots: Sequence[str] = ()
+    ) -> Sequence[str]:
+        """Derive expected import identities from the configured path contract.
+
+        Returns:
+            Configured local roots in source-first, project-last order.
+
+        """
+        rules = config.Infra.tooling.tools.pyrefly.path_rules
+        available = {
+            root
+            for root in (rules.source_dir, *rules.project_shared_search_paths)
+            if (project_dir / root).is_dir() or root in generated_roots
+        }
+        return (
+            *((rules.source_dir,) if rules.source_dir in available else ()),
+            *sorted(available - {rules.source_dir, rules.project_root}),
+            *(
+                (rules.project_root,)
+                if (project_dir / rules.project_root).is_dir()
+                else ()
+            ),
+        )
+
+    @staticmethod
+    def manager(repository_root: Path | None = None) -> FlextInfraExtraPathsManager:
+        """Return a manager built through the Pydantic validation path.
+
+        Returns:
+            A manager built through the Pydantic validation path.
+
+        """
+        return FlextInfraExtraPathsManager(
+            repository_root=repository_root or _TEST_REPOSITORY_ROOT,
+        )
+
+    @staticmethod
+    def project(root: Path, name: str, package: str, *, with_git: bool = True) -> Path:
+        """Materialize one importable project with a declared distribution name.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        project = root / name
+        (project / "src" / package).mkdir(parents=True)
+        (project / "src" / package / "__init__.py").write_text("", encoding="utf-8")
+        if with_git:
+            (project / c.GIT_DIR_NAME).mkdir()
+        (project / "Makefile").write_text("", encoding="utf-8")
+        (project / c.PYPROJECT_FILENAME).write_text(
+            f"[project]\nname = '{name}'\n",
+            encoding="utf-8",
+        )
+        return project
+
+    @classmethod
+    def workspace_with_dependency(
+        cls,
+        root: Path,
+        *,
+        uv_workspace: bool = True,
+    ) -> tuple[Path, Path]:
+        """Write one governed root and its ``flext-core`` dependency checkout.
+
+        Returns:
+            The resulting ``tuple[Path, Path]``.
+
+        """
+        (root / c.GIT_DIR_NAME).mkdir()
+        (root / "src").mkdir()
+        pyproject = "[project]\nname = 'flext'\ndependencies = ['flext-core']\n"
+        if uv_workspace:
+            pyproject += "[tool.uv.workspace]\nmembers = ['flext-core']\n"
+        (root / c.PYPROJECT_FILENAME).write_text(pyproject, encoding="utf-8")
+        dep_root = cls.project(root, "flext-core", "flext_core")
+        return root, dep_root
+
+
+__all__: list[str] = ["TestsFlextInfraExtraPathsSupport"]

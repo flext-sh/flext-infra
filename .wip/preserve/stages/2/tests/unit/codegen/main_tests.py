@@ -1,0 +1,398 @@
+"""Tests for the centralized codegen CLI group.
+
+Validates CLI argument parsing, command dispatch, and exit codes
+using real service instances with temporary workspaces.
+
+Copyright (c) 2025 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import sys
+from collections.abc import Sequence
+from difflib import unified_diff
+from pathlib import Path
+
+from typing_extensions import TypeForm
+
+from tests import (
+    FlextInfraCli,
+    FlextInfraCliRouteService,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    t,
+    tm,
+    u,
+)
+
+
+class TestsFlextInfraCodegenMain:
+    """Test suite for the centralized codegen CLI group."""
+
+    @staticmethod
+    def seed_pep621_identity(repo: Path) -> Path:
+        """Declare the fixture source package and PEP 621 identity for ``init``.
+
+        The bootstrap projection reads declarations only: ``config/workspace.yaml``
+        when present, otherwise the project name and its provider-matched
+        Repository URL. A checkout with neither has no identity to render.
+
+        Returns:
+            The resulting ``Path``.
+
+        """
+        repository = u.Tests.repository_ref(repo.name)
+        spec = u.Tests.project_spec(repository.distribution)
+        infra = u.Tests.repository_ref("flext-infra")
+        integration = config.Infra.codegen.branch_policy.integration_branch
+        _ = u.Tests.src_package(
+            repo,
+            tm.not_none(spec.package_name),
+            pyproject=(
+                f'[project]\nname = "{repository.distribution}"\nversion = "0.1.0"\n'
+                'requires-python = "'
+                f'{config.Infra.codegen.toolchain.python_required_version}"\n'
+                'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
+                f'license = "{spec.license}"\n'
+                f'dependencies = ["flext-core>=0.1.0", '
+                f'"flext-infra @ git+{infra.url}@{integration}"]\n\n'
+                f'[project.urls]\nRepository = "{repository.url}"\n'
+            ),
+        )
+        # Identity is not only PEP 621: a governed checkout also declares its own
+        # ledger, and conform refuses to render without it.
+        u.Tests.write_project_beads_config(repo, repository.distribution)
+        # A governed checkout resolves its owner from the declared provider origin;
+        # the default local-path origin is not a provider identity.
+        u.Tests.initialize_git_repo(repo, origin_url=repository.url)
+        return repo
+
+    @staticmethod
+    def _seed_public_conform_checkout(root: Path) -> None:
+        """Seed a minimal governed package tree plus the real config and Mise inputs.
+
+        Conform plans and publishes generated files; the fresh import of the
+        declared package is the check gate's proof, not conform's. One real
+        package module therefore suffices, and conform plans over the
+        fixture's size instead of a copy of the whole distribution.
+        """
+        project_root = Path(__file__).resolve().parents[3]
+        package_init = root / "src" / "flext_infra" / "__init__.py"
+        package_init.parent.mkdir(parents=True, exist_ok=True)
+        tm.ok(u.Cli.atomic_write_text_file(package_init, ""))
+        tests_init = root / "tests" / "__init__.py"
+        tests_init.parent.mkdir(parents=True, exist_ok=True)
+        tm.ok(u.Cli.atomic_write_text_file(tests_init, ""))
+        tm.ok(
+            u.Cli.files_copy_directory(
+                project_root / "config",
+                root / "config",
+                dirs_exist_ok=True,
+            ),
+        )
+        u.Tests.copy_tracked_mise_seeds(root)
+        tm.ok(
+            u.Cli.files_copy(
+                project_root / c.Infra.MISE_TOML_FILENAME,
+                root / c.Infra.MISE_TOML_FILENAME,
+            ),
+        )
+
+    @staticmethod
+    def _public_conform_command(root: Path) -> list[str]:
+        """Build the real CLI command whose final argument selects check or apply.
+
+        Returns:
+            The resulting ``list[str]``.
+
+        """
+        return [
+            sys.executable,
+            "-m",
+            "flext_infra",
+            "codegen",
+            "conform",
+            "--root",
+            str(root),
+            "--scope",
+            "self",
+            "--what",
+            "pyproject",
+            "--mode",
+        ]
+
+    class TestsHandleLazyInit:
+        """Tests for direct init command dispatch."""
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_check_mode(
+            real_git_repo: Path, capsys: t.Tests.CaptureFixture[str]
+        ) -> None:
+            """Init check reports managed drift without mutating the repository."""
+            repository = TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)
+            pyproject = repository / c.PYPROJECT_FILENAME
+            before = pyproject.read_bytes()
+            makefile = repository / c.Infra.MAKEFILE_FILENAME
+            result = FlextInfraCli.infra_main([
+                "codegen",
+                "init",
+                "--check-only",
+                "--repository-root",
+                str(repository),
+            ])
+            tm.that(result, ne=0)
+            output = capsys.readouterr()
+            tm.that(output.out + output.err, has="generated projections are stale")
+            tm.fail(makefile.exists())
+            tm.that(pyproject.read_bytes(), eq=before)
+
+    class TestsMainCommandDispatch:
+        """Tests for main() command routing."""
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_init_command(declared_codegen_repo: Path) -> None:
+            """main() with init command returns 0."""
+            result = FlextInfraCli.infra_main([
+                "codegen",
+                "init",
+                "--repository-root",
+                str(declared_codegen_repo),
+            ])
+            tm.that(result, eq=0)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_unknown_command() -> None:
+            """main() with unknown command returns non-zero exit code."""
+            result = FlextInfraCli.infra_main(["codegen", "unknown-command"])
+            tm.that(result, ne=0)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_no_command() -> None:
+            """main() with no command returns non-zero exit code."""
+            result = FlextInfraCli.infra_main(["codegen"])
+            tm.that(result, ne=0)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_init_rejects_nested_non_worktree_root(
+            real_git_repo: Path,
+        ) -> None:
+            """Initialization accepts only the exact Git worktree root."""
+            custom_root = real_git_repo / "custom"
+            custom_root.mkdir()
+            result = FlextInfraCli.infra_main([
+                "codegen",
+                "init",
+                "--repository-root",
+                str(TestsFlextInfraCodegenMain.seed_pep621_identity(custom_root)),
+            ])
+            tm.that(result, ne=0)
+
+    # Exemplar: every test here spawns a fresh interpreter to prove the real
+    # `python -m flext_infra` entry point. That import chain, not the assertion,
+    # dominates the runtime, so the class opts into the config-owned slow budget.
+    @FlextInfraTestRunner.nodes.mark.slow
+    class TestsMainEntryPoint:
+        """Tests for the centralized process entrypoint."""
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_entry_point_returns_int(real_git_repo: Path) -> None:
+            """main() returns an integer exit code."""
+            result = FlextInfraCli.infra_main([
+                "codegen",
+                "init",
+                "--repository-root",
+                str(TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)),
+            ])
+            tm.that(type(result).__name__, eq="int")
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_entry_point_via_sys_exit() -> None:
+            """The root process entrypoint serves the route owner's declared help."""
+            route = next(
+                item
+                for item in FlextInfraCliRouteService.route_table_for(
+                    c.Infra.CLI_GROUP_CODEGEN,
+                )
+                if item.name == "init"
+            )
+            result = u.Cli.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "flext_infra",
+                    c.Infra.CLI_GROUP_CODEGEN,
+                    route.name,
+                    "--help",
+                ],
+                m.Cli.RunRequest(check=False),
+            )
+            tm.ok(result)
+            tm.that(
+                u.Cli.process_succeeded(result.value.outcome),
+                eq=True,
+                msg=result.value.stderr or result.value.stdout,
+            )
+            tm.that(" ".join(result.value.stdout.split()), contains=route.help_text)
+
+        @staticmethod
+        def seed_managed_conflict(root: Path) -> Path:
+            """Seed a governed checkout whose pyproject drifts from its contract.
+
+            Returns:
+                The drifting ``pyproject.toml`` path.
+
+            """
+            TestsFlextInfraCodegenMain._seed_public_conform_checkout(root)
+            distribution = u.Tests.repository_ref(config.Infra.name).distribution
+            pyproject = root / c.PYPROJECT_FILENAME
+            pyproject.write_text(
+                f'[project]\nname = "{distribution}"\nversion = "0.12.0.dev0"\n'
+                f'description = "{distribution} governed fixture"\n'
+                'requires-python = "'
+                f'{config.Infra.codegen.toolchain.python_required_version}"\n'
+                'authors = [{name = "FLEXT Team", email = "team@flext.dev"}]\n'
+                f'license = "{u.Tests.project_spec(distribution).license}"\n'
+                'dependencies = ["flext-cli"]\n'
+                "\n"
+                "[tool.pytest.ini_options]\n"
+                "addopts = [\n"
+                '  "--timeout=10",\n'
+                "]\n",
+                encoding="utf-8",
+            )
+            return pyproject
+
+        # Each public conform run spawns the real CLI; one behaviour per test keeps
+        # every item inside the config-owned slow bound.
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_managed_conflict_check_leaves_live_bytes_unchanged(
+            infra_git_repo: Path,
+        ) -> None:
+            """Report a managed conflict without touching live bytes."""
+            pyproject = (
+                TestsFlextInfraCodegenMain.TestsMainEntryPoint.seed_managed_conflict(
+                    infra_git_repo,
+                )
+            )
+            before = pyproject.read_bytes()
+            command = TestsFlextInfraCodegenMain._public_conform_command(infra_git_repo)
+            checked = u.Cli.run(
+                [*command, "check"], m.Cli.RunRequest(check=False, cwd=infra_git_repo)
+            )
+            tm.ok(checked)
+            tm.that(checked.value.outcome.raw_return_code, eq=1)
+            tm.that(pyproject.read_bytes(), eq=before)
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_managed_conflict_is_published_atomically_to_a_fixed_point(
+            infra_git_repo: Path,
+        ) -> None:
+            """Publish the conformed bytes once, then hold still."""
+            root = infra_git_repo
+            pyproject = (
+                TestsFlextInfraCodegenMain.TestsMainEntryPoint.seed_managed_conflict(
+                    root,
+                )
+            )
+            command = TestsFlextInfraCodegenMain._public_conform_command(root)
+            applied = u.Cli.run(
+                [*command, "apply"], m.Cli.RunRequest(check=False, cwd=root)
+            )
+            tm.ok(applied)
+            tm.that(
+                u.Cli.process_succeeded(applied.value.outcome),
+                eq=True,
+                msg=applied.value.stderr or applied.value.stdout,
+            )
+            rendered = pyproject.read_text(encoding="utf-8")
+            tm.that(rendered, lacks="<<<<<<<")
+            ini_options = u.Tests.toml_table_at(
+                rendered,
+                "tool",
+                "pytest",
+                "ini_options",
+            )
+            tm.that(
+                ini_options["addopts"],
+                eq=list(
+                    dict.fromkeys((
+                        *u.Infra.native_tool_setting(
+                            config.Infra.tooling,
+                            "pytest.ini_options",
+                            "addopts",
+                            TypeForm(Sequence[str]),
+                        ),
+                        *(
+                            f"--ignore={root}"
+                            for root in (
+                                config.Infra.codegen.exclusions.scenario_data_roots
+                            )
+                        ),
+                    )),
+                ),
+            )
+
+            published = pyproject.read_bytes()
+            fixed_point = u.Cli.run(
+                [*command, "apply"], m.Cli.RunRequest(check=False, cwd=root)
+            )
+            tm.ok(fixed_point)
+            tm.that(
+                u.Cli.process_succeeded(fixed_point.value.outcome),
+                eq=True,
+                msg=fixed_point.value.stderr or fixed_point.value.stdout,
+            )
+            actual = pyproject.read_bytes()
+            tm.that(
+                actual,
+                eq=published,
+                msg="".join(
+                    unified_diff(
+                        published.decode(c.DEFAULT_ENCODING).splitlines(keepends=True),
+                        actual.decode(c.DEFAULT_ENCODING).splitlines(keepends=True),
+                    )
+                ),
+            )
+
+        @staticmethod
+        @FlextInfraTestRunner.nodes.mark.slow
+        def test_unknown_command_surfaces_root_cause_via_subprocess() -> None:
+            """Unknown codegen subcommands must print the actual CLI failure."""
+            # The child renders through the CLI console, which honours COLUMNS and
+            # would otherwise wrap the message at the developer's terminal width,
+            # splitting the asserted phrase. Pin the width so the assertion tests
+            # the message, not the terminal the suite happens to run in.
+            result = u.Cli.run(
+                [sys.executable, "-m", "flext_infra", "codegen", "unknown-command"],
+                m.Cli.RunRequest(check=False, env={"COLUMNS": "200"}),
+            )
+
+            tm.ok(result)
+            tm.that(result.value.outcome.raw_return_code, eq=2)
+            tm.that(
+                result.value.stdout + result.value.stderr,
+                contains="No such command 'unknown-command'",
+            )
+
+
+@FlextInfraTestRunner.nodes.fixture
+def declared_codegen_repo(real_git_repo: Path) -> Path:
+    """Prepare the source and identity before running the public init command.
+
+    Returns:
+        The fixture repository with its declared package.
+
+    """
+    return TestsFlextInfraCodegenMain.seed_pep621_identity(real_git_repo)

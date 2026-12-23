@@ -1,0 +1,208 @@
+"""Phase: mirror every config-owned tool table whose shape is pure policy data.
+
+pytest, codespell, hatch metadata, tomlsort, yamlfix,
+deptry namespaces, vulture, and coverage share one behavior: each table is a
+direct projection of ``config.Infra.tooling``. One declarative phase set owns
+them so no per-tool class re-implements the same apply contract.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from flext_infra import c, m, p, t, u
+
+
+class FlextInfraToolTablesPhase:
+    """Apply the config-owned policy tables to one normalized payload."""
+
+    def __init__(
+        self,
+        tool_config: p.Infra.ToolConfigDocument,
+        *,
+        codegen: p.Infra.CodegenConfigSpec,
+    ) -> None:
+        """Capture the canonical tooling document projected into each table."""
+        self._tool_config = tool_config
+        self._codegen = codegen
+
+    @staticmethod
+    def _native_phase(tool: str, payload: t.JsonDict) -> p.Infra.PhaseConfig:
+        """Replace a governed native table through the shared TOML primitive.
+
+        Returns:
+            A phase whose image is the complete elected declared table.
+
+        """
+        path = tool.split(".")
+        return m.Infra.DepsToml.PhaseConfig(
+            name=tool,
+            table_path=tuple(path[:-1]),
+            operations=(m.Infra.DepsToml.SetOp(key=path[-1], value=payload),),
+        )
+
+    def _pytest_phase(self) -> p.Infra.PhaseConfig:
+        """Project native pytest options and its shared operational vocabulary.
+
+        Returns:
+            The complete pytest table with derived runtime declarations.
+
+        """
+        policy = self._tool_config.tools.pytest
+        payload = u.Infra.native_tool_configuration(self._tool_config, c.Infra.PYTEST)
+        options = u.Cli.toml_mapping_ensure_table(payload, c.Infra.INI_OPTIONS)
+        options[c.Infra.FLEXT_SLOW_TIMEOUT_SECONDS] = str(policy.slow_timeout_seconds)
+        options[c.Infra.MARKERS] = list(policy.standard_markers)
+        # fixture_tree materializes scenario trees from the one declared root
+        # (ADR-028 point 6); the flext-tests plugin registers and reads the key.
+        (scenario_root,) = self._codegen.exclusions.scenario_data_roots
+        options[c.Infra.FLEXT_FIXTURE_TREES_ROOT] = scenario_root
+        # Additive collection exclusions retain pytest's native recursion
+        # defaults and any elected project-specific norecursedirs policy.
+        options["addopts"] = list(
+            dict.fromkeys((
+                *u.Infra.native_tool_strings(
+                    self._tool_config, "pytest.ini_options", "addopts"
+                ),
+                *(
+                    f"--ignore={root}"
+                    for root in self._codegen.exclusions.scenario_data_roots
+                ),
+            ))
+        )
+        # Test plugins read the Make CI context through these ini keys, so no
+        # test runtime imports flext-infra to learn it.
+        ci = self._codegen.make.ci
+        options[c.Infra.FLEXT_MAKE_CI_VARIABLE] = ci.variable
+        options[c.Infra.FLEXT_MAKE_CI_VALUE] = ci.value
+        return self._native_phase(c.Infra.PYTEST, payload)
+
+    def _vulture_phase(self, path: Path) -> p.Infra.PhaseConfig:
+        """Filter declared native roots through the workspace participation owner.
+
+        Returns:
+            The complete Vulture table with only participating roots.
+
+        """
+        payload = u.Infra.native_tool_configuration(self._tool_config, "vulture")
+        excluded = self.excluded_roots(path)
+        paths = u.Infra.native_tool_strings(
+            self._tool_config,
+            "vulture",
+            "paths",
+        )
+        payload["paths"] = [root for root in paths if root not in excluded]
+        return self._native_phase("vulture", payload)
+
+    def _deptry_phase(
+        self, path: Path, repository_namespace_packages: Sequence[str]
+    ) -> p.Infra.PhaseConfig:
+        """Add target-owned namespaces to the elected native options.
+
+        Returns:
+            The complete Deptry table with first-party classification.
+
+        """
+        payload = u.Infra.native_tool_configuration(self._tool_config, c.Infra.DEPTRY)
+        payload[c.Infra.KNOWN_FIRST_PARTY_UNDERSCORE] = list(
+            u.Infra.deptry_first_party_namespaces(
+                path=path,
+                repository_namespace_packages=repository_namespace_packages,
+            )
+        )
+        return self._native_phase(c.Infra.DEPTRY, payload)
+
+    @staticmethod
+    def excluded_roots(project_dir: Path) -> frozenset[str]:
+        """First segments of the workspace manifest's declared non-participants.
+
+        A workspace that retired a tree declares it once in its manifest
+        (``exclusions``, ``content_only`` or ``external_dependency_paths``);
+        every root-scoped projection (vulture paths, ruff src/namespace-
+        packages) filters on this declared set instead of
+        probing the disk, which oscillates between the deps pass and the
+        root-materializing gen pass. An invalid manifest fails loud.
+
+        Returns:
+            The resulting ``frozenset[str]``.
+
+        """
+        return frozenset(
+            Path(path).parts[0]
+            for path in (u.Infra.repository_nonparticipant_paths(project_dir.resolve()))
+        )
+
+    def _phases(
+        self,
+        *,
+        path: Path,
+        repository_namespace_packages: Sequence[str],
+    ) -> Sequence[p.Infra.PhaseConfig]:
+        """Compose declarative tables and the registered semantic owners.
+
+        Returns:
+            Native table replacements followed by topology and runtime policy.
+
+        Raises:
+            KeyError: If a declared tool is missing from the registry.
+
+        """
+        declared_tables = self._tool_config.settings
+        tables = tuple(
+            table
+            for table in sorted(declared_tables)
+            if table.partition(".")[0] not in self._tool_config.derived_tool_roots
+            and not any(
+                ".".join(table.split(".")[:length]) in declared_tables
+                for length in range(1, len(table.split(".")))
+            )
+        )
+        native_roots = {
+            root: u.Infra.native_tool_configuration(self._tool_config, root)
+            for root in sorted({table.partition(".")[0] for table in tables})
+        }
+        native_phases: list[p.Infra.PhaseConfig] = []
+        for table in tables:
+            path_parts = table.split(".")
+            image = native_roots[path_parts[0]]
+            for segment in path_parts[1:]:
+                nested = image.get(segment)
+                if not isinstance(nested, dict):
+                    msg = f"Declared native tool table is unavailable: {table}"
+                    raise KeyError(msg)
+                image = nested
+            native_phases.append(self._native_phase(table, image))
+        return (
+            *native_phases,
+            self._pytest_phase(),
+            self._vulture_phase(path),
+            self._deptry_phase(path, repository_namespace_packages),
+        )
+
+    def apply_payload(
+        self,
+        payload: t.MutableJsonMapping,
+        *,
+        path: Path,
+        repository_namespace_packages: Sequence[str] = (),
+    ) -> Sequence[str]:
+        """Apply every policy table to one normalized payload.
+
+        Returns:
+            The resulting ``Sequence[str]``.
+
+        """
+        return u.Infra.apply_toml_phases(
+            payload,
+            *self._phases(
+                path=path.parent,
+                repository_namespace_packages=repository_namespace_packages,
+            ),
+        )
+
+
+__all__: list[str] = ["FlextInfraToolTablesPhase"]

@@ -1,0 +1,370 @@
+"""Import-law engine: a consumer follows a name its initializer stops publishing.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from tests import (
+    FlextInfraCodemodLoopPhaseImportNormalization,
+    FlextInfraTestRunner,
+    c,
+    config,
+    tm,
+    u,
+)
+from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@FlextInfraTestRunner.nodes.mark.usefixtures("import_normalization_runtime")
+class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
+    TestsFlextInfraRefactorImportNormalizationSupport,
+):
+    """Planned initializers and consumer routes land in one mod candidate."""
+
+    @FlextInfraTestRunner.nodes.fixture
+    @classmethod
+    def foreign_reexport_checkout(cls, tmp_path: Path) -> tuple[Path, Path]:
+        """Prepare the consumer and its actual installed supplier.
+
+        Returns:
+            The project's root and the consumer module path.
+
+        """
+        project, package = cls._project(tmp_path)
+        u.Tests.provision_checkout(project)
+        families = u.Infra.facade_families()
+        cls._lazy_init(
+            package,
+            {
+                **{
+                    letter: f".{families[letter].module}"
+                    for letter in ("c", "t", "m", "u")
+                },
+                "FlextConstants": "flext_core",
+            },
+        )
+        consumer = package / "consumer.py"
+        consumer.write_text(
+            "from demo_pkg import FlextConstants\n\n\n"
+            "class DemoConsumer:\n"
+            "    BASE = FlextConstants\n\n\n"
+            "__all__: list[str] = ['DemoConsumer']\n",
+            encoding="utf-8",
+        )
+        return project, consumer
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_foreign_reexport_moves_to_its_declaring_distribution(
+        foreign_reexport_checkout: tuple[Path, Path],
+    ) -> None:
+        """A foreign class re-published by the root is imported from its owner."""
+        project, consumer = foreign_reexport_checkout
+        tm.that(
+            FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+                project, (consumer,)
+            ),
+            eq=True,
+        )
+
+        rewritten = consumer.read_text(encoding="utf-8")
+        tm.that(rewritten, has="from flext_core import FlextConstants")
+        tm.that(rewritten, lacks="from demo_pkg import FlextConstants")
+        tm.that(u.Tests.generated_init(consumer.parent), lacks="FlextConstants")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_test_tier_enters_only_the_root_facade(cls, tmp_path: Path) -> None:
+        """A test is another package: the root facade is its one way in."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoFacade": ".api"})
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        # A generated initializer also declares its names for static readers.
+        with (package / "tools" / "__init__.py").open("a", encoding="utf-8") as init:
+            init.write(
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+                "    from demo_pkg.tools.runner import Runner\n"
+            )
+        (package / "tools" / "runner.py").write_text(
+            "class Runner:\n    @staticmethod\n    def run() -> int:\n"
+            "        return 0\n\n\n__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "api.py").write_text(
+            "from demo_pkg.tools import Runner\n\n\n"
+            "class DemoFacade(Runner):\n    pass\n\n\n"
+            "__all__: list[str] = ['DemoFacade']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        normalized = cls._normalize(
+            project,
+            project / "tests" / "test_demo.py",
+            "from __future__ import annotations\n\n"
+            "from demo_pkg.tools import Runner\n\n\n"
+            "def test_demo() -> None:\n"
+            "    Runner.run()\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg import DemoFacade\n")
+        tm.that(normalized, has="    DemoFacade.run()\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("statement", "read"),
+        [
+            ("from demo_pkg import tools", "tools.Runner"),
+            ("from demo_pkg import tools as tool_box", "tool_box.Runner"),
+            ("from demo_pkg import tools", "(\n        tools\n        .Runner\n    )"),
+            ("from demo_pkg.tools.runner import Runner", "Runner"),
+        ],
+    )
+    def test_test_tier_enters_the_public_package_its_root_does_not_serve(
+        cls, tmp_path: Path, statement: str, read: str
+    ) -> None:
+        """Without a root facade, the package that publishes the name serves it."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "DemoApi"), ("tools/runner.py", "Runner")):
+            (package / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        cls._lazy_init(project / "tests", {})
+
+        normalized = cls._normalize(
+            project,
+            project / "tests" / "test_demo.py",
+            f"from __future__ import annotations\n\n{statement}\n\n\n"
+            f"def test_demo() -> None:\n    {read}()\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg.tools import Runner\n")
+        call = read.replace(read.strip("(\n )"), "Runner")
+        tm.that(normalized, has=f"    {call}()\n")
+        tm.that(normalized, lacks="tools\n")
+        tm.that(normalized, lacks="import tools")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("module", "name", "routed"),
+        [
+            ("demo_pkg.tools._impl.worker", "Worker", True),
+            ("demo_pkg.tools.legacy", "Worker", False),
+            ("demo_pkg.legacy", "DemoApi", False),
+            ("demo_pkg.tools._impl", "Hidden", False),
+        ],
+        ids=["private-part", "namesake", "root-namesake", "private-only"],
+    )
+    def test_test_tier_route_serves_the_same_object_only(
+        cls, tmp_path: Path, module: str, name: str, *, routed: bool
+    ) -> None:
+        """A public package publishes the very object, or the import is refused."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
+        cls._lazy_init(package / "tools" / "_impl", {"Hidden": ".hidden"})
+        for path, declared in (
+            ("api.py", "DemoApi"),
+            ("legacy.py", "DemoApi"),
+            ("tools/legacy.py", "Worker"),
+            ("tools/_impl/worker.py", "Worker"),
+            ("tools/_impl/hidden.py", "Hidden"),
+        ):
+            (package / path).write_text(
+                f"class {declared}:\n    pass\n\n\n"
+                f"__all__: list[str] = ['{declared}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        cls._lazy_init(project / "tests", {})
+        consumer = project / "tests" / "test_demo.py"
+        source = (
+            f"from __future__ import annotations\n\nfrom {module} import {name}\n\n\n"
+            f"def test_demo() -> None:\n    {name}()\n"
+        )
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project, file_path=consumer, source=source
+        )
+        if not routed:
+            tm.fail(planned, has="have no lazy package route")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has=f"from demo_pkg.tools import {name}\n")
+        tm.that(
+            tm.ok(
+                u.Infra.normalize_import_source(
+                    project_root=project, file_path=consumer, source=normalized
+                )
+            ),
+            eq=normalized,
+        )
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("provider", "module", "name", "served"),
+        [
+            ("demo_pkg.tools._impl", "worker", "Worker", "demo_pkg.tools"),
+            ("demo_pkg.tools._impl", "worker", "Hidden", ""),
+            ("flext_core", "constants", "FlextConstants", "flext_core"),
+            ("lxml", "etree", "XML", ""),
+        ],
+        ids=["public", "private-only", "another-distribution", "compiled"],
+    )
+    def test_module_object_a_module_republishes_is_followed_to_its_source(
+        cls, tmp_path: Path, provider: str, module: str, name: str, served: str
+    ) -> None:
+        """A published module object is read as its source module, or refused."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        (package / "api.py").write_text(
+            "class DemoApi:\n    pass\n\n\n__all__: list[str] = ['DemoApi']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
+        cls._lazy_init(package / "tools" / "_impl", {})
+        (package / "tools" / "_impl" / "worker.py").write_text(
+            "class Worker:\n    pass\n\n\nclass Hidden:\n    pass\n\n\n"
+            "__all__: list[str] = ['Hidden', 'Worker']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "board.py").write_text(
+            f"from {provider} import {module}\n\n__all__: list[str] = ['{module}']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        consumer = project / "tests" / "test_demo.py"
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                f"from demo_pkg.board import {module}\n\n\n"
+                f"def test_demo() -> None:\n    {module}.{name}()\n"
+            ),
+        )
+
+        if not served:
+            reason = f"demo_pkg does not publish demo_pkg.board.{module}.{name}"
+            tm.fail(planned, has=f"{consumer}:7: {reason}")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has=f"from {served} import {name}\n")
+        tm.that(normalized, has=f"    {name}()\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("annotation", "routed"),
+        [("str", "str"), ('"list[tool_box.Runner]"', '"list[Runner]"')],
+    )
+    def test_module_alias_routes_where_its_own_name_is_taken(
+        cls, tmp_path: Path, annotation: str, routed: str
+    ) -> None:
+        """The reads leave a module object whose name a parameter already binds."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        (package / "tools" / "runner.py").write_text(
+            "class Runner:\n    pass\n\n\n__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+
+        normalized = cls._normalize(
+            project,
+            package / "services" / "worker.py",
+            "from __future__ import annotations\n\n"
+            "from demo_pkg import tools as tool_box\n\n\n"
+            f"def run(tools: str, seen: {annotation}) -> str:\n"
+            "    return tools + 'ação' + tool_box.Runner.__name__\n\n\n"
+            "def rename(tool_box: type[str]) -> str:\n"
+            "    return tool_box.Runner\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg.tools import Runner\n")
+        tm.that(normalized, has=f"seen: {routed}")
+        tm.that(normalized, has="'ação' + Runner.__name__")
+        tm.that(normalized, has="    return tool_box.Runner\n")
+        tm.that(normalized, lacks="import tools")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "tree", config.Infra.codegen.generated_sources
+    )
+    def test_generated_tree_is_never_rewritten(
+        foreign_reexport_checkout: tuple[Path, Path], tree: str
+    ) -> None:
+        """Its authored twin is repaired; a generated source is only reported."""
+        project, consumer = foreign_reexport_checkout
+        source = consumer.read_text(encoding="utf-8")
+        generated = consumer.parent / tree / "wire.py"
+        generated.parent.mkdir()
+        generated.write_text(source, encoding="utf-8")
+
+        with FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match=rf"{generated}:1: generated source"
+        ):
+            FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+                project, (consumer, generated)
+            )
+
+        tm.that(consumer.read_text(encoding="utf-8"), ne=source)
+        tm.that(generated.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("statement", "read"),
+        [
+            (
+                (
+                    "from flext_core._utilities._logging.stream import (\n"
+                    "    FlextUtilitiesLoggingStream,\n"
+                    ")\n"
+                ),
+                "FlextUtilitiesLoggingStream",
+            ),
+            (
+                "from flext_core._utilities._logging import stream\n",
+                "stream.FlextUtilitiesLoggingStream",
+            ),
+        ],
+    )
+    def test_unroutable_import_aborts_after_its_siblings_are_repaired(
+        foreign_reexport_checkout: tuple[Path, Path], statement: str, read: str
+    ) -> None:
+        """A repair in the same batch never hides an import without a route."""
+        project, consumer = foreign_reexport_checkout
+        private = consumer.with_name("private_reader.py")
+        private.write_text(
+            f"{statement}\n\n"
+            "class PrivateReader:\n"
+            f"    BASE = {read}\n\n\n"
+            "__all__: list[str] = ['PrivateReader']\n",
+            encoding="utf-8",
+        )
+        with FlextInfraTestRunner.nodes.raises(
+            RuntimeError, match="flext_core does not publish"
+        ):
+            FlextInfraCodemodLoopPhaseImportNormalization.apply_files(
+                project, (consumer, private)
+            )
+
+        tm.that(
+            consumer.read_text(encoding="utf-8"),
+            has="from flext_core import FlextConstants",
+        )

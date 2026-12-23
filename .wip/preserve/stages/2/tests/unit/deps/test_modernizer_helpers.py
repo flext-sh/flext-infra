@@ -1,0 +1,315 @@
+"""Test modernizer helpers behavior.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import ClassVar
+
+import pytest
+
+from tests import FlextInfraTestRunner, c, t, tm, u
+
+
+class TestsFlextInfraDepsModernizerHelpers:
+    """Behavior contract for test_modernizer_helpers."""
+
+    _FULL_OPTIONAL_DEPS: ClassVar[Mapping[str, Sequence[str]]] = {
+        "dev": ["pytest"],
+        "docs": ["sphinx"],
+        "security": ["bandit"],
+        "test": ["coverage"],
+        "typings": ["pyrefly"],
+    }
+
+    @FlextInfraTestRunner.nodes.fixture
+    @staticmethod
+    def doc() -> t.Cli.TomlDocument:
+        """Provide a mutable TOML document fixture.
+
+        Returns:
+            The resulting ``t.Cli.TomlDocument``.
+
+        """
+        return u.Cli.toml_document()
+
+    @staticmethod
+    def _toml_table_item() -> t.Cli.TomlItem:
+        tbl = u.Cli.toml_table()
+        tbl["key"] = "value"
+        return tbl
+
+    @staticmethod
+    def _doc_with_optional_deps(
+        optional_deps: Mapping[str, Sequence[str]],
+    ) -> t.Cli.TomlDocument:
+        doc = u.Cli.toml_document()
+        doc["project"] = {"optional-dependencies": optional_deps}
+        return doc
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("requests", "requests"),
+            ("requests>=2.0", "requests"),
+            ("requests @ git+https://github.com/psf/requests.git", "requests"),
+            ("../flext-core", "flext-core"),
+            ("my_package", "my-package"),
+            ("  requests  ", "requests"),
+            ("", None),
+            ("Django>=3.0,<4.0", "django"),
+        ],
+    )
+    def test_dep_name(raw: str, expected: str | None) -> None:
+        """Verify dep name."""
+        tm.that(u.Infra.dep_name(raw), eq=expected)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("specs", "expected_length", "expected_names", "check_sorted"),
+        [
+            (["requests>=2.0", "django>=3.0"], 2, ["requests", "django"], False),
+            (["requests>=2.0", "requests>=2.1", "django>=3.0"], 2, ["requests"], False),
+            ([], 0, [], False),
+            (["zebra>=1.0", "apple>=1.0"], 2, [], True),
+            (["Requests>=2.0", "requests>=2.1"], 1, ["requests"], False),
+        ],
+    )
+    def test_dedupe_specs(
+        specs: Sequence[str],
+        expected_length: int,
+        expected_names: Sequence[str],
+        *,
+        check_sorted: bool,
+    ) -> None:
+        """Verify dedupe specs."""
+        deduped = u.Infra.dedupe_specs(specs)
+        tm.that(deduped, length=expected_length)
+        names = [u.Infra.dep_name(spec) for spec in deduped]
+        for expected_name in expected_names:
+            tm.that(names, has=expected_name)
+        if check_sorted and len(deduped) > 1:
+            left = u.Infra.dep_name(deduped[0])
+            right = u.Infra.dep_name(deduped[1])
+            tm.that(left, none=False)
+            tm.that(right, none=False)
+            if left is None or right is None:
+                pytest.fail("deduplicated dependency names must be present")
+            tm.ok(left < right)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("value", "expected"),
+        [("test", "test"), (None, None), ({"key": "value"}, {"key": "value"})],
+    )
+    def test_unwrap_item(
+        value: t.Cli.TomlMappingSource | None,
+        expected: t.JsonValue,
+    ) -> None:
+        """Verify unwrap item."""
+        actual = None if value is None else u.Cli.toml_unwrap_item(value)
+        tm.that(actual, eq=expected)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_unwrap_item_toml_item(doc: t.Cli.TomlDocument) -> None:
+        """Verify unwrap item toml item."""
+        doc["key"] = "value"
+        tm.that(u.Cli.toml_unwrap_item(doc["key"]), eq="value")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("value", "expected"),
+        [
+            (u.Cli.toml_item_from_json_value(["a", "b", "c"]), ["a", "b", "c"]),
+            (None, []),
+            (u.Cli.toml_item_from_json_value("test"), []),
+            (_toml_table_item(), []),
+            (u.Cli.toml_item_from_json_value(42), []),
+        ],
+    )
+    def test_as_string_list(
+        value: t.Cli.TomlItem | None,
+        expected: Sequence[str],
+    ) -> None:
+        """Verify as string list."""
+        actual: Sequence[str] = (
+            [] if value is None else u.Cli.toml_as_string_list(value)
+        )
+        tm.that(list(actual), eq=list(expected))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_as_string_list_toml_item(doc: t.Cli.TomlDocument) -> None:
+        """Verify as string list toml item."""
+        doc["items"] = ["a", "b"]
+        items_array = u.Cli.toml_item_from_json_value(["a", "b"])
+        tm.that(u.Cli.toml_as_string_list(items_array), eq=("a", "b"))
+        doc["value"] = 42
+        int_val = u.Cli.toml_item_from_json_value(42)
+        tm.that(u.Cli.toml_as_string_list(int_val), eq=())
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("items", "expected"),
+        [(["a", "b", "c"], 3), ([], 0), (["single"], 1)],
+    )
+    def test_array(items: Sequence[str], expected: int) -> None:
+        """Verify TOML array construction preserves item count."""
+        tm.that(len(u.Cli.toml_array(items)), eq=expected)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "mode", ["new", "existing", "replace-non-table"]
+    )
+    def test_ensure_table(mode: str) -> None:
+        """Verify ensure table."""
+        parent = u.Cli.toml_table()
+        if mode == "existing":
+            existing = u.Cli.toml_table()
+            parent["key"] = existing
+            ensured = u.Cli.toml_ensure_table(parent, "key")
+            tm.ok(ensured is existing)
+            return
+        if mode == "replace-non-table":
+            parent["key"] = "string_value"
+            _ = u.Cli.toml_ensure_table(parent, "key")
+            tm.that(parent, has="key")
+            return
+        _ = u.Cli.toml_ensure_table(parent, "key")
+        tm.that(parent, has="key")
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("optional_deps", "expected_dev", "expected_docs"),
+        [
+            (_FULL_OPTIONAL_DEPS, ["pytest"], ["sphinx"]),
+            ({"dev": ["pytest"]}, ["pytest"], []),
+            ({}, [], []),
+        ],
+    )
+    def test_project_dev_groups(
+        self,
+        optional_deps: Mapping[str, Sequence[str]],
+        expected_dev: Sequence[str],
+        expected_docs: Sequence[str],
+    ) -> None:
+        """Verify project dev groups."""
+        groups = u.Infra.project_dev_groups(self._doc_with_optional_deps(optional_deps))
+        tm.that(list(groups.get("dev", [])), eq=list(expected_dev))
+        tm.that(list(groups.get("docs", [])), eq=list(expected_docs))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_project_dev_groups_missing_sections(doc: t.Cli.TomlDocument) -> None:
+        """Verify project dev groups missing sections."""
+        tm.that(u.Infra.project_dev_groups(doc), eq={})
+        doc["project"] = {"name": "test"}
+        tm.that(u.Infra.project_dev_groups(doc), eq={})
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("optional_deps", "expected_length", "expect_pytest"),
+        [
+            (_FULL_OPTIONAL_DEPS, 5, True),
+            ({}, 0, False),
+            ({"dev": ["pytest>=7.0"], "test": ["pytest>=6.0"]}, 1, True),
+        ],
+    )
+    def test_canonical_dev_dependencies(
+        self,
+        optional_deps: Mapping[str, Sequence[str]],
+        expected_length: int,
+        *,
+        expect_pytest: bool,
+    ) -> None:
+        """Verify canonical dev dependencies."""
+        result = u.Infra.canonical_dev_dependencies(
+            self._doc_with_optional_deps(optional_deps),
+        )
+        tm.that(result, length=expected_length)
+        if expect_pytest:
+            tm.ok(any("pytest" in item for item in result))
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_declared_dependency_names_collects_all_supported_groups() -> None:
+        """Verify declared dependency names collects all supported groups."""
+        doc = u.Cli.toml_document()
+        doc["project"] = {
+            "dependencies": ["requests>=2.0"],
+            "optional-dependencies": {
+                "dev": ["flext-infra", "pytest>=8.0"],
+                "docs": ["mkdocs>=1.6"],
+            },
+        }
+        doc["dependency-groups"] = {"test": ["flext-tests", "coverage>=7.0"]}
+        doc["tool"] = {
+            "poetry": {
+                "dependencies": {"python": ">=3.13,<3.14", "flext-api": "^0.1.0"},
+            },
+        }
+
+        result = u.Infra.declared_dependency_names(doc)
+
+        tm.that(result, has="requests")
+        tm.that(result, has="flext-infra")
+        tm.that(result, has="flext-tests")
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("requirement", "operator", "version", "expected"),
+        [
+            (
+                "httpx[socks]>=0.1,<1; python_version < '3.14'",
+                c.Infra.UPG_FLOOR_OPERATOR,
+                "0.2",
+                'httpx[socks]>=0.2,<1; python_version < "3.14"',
+            ),
+            ("pikepdf==10.18.0", c.Infra.UPG_PIN_OPERATOR, "0.2", "pikepdf==0.2"),
+            ("pikepdf>=10.18,<11", c.Infra.UPG_PIN_OPERATOR, "0.2", "pikepdf==0.2"),
+            ("pikepdf>=10.18,<11", c.Infra.UPG_FLOOR_OPERATOR, None, "pikepdf<11"),
+            ("pikepdf==10.18.0", c.Infra.UPG_PIN_OPERATOR, None, "pikepdf"),
+        ],
+    )
+    def test_bounded_requirement_rewrites_only_the_owned_bound(
+        requirement: str,
+        operator: str,
+        version: str | None,
+        expected: str,
+    ) -> None:
+        """A floor keeps authored clauses; a pin owns the specifier; None drops it."""
+        tm.that(
+            u.Infra.bounded_requirement(requirement, operator, version), eq=expected
+        )
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("requirement", "expected"),
+        [
+            ("Pike_PDF>=1", "pike-pdf"),
+            ("flext-core>=0.12", None),
+            ("example @ https://example.org/example.whl", None),
+        ],
+    )
+    def test_registry_requirement_name_skips_sourced_and_direct(
+        requirement: str,
+        expected: str | None,
+    ) -> None:
+        """Only index-resolved requirements fall under the cooldown."""
+        tm.that(
+            u.Infra.registry_requirement_name(requirement, frozenset({"flext-core"})),
+            eq=expected,
+        )
