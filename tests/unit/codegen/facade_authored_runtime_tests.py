@@ -336,7 +336,7 @@ class TestsFlextInfraGeneratedRuntime:
                 "LOCAL_SENTINEL": (f"{namespace}.{provider.stem}", "LOCAL_SENTINEL"),
             },
         )
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+        with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
             project = snapshot.engine
             model = u.Infra.lazy_init_run(
                 project,

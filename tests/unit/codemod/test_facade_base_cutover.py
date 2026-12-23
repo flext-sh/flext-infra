@@ -54,21 +54,21 @@ class TestsFlextInfraFacadeBaseCutover:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "base", "rebind"),
         [
-            ("from parent_pkg import m", "m", "m = ChildModels"),
+            ("from parent_pkg import m", "m", "m = FlextChildModels"),
             (
                 "from parent_pkg import ParentDeclaredModelFacade as m",
                 "m",
-                "m = ChildModels",
+                "m = FlextChildModels",
             ),
             (
                 "from parent_pkg import ParentDeclaredModelFacade as m",
                 "m",
-                "m: type[ChildModels] = ChildModels",
+                "m: type[FlextChildModels] = FlextChildModels",
             ),
             (
                 "from parent_pkg import m as _parent_m",
                 "_parent_m",
-                "m: type[ChildModels] = ChildModels",
+                "m: type[FlextChildModels] = FlextChildModels",
             ),
         ],
     )
@@ -86,16 +86,17 @@ class TestsFlextInfraFacadeBaseCutover:
         """Test rebound letter base extends the declared class."""
         child, sources = self._workspace(
             tmp_path,
-            f"{statement}\n\n\nclass ChildModels({base}):\n    pass\n\n\n{rebind}\n",
+            f"{statement}\n\n\nclass FlextChildModels({base}):\n"
+            f"    pass\n\n\n{rebind}\n",
         )
         edits = self._edits(tmp_path, sources, child)
         tm.that(tuple(edit.file_path for edit in edits), eq=(child.resolve(),))
         updated = edits[0].updated_source
         tm.that(updated, has=f"from parent_pkg import {self.PARENT_CLASS}\n")
-        tm.that(updated, has=f"class ChildModels({self.PARENT_CLASS}):")
-        tm.that(updated, has="\nm = ChildModels\n")
+        tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
+        tm.that(updated, has="\nm = FlextChildModels\n")
         tm.that(updated, lacks="import m")
-        tm.that(updated, lacks="type[ChildModels]")
+        tm.that(updated, lacks="type[FlextChildModels]")
         replanned = self._edits(tmp_path, {**sources, child: updated}, child)
         tm.that(replanned, empty=True)
 
@@ -104,10 +105,10 @@ class TestsFlextInfraFacadeBaseCutover:
         """Test eager letter reads spell the parent class."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\n\n\nclass ChildModels(m):\n"
+            "from parent_pkg import m\n\n\nclass FlextChildModels(m):\n"
             "    base = m.BaseModel\n\n"
             "    def later(self) -> object:\n        return m.BaseModel\n\n\n"
-            "m = ChildModels\n",
+            "m = FlextChildModels\n",
         )
         updated = self._edits(tmp_path, sources, child)[0].updated_source
         tm.that(updated, has=f"    base = {self.PARENT_CLASS}.BaseModel\n")
@@ -123,10 +124,10 @@ class TestsFlextInfraFacadeBaseCutover:
             tmp_path,
             """from parent_pkg import m
 
-class ChildModels(m):
+class FlextChildModels(m):
     pass
 
-m = ChildModels
+m = FlextChildModels
 """,
         )
         parent = tmp_path / "parent/src/parent_pkg"
@@ -146,7 +147,7 @@ m = {self.PARENT_CLASS}
 __all__ = [{self.PARENT_CLASS!r}, 'm']
 """
         updated = self._edits(tmp_path, sources, child)[0].updated_source
-        tm.that(updated, has=f"class ChildModels({self.PARENT_CLASS}):")
+        tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
         sources[child] = updated
         for path, source in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
@@ -156,9 +157,9 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                     sys.executable,
                     "-c",
                     (
-                        "from child_pkg.models import ChildModels; "
+                        "from child_pkg.models import FlextChildModels; "
                         "from parent_pkg.prior import DeclaredAncestor; "
-                        "assert isinstance(ChildModels(), DeclaredAncestor)"
+                        "assert isinstance(FlextChildModels(), DeclaredAncestor)"
                     ),
                 ),
                 m.Cli.RunRequest(
@@ -183,8 +184,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         child, sources = self._workspace(
             tmp_path,
             "from other_pkg import m as other_m\nfrom parent_pkg import m\n\n\n"
-            "class ChildModels(m, other_m):\n    base = m.BaseModel\n"
-            "    other = other_m.BaseModel\n\n\nm = ChildModels\n",
+            "class FlextChildModels(m, other_m):\n    base = m.BaseModel\n"
+            "    other = other_m.BaseModel\n\n\nm = FlextChildModels\n",
         )
         other = tmp_path / "other/src/other_pkg"
         sources[other / "__init__.py"] = (
@@ -207,18 +208,18 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         tm.that(updated, has=f"from parent_pkg import {self.PARENT_CLASS}\n")
         tm.that(
             updated,
-            has=f"class ChildModels({self.PARENT_CLASS}, {self.OTHER_CLASS}):",
+            has=f"class FlextChildModels({self.PARENT_CLASS}, {self.OTHER_CLASS}):",
         )
         tm.that(updated, has=f"    base = {self.PARENT_CLASS}.BaseModel\n")
         tm.that(updated, has=f"    other = {self.OTHER_CLASS}.BaseModel\n")
-        tm.that(updated, has="\nm = ChildModels\n")
+        tm.that(updated, has="\nm = FlextChildModels\n")
         tm.that(updated, lacks="other_m")
         tm.that(updated, lacks="import m\n")
         tm.that(
             edits[0].changes,
             eq=(
-                f"extended other_pkg.{self.OTHER_CLASS} in ChildModels",
-                f"extended parent_pkg.{self.PARENT_CLASS} in ChildModels",
+                f"extended other_pkg.{self.OTHER_CLASS} in FlextChildModels",
+                f"extended parent_pkg.{self.PARENT_CLASS} in FlextChildModels",
             ),
         )
         replanned = self._edits(tmp_path, {**sources, child: updated}, child)
@@ -238,8 +239,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """Test undeclared letter owner fails the plan."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\n\n\nclass ChildModels(m):\n    pass\n\n\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\n\n\nclass FlextChildModels(m):\n    pass\n\n\n"
+            "m = FlextChildModels\n",
             parent_exports=(self.PARENT_CLASS,),
         )
         tm.fail(self._plan(tmp_path, sources, child), has="is not declared")
@@ -276,6 +277,9 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         for path, source in sources.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        # A declared member is an import root only when it is checked out.
+        for member in ("parent", "child"):
+            u.Tests.initialize_git_repo(tmp_path / member)
         (tmp_path / ".gitmodules").write_text(
             '[submodule "parent"]\npath = parent\n'
             "url = https://example.org/parent.git\n"
@@ -331,10 +335,10 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             child: (
                 "from parent_pkg import m\n"
                 "from second_pkg import p\n\n\n"
-                "class ChildProtocols(m, p):\n    pass\n\n\n"
-                "m = ChildProtocols\n"
-                "p = ChildProtocols\n"
-                "__all__ = ['ChildProtocols', 'm', 'p']\n"
+                "class FlextChildProtocols(m, p):\n    pass\n\n\n"
+                "m = FlextChildProtocols\n"
+                "p = FlextChildProtocols\n"
+                "__all__ = ['FlextChildProtocols', 'm', 'p']\n"
             ),
         }
 
@@ -342,7 +346,10 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         tm.that(
             updated,
-            has=f"class ChildProtocols({self.PARENT_CLASS}, SecondDeclaredProtocols):",
+            has=(
+                f"class FlextChildProtocols({self.PARENT_CLASS}, "
+                "SecondDeclaredProtocols):"
+            ),
         )
         tm.that(updated, has=f"from parent_pkg import {self.PARENT_CLASS}\n")
         tm.that(updated, has="from second_pkg import SecondDeclaredProtocols\n")
@@ -372,14 +379,14 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             ),
             child: (
                 "from parent_pkg import m\n\n\n"
-                "class ChildModels(m):\n    pass\n\n\n"
-                "m = ChildModels\n"
+                "class FlextChildModels(m):\n    pass\n\n\n"
+                "m = FlextChildModels\n"
             ),
         }
 
         updated = self._edits(tmp_path, sources, child)[0].updated_source
 
-        tm.that(updated, has=f"class ChildModels({self.PARENT_CLASS}):")
+        tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_annotation_without_value_preserves_the_bound_facade(
@@ -389,15 +396,15 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """A later annotation leaves an existing Python name binding intact."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\n\nclass ChildModels(m):\n    pass\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\n\nclass FlextChildModels(m):\n    pass\n"
+            "m = FlextChildModels\n",
         )
         parent = tmp_path / "parent/src/parent_pkg/models.py"
         sources[parent] += f"m: type[{self.PARENT_CLASS}]\n"
 
         updated = self._edits(tmp_path, sources, child)[0].updated_source
 
-        tm.that(updated, has=f"class ChildModels({self.PARENT_CLASS}):")
+        tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
@@ -452,8 +459,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """Only the runtime else arm supplies imports, classes, and aliases."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\nclass ChildModels(m):\n    pass\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\nclass FlextChildModels(m):\n    pass\n"
+            "m = FlextChildModels\n",
         )
         runtime = runtime_binding.format(owner=self.PARENT_CLASS)
         sources[tmp_path / "parent/src/parent_pkg/__init__.py"] = (
@@ -467,7 +474,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         updated = self._edits(tmp_path, sources, child)[0].updated_source
 
-        tm.that(updated, has=f"class ChildModels({self.PARENT_CLASS}):")
+        tm.that(updated, has=f"class FlextChildModels({self.PARENT_CLASS}):")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
@@ -482,8 +489,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """A lazy entry never hides a real module-scope circular binding."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\nclass ChildModels(m):\n    pass\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\nclass FlextChildModels(m):\n    pass\n"
+            "m = FlextChildModels\n",
         )
         init = tmp_path / "parent/src/parent_pkg/__init__.py"
         binding = f"from parent_pkg import {self.PARENT_CLASS}, m\n"
@@ -510,8 +517,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """Imports, classes, aliases, and ordinary guards keep their ordering."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\nclass ChildModels(m):\n    pass\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\nclass FlextChildModels(m):\n    pass\n"
+            "m = FlextChildModels\n",
         )
         sources[tmp_path / "parent/src/parent_pkg/__init__.py"] = (
             "from typing import TYPE_CHECKING\n"
@@ -527,7 +534,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
 
         updated = self._edits(tmp_path, sources, child)[0].updated_source
 
-        tm.that(updated, has=f"class ChildModels({self.OTHER_CLASS}):")
+        tm.that(updated, has=f"class FlextChildModels({self.OTHER_CLASS}):")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_type_only_publication_without_runtime_owner_fails(
@@ -537,8 +544,8 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         """Static declarations alone cannot publish a runtime facade owner."""
         child, sources = self._workspace(
             tmp_path,
-            "from parent_pkg import m\nclass ChildModels(m):\n    pass\n"
-            "m = ChildModels\n",
+            "from parent_pkg import m\nclass FlextChildModels(m):\n    pass\n"
+            "m = FlextChildModels\n",
         )
         sources[tmp_path / "parent/src/parent_pkg/__init__.py"] = (
             "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n"
@@ -581,25 +588,6 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
             child: child_source,
         }
 
-    @staticmethod
-    def _finding(file_path: Path) -> p.Infra.ModOccurrence:
-        """Build one detector finding for the facade module.
-
-        Returns:
-            The resulting ``m.Infra.ModOccurrence``.
-
-        """
-        return m.Infra.ModOccurrence(
-            rule_file="facade-base-by-class-name.yml",
-            rule_id="facade-base-by-class-name",
-            repository="child",
-            file=file_path,
-            range={},
-            text="m = ChildModels",
-            actionable=False,
-            classification=c.Infra.ModScanFindingClass.DETECTION_ONLY,
-        )
-
     @flext_infra.FlextInfraTestRunner.nodes.fixture(autouse=True)
     def _installed(self, installed_dependency_path: Path) -> None:
         """Expose the import root where the parent package is installed."""
@@ -611,7 +599,7 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
         sources: Mapping[Path, str],
         child: Path,
     ) -> p.ResultView[tuple[p.Infra.SemanticMigrationEdit, ...]]:
-        """Plan the facade-base phase for the detector finding in ``child``.
+        """Plan the facade-base phase the native detector selects for ``child``.
 
         The child project is the scope, as in production: its sources are
         committed checkout files (Git owns the inventory) and the parent is an
@@ -642,7 +630,6 @@ __all__ = [{self.PARENT_CLASS!r}, 'm']
                 c.Infra.SemanticCutoverPhase.FACADE_BASE,
                 rope_workspace=rope,
                 sources=consumer,
-                findings=(self._finding(child.relative_to(root)),),
             )
 
     def _edits(

@@ -14,7 +14,7 @@ import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
 from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, p, r, t, tm, u
+from tests import c, m, r, t, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -57,11 +57,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
             )
         )
         legacy = package / "services" / "logging_integration.py"
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence] = (
-            m.Infra.ModOccurrenceReport(
-                files=frozenset({package / "logging_consumer.py"}), entries=()
-            )
-        )
         original = {
             path: path.read_bytes()
             for path in (
@@ -77,7 +72,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
                 ValueError, match=r"source|directory|identity"
             ):
                 TestsFlextInfraSemanticLoggingTransfer._plan_logging_source_drift(
-                    root, report, legacy, original[legacy]
+                    root, legacy, original[legacy]
                 )
         elif case != "complete":
             messages = {
@@ -103,13 +98,12 @@ class TestsFlextInfraSemanticLoggingTransfer:
             ):
                 FlextInfraCodemodSemanticApply.apply(
                     root,
-                    report,
                     workspace,
                     workspace_factory=infra.rope_workspace,
                 )
         else:
             TestsFlextInfraSemanticLoggingTransfer._publish_logging_transfer(
-                root, package, report
+                root, package
             )
             return
         for path, contents in original.items():
@@ -337,7 +331,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
     @staticmethod
     def _plan_logging_source_drift(
         root: Path,
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence],
         legacy: Path,
         original: bytes,
     ) -> None:
@@ -349,11 +342,11 @@ class TestsFlextInfraSemanticLoggingTransfer:
             ) as workspace,
         ):
             inventory = FlextInfraCodemodSemanticApply.source_inventory(
-                root, report, source_project=project
+                root, source_project=project
             )
             tm.ok(
                 FlextInfraCodemodSemanticApply.plan_semantic_edits(
-                    root, report, workspace, inventory
+                    root, workspace, inventory
                 )
             )
             replacement = legacy.with_suffix(".replacement")
@@ -364,7 +357,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
     def _publish_logging_transfer(
         root: Path,
         package: Path,
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence],
     ) -> None:
         """Share native source facts, then prove publication and consumer behavior."""
         legacy = package / "services" / "logging_integration.py"
@@ -378,7 +370,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
         tm.ok(u.Tests.provision_python_project_environment(root))
         with infra.rope_workspace(root) as workspace:
             inventory = FlextInfraCodemodSemanticApply.source_inventory(
-                root, report, source_project=workspace.rope_project
+                root, source_project=workspace.rope_project
             )
             transferred = tm.ok(
                 u.Infra.plan_semantic_cutover(
@@ -391,7 +383,7 @@ class TestsFlextInfraSemanticLoggingTransfer:
             tm.that(carrier.original_source, eq=carrier.updated_source)
             composed = tm.ok(
                 FlextInfraCodemodSemanticApply.plan_semantic_edits(
-                    root, report, workspace, inventory
+                    root, workspace, inventory
                 )
             )
             tm.ok(provider in {edit.file_path for edit in composed})
@@ -402,7 +394,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
-                    report,
                     workspace,
                     workspace_factory=infra.rope_workspace,
                 )
@@ -426,7 +417,6 @@ class TestsFlextInfraSemanticLoggingTransfer:
             changed_again = tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
-                    report,
                     workspace,
                     workspace_factory=infra.rope_workspace,
                 )

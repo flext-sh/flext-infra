@@ -92,62 +92,6 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
     @runtime_checkable
-    class BeadsToolSpec(FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def ownership_command_prefix(self) -> tuple[t.NonEmptyStr, ...]:
-            """Public ownership command projected into each repository."""
-            ...
-
-        @property
-        def endpoint_origin(self) -> Literal["inherited_city"]:
-            """Gas City-owned endpoint inheritance mode."""
-            ...
-
-        @property
-        def endpoint_status(self) -> Literal["verified"]:
-            """Canonical status for a managed-city inherited rig."""
-            ...
-
-        @property
-        def required_custom_types(self) -> tuple[t.NonEmptyStr, ...]:
-            """Immutable custom bead types required by Gas City."""
-            ...
-
-        @property
-        def dolt_mode(self) -> t.NonEmptyStr:
-            """Structural member projected from the owning model.
-
-            Rendered as dolt_mode in .beads/metadata.json and, for a Gas City rig,
-            as dolt.mode in .beads/config.yaml. Change toolchain.beads.dolt_mode;
-            never the projection.
-            """
-            ...
-
-        @property
-        def export_auto(self) -> bool:
-            """Rendered as export.auto. Override toolchain.beads.export_auto."""
-            ...
-
-        @property
-        def backup_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Rendered as backup.enabled. Override toolchain.beads.backup_enabled.
-            """
-            ...
-
-        @property
-        def dolt_disable_event_flush(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Rendered for a Gas City rig as the nested dolt: disable-event-flush
-            switch gc reads. Override toolchain.beads.dolt_disable_event_flush.
-            """
-            ...
-
-    @runtime_checkable
     class MiseToolVersionProbe(
         FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
     ):
@@ -711,11 +655,6 @@ class FlextInfraProtocolsMiseToolchain:
             ...
 
         @property
-        def beads(self) -> FlextInfraProtocolsMiseToolchain.BeadsToolSpec:
-            """Beads ledger projection (.beads config)."""
-            ...
-
-        @property
         def native_isolation(
             self,
         ) -> FlextInfraProtocolsMiseToolchain.NativeIsolationSetup | None:
@@ -765,22 +704,6 @@ class FlextInfraProtocolsMiseToolchain:
         @property
         def mise_credential_tools(self) -> Mapping[str, str]:
             """Map each secret-bound tool key to its one credential variable."""
-            ...
-
-    @runtime_checkable
-    class BeadsEndpointSpec(
-        FlextInfraProtocolsMiseToolchainBase.SchemaRecord, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def host(self) -> t.NonEmptyStr:
-            """Beads server host."""
-            ...
-
-        @property
-        def port(self) -> int:
-            """Beads server TCP port declared by deployment."""
             ...
 
 

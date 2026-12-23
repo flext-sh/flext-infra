@@ -151,6 +151,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def release_tag_prefix(self) -> t.NonEmptyStr:
+            """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
         def dist(self) -> t.NonEmptyStr:
             """Distribution name."""
             ...
@@ -176,15 +181,6 @@ class FlextInfraProtocolsCodegenRender:
 
             Make/codegen profile; ci-matrix projected only for workspace/standalone;
             standalone excluded and orphan copies pruned.
-            """
-            ...
-
-        @property
-        def gascity_enabled(self) -> bool:
-            """Structural member projected from the owning model.
-
-            Gas City runtime-contract participation; gates the Dolt server mode the
-            generated Beads policy script asserts.
             """
             ...
 
@@ -658,6 +654,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def documentation_language(self) -> t.Infra.DocumentationLanguage:
             """Project-local generated documentation language."""
+            ...
+
+        @property
+        def markdown_list_indent(self) -> int:
+            """Nested-list indent declared by the Markdown MD007 rule."""
             ...
 
         @property

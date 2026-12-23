@@ -481,9 +481,6 @@ class FlextInfraUtilitiesWorkspaceSnapshot:
                 receiver_bindings={},
                 facade_paths={},
                 pyproject_texts={},
-                codemod_catalogs={},
-                codemod_utility_catalogs={},
-                codemod_renderings={},
             )
 
     @staticmethod

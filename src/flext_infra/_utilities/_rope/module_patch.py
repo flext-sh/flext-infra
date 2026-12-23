@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -221,6 +222,64 @@ class FlextInfraUtilitiesRopeModulePatch:
             raise ValueError(msg)
         return selected[0]
 
+    @staticmethod
+    def _empty_branch_bodies(module: p.Infra.RopeSourceModule) -> frozenset[str]:
+        """Name the empty statements that form a whole ``if`` body.
+
+        Reads the tree Rope already parsed for the module.
+
+        Returns:
+            ``pass`` and/or ``...`` when some branch holds only that statement.
+
+        """
+        bodies: set[str] = set()
+        for node in ast.walk(module.get_ast()):
+            if not isinstance(node, ast.If) or len(node.body) != 1:
+                continue
+            only = node.body[0]
+            if isinstance(only, ast.Pass):
+                bodies.add("pass")
+            elif (
+                isinstance(only, ast.Expr)
+                and isinstance(only.value, ast.Constant)
+                and only.value.value is Ellipsis
+            ):
+                bodies.add("...")
+        return frozenset(bodies)
+
+    @classmethod
+    def _retire_empty_typing_guards(
+        cls, module: p.Infra.RopeSourceModule, resource: p.Infra.RopeResource
+    ) -> str:
+        """Remove ``TYPE_CHECKING`` branches whose whole body is empty.
+
+        Returns:
+            The module text without its empty typing guards.
+
+        """
+        project = module.pycore.project
+        source = module.source_code
+        # Rope evaluates every branch condition before it compares the branch
+        # body, inferring whole call chains per ``if``; only a module that holds
+        # this empty branch can match the pattern. Removing one kind of empty
+        # branch never creates the other, so the module's own tree decides both.
+        bodies = cls._empty_branch_bodies(module)
+        for statement in ("pass", "..."):
+            if statement not in bodies:
+                continue
+            with cls.candidate_module(module, source) as candidate:
+                changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
+                    project,
+                    m.Infra.RopeRestructureRequest(
+                        pattern=f"if ${{guard}}:\n    {statement}",
+                        goal="",
+                        arguments={"guard": "name=typing.TYPE_CHECKING"},
+                        resources=(resource,),
+                    ),
+                )
+                source = cls._changed_source(candidate, changes)
+        return source
+
     @classmethod
     def strip_type_checking_scaffold(
         cls, module: p.Infra.RopeSourceModule
@@ -239,19 +298,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         if resource is None:
             msg = "typing scaffold has no source resource"
             raise ValueError(msg)
-        source = module.source_code
-        for statement in ("pass", "..."):
-            with cls.candidate_module(module, source) as candidate:
-                changes = FlextInfraUtilitiesRopeRuntimeRefactors.restructure_changes(
-                    project,
-                    m.Infra.RopeRestructureRequest(
-                        pattern=f"if ${{guard}}:\n    {statement}",
-                        goal="",
-                        arguments={"guard": "name=typing.TYPE_CHECKING"},
-                        resources=(resource,),
-                    ),
-                )
-                source = cls._changed_source(candidate, changes)
+        source = cls._retire_empty_typing_guards(module, resource)
         if not any(
             layout.module_name == "typing"
             or (
@@ -335,15 +382,27 @@ class FlextInfraUtilitiesRopeModulePatch:
             return r[str].fail(
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
-        context = candidate.get_source_binding_index().context_at(fragment.start)
-        existing = context.environment.lookup(original)
-        imported = context.environment.lookup(alias)
-        if existing is not None and not runtime.same_name(existing, imported):
-            return r[str].fail(
-                f"import alias destination is occupied: {original} "
-                f"(alias {alias}) in {resource.real_path}"
-            )
+        index = candidate.get_source_binding_index()
+        imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
+        # Every reference the rename rewrites must still reach the import:
+        # a nearer binding of the original name would capture it.
+        references = (
+            fragment.start,
+            *(
+                location.offset
+                for location in runtime.runtime_find_occurrences(
+                    candidate.pycore.project, resource, offset, resources=(resource,)
+                )
+            ),
+        )
+        for reference in references:
+            existing = index.context_at(reference).environment.lookup(original)
+            if existing is not None and not runtime.same_name(existing, imported):
+                return r[str].fail(
+                    f"import alias destination is occupied: {original} "
+                    f"(alias {alias}) in {resource.real_path}"
+                )
         changes = refactors.rename_changes(
             candidate.pycore.project,
             resource,
@@ -360,9 +419,16 @@ class FlextInfraUtilitiesRopeModulePatch:
 
     @classmethod
     def unalias_own_package_imports(
-        cls, module: p.Infra.RopeSourceModule, *, package: str
+        cls,
+        module: p.Infra.RopeSourceModule,
+        *,
+        package: str,
+        source: str | None = None,
     ) -> p.Result[str]:
         """Plan imported bindings with expected refusals on the result boundary.
+
+        ``source`` is the candidate text to canonicalize; omitted, it is the
+        module's own current text on disk.
 
         Returns:
             Native candidate text, or a typed binding-collision/no-change refusal.
@@ -378,10 +444,10 @@ class FlextInfraUtilitiesRopeModulePatch:
         if resource is None:
             msg = "import alias has no source resource"
             raise ValueError(msg)
-        source = module.source_code
+        current = module.source_code if source is None else source
         while True:
-            with cls.candidate_module(module, source) as candidate:
-                words = runtime.runtime_callable("rope.base.worder", "Worder")(source)
+            with cls.candidate_module(module, current) as candidate:
+                words = runtime.runtime_callable("rope.base.worder", "Worder")(current)
                 if not isinstance(words, p.Infra.RopeWorder):
                     msg = "native import aliases require Worder"
                     raise TypeError(msg)
@@ -400,12 +466,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                     None,
                 )
                 if selected is None:
-                    return r[str].ok(source)
+                    return r[str].ok(current)
                 fragment, alias, original = selected
                 if alias == original:
-                    source = refactors.content_change(
+                    current = refactors.content_change(
                         resource,
-                        source,
+                        current,
                         (
                             FlextInfraModelsTransformers.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
@@ -417,12 +483,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                     resource,
                     candidate,
                     words,
-                    source,
+                    current,
                     selection=selected,
                 )
                 if renamed.failure:
                     return renamed
-                source = renamed.value
+                current = renamed.value
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeModulePatch"]

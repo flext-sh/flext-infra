@@ -10,7 +10,7 @@ import ast
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import TYPE_CHECKING, override
 
-from flext_infra import c
+from flext_infra import c, r
 from flext_infra._utilities import (
     FlextInfraUtilitiesTransformerHeader,
     FlextInfraUtilitiesWorkspaceSnapshot,
@@ -220,14 +220,14 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
         rule: p.Infra.RopeContractRule,
         resources: Sequence[p.Infra.RopeResource],
     ) -> Sequence[tuple[str, str]]:
-        """Specialize explicit argument shapes, leaving matching/writing to Rope.
+        """Select ordered rule pairs or specialize explicit field arguments.
 
         Returns:
             Native pattern/goal pairs retaining each metadata keyword capture.
 
         """
         if not rule.defaulted_field:
-            return ((rule.pattern, rule.goal),)
+            return ((rule.pattern, rule.goal), *rule.variants.items())
         templates: MutableMapping[tuple[str, str], None] = {}
         field = f"${{{rule.call_target}}}"
         default = f"${{{rule.value_default}}}"
@@ -415,9 +415,12 @@ class FlextInfraUtilitiesSemanticCutoverModelFields(
             source_project, sources
         ):
             models = cls._pydantic_model_classes(sources, source_project=source_project)
-            return cls._semantic_edits(
+            return cls._semantic_checked_edits(
                 cls._editable_sources(sources),
-                lambda path, source: cls._rewrite_fields(
+                lambda path, source: r.safe(
+                    cls._rewrite_fields,
+                    exceptions=(ValueError,),
+                )(
                     path,
                     source,
                     source_project=source_project,

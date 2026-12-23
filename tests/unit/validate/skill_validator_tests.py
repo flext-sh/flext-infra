@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 class TestsFlextInfraSkillValidator:
-    """Skill validator, YAML/list helpers, ast-grep rules, and baseline templating."""
+    """Skill validator, YAML/list helpers, custom rules, and baseline templating."""
 
     @staticmethod
     def test_valid_yaml(tmp_path: Path) -> None:

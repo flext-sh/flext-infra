@@ -496,19 +496,12 @@ class TestsFlextInfraSemanticPublicationTransactions:
         initializer = package / c.Infra.INIT_PY
         initializer.write_text("", encoding="utf-8")
         original = initializer.read_bytes()
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence] = (
-            m.Infra.ModOccurrenceReport(
-                files=frozenset(),
-                entries=(),
-            )
-        )
         reports = m.Infra.RunCommand(repository_root=root).reports_dir_path
         report_glob = f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
         before_reports = frozenset(reports.glob(report_glob))
         with infra.rope_workspace(root) as rope:
             result = FlextInfraCodemodSemanticApply.apply(
                 root,
-                report,
                 rope,
                 workspace_factory=infra.rope_workspace,
             )

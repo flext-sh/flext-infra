@@ -174,6 +174,22 @@ class TestsFlextInfraInfraVersioning:
         )
 
     @staticmethod
+    def test_release_provenance_follows_only_the_generator_version() -> None:
+        """Only the generator's own release changes its render stamp."""
+        generator = flext_infra.config.Infra.name
+        current = flext_infra.__version__
+        version = tm.ok(u.Infra.bump_version(current, "patch"))
+        header = f"{c.Infra.BANNER}{c.Infra.RENDERED_BY_MARKER}"
+        for name in (generator, "demo"):
+            body = f'[project]\nname = "{name}"\nversion = "{current}"\n'
+            source = f"{header}{current}\n{body}"
+            rendered = tm.ok(u.Infra.render_project_version(source, version))
+            stamp = version if name == generator else current
+            expected = f'[project]\nname = "{name}"\nversion = "{version}"\n'
+            tm.that(rendered, eq=f"{header}{stamp}\n{expected}")
+            tm.ok(u.Infra.render_project_version(rendered, version), eq=rendered)
+
+    @staticmethod
     def test_render_project_version_rejects_invalid_document() -> None:
         """An unparseable pyproject fails before any rendering."""
         tm.fail(u.Infra.render_project_version("[project\n", "1.0.1"), has="invalid")

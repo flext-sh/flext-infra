@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from flext_cli import u
+from packaging.version import Version
 
 from flext_infra import c, config, m, p
 from flext_infra._utilities._docs import (
@@ -112,12 +113,36 @@ class FlextInfraUtilitiesDocsBuild:
         )
 
     @staticmethod
+    def docs_require_git_floor(cwd: Path) -> None:
+        """Reject a Git older than the strict docs build's revision history needs.
+
+        Raises:
+            RuntimeError: The installed Git predates the declared minimum.
+
+        """
+        reported = (
+            u.Cli
+            .run((c.Infra.GIT, "--version"), m.Cli.RunRequest(cwd=cwd))
+            .map(lambda output: output.stdout.strip())
+            .unwrap()
+        )
+        installed = reported.removeprefix("git version ").split()[0]
+        minimum = c.Infra.DOCS_GIT_MINIMUM_VERSION
+        if Version(installed).release < Version(minimum).release:
+            msg = (
+                f"docs build requires Git >= {minimum} for strict revision "
+                f"history; installed Git reports {reported!r}"
+            )
+            raise RuntimeError(msg)
+
+    @staticmethod
     def _run_mkapi(
         scope: p.Infra.DocScope,
         settings: Path,
         site_dir: Path,
     ) -> None:
         """Run the docs engine's native strict build as a child process."""
+        FlextInfraUtilitiesDocsBuild.docs_require_git_floor(settings.parent)
         with u.Cli.file_changes_lock(
             FlextInfraUtilitiesDocsBase.docs_output_lock_path(settings.parent),
         ):

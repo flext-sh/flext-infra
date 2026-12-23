@@ -236,14 +236,14 @@ class TestsFlextInfraScriptDispatchMakefile:
         tm.fail("scripts.dispatch" in rendered)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_check_owns_generation_without_retired_public_verbs(
+    def test_gen_and_check_share_generation(
         self,
         tmp_path: Path,
     ) -> None:
-        """Check owns convergence; its private phases are not public verbs."""
+        """Generation is public and shares its planner with check."""
         make_config = config.Infra.codegen.make
         verb_names = {verb.name for verb in make_config.verbs}
-        retired = {"gen", "gen-scope", "fmt", "fix", "codegen"}
+        retired = {"gen-scope", "fmt", "fix", "codegen"}
         tm.ok(c.Infra.VERB_CHECK in verb_names)
         tm.fail(bool(retired & verb_names))
         check = next(
@@ -264,6 +264,8 @@ class TestsFlextInfraScriptDispatchMakefile:
             if line.startswith("override PUBLIC_VERBS :=")
         )
         public_verbs = set(public_line.split(":=", 1)[1].split())
+        tm.ok("gen" in public_verbs)
+        tm.that(rendered, has="_builtin-gen: _builtin_gen_all")
         tm.ok(c.Infra.VERB_CHECK in public_verbs)
         tm.fail(bool(retired & public_verbs))
         tm.that(rendered, has="_builtin-check: _builtin_check_all")
@@ -276,7 +278,13 @@ class TestsFlextInfraScriptDispatchMakefile:
             tm.that(rendered, has=f"$(SELF_MAKE) _builtin_{phase}_all")
         gen_all_body = rendered.split("_builtin_gen_all:", 1)[1].split("\n\n", 1)[0]
         tm.that(gen_all_body, has="$(PROJECT_FLEXT_INFRA) codegen generate")
-        tm.that(gen_all_body, has='$(DIRENV) allow "$$allow_root"')
+        tm.that(
+            gen_all_body,
+            has=(
+                "$(PROJECT_FLEXT_INFRA) workspace authorize-environments "
+                '--repository-root "$(PROJECT_ROOT)"'
+            ),
+        )
         tm.that(
             gen_all_body,
             lacks=[
@@ -290,7 +298,7 @@ class TestsFlextInfraScriptDispatchMakefile:
                 "docs generate",
             ],
         )
-        tm.ok("# @flext-regenerate: make check" in rendered)
+        tm.ok("# @flext-regenerate: make gen" in rendered)
         handler_policies: MutableMapping[str, p.Infra.CustomHandlerPolicy] = dict(
             make_config.custom_handler_policies,
         )
@@ -348,6 +356,7 @@ class TestsFlextInfraScriptDispatchMakefile:
         makefile.write_text(
             "PROJECT_ROOT := .\n"
             f"WORKSPACE_SUBPROJECTS := {member.name}\n"
+            "CHECK_CONVERGE_PROJECTS := . $(WORKSPACE_SUBPROJECTS)\n"
             'SELF_MAKE := $(MAKE) --no-print-directory -f "$(firstword '
             '$(MAKEFILE_LIST))"\n'
             f"{pass_limit}\n"

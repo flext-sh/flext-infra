@@ -8,12 +8,12 @@
 <!-- TOC START -->
 
 - [Consumer repositories](#consumer-repositories)
-    - [What it may contain](#what-it-may-contain)
-    - [Declaration](#declaration)
-    - [What is generated](#what-is-generated)
-    - [Gates](#gates)
-    - [Bootstrap](#bootstrap)
-    - [Adding a dependency](#adding-a-dependency)
+  - [What it may contain](#what-it-may-contain)
+  - [Declaration](#declaration)
+  - [What is generated](#what-is-generated)
+  - [Gates](#gates)
+  - [Bootstrap](#bootstrap)
+  - [Adding a dependency](#adding-a-dependency)
 - [Explicit curated documentation sites](#explicit-curated-documentation-sites)
 
 <!-- TOC END -->

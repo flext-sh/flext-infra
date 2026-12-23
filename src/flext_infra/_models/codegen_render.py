@@ -124,6 +124,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 description="Resolved release policy permits package index publication"
             ),
         ] = False
+        release_tag_prefix: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Prefix of the version tags that publish a release"),
+        ] = c.Infra.TAG_FORMAT.format(version="")
         dist: Annotated[t.NonEmptyStr, m.Field(description="Distribution name")]
         gate_original_receipt_filename: Annotated[
             t.NonEmptyStr,
@@ -147,15 +151,6 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
                 ),
             ),
         ]
-        gascity_enabled: Annotated[
-            bool,
-            m.Field(
-                description=(
-                    "Gas City runtime-contract participation; gates the Dolt "
-                    "server mode the generated Beads policy script asserts."
-                ),
-            ),
-        ] = False
         repository_branch: Annotated[
             t.NonEmptyStr,
             m.Field(description="Repository integration branch"),
@@ -708,6 +703,9 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         )
         documentation_language: t.Infra.DocumentationLanguage = m.Field(
             default="en", description="Project-local generated documentation language"
+        )
+        markdown_list_indent: int = m.Field(
+            description="Nested-list indent declared by the Markdown MD007 rule.",
         )
 
         @m.computed_field

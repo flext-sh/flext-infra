@@ -23,7 +23,6 @@ if TYPE_CHECKING:
         FlextInfraProtocolsMiseToolchain,
     )
     from flext_infra._protocols._config import (
-        FlextInfraProtocolsConfigBeads,
         FlextInfraProtocolsConfigMake,
         FlextInfraProtocolsConfigRepository,
         FlextInfraProtocolsConfigScaffold,
@@ -446,16 +445,6 @@ class FlextInfraProtocolsConfigContexts:
         @property
         def environment_path_prepends(self) -> tuple[t.NonEmptyStr, ...]:
             """Configured read-only PATH additions for direnv."""
-            ...
-
-        @property
-        def beads(self) -> FlextInfraProtocolsConfigBeads.BeadsProjectSpec | None:
-            """Repository-local Beads identity when enabled."""
-            ...
-
-        @property
-        def ownership_command_prefix(self) -> tuple[t.NonEmptyStr, ...]:
-            """Configured Beads ownership command."""
             ...
 
     @runtime_checkable

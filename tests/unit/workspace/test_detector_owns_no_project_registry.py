@@ -240,6 +240,27 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         tm.that(u.Infra.import_project_roots(member), eq=(root, member))
 
     @staticmethod
+    def test_unchecked_out_submodule_is_not_an_import_root(tmp_path: Path) -> None:
+        """A declared submodule without a checkout owns no source scope."""
+        root = u.Tests.WorktreeFixture.self_named_project(
+            tmp_path / "gitlink-owner",
+            "gitlink-owner",
+        )
+        relative = Path("absent") / "member"
+        (root / relative).mkdir(parents=True)
+        repository = u.Tests.repository_ref(relative.name)
+        tm.ok(
+            u.Cli.files_write_text(
+                root / c.Infra.GITMODULES,
+                f'[submodule "{relative.as_posix()}"]\n'
+                f"    path = {relative.as_posix()}\n"
+                f"    url = {repository.url}\n",
+            ),
+        )
+
+        tm.that(u.Infra.import_project_roots(root), eq=(root,))
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_project_derives_its_own_identity(tmp_path: Path) -> None:
         """A repository absent from any catalog still derives from itself."""
@@ -251,9 +272,8 @@ class TestsFlextInfraDetectorOwnsNoProjectRegistry:
         spec = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
 
         tm.that(spec.repository.name, eq="totally-unknown")
-        # The workspace identity is the repository's own declared beads
-        # projection, never a flext-infra catalog entry.
-        tm.that(spec.name, eq=u.Tests.required_beads(spec).workspace)
+        # The workspace identity is the repository's own, never a flext-infra
+        # catalog entry nor a Beads ledger name.
+        tm.that(spec.name, eq=spec.repository.name)
         tm.that(spec.repository.path, eq=Path())
         tm.that(spec.subprojects, empty=True)
-        tm.that(u.Tests.required_beads(spec).workspace, eq="totally-unknown-workspace")

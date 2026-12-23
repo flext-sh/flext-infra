@@ -711,10 +711,6 @@ class FlextInfraModelsWorkspace:
                 description="Successfully resolved workspace integration line",
             ),
         ]
-        workspace_beads: Annotated[
-            FlextInfraModelsConfig.BeadsProjectSpec | None,
-            m.Field(description="Workspace Beads ledger spec; absent disables routing"),
-        ] = None
         allow_unprovisioned_members: Annotated[
             bool,
             m.Field(
@@ -1000,12 +996,6 @@ class FlextInfraModelsWorkspace:
             m.Field(
                 description="Executed eligible Pyrefly findings; null is unknown/not "
                 "executed",
-            ),
-        ]
-        codemod_findings: Annotated[
-            int,
-            m.Field(
-                description="Mod scan findings from the checkout's receipt; 0 absent",
             ),
         ]
         agents_doc_present: Annotated[

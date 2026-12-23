@@ -13,7 +13,6 @@ from pathlib import Path
 from flext_infra import FlextInfraConfig, c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformBootstrap
 from flext_infra.deps import phases as dependency_phases
-from flext_infra.workspace import FlextInfraWorkspaceDetector
 
 
 class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
@@ -276,11 +275,6 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         )
         if composed.failure:
             return result_type.from_failure(composed)
-        beads = FlextInfraWorkspaceDetector.resolve_beads(
-            root, composed.value.spec.repository
-        )
-        if beads.failure:
-            return result_type.from_failure(beads)
         declaration = cls._codegen_declaration_plan(
             root,
             layers[1],
@@ -546,7 +540,7 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
             workspace_excluded_top_dirs=frozenset(),
         )
         # A retired directory retires each file under it; the generated
-        # marker (or declared evidence) below still guards every removal.
+        # header (or declared evidence) below still guards every removal.
         candidates = (
             (destination, path)
             for destination in destinations
@@ -577,10 +571,13 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
                 if isinstance(getattr(current, "exception", None), UnicodeDecodeError):
                     continue
                 return result_type.from_failure(current)
-            evidence = evidence_by_path.get(
-                destination, c.Infra.TEMPLATE_GENERATED_MARKERS
+            evidence = evidence_by_path.get(destination)
+            retired = (
+                u.Infra.generated_content(current.value.encode(c.DEFAULT_ENCODING))
+                if evidence is None
+                else any(marker in current.value for marker in evidence)
             )
-            if not any(marker in current.value for marker in evidence):
+            if not retired:
                 continue
             absent_plan = cls._absent_file_plan(root, path)
             if absent_plan.failure:

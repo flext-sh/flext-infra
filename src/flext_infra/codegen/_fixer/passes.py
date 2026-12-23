@@ -6,7 +6,6 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 from flext_infra import p, u
@@ -16,34 +15,6 @@ from flext_infra.codegen._fixer import FlextInfraCodegenFixerResults
 
 class FlextInfraCodegenFixerPasses(FlextInfraCodegenFixerResults):
     """Private pipeline passes for codegen fixer composition."""
-
-    @staticmethod
-    def _run_namespace_enforcement(
-        ctx: p.Infra.FixContext,
-        project_path: Path,
-        enforce: Callable[[str], p.Infra.WorkspaceEnforcementReport],
-    ) -> None:
-        """Run namespace enforcement and record any unresolved violations."""
-        enforcement = enforce(project_path.name)
-        violating_projects = tuple(
-            project_report
-            for project_report in enforcement.projects
-            if project_report.has_violations
-        )
-        if not violating_projects:
-            return
-        FlextInfraCodegenFixerPasses._fixer_log.warning(
-            "namespace_enforcement_failed",
-            project=project_path.name,
-            error="violations remain after namespace enforcement",
-        )
-        for project_report in violating_projects:
-            ctx.skip(
-                module=project_report.project,
-                rule="NAMESPACE",
-                line=0,
-                message="violations remain after namespace enforcement",
-            )
 
     @staticmethod
     def _run_import_cycle_proof(ctx: p.Infra.FixContext, project_path: Path) -> None:

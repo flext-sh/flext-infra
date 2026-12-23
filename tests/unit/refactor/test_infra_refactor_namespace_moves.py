@@ -488,6 +488,36 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_exact_module_destination_ignores_a_sibling_with_the_new_name(
+        cls, tmp_path: Path
+    ) -> None:
+        """A module beside the source may already own the destination's name."""
+        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        sibling = source.with_name("elements.py")
+        sibling.write_text("class Neighbour:\n    pass\n", encoding=c.DEFAULT_ENCODING)
+        neighbour = package / "neighbour_consumer.py"
+        neighbour.write_text(
+            f"from {package.name}._pieces import elements\n"
+            "Published = elements.Neighbour\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        target = package / "_schema" / "elements.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            sources, states = cls._module_move_inputs(workspace.rope_project)
+            planned = u.Infra.plan_module_move(
+                workspace.rope_project,
+                source,
+                destination_file=target,
+                inputs=(sources, states),
+            )
+        effects = {plan.path: plan.desired_content for plan in tm.ok(planned)}
+        tm.that(effects[target], eq=sources[source].encode(c.DEFAULT_ENCODING))
+        tm.that(effects[source], eq=None)
+        tm.fail(sibling in effects)
+        tm.fail(neighbour in effects)
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_consumer_name_capture(
         cls, tmp_path: Path
     ) -> None:
@@ -625,12 +655,18 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
     def test_module_resource_move_keeps_existing_lazy_publications_importable(
         cls, tmp_path: Path
     ) -> None:
-        """A native move carries lazy module data without another generation pass."""
-        root, package, source, target = cls._module_move_workspace(tmp_path)
+        """A native move carries lazy module data without another generation pass.
+
+        The root initializer publishes its immediate modules only (ADR-018), so
+        the moved module is the one whose class the root publishes.
+        """
+        root, package, _, _ = cls._module_move_workspace(tmp_path)
+        source = package / "consumer.py"
+        target = package / "relocated" / "consumer.py"
         probe = (
-            f"from {package.name} import DeclaredOwner\n"
+            f"from {package.name} import Consumer\n"
             f"import {package.name} as public\n"
-            "print(DeclaredOwner.normalize(' receiver '))\n"
+            "print(Consumer.normalize(' receiver '))\n"
             "print(sorted(public.__all__))\n"
         )
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(str(package.parent),))

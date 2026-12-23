@@ -37,7 +37,7 @@ class FlextInfraModelsConfigTemplates:
             t.NonEmptyStr | None,
             m.Field(
                 description=(
-                    "Declared generation token replaced by the topology-owned "
+                    "Declared generation token replaced by the repository's own "
                     "environment path, relative to the opened workspace folder"
                 ),
             ),
@@ -289,10 +289,6 @@ class FlextInfraModelsConfigTemplates:
                     "release-protocol opt-in"
                 ),
             ),
-        ] = False
-        requires_beads: Annotated[
-            bool,
-            m.Field(description="Whether the projection requires Beads participation"),
         ] = False
         requires_package: Annotated[
             bool,
@@ -562,8 +558,6 @@ class FlextInfraModelsConfigTemplates:
                 for dependency in declaration.requires_artifacts:
                     required = self.catalog[dependency]
                     unavailable_capability = (
-                        required.requires_beads and not declaration.requires_beads
-                    ) or (
                         required.requires_release_protocol
                         and not declaration.requires_release_protocol
                     )

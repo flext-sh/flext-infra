@@ -190,6 +190,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 name,
                 c.Infra.LAZY_EXPORT_MAPPING_ARGUMENT_INDEX,
                 keyword="lazy_imports",
+                sequence_keywords=("public_exports",),
                 argument_selectors=(0, 1, "module_name", "module_globals"),
             ):
                 region = mapping.call_region
@@ -865,8 +866,7 @@ class FlextInfraUtilitiesRopeMovePublication:
                 candidate,
                 definition[0],
                 resources=None,
-                in_hierarchy=False,
-                unsure=False,
+                options=m.Infra.RopeOccurrenceOptions(in_hierarchy=False, unsure=False),
             ):
                 if location.resource is None:
                     message = "Class publication literal has an unlocated native use"

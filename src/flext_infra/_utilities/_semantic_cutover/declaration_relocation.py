@@ -1006,7 +1006,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             declaration[1].pyobject.get_name(),
             declaration[2],
             imports=True,
-            in_hierarchy=False,
         )
         protected = (
             declaration[1].get_start(),
@@ -1047,9 +1046,43 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 else None,
             ),
         )
-        return tuple(
-            {(change.start, change.end): change for change in changes}.values()
-        )
+        return cls._non_overlapping_rewrites(changes)
+
+    @staticmethod
+    def _non_overlapping_rewrites(
+        changes: Sequence[p.Infra.SourceRewrite],
+    ) -> tuple[p.Infra.SourceRewrite, ...]:
+        """Keep one replacement per span, dropping those a wider one covers.
+
+        One native content change carries every rewrite of a module, so the
+        spans must be disjoint. A span inside another is obsolete: the wider
+        replacement rewrites its whole text. A partial overlap is a real
+        conflict and fails loud instead of applying either edit.
+
+        Returns:
+            The disjoint rewrites in source order.
+
+        Raises:
+            ValueError: If two rewrites overlap without one containing the other.
+
+        """
+        merged: list[p.Infra.SourceRewrite] = []
+        for change in sorted(
+            {(item.start, item.end): item for item in changes}.values(),
+            key=lambda item: (item.start, item.end),
+        ):
+            previous = merged[-1] if merged else None
+            if previous is None or change.start >= previous.end:
+                merged.append(change)
+                continue
+            if change.end <= previous.end:
+                continue
+            msg = (
+                "declaration-relocation: overlapping payload rewrites "
+                f"{previous.start}:{previous.end} and {change.start}:{change.end}"
+            )
+            raise ValueError(msg)
+        return tuple(merged)
 
     @classmethod
     def _checked_relocation_reference(
@@ -1061,7 +1094,12 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             raise TypeError(msg)
         current = scope
         while current.parent is not None:
-            if root in current.get_defined_names():
+            names = (
+                current.get_names()
+                if current.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+                else current.get_defined_names()
+            )
+            if root in names:
                 msg = f"shadowed quoted type destination: {expression}"
                 raise ValueError(msg)
             current = current.parent
@@ -1653,11 +1691,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
     ) -> tuple[p.Infra.RopePyModule, str, str] | None:
         """Find a unique same-package nested declaration, never a facade alias.
 
+        External providers retain their declared import. Native source admission
+        errors propagate for unresolved declarations inside the target package.
+
         Returns:
             The declaring module, outer class and nested declaration, if unique.
-
-        Raises:
-            TypeError: The nested declaration has no native source module.
 
         """
         project, scope = context
@@ -1671,6 +1709,11 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             and imported.imported_module.module_name is not None
             and not imported.imported_module.level
         ):
+            provider_path = FlextInfraUtilitiesRopeRuntimeModules.imported_module_path(
+                project, imported
+            )
+            if not provider_path.is_relative_to(target.parent.parent):
+                return None
             binding = cls._resolve_binding(
                 project,
                 imported.imported_module.module_name,
@@ -1698,11 +1741,10 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
         provider, line = binding.get_definition_location()
         if provider is None or line is None:
             return None
-        provider = provider.get_module()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.source_module(provider):
-            message = "nested declaration requires a native source module"
-            raise TypeError(message)
-        resource = provider.get_resource()
+        source = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+            provider.get_module()
+        )
+        resource = source.get_resource()
         if (
             resource is None
             or Path(resource.real_path).resolve().parent.parent != target.parent.parent
@@ -1710,14 +1752,14 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
             return None
         owners = [
             (outer, child)
-            for outer in provider.get_scope().get_scopes()
+            for outer in source.get_scope().get_scopes()
             if outer.get_kind() == "Class"
             for child in outer.get_scopes()
             if child.get_kind() == "Class" and child.get_start() == line
         ]
         return (
             (
-                provider,
+                source,
                 owners[0][0].pyobject.get_name(),
                 owners[0][1].pyobject.get_name(),
             )
@@ -1783,7 +1825,6 @@ class FlextInfraUtilitiesSemanticDeclarationRelocation(
                 name,
                 binding,
                 imports=False,
-                in_hierarchy=False,
             )
             if any(
                 not occurrence.is_defined() and first <= occurrence.offset < last

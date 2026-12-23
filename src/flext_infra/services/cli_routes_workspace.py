@@ -136,9 +136,7 @@ class FlextInfraWorkspaceRoutes:
         with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
-            u.Infra.gate_health_record(params.repository_root, "tests", success=False)
             return r[int].from_failure(completed)
-        u.Infra.gate_health_record(params.repository_root, "tests", success=True)
         if completed.value:
             u.Cli.framework_exit(completed.value)
         if full:
@@ -292,20 +290,10 @@ class FlextInfraWorkspaceRoutes:
             result = (
                 r[bool].from_failure(converged)
                 if converged.failure
-                else cls._check_admitted(params, root, inputs)
+                else cls._check_admitted(params, root, inputs, converge=converge)
             )
         if complete and result.success:
             u.Infra.gate_repeat_record(ticket)
-        # A workspace check proves every repository it covered, so each one's
-        # heavy verbs (``make mod`` in a member) read this run's health. The
-        # commit hook and CI cover the invoked repository only.
-        covered = (
-            (root,)
-            if params.scope == c.Infra.CodegenConformScope.SELF
-            else (root, *(root / member.path for member in members))
-        )
-        for project in covered:
-            u.Infra.gate_health_record(project, "check", success=result.success)
         return result
 
     @staticmethod
@@ -344,8 +332,16 @@ class FlextInfraWorkspaceRoutes:
         params: p.Infra.GateCaptureRequest,
         root: Path,
         inputs: p.Infra.CodegenInputs,
+        *,
+        converge: bool,
     ) -> p.Cli.ErasedCommandResult:
         """Run the admitted check validations under the armed budget.
+
+        Lock freshness runs first in every context. A context that converges
+        nothing (CI and the commit hook) then compares every projection with
+        its generator's read-only render, so a stale projection fails before
+        any gate spends its budget (ADR-037 amendment 2026-12-20). A complete
+        phase runs that same projection check once, then documentation.
 
         Returns:
             True once every validation passed, or the first failure.
@@ -362,6 +358,16 @@ class FlextInfraWorkspaceRoutes:
         fresh = FlextInfraWorkspaceLockCompleteness.verify_lock(root)
         if fresh.failure:
             return r[bool].from_failure(fresh)
+        if complete or not converge:
+            conformed = infra.codegen_conform(
+                m.Infra.CodegenConformRequest(
+                    root=root,
+                    scope=c.Infra.CodegenConformScope.SELF,
+                    mode=c.Infra.CodegenConformMode.CHECK,
+                )
+            )
+            if conformed.failure:
+                return r[bool].from_failure(conformed)
         status = cls._captured_gate_status(params, inputs)
         if status.failure:
             return r[bool].from_failure(status)
@@ -369,15 +375,6 @@ class FlextInfraWorkspaceRoutes:
             u.Cli.framework_exit(status.value)
         if not complete:
             return r[bool].ok(value=True)
-        conformed = infra.codegen_conform(
-            m.Infra.CodegenConformRequest(
-                root=root,
-                scope=c.Infra.CodegenConformScope.SELF,
-                mode=c.Infra.CodegenConformMode.CHECK,
-            )
-        )
-        if conformed.failure:
-            return r[bool].from_failure(conformed)
         for service in (FlextInfraDocValidator, FlextInfraDocAuditor):
             documented = service(
                 repository_root=root,
@@ -493,6 +490,18 @@ class FlextInfraWorkspaceRoutes:
                     "Install or retire setup's managed local Git hook sections",
                     m.Infra.WorkspaceRequest,
                     FlextInfraWorkspaceSetupIntegration.install_hooks,
+                    None,
+                ),
+                (
+                    "publish-shell-activation",
+                    (
+                        "Publish the managed shell activation that puts the locked "
+                        "Mise "
+                        "and "
+                        "direnv on PATH and loads the checkout environment by default"
+                    ),
+                    m.Infra.WorkspaceRequest,
+                    FlextInfraWorkspaceSetupIntegration.publish_shell_activation,
                     None,
                 ),
                 (

@@ -150,8 +150,17 @@ projection is declared `-merge linguist-generated` in `.gitattributes`, so Git
 never combines two renderings of it and the lane's earlier rendering always
 conflicts with the base's (Git reports "Cannot merge binary files"). When every
 conflicted path carries both attributes, the merge concludes with the base's
-rendering and the producing step regenerates it from the merged sources; any other
-conflict keeps the merge state and fails with the original error.
+rendering and the producing step regenerates it from the merged sources.
+
+The release producer can also replay its root version stamp on `uv.lock`.
+Before changing any conflicted path, the publisher requires three regular
+index entries and verifies that applying the planned stamp to the ancestor
+reproduces the lane bytes exactly. The new integration lock must accept the
+same stamp for the same root package. The merge takes that integration lock
+intact. The release phase then runs the normal non-upgrading relock and checks
+its exact output. A dependency edit on the lane, a missing stage or any
+unrecognized conflict leaves the whole merge unresolved. Propagation has no
+release stamp policy.
 
 The lane then refreshes its pull request, resolved by head, base and `open` state.
 A merged or closed pull request on the same head, such as the previous release, is

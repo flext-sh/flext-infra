@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
 import flext_infra
 from flext_infra import config
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, infra, m, p, tm, u
+from tests import c, infra, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -582,16 +583,9 @@ class TestsFlextInfraClassNestingSuiteScope:
         )
         path.write_text(source, encoding=c.Infra.ENCODING_DEFAULT)
         u.Tests.initialize_git_repo(root)
-        report: p.Infra.ModOccurrenceReport[p.Infra.ModOccurrence] = (
-            m.Infra.ModOccurrenceReport(
-                files=frozenset(),
-                entries=(),
-            )
-        )
         with infra.rope_workspace(root) as rope:
             applied = FlextInfraCodemodSemanticApply.apply(
                 root,
-                report,
                 rope,
                 workspace_factory=infra.rope_workspace,
             )
@@ -652,3 +646,34 @@ class TestsFlextInfraClassNestingSuiteScope:
             "        pass\n"
         )
         tm.that(u.Infra.definition_time_name_errors(source), eq=())
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_long_equal_run_plans_within_its_budget(tmp_path: Path) -> None:
+        """One rename in 3000 unique lines plans in bounded time.
+
+        The prefix rename used to diff whole modules character by character,
+        which is quadratic on long equal runs; this budget fails if that
+        whole-text comparison returns.
+        """
+        source = (
+            "class TestsOuter:\n"
+            "    class ParserFindings:\n"
+            "        pass\n\n"
+            + "".join(f"VALUE_{index} = {index}\n" for index in range(3000))
+        )
+        root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
+            tmp_path, source
+        )
+        started = time.monotonic()
+        with infra.rope_workspace(root) as rope:
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CLASS_NESTING,
+                    rope_workspace=rope,
+                    sources={path: source},
+                ),
+            )
+        elapsed = time.monotonic() - started
+        tm.that(bool(edits), eq=True)
+        tm.that(elapsed, lt=15.0)

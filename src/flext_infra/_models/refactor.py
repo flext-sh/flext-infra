@@ -17,7 +17,7 @@ from collections.abc import (
 )
 from pathlib import Path
 from types import MappingProxyType
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, Self
 
 from flext_cli import m
 
@@ -27,15 +27,14 @@ from flext_infra._models import (
     FlextInfraModelsCensus,
     FlextInfraModelsMixins,
     FlextInfraModelsNamespaceEnforcer,
-    FlextInfraModelsRefactorGrep,
-    FlextInfraModelsScan,
+    FlextInfraModelsRefactorMigration,
     FlextInfraModelsTransformers,
 )
 from flext_infra._models._codegen import FlextInfraModelsCodegenTransaction
 
 
 class FlextInfraModelsRefactor(
-    FlextInfraModelsRefactorGrep,
+    FlextInfraModelsRefactorMigration,
     FlextInfraModelsNamespaceEnforcer,
 ):
     """Models for refactor workflows and related tools.
@@ -44,32 +43,6 @@ class FlextInfraModelsRefactor(
     - ``ContractModel`` for configuration/policy contracts.
     - ``ArbitraryTypesModel`` for mutable report/result payloads.
     """
-
-    class NamespaceRelocationRequest(FlextInfraModelsBase.FrozenArbitrary):
-        """Selected source view and authenticated inputs for native relocation."""
-
-        project_root: Path = m.Field(description="Selected owning project")
-        findings: Sequence[
-            tuple[
-                c.Infra.CodemodRelocation,
-                FlextInfraModelsScan.ModScanFinding,
-            ]
-        ] = m.Field(description="Native relocation selections")
-        py_files: Sequence[Path] = m.Field(description="Selected Python sources")
-        sources: Mapping[Path, str] = m.Field(description="Immutable input sources")
-
-    class NamespaceRelocationState(m.ArbitraryTypesModel):
-        """Mutable candidate bytes with the original states they replace."""
-
-        working: MutableMapping[Path, str] = m.Field(
-            description="Candidate sources changed only by native planning effects"
-        )
-        originals: t.Port[MutableMapping[Path, p.Cli.AtomicFileState]] = m.Field(
-            description="Complete original dependency closure"
-        )
-        modes: MutableMapping[Path, int | None] = m.Field(
-            description="Authenticated file modes preserved by publication"
-        )
 
     class SemanticBehaviorOwners(m.ImmutableValueModel):
         """Declared modules and unique owners used for behavior relocation."""
@@ -113,6 +86,17 @@ class FlextInfraModelsRefactor(
             MutableSet[tuple[str, str]],
             m.Field(description="Imports superseded by canonical owner references"),
         ]
+
+    class ModConvergencePolicy(m.ContractModel):
+        """Declared publication policy for one selected mod owner."""
+
+        apply: Annotated[
+            bool, m.Field(description="Whether planned changes are published")
+        ]
+        max_passes: Annotated[
+            t.PositiveInt,
+            m.Field(description="Publication rounds before convergence is checked"),
+        ] = 1
 
     class ModTextCommand(FlextInfraModelsMixins.WriteMixin, m.ContractModel):
         """Repository-scoped request for authenticated Sed rule replay."""
@@ -177,6 +161,37 @@ class FlextInfraModelsRefactor(
                     "Include native identity-visible string and comment occurrences"
                 ),
             ),
+        ] = False
+
+    class RopeSearchOptions(m.ArbitraryTypesModel):
+        """Declared resource scope and hierarchy policy for one occurrence search."""
+
+        resources: Annotated[
+            Sequence[t.Port[t.Infra.RopeResource]] | None,
+            m.Field(description="Resources included in the occurrence search scope"),
+        ] = None
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(description="Whether the search includes inherited declarations"),
+        ] = False
+        unsure: Annotated[
+            bool,
+            m.Field(description="Whether uncertain native occurrences are kept"),
+        ] = False
+
+    class RopeFinderOptions(m.ImmutableValueModel):
+        """Declared import, hierarchy and uncertainty policy for one finder."""
+
+        imports: Annotated[
+            bool, m.Field(description="Whether imported bindings are followed")
+        ]
+        in_hierarchy: Annotated[
+            bool,
+            m.Field(description="Whether inherited declarations are followed"),
+        ] = False
+        include_unsure: Annotated[
+            bool,
+            m.Field(description="Whether uncertain native occurrences are accepted"),
         ] = False
 
     class RopeMoveOptions(m.ArbitraryTypesModel):
@@ -352,472 +367,6 @@ class FlextInfraModelsRefactor(
                 msg = "portable source overlays must remain workspace-relative"
                 raise ValueError(msg)
             return self
-
-    class RuleDeltaOptions(FlextInfraModelsBase.FrozenArbitrary):
-        """Optional scope and authentication inputs for one rule delta comparison."""
-
-        inventory: tuple[tuple[str, str], ...] = m.Field(
-            default=(),
-            description="Declared repository and rule pairs included in the delta.",
-        )
-        repository_root: Path | None = m.Field(
-            default=None,
-            description="Root resolving text finding paths into the topology.",
-        )
-        projects: Sequence[Path] = m.Field(
-            default=(),
-            description="Declared project topology owning text findings.",
-        )
-
-    class ViolationsTotals(m.ContractModel):
-        """One mod scan's violation totals as the sweep compares them."""
-
-        findings: Annotated[
-            int,
-            m.Field(description="Total mod scan findings"),
-        ]
-        actionable: Annotated[
-            int,
-            m.Field(description="Findings a mod rewrite would repair"),
-        ]
-        detection_only: Annotated[
-            int,
-            m.Field(description="Findings no rewrite repairs"),
-        ]
-        non_actionable_with_fix: Annotated[
-            int,
-            m.Field(description="Findings whose rewrite matches the current source"),
-        ]
-        deferred: Annotated[
-            int,
-            m.Field(description="Findings deferred because their source drifted"),
-        ] = 0
-
-    class ViolationsRuleDelta(m.ContractModel):
-        """Occurrence counts for one repository and exact rule identity."""
-
-        repository: Annotated[str, m.Field(description="Owning repository identity")]
-        rule_id: Annotated[str, m.Field(description="Exact detector rule identity")]
-        engine: Annotated[
-            str, m.Field(description="Native detector owning this rule identity")
-        ] = "ast-grep"
-        before: Annotated[t.NonNegativeInt, m.Field(description="Before occurrences")]
-        after: Annotated[t.NonNegativeInt, m.Field(description="After occurrences")]
-        resolved: Annotated[
-            t.NonNegativeInt, m.Field(description="Removed occurrences")
-        ]
-        persisted: Annotated[
-            t.NonNegativeInt, m.Field(description="Unchanged occurrences")
-        ]
-        introduced: Annotated[t.NonNegativeInt, m.Field(description="New occurrences")]
-        before_entries: Annotated[
-            tuple[t.NonNegativeInt, ...],
-            m.Field(description="Finding indexes in the before evidence snapshot"),
-        ] = ()
-        after_entries: Annotated[
-            tuple[t.NonNegativeInt, ...],
-            m.Field(description="Finding indexes in the after evidence snapshot"),
-        ] = ()
-        semantic_correspondence_proven: Annotated[
-            bool,
-            m.Field(description="Text multiplicity does not prove semantic identity"),
-        ] = False
-
-    class ProjectEnforcementReport(
-        FlextInfraModelsMixins.ProjectNameMixin,
-        m.ArbitraryTypesModel,
-    ):
-        """Full rule-catalog comparison, separate from scoped relocation progress."""
-
-        project_root: Annotated[str, m.Field(description="Project root path")]
-        rule_deltas: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsRuleDelta,
-                ...,
-            ],
-            m.Field(
-                description="Full catalog occurrence comparison, including zero rows"
-            ),
-        ]
-        relocation_resolved: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Removed scoped relocation occurrences"),
-        ]
-        relocation_persisted: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Unchanged scoped relocation occurrences"),
-        ]
-        relocation_introduced: Annotated[
-            t.NonNegativeInt, m.Field(description="New scoped relocation occurrences")
-        ]
-        relocation_findings: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Scoped relocation findings remaining after the pass"),
-        ]
-        files_scanned: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Files in the namespace relocation scope before apply"),
-        ]
-
-        @m.computed_field
-        @property
-        def before_rule_counts(self) -> Mapping[str, t.NonNegativeInt]:
-            """Complete per-rule counts before relocation, including zero findings."""
-            return {row.rule_id: row.before for row in self.rule_deltas}
-
-        @m.computed_field
-        @property
-        def after_rule_counts(self) -> Mapping[str, t.NonNegativeInt]:
-            """Complete per-rule counts after relocation, including zero findings."""
-            return {row.rule_id: row.after for row in self.rule_deltas}
-
-        @m.computed_field
-        @property
-        def cross_rule_delta(self) -> Mapping[str, int]:
-            """Net changes; introduced occurrence counts remain in the shared rows."""
-            return {row.rule_id: row.after - row.before for row in self.rule_deltas}
-
-        @m.computed_field
-        @property
-        def has_violations(self) -> bool:
-            """Whether catalog findings remain or new occurrences appeared."""
-            return any(row.after or row.introduced for row in self.rule_deltas)
-
-    class WorkspaceEnforcementReport(m.ArbitraryTypesModel):
-        """Workspace enforcement report."""
-
-        workspace: Annotated[t.NonEmptyStr, m.Field(description="Repository root path")]
-        projects: Annotated[
-            Sequence[FlextInfraModelsRefactor.ProjectEnforcementReport],
-            m.Field(description="Per-project enforcement reports for the workspace"),
-        ] = m.Field(default_factory=tuple)
-
-        @m.computed_field
-        @property
-        def has_violations(self) -> bool:
-            """Whether any project carries a violation."""
-            return any(project.has_violations for project in self.projects)
-
-    class ViolationsSweepSources(m.ContractModel):
-        """Authenticated inventory shared by full scans and audit observations."""
-
-        source_verified: Annotated[
-            bool,
-            m.Field(description="Atomic inputs reverified after native observations"),
-        ] = False
-
-        plan: Annotated[
-            FlextInfraModelsRefactorGrep.CodemodRulePlan,
-            m.Field(description="Elected full rule catalog and provider digests"),
-        ]
-        scope: Annotated[
-            Sequence[str], m.Field(description="Governed Python scan scope")
-        ]
-        states: tuple[t.Port[p.Cli.AtomicFileState], ...] = m.Field(
-            default=(),
-            exclude=True,
-            description="Scan authentication states; receipts retain byte digests",
-        )
-        sha256: Annotated[
-            Mapping[str, str], m.Field(description="Source and catalog byte digests")
-        ]
-        repository_roots: Annotated[
-            tuple[Path, ...],
-            m.Field(description="Observed governed project topology"),
-        ]
-        ast_report: Annotated[
-            FlextInfraModelsScan.ModScanEvidence | None,
-            m.Field(
-                description="Complete normalized scan evidence, None if unobserved"
-            ),
-        ] = None
-        text_report: Annotated[
-            FlextInfraModelsScan.ModTextReport | None,
-            m.Field(description="Actual native text scan, None if unobserved"),
-        ] = None
-        lint: Annotated[
-            Mapping[
-                str,
-                t.Infra.LintSnapshot[FlextInfraModelsBase.LintGateResult],
-            ]
-            | None,
-            m.Field(description="Canonical Ruff snapshots by source path"),
-        ] = None
-        observation_errors: Annotated[
-            Sequence[str],
-            m.Field(
-                description="Native observation failures, never empty success proof"
-            ),
-        ] = ()
-
-    class ViolationsRuleEvaluation(m.ContractModel):
-        """Actual elected rule disposition, without inventing counts on failure."""
-
-        repository: Annotated[str, m.Field(description="Observed repository identity")]
-        rule_id: Annotated[str, m.Field(description="Exact requested rule identity")]
-        engine: Annotated[
-            str, m.Field(description="Native detector owning this rule identity")
-        ] = "ast-grep"
-        catalog_digest: Annotated[
-            str | None, m.Field(description="Elected native rule document digest")
-        ] = None
-        provider: Annotated[
-            str | None, m.Field(description="Elected native rule provider")
-        ] = None
-        resource: Annotated[
-            Path | None, m.Field(description="Elected native rule document resource")
-        ] = None
-        detection_only: Annotated[
-            bool | None, m.Field(description="Native rule lacks an automated repair")
-        ] = None
-        status: Annotated[
-            Literal["observed", "not_applicable", "failed", "NOT_EXECUTED"],
-            m.Field(
-                description="Native observation or explicit unavailable disposition"
-            ),
-        ]
-        delta: Annotated[
-            FlextInfraModelsRefactor.ViolationsRuleDelta | None,
-            m.Field(description="Occurrence evidence only for successful native scans"),
-        ]
-        error: Annotated[
-            str | None, m.Field(description="Original observation failure")
-        ]
-
-    class ViolationsEngineCoverage(m.ContractModel):
-        """Engine-level completeness without inventing native rule identities."""
-
-        repository: Annotated[str, m.Field(description="Governed project identity")]
-        engine: Annotated[str, m.Field(description="Actual native engine name")]
-        status: Annotated[
-            Literal["observed", "incomplete", "NOT_EXECUTED"],
-            m.Field(description="Complete rule audit or explicit unavailable evidence"),
-        ]
-        cause: Annotated[
-            str | None,
-            m.Field(description="Why complete native coverage is unavailable"),
-        ]
-
-    class ViolationsSweepStage(m.ContractModel):
-        """One invoked canonical operation, including independent audit evidence."""
-
-        repository_root: Annotated[
-            Path, m.Field(description="Operation's project root")
-        ]
-        cwd: Annotated[Path, m.Field(description="Actual Make working directory")]
-        command: Annotated[
-            Sequence[str], m.Field(description="Exact invoked Make argv")
-        ]
-        verb: Annotated[str, m.Field(description="Canonical Make operation")]
-        duration: Annotated[
-            t.NonNegativeFloat,
-            m.Field(description="Elapsed monotonic seconds"),
-        ]
-        invoked: Annotated[
-            bool,
-            m.Field(description="Whether Make was invoked"),
-        ] = True
-        outcome: Annotated[
-            m.Cli.ProcessOutcome | None,
-            m.Field(description="Original process exit, timeout and signal state"),
-        ]
-        error: Annotated[
-            str | None,
-            m.Field(description="Original operation or inspection failure"),
-        ]
-        audit_before: Annotated[
-            FlextInfraModelsRefactor.ViolationsSweepSources | None,
-            m.Field(
-                description="Authenticated source snapshot immediately before audit"
-            ),
-        ] = None
-        audit_after: Annotated[
-            FlextInfraModelsRefactor.ViolationsSweepSources | None,
-            m.Field(description="After audit snapshot, retained for failed operations"),
-        ] = None
-        source_inventory_unchanged: Annotated[
-            bool | None,
-            m.Field(
-                description="Source, inventory and plan equality; None is unproven"
-            ),
-        ] = None
-        inspection_error: Annotated[
-            str | None,
-            m.Field(description="Inspection failure independent of process error"),
-        ] = None
-        rule_evaluations: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsRuleEvaluation,
-                ...,
-            ],
-            m.Field(description="Every rule's actual disposition in this repository"),
-        ] = ()
-        engine_coverage: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsEngineCoverage,
-                ...,
-            ],
-            m.Field(description="Native coverage, including engines without an audit"),
-        ] = ()
-        introduced_lint: Annotated[
-            Mapping[str, t.Infra.LintSnapshot[Sequence[str]]] | None,
-            m.Field(description="Introduced Ruff occurrences, None if unobserved"),
-        ] = None
-        introduced_text: Annotated[
-            tuple[
-                FlextInfraModelsScan.ModTextFinding,
-                ...,
-            ]
-            | None,
-            m.Field(description="Introduced text occurrences, None if unobserved"),
-        ] = None
-
-    class ViolationsSweepScope(m.ContractModel):
-        """Repository, verbs and topology one violations sweep covers."""
-
-        schema_version: Annotated[
-            int,
-            m.Field(description="Report schema version"),
-        ]
-        repository_root: Annotated[
-            Path,
-            m.Field(description="Repository the sweep repaired and proved"),
-        ]
-        repair_verbs: Annotated[
-            Sequence[str],
-            m.Field(description="Canonical verbs the sweep ran, in order"),
-        ]
-        focused_rule_ids: Annotated[
-            Sequence[str],
-            m.Field(description="Requested focus; full catalog stays observed"),
-        ] = ()
-        repository_roots: Annotated[
-            tuple[Path, ...],
-            m.Field(description="Discovered governed project topology"),
-        ] = ()
-        stages: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsSweepStage,
-                ...,
-            ],
-            m.Field(description="Independent operation receipts in invocation order"),
-        ] = ()
-
-    class ViolationsSweepReport(ViolationsSweepScope):
-        """Before/after receipt of one violations sweep.
-
-        Published for successful and partial failed repair sequences.
-        """
-
-        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(extra="forbid", frozen=True)
-
-        before: Annotated[
-            FlextInfraModelsRefactor.ViolationsTotals | None,
-            m.Field(description="Scan totals before the repair sequence"),
-        ]
-        after: Annotated[
-            FlextInfraModelsRefactor.ViolationsTotals | None,
-            m.Field(description="Scan totals after the repair sequence"),
-        ]
-        rule_deltas: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsRuleDelta,
-                ...,
-            ],
-            m.Field(description="Occurrence-aware rule and repository comparisons"),
-        ] = ()
-        rule_evaluations: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsRuleEvaluation,
-                ...,
-            ],
-            m.Field(description="Final project and native rule coverage dispositions"),
-        ] = ()
-        engine_coverage: Annotated[
-            tuple[
-                FlextInfraModelsRefactor.ViolationsEngineCoverage,
-                ...,
-            ],
-            m.Field(
-                description="Complete native audits or explicit missing capabilities"
-            ),
-        ] = ()
-        completed_verbs: Annotated[
-            Sequence[str], m.Field(description="Successfully completed repair verbs")
-        ] = ()
-        failed_verb: Annotated[
-            str | None, m.Field(description="First failed repair verb")
-        ] = None
-        repair_error: Annotated[
-            str | None, m.Field(description="Original repair failure diagnostic")
-        ] = None
-        after_scan_error: Annotated[
-            str | None, m.Field(description="After scan failure diagnostic")
-        ] = None
-        before_scan_error: Annotated[
-            str | None,
-            m.Field(
-                description="Initial scan failure; native audits still observe members"
-            ),
-        ] = None
-        before_evidence: Annotated[
-            FlextInfraModelsScan.ModScanEvidenceReceipt | None,
-            m.Field(
-                description="Invocation-local full before evidence and byte digest"
-            ),
-        ] = None
-        after_evidence: Annotated[
-            FlextInfraModelsScan.ModScanEvidenceReceipt | None,
-            m.Field(description="Invocation-local full after evidence and byte digest"),
-        ] = None
-        before_plan: Annotated[
-            FlextInfraModelsRefactorGrep.CodemodRulePlan | None,
-            m.Field(description="Before elected rules, providers, sources and digests"),
-        ] = None
-        after_plan: Annotated[
-            FlextInfraModelsRefactorGrep.CodemodRulePlan | None,
-            m.Field(description="After elected rules, providers, sources and digests"),
-        ] = None
-        before_source_sha256: Annotated[
-            Mapping[str, str] | None,
-            m.Field(description="Authenticated before source and catalog inventory"),
-        ] = m.Field()
-        after_source_sha256: Annotated[
-            Mapping[str, str] | None,
-            m.Field(
-                description="Authenticated after inventory, or None when unobserved"
-            ),
-        ] = m.Field()
-
-        @property
-        def increased_totals(self) -> Sequence[str]:
-            """Names of the totals that increased, empty when none did.
-
-            Returns:
-                The resulting ``Sequence[str]``.
-
-            Raises:
-                ValueError: The after scan or its source inventory is unobserved.
-
-            """
-            if (
-                self.before is None
-                or self.before_source_sha256 is None
-                or self.after is None
-                or self.after_source_sha256 is None
-            ):
-                msg = "violations sweep comparison requires an authenticated after scan"
-                raise ValueError(msg)
-            return tuple(
-                name
-                for name in (
-                    "findings",
-                    "actionable",
-                    "detection_only",
-                    "non_actionable_with_fix",
-                )
-                if getattr(self.after, name) > getattr(self.before, name)
-            )
 
     class RefactorNamespaceEnforceInput(
         FlextInfraModelsMixins.WriteMixin,
@@ -1003,25 +552,29 @@ class FlextInfraModelsRefactor(
 
     # -- CSV-driven Rename Models ---------------------------------------------
 
-    class ModRuleRoute(m.ImmutableValueModel):
-        """One exact selected owner resolved before any mod source effects."""
+    class ModConvergenceRequest(FlextInfraModelsBase.FrozenArbitrary):
+        """Typed convergence policy of one selected mod owner."""
 
-        selector: t.NonEmptyStr = m.Field(description="Exact ``--rule`` selector")
-        owner: Literal["ast", "text", "csv", "semantic", "callback"] = m.Field(
-            description="Elected owner family"
-        )
-        callback: str | None = m.Field(
-            default=None, description="Selected callback owner when applicable"
-        )
+        apply: Annotated[
+            bool,
+            m.Field(default=False, description="Publish the planned changes"),
+        ] = False
+        max_passes: Annotated[
+            int,
+            m.Field(
+                default=1,
+                ge=1,
+                description="Publication rounds before declaring convergence",
+            ),
+        ] = 1
 
     class ModCommand(FlextInfraModelsMixins.ScopeMixin, m.ContractModel):
         """CLI request for the shared AST, semantic, and text codemod cascade.
 
         ``refactor mod`` performs the transformation directly. ``--rule``
-        selects one concrete owner route, ``--rule-ids`` selects exact
-        ast-grep catalog identities and ``--laws`` selects one theme: every
-        planned rule whose ``enforce`` claims a selected law. At most one
-        selector is accepted; an unselected run executes the declared catalog
+        selects one concrete owner route and ``--rule-ids`` selects
+        exact declared text (sed) rule IDs. At most one selector is accepted;
+        an unselected run executes the declared catalog
         (ADR-028 Decision 18 item 2). Selection resolution happens before any
         scan or write. ``check`` and ``dry-run`` are the inspection modes;
         without them the invocation writes.
@@ -1047,14 +600,10 @@ class FlextInfraModelsRefactor(
         rule_ids: tuple[t.NonEmptyStr, ...] | None = m.Field(
             default=None,
             alias="rule-ids",
-            description="Exact ast-grep catalog rule IDs; repeat for each selection",
-        )
-        laws: tuple[t.Infra.EnforcementId, ...] | None = m.Field(
-            default=None,
-            description="Theme law ids (ENFORCE-NNN); repeat --laws for each law",
+            description="Exact text rule IDs; repeat for each selection",
         )
 
-        @m.field_validator("rule_ids", "laws", mode="before")
+        @m.field_validator("rule_ids", mode="before")
         @classmethod
         def normalize_rule_ids(cls, value: object) -> object:
             """Accept one CLI occurrence as a one-item selection.
@@ -1070,7 +619,7 @@ class FlextInfraModelsRefactor(
 
         @m.model_validator(mode="after")
         def exclusive_rule_selection(self) -> Self:
-            """Keep the owner, catalog and law selectors mutually exclusive.
+            """Keep the single-rule and text-rule selectors mutually exclusive.
 
             Returns:
                 The validated command.
@@ -1079,9 +628,9 @@ class FlextInfraModelsRefactor(
                 ValueError: If more than one selection surface is supplied.
 
             """
-            selectors = (self.rule_id, self.rule_ids, self.laws)
+            selectors = (self.rule_id, self.rule_ids)
             if sum(selector is not None for selector in selectors) > 1:
-                msg = "refactor mod accepts one of rule, rule_ids or laws"
+                msg = "refactor mod accepts one of rule or rule_ids"
                 raise ValueError(msg)
             return self
 
@@ -1297,6 +846,10 @@ class FlextInfraModelsRefactor(
             m.Field(description="Module facts of the pass"),
         ]
         tree: Annotated[t.Port[ast.Module], m.Field(description="Parsed module")]
+        runtime_reads: Annotated[
+            Mapping[str, tuple[t.Port[ast.Name], ...]],
+            m.Field(description="Runtime loads by binding in AST walk order"),
+        ]
         parents: Annotated[
             Mapping[int, t.Port[ast.AST]],
             m.Field(description="Child node id to parent node map"),

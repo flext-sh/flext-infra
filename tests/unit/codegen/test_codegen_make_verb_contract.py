@@ -154,16 +154,16 @@ class TestsFlextInfraCodegenMakeVerbContract:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_disabled_selector_keeps_the_verb_executing(tmp_path: Path) -> None:
-        """A disabled selector reaches the native environment prerequisite."""
-        root, _ = u.Tests.render_make_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
+    def test_disabled_selector_keeps_the_verb_executing(plain_checkout: Path) -> None:
+        """A disabled selector reaches setup and propagates its refusal."""
+        root = plain_checkout
         output = tm.ok(
             u.Tests.run_isolated_make(
-                ["--no-print-directory", "check", "OPTIONS=N"], cwd=root
+                ["--no-print-directory", "check", "OPTIONS=N"],
+                cwd=root,
+                env=TestsFlextInfraConformSupport.rejected_setup_environment(root),
             ),
         )
         tm.fail(u.Cli.process_succeeded(output.outcome))
-        tm.that(output.stderr, has="workspace interpreter is not provisioned")
+        TestsFlextInfraConformSupport.assert_unprovisioned_failure(root, output.stderr)
         tm.that(output.stdout + output.stderr, lacks="displays this contract")

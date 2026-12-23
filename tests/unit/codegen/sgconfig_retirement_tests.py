@@ -72,7 +72,12 @@ class TestsFlextInfraSgconfigRetirement:
         projection = root / c.Infra.CODEMOD_CONFIG_FILENAME
         original = content.encode(c.DEFAULT_ENCODING)
         projection.write_bytes(original)
-        provider = root / c.Infra.CODEMOD_CONFIG_RELPATH
+        provider = (
+            root
+            / c.Infra.CODEMOD_RULES_RELPATH
+            / "ast-grep"
+            / c.Infra.CODEMOD_CONFIG_FILENAME
+        )
         rule = b"id: authored\nlanguage: Python\nrule:\n  pattern: print($VALUE)\n"
         preserved = {
             provider: original,

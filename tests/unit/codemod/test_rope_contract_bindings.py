@@ -22,6 +22,45 @@ class TestsFlextInfraRopeContractBindings:
     """Prove lexical identity and execution order without publishing unsafe edits."""
 
     @staticmethod
+    def test_variants_share_receiver_identity_and_preview_order(
+        rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
+    ) -> None:
+        """Each pair sees preceding edits and preserves an unrelated receiver."""
+        workspace, path = rope_contract_consumer
+        source = (
+            "from pathlib import PurePath as Value\n"
+            "def shadow(Value):\n"
+            "    return Value('alpha').name\n"
+            "evidence = (Value('alpha').name, Value('beta').name)\n"
+        )
+        path.write_text(source, encoding=c.DEFAULT_ENCODING)
+        before = runpy.run_path(str(path))["evidence"]
+        rules = (
+            m.Infra.RopeContractRule(
+                id="path-name-variants",
+                pattern="${receiver}('alpha').name",
+                goal="${receiver}('alpha').stem",
+                variants={
+                    "${receiver}('alpha').stem": "${receiver}('alpha').as_posix()",
+                    "${receiver}('beta').name": "${receiver}('beta').stem",
+                },
+                arguments={"receiver": "object=pathlib.PurePath"},
+            ),
+        )
+        edits = tm.ok(u.Infra.plan_contract_rules(workspace, {path: source}, rules))
+        tm.that(len(edits), eq=1)
+        tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+        updated = edits[0].updated_source
+        tm.that("return Value('alpha').name" in updated, eq=True)
+        tm.that("Value('alpha').as_posix(), Value('beta').stem" in updated, eq=True)
+        path.write_text(updated, encoding=c.DEFAULT_ENCODING)
+        tm.that(runpy.run_path(str(path))["evidence"], eq=before)
+        tm.that(
+            tm.ok(u.Infra.plan_contract_rules(workspace, {path: updated}, rules)),
+            empty=True,
+        )
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "carrier", ["model", "function"]

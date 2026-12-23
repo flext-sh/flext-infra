@@ -13,10 +13,10 @@ import threading
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
+from flext_cli import u
 from git import GitCommandError, Repo, Submodule
 
-import flext_infra
-from flext_infra import c, m, p
+from flext_infra import c, m, p, r
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitRepo,
     FlextInfraUtilitiesGitSemanticIdentity,
@@ -42,13 +42,13 @@ class FlextInfraUtilitiesGitScope(FlextInfraUtilitiesGitRepo):
             The resulting ``p.Result[Sequence[Path]]``.
 
         """
-        result = flext_infra.r[Sequence[Path]]
+        result = r[Sequence[Path]]
         if not root.is_dir():
             return result.fail(f"file selection root is not a directory: {root}")
         scope = root.resolve()
-        listed = flext_infra.u.Cli.run(
+        listed = u.Cli.run(
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-            flext_infra.m.Cli.RunRequest(
+            m.Cli.RunRequest(
                 cwd=scope,
                 timeout=c.DEFAULT_TIMEOUT_SECONDS,
                 check=False,

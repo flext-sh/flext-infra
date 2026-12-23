@@ -17,11 +17,7 @@ from flext_infra import FlextInfraTestRunner, c, check, m, p, r, s, t, u, worksp
 from flext_infra._conform import FlextInfraConformWiring
 from flext_infra._preview import FlextInfraPreviewWiring
 from flext_infra._utilities import FlextInfraUtilitiesReleaseForge
-from flext_infra.codegen import (
-    FlextInfraCodegenCensus,
-    FlextInfraCodegenConform,
-    FlextInfraCodegenFixer,
-)
+from flext_infra.codegen import FlextInfraCodegenConform, FlextInfraCodegenFixer
 from flext_infra.codemod import FlextInfraApplyRenames, FlextInfraModTextGateEngine
 from flext_infra.codemod._rename import FlextInfraCodemodRenameSymbols
 from flext_infra.release import FlextInfraReleaseOrchestrator
@@ -30,7 +26,7 @@ from flext_infra.services import (
     FlextInfraCodegenHandlers,
     FlextInfraModHandlers,
 )
-from flext_infra.validate import FlextInfraNamespaceValidator, FlextInfraPytestRunner
+from flext_infra.validate import FlextInfraPytestRunner
 
 if TYPE_CHECKING:
     from flext_infra.docs import FlextInfraDocFormatter
@@ -151,22 +147,6 @@ class FlextInfra(
         ).execute_report(request)
 
     @staticmethod
-    def codegen_census(request: p.Infra.CodegenCommand) -> p.Result[str]:
-        """Run the read-only census within the facade-owned Rope lifecycle.
-
-        Returns:
-            The resulting ``p.Result[str]``.
-
-        """
-        return FlextInfraCodegenCensus(
-            repository_root=request.repository_root,
-            apply_changes=request.apply,
-            check_only=request.check_only,
-            dry_run=request.dry_run,
-            output_format=request.output_format,
-        ).execute()
-
-    @staticmethod
     def codegen_auto_fix(request: p.Infra.CodegenAutoFixCommand) -> p.Result[str]:
         """Run namespace fixes within the facade-owned Rope lifecycle.
 
@@ -246,78 +226,37 @@ class FlextInfra(
         return FlextInfraApplyRenames().run(request)
 
     @staticmethod
-    def validate_namespace(
-        request: p.Infra.NamespaceValidateCommand,
-    ) -> p.Result[p.Infra.ValidationReport]:
-        """Validate one project against the rule catalog.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.ValidationReport]``.
-
-        """
-        return FlextInfraNamespaceValidator(
-            repository_root=request.repository_root,
-        ).build_report()
-
-    @staticmethod
     def mod_selection(request: p.Infra.ModCommand) -> p.Result[bool]:
         """Validate a mod selection before the route queues (ADR-032 fail early).
 
-        A selector-free run converges the complete active catalog (ADR-028
-        Decision 18 item 2); a selection only narrows the focus. Laws must be
-        claimed by an active owner; authored rule IDs must exist in a governed
-        repository's authored or text-rule catalog. Generated IDs (``<shape>--...``)
-        are proved by the exact plan selection.
+        ``rule_ids`` must name declared text rules of the repository's
+        text-rule catalog or Rope contracts a governed project declares.
 
         Returns:
             Acceptance, the catalog failure, or the unknown-selection failure.
 
         """
-        if request.rule_ids is not None:
-            root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-            return FlextInfra._mod_rule_selection(root, request.rule_ids)
-        if request.laws is None:
+        if request.rule_ids is None:
             return r[bool].ok(value=True)
-        catalog = u.Infra.enforcement_catalog()
-        if catalog.failure:
-            return r[bool].from_failure(catalog)
-        unknown = frozenset(request.laws).difference(
-            claim.id for claim in catalog.value.claims if claim.active
-        )
-        if unknown:
-            return r[bool].fail(
-                "refactor mod --laws names laws no active owner claims: "
-                + ", ".join(sorted(unknown))
-            )
-        return r[bool].ok(value=True)
-
-    @staticmethod
-    def _mod_rule_selection(root: Path, rule_ids: Sequence[str]) -> p.Result[bool]:
-        """Authenticate a text-only selection or the IDs owned by the rule plans.
-
-        Returns:
-            Selection accepted or the first catalog or unknown-ID failure.
-
-        """
+        root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
         text_rules = FlextInfraModTextGateEngine.load_rules(root)
         if text_rules.failure:
             return r[bool].from_failure(text_rules)
-        if frozenset(rule_ids).issubset(rule.rule_id for rule in text_rules.value):
-            return r[bool].ok(value=True)
-        authored: set[str] = set()
+        declared = {rule.rule_id for rule in text_rules.value}
         for project in u.Infra.governed_project_roots(root):
-            planned = u.Infra.codemod_compose_rule_plan(
-                project, {project: None}, catalogs={}
+            additions: list[p.Infra.RopeSignatureAddition] = []
+            removals: list[p.Infra.RopeSignatureRemoval] = []
+            transfers: list[p.Infra.RopeMethodTransfer] = []
+            rules = u.Infra.declared_contract_rules(
+                project,
+                signature_additions=additions,
+                signature_removals=removals,
+                method_transfers=transfers,
             )
-            if planned.failure:
-                return r[bool].from_failure(planned)
-            authored.update(rule.id for rule in planned.value.rules)
-        unknown = sorted(
-            rule_id
-            for rule_id in rule_ids
-            if rule_id not in authored
-            and c.Infra.CODEMOD_GENERATED_ID_SEPARATOR not in rule_id
-        )
+            declared.update(
+                rule.id for rule in (*rules, *additions, *removals, *transfers)
+            )
+        unknown = sorted(frozenset(request.rule_ids).difference(declared))
         if unknown:
             return r[bool].fail(
                 "unknown codemod rule IDs: " + ", ".join(unknown),
@@ -405,7 +344,6 @@ class FlextInfra(
             consumer_roots=request.consumer_roots,
             rule_id=request.rule_id,
             rule_ids=request.rule_ids,
-            laws=request.laws,
         )
 
     @override
@@ -427,10 +365,9 @@ class FlextInfra(
         repositories are not reported as executed. A check or dry-run mutates
         nothing, so every selected repository runs and one aggregated failure
         names each failing repository. A selector-free run converges the
-        complete active catalog; laws, rule IDs, one rule or a rename plan
+        complete active catalog; text rule IDs, one rule or a rename plan
         only narrow the focus (ADR-028 Decision 18 item 2). The CLI prepares
-        singular selections before it queues. Each repository expands laws
-        into its own planned rules. A supplied preparation must match the
+        singular selections before it queues. A supplied preparation must match the
         validated request and physical root it was elected for.
 
         Returns:

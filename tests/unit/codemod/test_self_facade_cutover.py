@@ -77,7 +77,7 @@ class TestsFlextInfraSelfFacadeCutover:
                 child_class: (f"{auxiliary}.utilities", child_class),
             },
         )
-        with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+        with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
             project = snapshot.engine
             sources[context / c.Infra.INIT_PY] = u.Infra.lazy_init_render(
                 plan,

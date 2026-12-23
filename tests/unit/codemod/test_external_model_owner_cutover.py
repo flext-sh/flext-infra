@@ -25,17 +25,10 @@ class TestsFlextInfraExternalModelOwnerCutover:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("type_import", "type_export", "public_exports", "deferred_exports"),
+        ("type_import", "type_export", "public_exports"),
         [
             flext_infra.FlextInfraTestRunner.nodes.param(
-                "", "", "('AiHubModelPipeline',)", "", id="lazy-only-eager"
-            ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                "",
-                "",
-                "('AiHubModelPipeline',)",
-                "    deferred_members=('AiHubModelPipeline',),\n",
-                id="lazy-only-deferred",
+                "", "", "('AiHubModelPipeline',)", id="lazy-only"
             ),
             flext_infra.FlextInfraTestRunner.nodes.param(
                 "from typing import TYPE_CHECKING\n",
@@ -43,20 +36,10 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "    from .model_pipeline import AiHubModelPipeline\n"
                 "__all__ = ('AiHubModelPipeline',)\n",
                 "__all__",
-                "",
-                id="type-checking-eager",
+                id="type-checking",
             ),
             flext_infra.FlextInfraTestRunner.nodes.param(
-                "from typing import TYPE_CHECKING\n",
-                "if TYPE_CHECKING:\n"
-                "    from .model_pipeline import AiHubModelPipeline\n"
-                "__all__ = ('AiHubModelPipeline',)\n",
-                "__all__",
-                "    deferred_members=('AiHubModelPipeline',),\n",
-                id="type-checking-deferred",
-            ),
-            flext_infra.FlextInfraTestRunner.nodes.param(
-                "", "", None, "", id="native-renderer"
+                "", "", None, id="native-renderer"
             ),
         ],
     )
@@ -65,7 +48,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
         type_import: str,
         type_export: str,
         public_exports: str | None,
-        deferred_exports: str,
     ) -> None:
         """Rope rewires imports and the lazy export while preserving a fixed point."""
         root, package = u.Tests.create_lazy_init_workspace(
@@ -94,7 +76,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
                     "    __name__, globals(),\n"
                     "    MappingProxyType({'AiHubModelPipeline': '.model_pipeline'}),\n"
                     f"    public_exports={public_exports},\n"
-                    f"{deferred_exports}"
                     ")\n"
                 )
             ),
@@ -137,7 +118,7 @@ class TestsFlextInfraExternalModelOwnerCutover:
                     ),
                 },
             )
-            with u.Infra.codemod_workspace_snapshot(root) as snapshot:
+            with u.Infra.workspace_snapshot(root, (root,)) as snapshot:
                 model = u.Infra.lazy_init_run(
                     snapshot.engine,
                     u.Infra.index_rope_workspace(snapshot, root),
@@ -185,8 +166,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
         native_consumer: p.Tests.NativeConsumer,
         installer_import: str,
         installer_call: str,
-        *,
-        deferred: bool,
     ) -> tuple[Path, Path]:
         """Publish the verified cutover to a fresh native consumer checkout.
 
@@ -201,9 +180,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
         initializer = module.parent / c.Infra.INIT_PY
         foreign = package / "_models" / "foreign.py"
         foreign_initializer = package / "foreign" / c.Infra.INIT_PY
-        deferred_exports = (
-            "    deferred_members=('AiHubModelPipeline',),\n" if deferred else ""
-        )
         sources = {
             package / c.Infra.INIT_PY: (
                 f"{installer_import}\n"
@@ -240,7 +216,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
                 "'StableBridge', 'ForeignPipeline')\n"
                 "publish(\n"
                 "    __name__, globals(), exports, public_exports=__all__,\n"
-                f"{deferred_exports}"
                 ")\n"
                 "def literal_local():\n"
                 "    __all__ = ('AiHubModelPipeline',)\n"
@@ -306,9 +281,6 @@ class TestsFlextInfraExternalModelOwnerCutover:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "deferred", [False, True], ids=["eager", "deferred"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("installer_import", "installer_call"),
         [
             flext_infra.FlextInfraTestRunner.nodes.param(
@@ -331,34 +303,21 @@ class TestsFlextInfraExternalModelOwnerCutover:
     def test_external_model_rename_preserves_independent_lazy_publications(
         independent_publication_checkout: tuple[Path, Path],
         native_consumer: p.Tests.NativeConsumer,
-        *,
-        deferred: bool,
     ) -> None:
         """Native consumers retain explicit aliases, homonyms and literal payloads."""
         root, package = independent_publication_checkout
-        deferred_evidence = (
-            "provider = 'ai_hub.protocols.model_pipeline'\n"
-            "assert provider not in sys.modules\n"
-            "standin = protocols.AiHubProtocolsModelPipeline\n"
-            "assert provider not in sys.modules\n"
-            "assert standin.marker == 'pipeline'\n"
-            "assert provider in sys.modules\n"
-            if deferred
-            else ""
-        )
         native_consumer(
             f"sys.path.insert(0, {str(package.parent)!r})\n"
             "import ai_hub\n"
             "from ai_hub import protocols, foreign\n"
-            f"{deferred_evidence}"
             "from ai_hub.protocols.model_pipeline import AiHubProtocolsModelPipeline\n"
             "from ai_hub._models.foreign import AiHubModelPipeline as ForeignPipeline\n"
             "assert set(protocols.__all__) == {\n"
             "    'AiHubProtocolsModelPipeline', 'StablePipeline', "
             "'StableBridge', 'ForeignPipeline',\n"
             "}\n"
-            f"assert protocols.AiHubProtocolsModelPipeline is "
-            f"{'standin' if deferred else 'AiHubProtocolsModelPipeline'}\n"
+            "assert protocols.AiHubProtocolsModelPipeline is "
+            "AiHubProtocolsModelPipeline\n"
             "assert protocols.StablePipeline is AiHubProtocolsModelPipeline\n"
             "assert protocols.StableBridge is AiHubProtocolsModelPipeline\n"
             "assert ai_hub.AiHubProtocolsModelPipeline "

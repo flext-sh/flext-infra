@@ -63,6 +63,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
         _source_roots: tuple[Path, ...]
         _root_owners: tuple[tuple[Path, bool], ...]
+        _owner_elections: dict[Path, bool]
 
         def __init__(
             self,
@@ -262,6 +263,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     owners.items(), key=lambda item: len(item[0].parts), reverse=True
                 )
             )
+            self._owner_elections = {}
 
         def source_member(self, path: Path) -> bool:
             """Keep source traversal separate from native SDK lookup roots.
@@ -337,14 +339,18 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 Whether the electing root is a source root.
 
             """
-            return next(
-                (
-                    source
-                    for root, source in self._root_owners
-                    if path.is_relative_to(root)
-                ),
-                False,
-            )
+            elected = self._owner_elections.get(path)
+            if elected is None:
+                elected = next(
+                    (
+                        source
+                        for root, source in self._root_owners
+                        if path.is_relative_to(root)
+                    ),
+                    False,
+                )
+                self._owner_elections[path] = elected
+            return elected
 
         def replace(
             self,
@@ -555,7 +561,13 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     resolved not in self._hidden
                     and self._states[resolved].content is not None
                 )
-            if self._captured_source(resolved):
+            # A closed observation captures Python sources only: an unrecorded
+            # source is absent, but a manifest under an elected root (such as
+            # the repository's ``pyproject.toml``) keeps its native presence.
+            if resolved.suffix in {
+                c.Infra.EXT_PYTHON,
+                c.Infra.EXT_PYTHON_STUB,
+            } and self._captured_source(resolved):
                 return False
             return resolved not in self._hidden and resolved.is_file()
 

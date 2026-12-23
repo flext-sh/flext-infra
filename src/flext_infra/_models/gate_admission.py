@@ -84,7 +84,7 @@ class FlextInfraModelsGateAdmission:
         ] = "success"
         selection: Annotated[
             tuple[t.NonEmptyStr, ...],
-            m.Field(description="LAWS/RULES selection; empty when unselected"),
+            m.Field(description="RULES selection; empty when unselected"),
         ] = ()
         repository: Annotated[
             t.NonEmptyStr, m.Field(description="Checkout root the run acted on")
@@ -94,6 +94,21 @@ class FlextInfraModelsGateAdmission:
         ]
         finished_at: Annotated[
             t.AwareDatetime, m.Field(description="Time the run finished")
+        ]
+
+    class GateWaitSample(m.ContractModel):
+        """Decided slot, pressure and rendered queue state for one waiter."""
+
+        eligible: Annotated[
+            bool, m.Field(description="Whether this ticket may take a slot")
+        ]
+        hot: Annotated[
+            str | None,
+            m.Field(description="Host pressure above the ceiling when sampled"),
+        ]
+        state: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Rendered queue state for diagnostics"),
         ]
 
     class HostPressureSnapshot(m.ExternalContractModel):

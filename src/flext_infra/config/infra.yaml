@@ -60,16 +60,10 @@ Infra:
     max_parallel: 4
     # While the 1-minute load average per host CPU is above this ceiling the
     # host is hot: no heavy gate is admitted, even with no holder, until the
-    # load falls or the wait below ends.
+    # load falls.
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
-    # A waiting gate fails with a typed error naming the route and the holder
-    # after this. It can be shorter than a healthy holder's run budget (a
-    # check budget exceeds it); the TimeoutError is intended: a waiter never
-    # blocks unbounded behind a long run, and the operator retries once the
-    # holder, named in the message, finishes.
-    admission_wait_seconds: 900
   # Heavy gates (check, tests, tests-full, mod and ai-hub's
   # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
@@ -98,9 +92,6 @@ Infra:
     capacity: 1
     interactive:
       capacity: 1
-      # A commit-hook gate waits only behind another lane's commit-hook gate,
-      # never behind batch convergence, so its bounded wait is shorter.
-      admission_wait_seconds: 600
     heartbeat_seconds: 10
     poll_seconds: 2
     # A waiter backs off while nothing changes (bounded), so dozens of queued
@@ -139,10 +130,10 @@ Infra:
         lighter: make tests (incremental Testmon selection)
       mod_full:
         window_seconds: 7200
-        lighter: make mod LAWS=<law ids> or make mod RULES=<rule ids>
+        lighter: make mod RULES=<rule ids>
       mod_selection:
         window_seconds: 300
-        lighter: make mod with a different LAWS or RULES selection
+        lighter: make mod with a different RULES selection
   # Mod evidence references exact native scan bytes kept in
   # .reports/refactor/native/<sha256>. After each evidence publication, an
   # artifact that no published evidence references and that is older than
