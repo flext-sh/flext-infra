@@ -192,7 +192,11 @@ jobs:
           printf 'ref=%s\nbranch=%s\n' "${ref}" "${branch}" >> "${GITHUB_OUTPUT}"
 
   version-ci:
-    name: Start CI for the release pull request
+    name: Start {% raw %}${{ matrix.workflow }}{% endraw %} for the release pull request
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [ci.yml, release-plan.yml]
     needs: [identity, version]
     if: >-
       {% raw %}${{ !cancelled() && needs.identity.result == 'success' &&
@@ -208,6 +212,7 @@ jobs:
       REPOSITORY: {% raw %}${{ github.repository }}{% endraw %}
       RELEASE_REF: {% raw %}${{ needs.version.outputs.ref }}{% endraw %}
       RELEASE_BRANCH: {% raw %}${{ needs.version.outputs.branch }}{% endraw %}
+      WORKFLOW: {% raw %}${{ matrix.workflow }}{% endraw %}
     steps:
       # A dispatched run attaches the native ci check to the release branch's
       # HEAD. A reusable workflow retains its caller's SHA instead.
@@ -217,7 +222,7 @@ jobs:
           set -euo pipefail
           head="$(gh api "repos/${REPOSITORY}/git/ref/heads/${RELEASE_BRANCH}" --jq .object.sha)"
           test "${head}" = "${RELEASE_REF}"
-          gh workflow run ci.yml --repo "${REPOSITORY}" --ref "${RELEASE_BRANCH}"
+          gh workflow run "${WORKFLOW}" --repo "${REPOSITORY}" --ref "${RELEASE_BRANCH}" -f expected_sha="${RELEASE_REF}"
 
   publish:
     name: Build and publish the release commit
