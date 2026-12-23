@@ -13,10 +13,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
 
-from flext_infra import m, p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -119,6 +119,68 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 if (site, position) != (path.resolve(), offset)
             )
         return tuple(reported)
+
+    @classmethod
+    def holder_consumers(
+        cls,
+        project: p.Infra.RopeProject,
+        holders: Mapping[Path, AbstractSet[str]],
+        rewired: AbstractSet[Path],
+    ) -> tuple[str, ...]:
+        """Report every use of a retired holder that its candidate does not rewire.
+
+        The candidate drops the holder from the imports and bases of the
+        ``rewired`` modules, and the lazy exports are regenerated from it.
+
+        Returns:
+            ``path:line`` for each use left pointing to a retired holder.
+
+        """
+        leaving = {path.resolve() for path in holders}
+        reported: list[str] = []
+        for path, names in holders.items():
+            source = project.source_text(path)
+            for node in ast.parse(source).body:
+                if not isinstance(node, ast.ClassDef) or node.name not in names:
+                    continue
+                offset = cls._identifier_offset(source, node)
+                reported.extend(
+                    f"{site}:{line}"
+                    for site, position, line in cls._sites(project, path, offset)
+                    if site not in leaving
+                    and site.name != c.Infra.INIT_PY
+                    and not (
+                        site in rewired
+                        and cls._is_composition(
+                            project.source_text(site), position, names
+                        )
+                    )
+                )
+        return tuple(reported)
+
+    @staticmethod
+    def _is_composition(source: str, position: int, names: AbstractSet[str]) -> bool:
+        """Tell whether ``position`` imports a holder or composes it by name.
+
+        An aliased import or a qualified base is not rewired by the candidate.
+
+        Returns:
+            True when dropping the holder's base removes the use.
+
+        """
+        spans = (
+            FlextInfraUtilitiesRopeAnalysisAstHelpers.node_span_offsets(source, node)
+            for statement in ast.walk(ast.parse(source))
+            for node in (
+                statement.bases
+                if isinstance(statement, ast.ClassDef)
+                else statement.names
+                if isinstance(statement, ast.ImportFrom)
+                else ()
+            )
+            if ast.unparse(node) in names
+        )
+        return any(span and span[0] <= position < span[1] for span in spans)
 
     @classmethod
     def _retired_declarations(

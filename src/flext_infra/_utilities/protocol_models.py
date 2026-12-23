@@ -17,7 +17,7 @@ import re
 import textwrap
 import tomllib
 import typing as _typing
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence, Set as AbstractSet
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -376,7 +376,7 @@ class FlextInfraUtilitiesModelsProtocol(
                 Path, tuple[tuple[str, str], ...]
             ] = {}
             # Generated protocol modules whose models are all gone.
-            self.retired_projections: frozenset[Path] = frozenset()
+            self.retired_holders: dict[Path, frozenset[str]] = {}
             # Warnings this projection emitted; a cache hit replays them.
             self.diagnostics: list[str] = []
             self.source_protocol_rewrites: dict[
@@ -431,6 +431,16 @@ class FlextInfraUtilitiesModelsProtocol(
             # Keep each compared scope alive so its id cannot be reused by a
             # different scope while a memo entry is still addressable.
             self.source_denotation_scopes: list[p.Infra.RopeScope] = []
+
+        @property
+        def retired_projections(self) -> frozenset[Path]:
+            """Name the repository-relative modules this run retires.
+
+            Returns:
+                The generated modules no model owns anymore.
+
+            """
+            return frozenset(self.retired_holders)
 
         @property
         def workspace(self) -> p.Infra.RopeWorkspaceDsl:
@@ -841,9 +851,6 @@ class FlextInfraUtilitiesModelsProtocol(
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
             retired = self._source_retired_projections(package_dir, grouped)
-            self.retired_projections = frozenset(
-                relative for relative, source in retired.items() if source is None
-            )
             grouped = self._source_owned_model_protocols(grouped)
             declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
                 self.repository_root,
@@ -878,13 +885,17 @@ class FlextInfraUtilitiesModelsProtocol(
         ) -> dict[Path, str | None]:
             """Retire the projections of protocol modules no model owns anymore.
 
-            A generated module whose every contract is a projection retires
-            whole; an authored module keeps its authored contracts and loses
-            only the projected ones. Modules a model still owns are reconciled
-            by their own render.
+            A generated module left without contracts and bases retires whole,
+            whether this run removes the last one or an earlier run already did.
+            An authored module keeps its authored contracts and loses only the
+            projected ones, and no holder keeps a retired module as a base.
+            Modules a model still owns are reconciled by their own render.
 
             Returns:
                 Relative paths mapped to the pruned source, or ``None`` to retire.
+
+            Raises:
+                ValueError: A retired holder keeps a consumer this run cannot rewire.
 
             """
             protocols = package_dir / "_protocols"
@@ -893,37 +904,125 @@ class FlextInfraUtilitiesModelsProtocol(
                 return retired
             owned = {destination.resolve() for destination in grouped}
             normalize = FlextInfraUtilitiesProtectedEditLinting.normalize_python_text
+            originals: dict[Path, str] = {}
+            pending: dict[Path, str] = {}
             # Nested mirror packages (``_protocols/_config``) are walked too: an
             # authored port never carries the projection docstring, so only
             # projected contracts retire wherever they live.
             for directory, _children, files in self.project.source_walk(protocols):
                 for name in files:
                     path = directory / name
-                    if (
-                        not name.endswith(c.Infra.EXT_PYTHON)
-                        or name.startswith("_")
-                        or path.resolve() in owned
-                    ):
+                    if not name.endswith(c.Infra.EXT_PYTHON) or name.startswith("_"):
                         continue
                     source = self.project.source_text(path)
-                    pruned = self._source_retire_stale_contracts(source, frozenset())
-                    if pruned == source:
-                        continue
-                    relative = path.relative_to(self.repository_root)
-                    contracts = [
-                        node
-                        for holder in ast.parse(pruned).body
-                        if isinstance(holder, ast.ClassDef)
-                        for node in holder.body
-                        if isinstance(node, ast.ClassDef)
-                    ]
-                    generated = source.startswith(c.Infra.AUTOGEN_MARKER)
-                    retired[relative] = (
-                        None
-                        if generated and not contracts
-                        else normalize(path, pruned).unwrap()
+                    originals[path] = source
+                    pending[path] = (
+                        source
+                        if path.resolve() in owned
+                        else self._source_retire_stale_contracts(source, frozenset())
                     )
+            pending, holders = self._source_settle_retirements(pending, owned)
+            self.retired_holders = {
+                path.relative_to(self.repository_root): names
+                for path, names in holders.items()
+            }
+            retired.update(dict.fromkeys(self.retired_holders))
+            consumers = FlextInfraUtilitiesModelsProtocolRetirement.holder_consumers(
+                self.project,
+                holders,
+                {
+                    (package_dir / c.Infra.PROTOCOLS_PY).resolve(),
+                    *(
+                        path.resolve()
+                        for path, source in pending.items()
+                        if source != originals[path]
+                    ),
+                },
+            )
+            if consumers:
+                message = f"retired protocol holder is still used: {consumers}"
+                raise ValueError(message)
+            for path, source in pending.items():
+                if source != originals[path]:
+                    retired[path.relative_to(self.repository_root)] = normalize(
+                        path, source
+                    ).unwrap()
             return retired
+
+        @classmethod
+        def _source_settle_retirements(
+            cls,
+            pending: Mapping[Path, str],
+            owned: AbstractSet[Path],
+        ) -> tuple[dict[Path, str], dict[Path, frozenset[str]]]:
+            """Retire the emptied modules until no survivor composes one.
+
+            A module whose last base retires has nothing left to compose, so it
+            retires in the same run.
+
+            Returns:
+                The surviving sources and the holders of each retired module.
+
+            """
+            surviving = dict(pending)
+            holders: dict[Path, frozenset[str]] = {}
+            while leaving := {
+                path: names
+                for path, source in surviving.items()
+                if path.resolve() not in owned
+                and source.startswith(c.Infra.AUTOGEN_MARKER)
+                and (names := cls._source_empty_holders(source))
+            }:
+                holders.update(leaving)
+                gone = frozenset().union(*leaving.values())
+                surviving = {
+                    path: cls._source_drop_retired_bases(source, gone)
+                    for path, source in surviving.items()
+                    if path not in leaving
+                }
+            return surviving, holders
+
+        @staticmethod
+        def _source_empty_holders(source: str) -> frozenset[str]:
+            """Name the holders of a module with neither contracts nor bases.
+
+            Returns:
+                The holder names, or nothing when the module still has content.
+
+            """
+            holders = [
+                node
+                for node in ast.parse(source).body
+                if isinstance(node, ast.ClassDef)
+            ]
+            if any(
+                holder.bases
+                or any(isinstance(node, ast.ClassDef) for node in holder.body)
+                for holder in holders
+            ):
+                return frozenset()
+            return frozenset(holder.name for holder in holders)
+
+        @classmethod
+        def _source_drop_retired_bases(
+            cls, source: str, retired_holders: AbstractSet[str]
+        ) -> str:
+            """Drop the bases of each holder that name a retired projection.
+
+            Returns:
+                ``source`` whose holders compose only the surviving modules.
+
+            """
+            for holder in ast.walk(ast.parse(source)):
+                if not isinstance(holder, ast.ClassDef):
+                    continue
+                bases = [ast.unparse(base) for base in holder.bases]
+                surviving = [base for base in bases if base not in retired_holders]
+                if surviving != bases:
+                    source = cls._source_compose_protocol_holder(
+                        source, holder.name, {}, bases=surviving
+                    )
+            return source
 
         @staticmethod
         def _source_retire_stale_contracts(source: str, kept: frozenset[str]) -> str:
@@ -1877,6 +1976,13 @@ class FlextInfraUtilitiesModelsProtocol(
                     raise ValueError(msg)
                 start = sum(map(len, lines[: first.lineno - 1])) + first.col_offset
                 end = sum(map(len, lines[: last.end_lineno - 1])) + last.end_col_offset
+                if not composed and holder.keywords:
+                    keyword = holder.keywords[0]
+                    end = (
+                        sum(map(len, lines[: keyword.lineno - 1])) + keyword.col_offset
+                    )
+                elif not composed:
+                    start, end = name_end, source.index(")", end) + 1
                 source = source[:start] + ", ".join(composed) + source[end:]
             elif composed:
                 source = (
@@ -1905,6 +2011,9 @@ class FlextInfraUtilitiesModelsProtocol(
             source = self.project.source_text(destination)
             if is_source_bootstrap_owned(source):
                 source = c.Infra.AUTOGEN_HEADER + "\n" + source.partition("\n")[2]
+            source = self._source_drop_retired_bases(
+                source, self._source_superseded_holders(rendered)
+            )
             module = self.project.get_module(f"{self.package_name}.protocols")
             source, facade, namespace = self._source_aggregate_namespace(
                 source,
@@ -2034,6 +2143,37 @@ class FlextInfraUtilitiesModelsProtocol(
             )
             return source, facade, namespace
 
+        def _source_superseded_holders(
+            self, rendered: Mapping[Path, str]
+        ) -> frozenset[str]:
+            """Name the holders of the previous projection this run drops.
+
+            Returns:
+                The holders of the retired modules, and those a rendered module
+                declares on disk but not in its new content.
+
+            """
+
+            def declared(source: str) -> set[str]:
+                return {
+                    node.name
+                    for node in ast.parse(source).body
+                    if isinstance(node, ast.ClassDef)
+                }
+
+            previous = {
+                self.repository_root / relative: content
+                for relative, content in rendered.items()
+            }
+            return frozenset().union(
+                *self.retired_holders.values(),
+                *(
+                    declared(self.project.source_text(path)) - declared(content)
+                    for path, content in previous.items()
+                    if self.project.source_query(path, "isfile")
+                ),
+            )
+
         def _source_aggregate_candidates(
             self,
             namespace: ast.ClassDef,
@@ -2106,8 +2246,8 @@ class FlextInfraUtilitiesModelsProtocol(
                 The candidate bases no other candidate's native ancestry carries.
 
             Raises:
-                ValueError: If a base this run renders resolves to no source
-                    class.
+                ValueError: If a base this run does not retire resolves to no
+                    source class.
 
             """
             facade, namespace = classes
@@ -2141,17 +2281,13 @@ class FlextInfraUtilitiesModelsProtocol(
                     if binding is None or not self.py_class(
                         holder := binding.get_object()
                     ):
-                        if name in modules:
-                            msg = (
-                                f"{destination.relative_to(self.repository_root)}:"
-                                f"{namespace.name} base {name} resolves to no "
-                                "source class; its declaring module does not "
-                                "publish it"
-                            )
-                            raise ValueError(msg)
-                        # A base of the previous projection whose declaring
-                        # module is not in this run retired at its source.
-                        continue
+                        msg = (
+                            f"{destination.relative_to(self.repository_root)}:"
+                            f"{namespace.name} base {name} resolves to no "
+                            "source class; its declaring module does not "
+                            "publish it"
+                        )
+                        raise ValueError(msg)
                     holders[name] = holder
                 identity = FlextInfraUtilitiesRopeRuntime.native_object_identity
                 inherited = {
