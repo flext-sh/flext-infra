@@ -142,8 +142,13 @@ VERB_CONTRACT := $(filter 1 TRUE Y YES true y yes True Yes,$(OPTIONS) $(HELP))
 ifeq ($(strip $(CI)),Y)
 override APPROVAL_CONTEXT := Y
 ifneq ($(filter $(if $(VERB_CONTRACT),,upg) _upg% _provision-upg,$(MAKECMDGOALS)),)
+# Only the Release job that stamps a version may relock in CI. That mode never
+# upgrades: it records the stamped version in the existing root UV lock, and
+# the release refuses any other lock change.
+ifneq ($(UPG_RELEASE_LOCK)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),1/version/$(GITHUB_REPOSITORY)/.github/workflows/release.yml@$(GITHUB_REF))
 ifneq ($(GITHUB_EVENT_NAME)/$(GITHUB_JOB)/$(GITHUB_WORKFLOW_REF),issue_comment/infra-maintenance/$(GITHUB_REPOSITORY)/.github/workflows/ci.yml@$(GITHUB_REF))
 $(error Resolution and member propagation are forbidden in CI)
+endif
 endif
 endif
 endif

@@ -10,6 +10,7 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 - [Runtime is the authority](#runtime-is-the-authority)
   - [Post-install cold atomic resource ownership](#post-install-cold-atomic-resource-ownership)
   - [Native-bootstrap task route: flext-0029c](#native-bootstrap-task-route-flext-0029c)
+  - [Amendment 2026-12-22: publish on v\* tag](#amendment-2026-12-22-publish-on-v-tag)
   - [Catalog, Templates, and Semantic Refactoring Boundaries](#catalog-templates-and-semantic-refactoring-boundaries)
 - [Canonical architecture checkpoints](#canonical-architecture-checkpoints)
   - [Mod Service, Workspace Sessions, and Receipt Verification](#mod-service-workspace-sessions-and-receipt-verification)
@@ -830,23 +831,30 @@ a produced release commit still receives its own blocking CI because token-creat
 pull requests do not trigger another workflow automatically. Publication follows
 the [2026-12-22 amendment](#amendment-2026-12-22-publish-on-v-tag).
 
-`version-ci` dispatches CI and Release plan on the release branch with the
-exact SHA it just verified. Release plan reads the open, non-draft release
-pull request from the same repository and checks its head against the checkout
-before applying the existing title and version guards. Dispatch accepts no
-caller-provided title. The read-only `candidate` job records the checked-out commit. Only
-non-draft pull requests can reuse a successful same-tree run. Dispatch always
-runs the declared CI gates. The final `proof` job checks the candidate against
-the event SHA and the release SHA after CI succeeds or a pull request reuses
-verified evidence. A changed branch head, failed gate or missing checkout
-cannot supply that proof.
+`version-ci` reads the release branch head and checks it against the version
+job's SHA before dispatching CI and Release plan on that branch with that exact
+SHA. It needs only `contents: read` and `actions: write`. Each dispatched
+workflow receives `workflow_dispatch` and runs with its own job permissions,
+which attaches its checks to the release branch head. Release plan reads the
+open, non-draft release pull request from the same repository and checks its
+head against the checkout before applying the existing title and version guards.
+Dispatch accepts no caller-provided title.
 
-Automatic `candidate-ci` inherits the `push` event. Both release paths attempt
-the configured exact-key cache restore without publishing a cache. A version
-stamp can change the cache key through `pyproject.toml` while leaving the locks
-unchanged. Pull requests then install cold until the next scheduled or
-dispatched base run saves the new entry. This affects cache reuse only; the
-required checks and test coverage remain unchanged.
+The read-only `candidate` job records the checked-out commit. Only non-draft
+pull requests can reuse a successful same-tree run. Dispatch always runs the
+declared CI gates. The final `proof` job checks the candidate against the event
+SHA and the release SHA after CI succeeds or a pull request reuses verified
+evidence. A changed branch head, failed gate or missing checkout cannot supply
+that proof.
+
+Automatic `candidate-ci` inherits the `push` event. CI saves analysis state per
+commit and reserves Mise and tool cache publication for direct CI dispatches on
+the integration or default branch, so both release paths attempt the configured
+exact-key cache restore without publishing those caches. A version stamp can
+change the cache key through `pyproject.toml` while leaving the locks unchanged.
+Pull requests then install cold until the next dispatched base run saves the new
+entry. This affects cache reuse only; the required checks and test coverage
+remain unchanged.
 
 Release serializes its effects by the pushed branch or dispatch ref
 with `cancel-in-progress: false`. Its group is distinct from called CI groups,
@@ -2311,10 +2319,13 @@ and selects neither `check-full` nor `tests-full`. Neither workflow declares a
 `full_check` input. A primary result proves only its declared checker phase.
 Infra's authored `Full native test qualification` post-step runs
 `make tests-full` after successful prior steps when `github.event_name` is
-`workflow_dispatch`, without a `full_check` input. Reusable workflows retain the
-caller's event context, so a manually dispatched caller can also satisfy this
-condition. Ordinary push and pull-request approval retain setup, primary checking
-and incremental fast tests.
+`workflow_dispatch` and both `expected_sha` and `ref` are empty, without a
+`full_check` input. A nonempty `expected_sha` identifies the automatic
+`version-ci` dispatch. A nonempty `ref` identifies a reusable call, which retains
+its caller's event context: a manually dispatched Release validates its candidate
+through that call. Neither is an operator request for the full inventory, so both
+run only the canonical gates. Ordinary push, pull-request and release approval
+retain setup, primary checking and incremental fast tests.
 Native checks emit bounded progress at selection, identity/report preparation,
 and prerequisite-wave boundaries before per-gate completion messages. These
 messages identify the stage reached by an interrupted producer; they do not
@@ -3073,6 +3084,8 @@ Conformance and member propagation preserve existing locks. Release version
 stamping uses `make upg UPG_RELEASE_LOCK=1` to refresh only the existing root UV
 lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
+CI refuses `make upg`; the generated Makefile admits only this mode, and only in
+the `version` job of the repository's own Release workflow.
 External consumer propagation runs its
 declared generation and repair verbs; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
@@ -3565,7 +3578,9 @@ prefix for these verbs.
   whatever its gate: a second enqueue for the same checkout is refused at once,
   naming the live ticket. Every limit (`capacity`,
   `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
-  is overridden through the standard config layers. Every verb holds one ticket
+  is overridden through the standard config layers. A waiter polls every
+  `poll_seconds` and doubles that interval up to `poll_seconds_max` while the queue
+  state does not change; any change resets it. Every verb holds one ticket
   for its whole run: `make check` converges generation, repair and formatting inside
   the admitted check route, so the child `make` inherits the ticket. No recipe is ever
   wrapped in a transient service or scope launcher. Doing it is a grave offense
@@ -3611,8 +3626,9 @@ prefix for these verbs.
 - The budget is armed after admission through the flext-cli process deadline
   (`u.Cli.process_deadline_scope`), so time in the queue never counts. At
   `budget_seconds - grace_seconds` the kernel one-shot timer fires, the process
-  supervisor stops the owned children, and the route exits 124. Tests keep the
-  deadline of their native pytest runner and arm no route budget.
+  supervisor stops the owned children, and the route exits 124. A test route arms
+  the sum of its per-project suite clocks plus the termination reserve; an
+  unselected `make tests-full` owns no suite clock and arms no route budget.
 - A gate started inside an admitted gate inherits `FLEXT_GATE_ADMISSION_TICKET` while
   the ticket's owner covers it (is the process or a real ancestor), and then neither
   queues nor arms a second budget. A detached or background process is no longer

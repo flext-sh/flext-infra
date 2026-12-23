@@ -65,8 +65,9 @@ class FlextInfraConstantsRefactor:
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
     IMPORT_LAW_BASE_LAYER: ClassVar[str] = "base"
-    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "Import-layer slot every runtime alias that names no layer stands for."
+    IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
+    "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
         "config",
         "settings",
