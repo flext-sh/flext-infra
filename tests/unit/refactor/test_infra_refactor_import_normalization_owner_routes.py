@@ -79,12 +79,26 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_test_tier_enters_the_package_that_publishes(cls, tmp_path: Path) -> None:
-        """A test reads its own project's subpackage, not only the root."""
+    def test_test_tier_enters_only_the_root_facade(cls, tmp_path: Path) -> None:
+        """A test is another package: the root facade is its one way in."""
         project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoFacade": ".api"})
         cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        # A generated initializer also declares its names for static readers.
+        with (package / "tools" / "__init__.py").open("a", encoding="utf-8") as init:
+            init.write(
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+                "    from demo_pkg.tools.runner import Runner\n"
+            )
         (package / "tools" / "runner.py").write_text(
-            "class Runner:\n    pass\n\n\n__all__: list[str] = ['Runner']\n",
+            "class Runner:\n    @staticmethod\n    def run() -> int:\n"
+            "        return 0\n\n\n__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "api.py").write_text(
+            "from demo_pkg.tools import Runner\n\n\n"
+            "class DemoFacade(Runner):\n    pass\n\n\n"
+            "__all__: list[str] = ['DemoFacade']\n",
             encoding=c.DEFAULT_ENCODING,
         )
         cls._lazy_init(project / "tests", {})
@@ -93,13 +107,13 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             project,
             project / "tests" / "test_demo.py",
             "from __future__ import annotations\n\n"
-            "import demo_pkg.tools as tool_box\n\n\n"
+            "from demo_pkg.tools import Runner\n\n\n"
             "def test_demo() -> None:\n"
-            "    tool_box.Runner()\n",
+            "    Runner.run()\n",
         )
 
-        tm.that(normalized, has="from demo_pkg.tools import Runner\n")
-        tm.that(normalized, has="    Runner()\n")
+        tm.that(normalized, has="from demo_pkg import DemoFacade\n")
+        tm.that(normalized, has="    DemoFacade.run()\n")
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
