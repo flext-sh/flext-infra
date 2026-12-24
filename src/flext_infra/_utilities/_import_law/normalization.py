@@ -486,7 +486,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str], tuple[str, str] | None],
+            Callable[[str, str, str], tuple[str, str] | None],
         ],
         member_resolver: p.Infra.RopeSourceMemberResolver | None = None,
         runtime_diagnostics: MutableMapping[str, t.StrTuple] | None = None,
@@ -594,7 +594,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             Mapping[str, frozenset[str]] | None,
             Mapping[Path, str] | None,
             p.Infra.RopeProject | None,
-            Callable[[str, str], tuple[str, str] | None],
+            Callable[[str, str, str], tuple[str, str] | None],
         ],
         *,
         member_resolver: p.Infra.RopeSourceMemberResolver | None,
@@ -643,7 +643,9 @@ class FlextInfraUtilitiesImportLawNormalization(
             file_path,
             source,
             namespace,
-            route=None if bootstrap else inputs[3],
+            route=None
+            if bootstrap
+            else partial(inputs[3], namespace.partition(".")[0]),
         )
         if candidate.failure:
             return r[tuple[p.Infra.ImportLawPass | None, str]].from_failure(candidate)
@@ -774,19 +776,20 @@ class FlextInfraUtilitiesImportLawNormalization(
     def _import_law_published_route(
         cls,
         native: tuple[Path, Mapping[Path, str], p.Infra.RopeProject],
+        reader: str,
         owner: str,
         name: str,
     ) -> tuple[str, str] | None:
         """Elect the lazy package and name that publish ``owner.name``.
 
-        A name of this project, whichever tier reads it, enters through the
-        package that publishes it. Another distribution is entered only through
-        its root: by the same name, or by the root facade whose MRO composes
-        the class.
+        A name of ``reader``, the root package of the reading module, enters
+        through the package that publishes it. Another package is entered only
+        through its root, also when the same project owns both: by the same
+        name, or by the root facade whose MRO composes the class.
 
         Returns:
             The package and the published name, an empty name when another
-            distribution's root publishes no route, or ``None`` when ``owner``
+            package's root publishes no route, or ``None`` when ``owner``
             belongs to no lazy package.
 
         """
@@ -798,12 +801,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             source_project=project,
         )
         root = owner.partition(".")[0]
-        if (
-            cls.import_package_dir(
-                project_root, root, sources=sources, source_project=project
-            )
-            is not None
-        ):
+        if root == reader:
             surface = exports(owner)
             if surface is not None:
                 published, package = name in surface, owner
