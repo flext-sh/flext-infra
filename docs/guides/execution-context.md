@@ -6577,8 +6577,8 @@ existing declarations. Consumers without a bound facade and calls within the
 owning private family require the separate semantic receiver cutover; textual
 class-name replacement does not authorize those rewrites.
 
-The API composition root binds the component and import planners through
-`p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
+`FlextInfraConformWiring.codegen_conform_collaborators` binds the component planner
+through `p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
 passes the same typed candidate and snapshot to those injected capabilities.
 The component planner receives the existing initializer planner by reference;
 it does not construct a second lazy-export implementation.
