@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(codegen): retire generated protocol mirrors that no longer mirror a model
+  (flext-brr3y.15.1) (#3461)
 - fix(import-law): keep the used upstream letter that composes the member's owner
   (flext-c5uhy.3) (#3464)
 - fix(maintenance): clean stops syncing the disk for every disposable file (flext-s9cn3)
