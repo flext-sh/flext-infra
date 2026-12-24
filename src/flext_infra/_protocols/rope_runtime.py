@@ -613,6 +613,12 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def accessed_names(self) -> frozenset[str]: ...
 
+        def name_references(
+            self,
+            name: str,
+            scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None,
+        ) -> Sequence[FlextInfraProtocolsRopeRuntime.RopeSourceFragment]: ...
+
         def import_bindings(
             self, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None
         ) -> dict[
