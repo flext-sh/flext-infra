@@ -264,15 +264,14 @@ class TestsFlextInfraUtilitiesGit:
         atexit.register(partial(shutil.rmtree, root, ignore_errors=True))
         bootstrap = TestsFlextInfraUtilitiesGit.git_bootstrap
         bootstrap(root, ("init", "-b", c.Infra.GIT_MAIN))
-        # A throwaway fixture repository pays no durability or housekeeping.
-        for key, value in (
-            ("core.fsync", "none"),
-            ("gc.auto", "0"),
-            ("maintenance.auto", "false"),
-        ):
-            bootstrap(root, ("config", key, value))
-        bootstrap(root, ("config", "user.email", "tests@flext.local"))
-        bootstrap(root, ("config", "user.name", "Flext Tests"))
+        # A throwaway fixture repository pays no durability or housekeeping, and
+        # one write states what one Git process per key would.
+        with (root / c.Infra.GIT_DIR / "config").open("a", encoding="utf-8") as config:
+            _ = config.write(
+                "[core]\n\tfsync = none\n[gc]\n\tauto = 0\n"
+                "[maintenance]\n\tauto = false\n"
+                "[user]\n\temail = tests@flext.local\n\tname = Flext Tests\n"
+            )
         return root
 
     @staticmethod
