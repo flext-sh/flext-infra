@@ -18,6 +18,7 @@ from flext_infra.codemod._rename import (
     FlextInfraCodemodRenameSymbols,
 )
 from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.workspace import FlextInfraRopeWorkspace
 
 
 class FlextInfraApplyRenames:
@@ -177,6 +178,9 @@ class FlextInfraApplyRenames:
     ) -> bool:
         """Whether the text is a generated projection outside the template inputs.
 
+        A generated facade is a source too: it inherits the parts of its private
+        domain, and its generator writes it again from the renamed references.
+
         Returns:
             True when the generated header marks a file no template declares.
 
@@ -184,6 +188,7 @@ class FlextInfraApplyRenames:
         return (
             text.startswith(c.Infra.AUTOGEN_MARKER)
             and path.resolve() not in exclusions[2]
+            and not path.with_name(f"_{path.stem}").is_dir()
         )
 
     @classmethod
@@ -391,6 +396,67 @@ class FlextInfraApplyRenames:
             return "rename campaign has no declared symbol or text surfaces"
         return None
 
+    @staticmethod
+    def _generated_facade(plan: p.Infra.SemanticFilePlan) -> bool:
+        """Whether the campaign renames a reference inside a generated facade.
+
+        Returns:
+            True when only the generator may publish the file's new content.
+
+        """
+        return (
+            plan.desired_content is not None
+            and plan.desired_content.startswith(
+                c.Infra.AUTOGEN_MARKER.encode(c.DEFAULT_ENCODING)
+            )
+            and plan.path.with_name(f"_{plan.path.stem}").is_dir()
+        )
+
+    @classmethod
+    def _with_facades(
+        cls,
+        authored: tuple[p.Infra.CodegenFilePlan, ...],
+        plans: Sequence[p.Infra.SemanticFilePlan],
+        roots: Sequence[Path],
+    ) -> tuple[p.Infra.CodegenFilePlan, ...]:
+        """Let the generator write the facades that inherit a renamed class.
+
+        Returns:
+            The authored plans and each renamed facade in its generated form.
+
+        """
+        composed = {
+            plan.path: plan
+            for plan in (
+                *authored,
+                *(
+                    m.Infra.CodegenFilePlan(
+                        project=plan.project,
+                        path=plan.path,
+                        before=plan.before,
+                        desired_content=plan.desired_content,
+                        desired_mode=plan.desired_mode,
+                    )
+                    for plan in plans
+                    if cls._generated_facade(plan)
+                ),
+            )
+        }
+        if len(composed) == len(authored):
+            return authored
+        for root in roots:
+            with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+                rendered = workspace.facade_projection(
+                    declared_files=tuple(
+                        plan
+                        for path, plan in composed.items()
+                        if path.is_relative_to(root)
+                    ),
+                    selection=None,
+                )
+            composed.update((plan.path, plan) for plan in rendered.files)
+        return tuple(composed.values())
+
     @classmethod
     def _publish(
         cls,
@@ -464,25 +530,28 @@ class FlextInfraApplyRenames:
                 )
             return r[bool].ok(value=True)
 
-        publication = (
-            FlextInfraTransformersSemanticPublication.publish_semantic_file_plans(
-                plans,
-                repository_root=publication_root,
-                options=m.Infra.SemanticPublicationOptions(
-                    plan_validator=verify,
-                    projection_roots=tuple(
-                        path
-                        for path in roots
-                        if params.bindings
-                        and u.Infra.layout(path) is not None
-                        and any(
-                            plan.desired_content is not None
-                            and plan.path.is_relative_to(path)
-                            for plan in plans
-                        )
-                    ),
-                ),
+        projected = tuple(
+            path
+            for path in roots
+            if params.bindings
+            and u.Infra.layout(path) is not None
+            and any(
+                plan.desired_content is not None and plan.path.is_relative_to(path)
+                for plan in plans
             )
+        )
+        publisher = FlextInfraTransformersSemanticPublication
+        concrete = publisher.plan_semantic_file_plans([
+            plan for plan in plans if not cls._generated_facade(plan)
+        ])
+        if concrete.failure:
+            return r[tuple[Sequence[Path], int]].from_failure(concrete)
+        publication = publisher.publish_semantic_artifact_plans(
+            cls._with_facades(concrete.value, plans, projected),
+            repository_root=publication_root,
+            options=m.Infra.SemanticPublicationOptions(
+                plan_validator=verify, projection_roots=projected
+            ),
         )
         if publication.failure:
             return r[tuple[Sequence[Path], int]].from_failure(publication)

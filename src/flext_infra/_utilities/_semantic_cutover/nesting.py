@@ -1177,56 +1177,75 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             workspace.rope_project, scope
         )
         try:
-            root = Path(project.root.real_path)
-            resource = project.get_resource(path.relative_to(root).as_posix())
-            module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
-            declaration, replacement = rename
-            expected = cls._test_class_binding(module, path, declaration, replacement)
-            offset = FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
-                working[path].splitlines(keepends=True),
-                line=declaration.lineno,
-                symbol=declaration.name,
-                pyname=expected,
-            )
-            if offset is None:
-                msg = f"test class has no native identifier: {path}:{declaration.name}"
-                raise ValueError(msg)
-            changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-                project,
-                resource,
-                offset,
-                replacement,
-                options=m.Infra.RopeRenameOptions(
-                    resources=tuple(
-                        project.get_resource(item.relative_to(root).as_posix())
-                        for item in scope
-                    ),
-                    in_hierarchy=True,
-                ),
-            )
-            rewrites = cls._test_content_rewrites(changes, working)
-            cls._test_prefix_quote_edits(
-                project, scope, (declaration.name, expected, replacement), rewrites
-            )
-            exports = cls._test_export_rename_edits(
-                project,
-                resource,
-                offset,
-                replacement,
-                # An export literal spells the name: a file without that text
-                # can hold neither the literal nor a reference the rename
-                # would rewrite, so it stays out of the native rename scope.
-                {
-                    path: text
-                    for path, text in scope.items()
-                    if declaration.name in text
-                },
-            )
-            for consumer, edits in exports.items():
-                rewrites.setdefault(consumer, []).extend(edits)
-            cls._apply_test_prefix_rewrites(project, working, rewrites)
+            working.update(cls.class_rename_sources(project, path, rename, scope))
         finally:
             project.close()
+
+    @classmethod
+    def class_rename_sources(
+        cls,
+        project: p.Infra.RopeProject,
+        path: Path,
+        rename: tuple[ast.ClassDef, str],
+        scope: Mapping[Path, str],
+    ) -> Mapping[Path, str]:
+        """Rename one class with its references, quoted types and export literals.
+
+        ``scope`` is the exact inventory the rename may edit.
+
+        Returns:
+            The complete inventory after the rename.
+
+        Raises:
+            ValueError: If the class has no native identity in ``path``.
+
+        """
+        root = Path(project.root.real_path)
+        resource = project.get_resource(path.relative_to(root).as_posix())
+        module = FlextInfraUtilitiesRopeCore.resolve_pymodule(project, resource)
+        declaration, replacement = rename
+        expected = cls._test_class_binding(module, path, declaration, replacement)
+        offset = FlextInfraUtilitiesRopeCore.find_identifier_offset_in_lines(
+            scope[path].splitlines(keepends=True),
+            line=declaration.lineno,
+            symbol=declaration.name,
+            pyname=expected,
+        )
+        if offset is None:
+            msg = f"test class has no native identifier: {path}:{declaration.name}"
+            raise ValueError(msg)
+        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
+            project,
+            resource,
+            offset,
+            replacement,
+            options=m.Infra.RopeRenameOptions(
+                resources=tuple(
+                    project.get_resource(item.relative_to(root).as_posix())
+                    for item in scope
+                ),
+                in_hierarchy=True,
+            ),
+        )
+        rewrites = cls._test_content_rewrites(changes, scope)
+        cls._test_prefix_quote_edits(
+            project, scope, (declaration.name, expected, replacement), rewrites
+        )
+        exports = cls._test_export_rename_edits(
+            project,
+            resource,
+            offset,
+            replacement,
+            # An export literal spells the name: a file without that text
+            # can hold neither the literal nor a reference the rename
+            # would rewrite, so it stays out of the native rename scope.
+            {path: text for path, text in scope.items() if declaration.name in text},
+        )
+        for consumer, edits in exports.items():
+            rewrites.setdefault(consumer, []).extend(edits)
+        renamed = dict(scope)
+        cls._apply_test_prefix_rewrites(project, renamed, rewrites)
+        return renamed
 
     @classmethod
     def _test_prefix_quote_edits(

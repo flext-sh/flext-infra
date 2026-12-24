@@ -37,6 +37,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
     _source_view_lock: RLock
     _python_inventory: tuple[File, ...] | None = None
+    _source_epoch: int = 0
 
     @override
     @contextmanager
@@ -756,6 +757,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         # Module and scope inventories are physical facts: a new epoch reads
         # them again.
         self._python_inventory = None
+        self._source_epoch += 1
         if self._frozen_scope_inventories is not None:
             self._frozen_scope_inventories.clear()
         files = self.fscommands
@@ -865,6 +867,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         previous_analysis = files.analysis
         folders = tuple(self._custom_source_folders)
         frozen = self._frozen_folders
+        inventory, epoch = self._python_inventory, self._source_epoch
         try:
             self._set_source_view(
                 previous if declared_files is None else declared_files,
@@ -889,7 +892,11 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
-                self._python_inventory = None
+                # The restored view lists what it listed before, unless a new
+                # physical epoch began inside this one.
+                self._python_inventory = (
+                    inventory if epoch == self._source_epoch else None
+                )
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (

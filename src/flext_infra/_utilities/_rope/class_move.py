@@ -607,44 +607,81 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                 return True
             held = {f"{provider}.{name}" if provider else name for name in names}
             if not held.isdisjoint(barrels) and cls._reads_through_object(
-                text, exports
+                module, text, route
             ):
                 return True
         return False
 
-    @staticmethod
-    def _reads_through_object(text: str, exports: frozenset[str]) -> bool:
-        """Whether a moved export is read as an attribute or named in a literal.
+    @classmethod
+    def _reads_through_object(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        text: str,
+        route: tuple[frozenset[str], frozenset[str]],
+    ) -> bool:
+        """Whether a moved export is read from a barrel object or a literal.
 
-        A package object may reach the read through any name, so the object is
-        not identified: every ``object.Export`` counts, in code and in quoted
-        text, and so does the literal ``"Export"`` that dynamic access takes.
+        Rope names the object of every ``object.Export``: another package keeps
+        its own route, while a barrel or an object Rope cannot name refuses.
+        Quoted text has no object, so ``.Export`` and the literal ``"Export"``
+        that dynamic access takes always count.
 
         Returns:
-            True when one spelling could read an export from a package object.
+            True when one spelling may read an export from a barrel object.
+
+        Raises:
+            TypeError: If Rope's name finder misses its admitted contract.
 
         """
-        literals = tuple(
-            text[first:last]
+        barrels, exports = route
+        runtime = FlextInfraUtilitiesRopeRuntime
+        names = runtime.runtime_callable("rope.base.evaluate", "ScopeNameFinder")(
+            module
+        )
+        if not isinstance(names, p.Infra.RopeScopeNameFinder):
+            msg = "rope ScopeNameFinder violates its admitted contract"
+            raise TypeError(msg)
+        unknown = runtime.runtime_callable("rope.base.pyobjects", "get_unknown")()
+
+        def may_be_package(offset: int) -> bool:
+            receiver = names.get_primary_and_pyname_at(offset)[0]
+            if receiver is None:
+                return False
+            value = receiver.get_object()
+            return value is unknown or (
+                runtime.pymodule(value) and value.get_name() in barrels
+            )
+
+        return any(
+            any(may_be_package(offset) for offset in code)
+            or cls._quoted_read(text, name, frozenset(code))
+            for name in exports
+            for code in (FlextInfraUtilitiesRopeAst.name_offsets(text, name),)
+        )
+
+    @staticmethod
+    def _quoted_read(text: str, name: str, code: frozenset[int]) -> bool:
+        """Whether quoted text spells a read of ``name``.
+
+        The fields of a formatted string are code, not text: ``code`` holds the
+        offsets their own check already answers.
+
+        Returns:
+            True for the literal ``"name"`` and for ``.name`` inside a literal.
+
+        """
+        whole = re.compile(rf"\w*(['\"]+){re.escape(name)}\1")
+        attribute = re.compile(rf"\.({re.escape(name)})\b")
+        return any(
+            whole.fullmatch(text, first, last)
+            or any(
+                read.start(1) not in code
+                for read in attribute.finditer(text, first, last)
+            )
             for first, last, _groups in FlextInfraUtilitiesRopeRuntime.ignored_regions(
                 text
             )
             if text[first] != "#"
-        )
-        return any(
-            any(
-                text[:offset].rstrip(" \t\r\n\\").endswith(".")
-                for offset in FlextInfraUtilitiesRopeAst.name_offsets(text, name)
-            )
-            or any(
-                literal.lstrip("rRbBuUfF").strip("'\"") == name
-                or any(
-                    not (following[:1].isalnum() or following[:1] == "_")
-                    for following in literal.split(f".{name}")[1:]
-                )
-                for literal in literals
-            )
-            for name in exports
         )
 
     @staticmethod
@@ -781,12 +818,30 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         origin, destination = paths
         resource = cls._resource(native, root, origin)
         if origin.parent == destination.parent:
+            # Only an import or a dotted read reaches the module. Every other
+            # use of its name is another object, which Rope would first infer.
+            readers = tuple(
+                item
+                for item in resources
+                if item == resource
+                or f".{origin.stem}"
+                in (text := native.source_text(Path(item.real_path)))
+                or (
+                    origin.stem in text
+                    and cls._imports_name(
+                        FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
+                            native, item
+                        ),
+                        origin.stem,
+                    )
+                )
+            )
             return FlextInfraUtilitiesRopeRuntime.rename_changes(
                 native,
                 resource,
                 None,
                 destination.stem,
-                options=m.Infra.RopeRenameOptions(resources=resources),
+                options=m.Infra.RopeRenameOptions(resources=readers),
             )
         return FlextInfraUtilitiesRopeRuntime.create_move(
             native, resource, None
@@ -864,12 +919,14 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if (
                 path == source
                 or path.suffix not in c.Infra.PYTHON_SOURCE_SUFFIXES
-                or not cls._binds_name(text, source.stem)
+                or source.stem not in text
             ):
                 continue
             module = FlextInfraUtilitiesRopeCorePyModule.resolve_pymodule(
                 project, cls._resource(project, root, path)
             )
+            if not cls._imports_name(module, source.stem):
+                continue
             for scope in cls._module_scopes(module).values():
                 previous = scope.lookup(source.stem)
                 occupied = scope.lookup(target.stem)
@@ -1082,25 +1139,21 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             verified.close()
         return r[bool].ok(value=True)
 
-    @staticmethod
-    def _binds_name(text: str, name: str) -> bool:
-        """Whether a consumer declares any binding site for one name.
+    @classmethod
+    def _imports_name(cls, module: p.Infra.RopeParsedModule, name: str) -> bool:
+        """Whether a consumer imports one name, by itself or through a star.
 
-        A scope lookup can only return a binding the source declares: an
-        unaliased import of the name, a star import, an assignment, loop,
-        ``with``, ``except`` or ``match`` target, a parameter, or a function or
-        class of that name. A consumer without such a site cannot bind the module.
+        A rename follows the imports of its module. A parameter, an assignment
+        or a declaration of the same spelling keeps its name and captures none.
 
         Returns:
-            Whether any binding site of the name exists in the source.
+            Whether any import statement of the source may bind the name.
 
         """
-        return name in text and any(
-            not FlextInfraUtilitiesRopeClassMove._node_bound_names(node).isdisjoint({
-                name,
-                "*",
-            })
-            for node in ast.walk(ast.parse(text))
+        return any(
+            not cls._node_bound_names(node).isdisjoint({name, "*"})
+            for node in ast.walk(module.get_ast())
+            if isinstance(node, ast.Import | ast.ImportFrom)
         )
 
     @staticmethod
@@ -1143,8 +1196,9 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         (``quoted_type_regions``) and ``__all__`` exports. A quoted type reaches
         the module through an attribute read (``stem.Name``, or an import alias
         of the module such as ``rt.Name``); an export spells the stem as a
-        whole literal, which Rope's native lexer delimits. Prose literals and
-        non-annotation strings can never be rewritten.
+        whole literal, which Rope's native lexer delimits, inside or after the
+        first ``__all__``. Prose literals, keys and other non-annotation strings
+        can never be rewritten.
 
         Returns:
             Whether an annotation string or an export literal names the module.
@@ -1163,10 +1217,14 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         quoted = re.compile(rf"(?<![A-Za-z0-9_])(?:{names})\.[A-Za-z_]")
         exported = re.compile(rf"^[rRbBuU]?(['\"]){stem_word}\1$")
         lexer = FlextInfraUtilitiesRopeRuntime.ignored_regions
+        exports = text.find("__all__")
         return (
-            re.search(rf"['\"]{stem_word}['\"]", text) is not None
+            exports >= 0
+            and re.search(rf"['\"]{stem_word}['\"]", text[exports:]) is not None
             and any(
-                text[first] != "#" and exported.search(text[first:last]) is not None
+                first > exports
+                and text[first] != "#"
+                and exported.search(text[first:last]) is not None
                 for first, last, _metadata in lexer(text)
             )
         ) or (
