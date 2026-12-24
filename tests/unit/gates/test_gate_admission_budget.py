@@ -15,8 +15,9 @@ import json
 import os
 import signal
 import sys
+import threading
 import time
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -90,10 +91,11 @@ def _start_ticks(pid: int) -> int:
 
 _HOT = 99.0
 _IDLE = 0.0
-_WAIT_SECONDS = 1.0
 _RATIO_DIGITS = 6
 _CHILD_SECONDS = "15"
-_READY_SECONDS = 20.0
+# Why: the isolated wait measures ~9s; in the full file, host load pushes the
+# same wait past 20s, so the budget must bound a real hang, not normal latency.
+_READY_SECONDS = 60.0
 _COUNTING_CHILD = (
     "import pathlib, signal, sys, time\n"
     "log = pathlib.Path(sys.argv[1])\n"
@@ -268,50 +270,149 @@ class TestsFlextInfraGateAdmissionBudget:
         )
 
     @staticmethod
-    def _wait_for_slot(
-        tmp_path: Path,
-        load: float,
-        wait_seconds: float = _WAIT_SECONDS,
-        gate: str = "check",
-    ) -> None:
+    def _wait_for_slot(tmp_path: Path, load: float, gate: str = "check") -> None:
         """Queue one read-only gate behind the planted holders; return if admitted."""
         TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, load)
-        with u.Infra.gate_admitted(gate, tmp_path, None, wait_seconds=wait_seconds):
+        with u.Infra.gate_admitted(gate, tmp_path, None):
             return
 
     @staticmethod
-    def test_a_hot_host_holds_a_batch_waiter_until_the_wait_expires(
+    def _waiter(tmp_path: Path, gate: str = "check") -> p.Cli.ManagedProcess:
+        """Start one child that queues on the isolated admission queue.
+
+        Returns:
+            The running waiter; it records ``<gate>.started`` once admitted.
+
+        """
+        return tm.ok(
+            u.Cli.process_start(
+                [
+                    sys.executable,
+                    "-m",
+                    "tests.fixtures.gate_admission_holder",
+                    gate,
+                    str(tmp_path),
+                    TestsFlextInfraGateAdmissionHolder.Mode.HOLD.value,
+                    "3600",
+                ],
+                cwd=Path.cwd(),
+                start_new_session=True,
+            )
+        )
+
+    @staticmethod
+    def _await_started(
+        tmp_path: Path, gate: str, process: p.Cli.ManagedProcess
+    ) -> None:
+        """Wait until the child is admitted and recorded its start."""
+        path = tmp_path / f"{gate}.started"
+        deadline = time.monotonic() + _READY_SECONDS
+        while not path.exists():
+            status = process.poll()
+            if status is not None:
+                pytest.fail(
+                    f"waiter ended before {path}: exit {status}: {process.stderr}"
+                )
+            tm.that(time.monotonic() < deadline, eq=True, msg=f"never started: {path}")
+            time.sleep(0.05)
+
+    @staticmethod
+    def _await_waiting(tmp_path: Path, process: p.Cli.ManagedProcess) -> None:
+        """Wait until the child owns a queued ticket, which is not admitted."""
+        queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
+        deadline = time.monotonic() + _READY_SECONDS
+        while time.monotonic() < deadline:
+            for path in queue.glob(f"*{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}"):
+                record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
+                if record.pid == process.pid and record.admitted_at is None:
+                    return
+            time.sleep(0.05)
+        pytest.fail(f"waiter {process.pid} never queued")
+
+    @staticmethod
+    def _await_condition(check: Callable[[], bool], what: str) -> None:
+        """Poll until ``check`` holds, failing with ``what`` after the wait."""
+        deadline = time.monotonic() + _READY_SECONDS
+        while not check():
+            tm.that(time.monotonic() < deadline, eq=True, msg=f"never held: {what}")
+            time.sleep(0.05)
+
+    @staticmethod
+    def _stop(
         tmp_path: Path,
+        gate: str,
+        process: p.Cli.ManagedProcess,
+        *,
+        await_admission: bool = False,
+    ) -> None:
+        """Release an admitted child or kill a queued one, then reap it.
+
+        ``await_admission`` lets a freed queue admit the child first, so the
+        sweep it runs on the way is observed before it exits.
+        """
+        started = tmp_path / f"{gate}.started"
+        if await_admission and process.poll() is None:
+            deadline = time.monotonic() + _READY_SECONDS
+            while not started.exists() and process.poll() is None:
+                tm.that(
+                    time.monotonic() < deadline,
+                    eq=True,
+                    msg=f"never started: {gate}",
+                )
+                time.sleep(0.05)
+        if started.exists() and process.poll() is None:
+            (tmp_path / f"{gate}.release").write_text("", encoding="utf-8")
+        elif process.poll() is None:
+            tm.ok(process.kill())
+        tm.ok(process.wait(timeout=_READY_SECONDS))
+
+    @staticmethod
+    def _drop_load(tmp_path: Path, dropped: threading.Event) -> None:
+        """Declare an idle host and record that the drop happened."""
+        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        dropped.set()
+
+    @classmethod
+    def test_a_hot_host_holds_a_batch_waiter_until_the_load_drops(
+        cls, tmp_path: Path
     ) -> None:
         """Load per host CPU above the ceiling holds a waiter even with no holder."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
         ceiling = budget.load_per_cpu_ceiling
         TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, ceiling + _HOT)
         tm.that(u.Infra.gate_admission_hot(tmp_path) is not None, eq=True)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            TimeoutError, match="above the admission ceiling"
-        ):
-            TestsFlextInfraGateAdmissionBudget._wait_for_slot(tmp_path, ceiling + _HOT)
-        TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        dropped = threading.Event()
+        timer = threading.Timer(2.0, cls._drop_load, args=(tmp_path, dropped))
+        timer.start()
+        try:
+            cls._wait_for_slot(tmp_path, ceiling + _HOT)
+            tm.that(dropped.is_set(), eq=True)
+        finally:
+            timer.cancel()
         tm.that(u.Infra.gate_admission_hot(tmp_path), eq=None)
 
-    @staticmethod
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "gate", [c.Infra.VERB_CHECK, c.Infra.VERB_TEST]
+    )
     def test_the_pre_commit_hook_is_admitted_on_a_hot_host(
-        tmp_path: Path,
+        cls, tmp_path: Path, gate: str
     ) -> None:
-        """The projected pre-commit stage skips the hot check; others still wait."""
+        """The projected pre-commit stage skips the hot check; others wait for the drop."""
         budget = FlextInfraConfig.fetch_global().Infra.execution_budget
         hot = budget.load_per_cpu_ceiling + _HOT
-        wait = TestsFlextInfraGateAdmissionBudget._wait_for_slot
-        for gate in ("check", "tests"):
-            with _scoped_environment({
-                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE
-            }):
-                wait(tmp_path, hot, gate=gate)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="above the admission ceiling"
-            ):
-                wait(tmp_path, hot, gate=gate)
+        with _scoped_environment({
+            c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: c.Infra.SETUP_PRE_COMMIT_STAGE
+        }):
+            cls._wait_for_slot(tmp_path, hot, gate=gate)
+        dropped = threading.Event()
+        timer = threading.Timer(2.0, cls._drop_load, args=(tmp_path, dropped))
+        timer.start()
+        try:
+            cls._wait_for_slot(tmp_path, hot, gate=gate)
+            tm.that(dropped.is_set(), eq=True)
+        finally:
+            timer.cancel()
 
     @staticmethod
     def test_load_per_cpu_divides_by_the_host_cpus(tmp_path: Path) -> None:
@@ -377,44 +478,61 @@ class TestsFlextInfraGateAdmissionBudget:
             u.Infra.gate_admission_hot(tmp_path)
 
     @classmethod
-    def test_one_run_per_host(cls, queue: Path, tmp_path: Path) -> None:
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("gate", "load"),
+        [(c.Infra.VERB_CHECK, _IDLE), (c.Infra.VERB_TEST, _HOT)],
+    )
+    def test_one_run_per_host(
+        cls, queue: Path, tmp_path: Path, gate: str, load: float
+    ) -> None:
         """A live holder blocks a waiter, whatever the load."""
-        cls._wait_for_slot(tmp_path, _IDLE)
         _, lock = cls._plant_holder(queue, 1, pid=os.getpid())
+        waiter = cls._waiter(tmp_path, gate)
         try:
-            for load in (_IDLE, _HOT):
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    TimeoutError, match="wait of"
-                ):
-                    cls._wait_for_slot(tmp_path, load)
+            TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, load)
+            cls._await_waiting(tmp_path, waiter)
+            tm.that((tmp_path / f"{gate}.started").exists(), eq=False)
         finally:
+            TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
             os.close(lock)
+            cls._stop(tmp_path, gate, waiter, await_admission=True)
 
     @classmethod
-    def test_wait_expiry_names_each_holder_pid_gate_and_age(
+    def test_a_queued_ticket_outlives_the_declared_wait_and_is_admitted(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """The finite wait fails typed with the holder pid, gate and age."""
-        _, first = cls._plant_holder(queue, 1, pid=os.getpid())
-        _, second = cls._plant_holder(queue, 2, pid=os.getpid())
-        try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder ages"
-            ) as failure:
-                cls._wait_for_slot(tmp_path, _IDLE)
-        finally:
-            os.close(first)
-            os.close(second)
-        message = str(failure.value)
-        tm.that(f"pid {os.getpid()}" in message, eq=True)
-        tm.that("holder-1" in message and "holder-2" in message, eq=True)
-        tm.that(" age " in message, eq=True)
+        """The class wait no longer expires a queued ticket: a freed slot admits it."""
+        declared = TestsFlextInfraGateAdmissionHolder.declare_load(tmp_path, _IDLE)
+        variable = next(iter(declared))
+        source = json.loads(declared[variable])["execution_budget"]["load_source"]
+        _, lock = cls._plant_holder(queue, 1, pid=os.getpid())
+        with _scoped_environment({
+            variable: json.dumps({
+                "execution_budget": {
+                    "load_source": source,
+                    "admission_wait_seconds": 1,
+                },
+            }),
+        }):
+            FlextInfraConfig.reset_for_testing()
+            waiter = cls._waiter(tmp_path)
+            try:
+                cls._await_waiting(tmp_path, waiter)
+                time.sleep(1.5)
+                tm.that((tmp_path / "check.started").exists(), eq=False)
+            finally:
+                os.close(lock)
+            try:
+                cls._await_started(tmp_path, "check", waiter)
+            finally:
+                cls._stop(tmp_path, "check", waiter)
+        FlextInfraConfig.reset_for_testing()
 
     @classmethod
     def test_hung_holder_is_expired_then_swept(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """A heartbeat past the budget records expired_at; the freed slot is swept."""
+        """A heartbeat past the budget is expired; the freed slot is swept."""
         child = cls._child(tmp_path)
         budget, grace = 10, 30
         ticket, lock = cls._plant_holder(
@@ -424,22 +542,17 @@ class TestsFlextInfraGateAdmissionBudget:
             lease=(budget, grace, timedelta(seconds=budget + 1)),
             identity=(_start_ticks(child.pid), None),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
             tm.that(tm.ok(child.wait(timeout=30)) != 0, eq=True)
-            record = m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
-            tm.that(record.expired_at is not None, eq=True)
         finally:
             os.close(lock)
-        cls._wait_for_slot(tmp_path, _IDLE)
+            cls._stop(tmp_path, "check", waiter, await_admission=True)
         tm.that(ticket.exists(), eq=False)
 
     @classmethod
     def test_the_expiry_signal_is_sent_once(cls, queue: Path, tmp_path: Path) -> None:
-        """No later waiter signals the holder again inside the reserve."""
+        """No later poll signals the holder again inside the reserve."""
         child = cls._child(tmp_path, script=_COUNTING_CHILD)
         cls._await_ready(tmp_path)
         budget, grace = 10, 600
@@ -450,20 +563,21 @@ class TestsFlextInfraGateAdmissionBudget:
             lease=(budget, grace, timedelta(seconds=budget + 1)),
             identity=(_start_ticks(child.pid), None),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            for _ in range(2):
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    TimeoutError, match="holder-1"
-                ):
-                    cls._wait_for_slot(tmp_path, _IDLE)
-            tm.that(cls._read_ticket(ticket).expired_at is not None, eq=True)
-            time.sleep(0.5)
+            cls._await_condition(
+                lambda: cls._read_ticket(ticket).expired_at is not None, "expiry"
+            )
+            time.sleep(
+                2 * FlextInfraConfig.fetch_global().Infra.gate_admission.poll_seconds
+            )
             tm.that((tmp_path / "log").read_text(encoding="utf-8"), eq="x")
             tm.that(child.poll() is None, eq=True)
         finally:
             os.close(lock)
             tm.ok(child.kill())
             tm.ok(child.wait(timeout=30))
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_holder_past_its_termination_reserve_loses_its_process_group(
@@ -482,14 +596,12 @@ class TestsFlextInfraGateAdmissionBudget:
                 timedelta(seconds=grace + 1),
             ),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
             tm.that(tm.ok(child.wait(timeout=30)) != 0, eq=True)
         finally:
             os.close(lock)
+            cls._stop(tmp_path, "check", waiter, await_admission=True)
 
     @classmethod
     def test_a_holder_in_a_shared_group_dies_alone_with_its_descendants(
@@ -517,17 +629,15 @@ class TestsFlextInfraGateAdmissionBudget:
                 timedelta(seconds=grace + 1),
             ),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
             cls._await_dead(holder)
             cls._await_dead(grandchild)
             tm.that(cls._is_dead(sibling), eq=False)
             tm.that(leader.poll() is None, eq=True)
         finally:
             os.close(lock)
+            cls._stop(tmp_path, "check", waiter, await_admission=True)
             os.killpg(leader.pid, signal.SIGKILL)
             tm.ok(leader.wait(timeout=30))
 
@@ -546,18 +656,18 @@ class TestsFlextInfraGateAdmissionBudget:
             identity=(_start_ticks(child.pid), None),
         )
         cls._write_ticket(ticket, deadline_at=datetime.now(UTC) - timedelta(seconds=1))
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            cls._await_condition(
+                lambda: cls._read_ticket(ticket).expired_at is not None, "expiry"
+            )
             time.sleep(0.5)
             tm.that((tmp_path / "log").read_text(encoding="utf-8"), eq="x")
-            tm.that(cls._read_ticket(ticket).expired_at is not None, eq=True)
         finally:
             os.close(lock)
             tm.ok(child.kill())
             tm.ok(child.wait(timeout=30))
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_the_queue_lives_in_its_own_schema_directory(
@@ -587,16 +697,18 @@ class TestsFlextInfraGateAdmissionBudget:
         )
         tm.ok(child.kill())
         tm.ok(child.wait(timeout=30))
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            cls._await_waiting(tmp_path, waiter)
+            time.sleep(
+                2 * FlextInfraConfig.fetch_global().Infra.gate_admission.poll_seconds
+            )
             record = cls._read_ticket(ticket)
             tm.that(record.mismatch_at is None, eq=True)
             tm.that(record.killed_at is None, eq=True)
         finally:
             os.close(lock)
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_the_sigkill_is_sent_once_to_a_holder_that_survives_it(
@@ -604,7 +716,7 @@ class TestsFlextInfraGateAdmissionBudget:
     ) -> None:
         """A zombie holder keeps its slot but gets one recorded SIGKILL."""
         child = cls._child(tmp_path)
-        budget, grace = 10, 5
+        budget, grace = 10, 2
         ticket, lock = cls._plant_holder(
             queue,
             1,
@@ -615,26 +727,21 @@ class TestsFlextInfraGateAdmissionBudget:
                 timedelta(seconds=grace + 1),
             ),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            for _ in range(3):
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    TimeoutError, match="holder-1"
-                ):
-                    cls._wait_for_slot(tmp_path, _IDLE)
             # The child was killed but never reaped here: a zombie that still
-            # answers to its pid, so later waiters find it again; the single
+            # answers to its pid, so later polls find it again; the single
             # kill is the one recorded before the first signal.
+            cls._await_condition(
+                lambda: cls._read_ticket(ticket).killed_at is not None, "kill"
+            )
             killed = cls._read_ticket(ticket).killed_at
-            tm.that(killed is not None, eq=True)
-            tm.that(cls._is_dead(child.pid), eq=True)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            cls._await_dead(child.pid)
             tm.that(cls._read_ticket(ticket).killed_at, eq=killed)
         finally:
             os.close(lock)
             tm.ok(child.wait(timeout=30))
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_a_reused_pid_is_never_signalled(cls, queue: Path, tmp_path: Path) -> None:
@@ -649,17 +756,15 @@ class TestsFlextInfraGateAdmissionBudget:
             lease=(budget, grace, timedelta(seconds=budget + grace + 1)),
             identity=(started + 1, timedelta(seconds=grace + 1)),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            cls._await_condition(
+                lambda: cls._read_ticket(ticket).mismatch_at is not None, "mismatch"
+            )
             first = cls._read_ticket(ticket).mismatch_at
-            tm.that(first is not None, eq=True)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="holder-1"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            time.sleep(
+                2 * FlextInfraConfig.fetch_global().Infra.gate_admission.poll_seconds
+            )
             tm.that(cls._read_ticket(ticket).mismatch_at, eq=first)
             tm.that(child.poll() is None, eq=True)
             tm.that(ticket.exists(), eq=True)
@@ -667,6 +772,7 @@ class TestsFlextInfraGateAdmissionBudget:
             os.close(lock)
             tm.ok(child.kill())
             tm.ok(child.wait(timeout=30))
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_young_heartbeat_keeps_its_live_holder(
@@ -674,23 +780,26 @@ class TestsFlextInfraGateAdmissionBudget:
     ) -> None:
         """A holder inside its run budget is never signalled."""
         child = cls._child(tmp_path)
-        _, lock = cls._plant_holder(
+        ticket, lock = cls._plant_holder(
             queue,
             1,
             pid=child.pid,
             lease=(600, 30, timedelta(seconds=1)),
             identity=(_start_ticks(child.pid), None),
         )
+        waiter = cls._waiter(tmp_path)
         try:
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
-                TimeoutError, match="wait of"
-            ):
-                cls._wait_for_slot(tmp_path, _IDLE)
+            cls._await_waiting(tmp_path, waiter)
+            time.sleep(
+                2 * FlextInfraConfig.fetch_global().Infra.gate_admission.poll_seconds
+            )
+            tm.that(cls._read_ticket(ticket).expired_at, eq=None)
             tm.that(child.poll() is None, eq=True)
         finally:
             os.close(lock)
             tm.ok(child.kill())
             tm.ok(child.wait(timeout=30))
+            cls._stop(tmp_path, "check", waiter)
 
     @classmethod
     def test_sweep_deletes_orphan_lock_files_not_held(
@@ -726,16 +835,14 @@ class TestsFlextInfraGateAdmissionClasses:
 
     @staticmethod
     def _admit(tmp_path: Path, verb: str) -> str:
-        """Admit ``verb``'s route under the current marker within the short wait.
+        """Admit ``verb``'s route under the current marker.
 
         Returns:
             The admitted gate name.
 
         """
         gate = u.Infra.gate_admission_commit_gate(verb)
-        with u.Infra.gate_admitted(
-            gate, tmp_path, None, wait_seconds=_WAIT_SECONDS
-        ) as ticket:
+        with u.Infra.gate_admitted(gate, tmp_path, None) as ticket:
             return ticket.gate
 
     @classmethod
@@ -771,40 +878,50 @@ class TestsFlextInfraGateAdmissionClasses:
         """Free interactive slots do not admit batch work past full batch slots."""
         spec = FlextInfraConfig.fetch_global().Infra.gate_admission
         locks = cls._fill(queue, spec.capacity, c.Infra.VERB_CHECK_FULL)
+        waiter = TestsFlextInfraGateAdmissionBudget._waiter(
+            tmp_path, c.Infra.VERB_CHECK
+        )
         try:
-            with (
-                _scoped_environment(_hook_marker(None)),
-                flext_infra.FlextInfraTestRunner.nodes.raises(
-                    TimeoutError, match="in the batch class"
-                ),
-            ):
-                cls._admit(tmp_path, c.Infra.VERB_CHECK)
+            with _scoped_environment(_hook_marker(None)):
+                TestsFlextInfraGateAdmissionBudget._await_waiting(tmp_path, waiter)
+                tm.that(
+                    (tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False
+                )
+            for lock in locks:
+                os.close(lock)
+            locks.clear()
+            TestsFlextInfraGateAdmissionBudget._await_started(
+                tmp_path, c.Infra.VERB_CHECK, waiter
+            )
         finally:
             for lock in locks:
                 os.close(lock)
+            TestsFlextInfraGateAdmissionBudget._stop(
+                tmp_path, c.Infra.VERB_CHECK, waiter
+            )
 
     @classmethod
     def test_a_full_interactive_class_bounds_the_hook_wait_only(
         cls, queue: Path, tmp_path: Path
     ) -> None:
-        """Interactive holders at capacity time the hook out and still admit batch."""
+        """Interactive holders at capacity hold the hook; batch is still admitted."""
         spec = FlextInfraConfig.fetch_global().Infra.gate_admission
         locks = cls._fill(
             queue, spec.interactive.capacity, c.Infra.GATE_ADMISSION_CHECK_COMMIT
         )
-        try:
-            with (
-                _scoped_environment(_hook_marker("interactive")),
-                flext_infra.FlextInfraTestRunner.nodes.raises(
-                    TimeoutError, match="in the interactive class"
-                ),
-            ):
-                cls._admit(tmp_path, c.Infra.VERB_TEST)
-            with _scoped_environment(_hook_marker(None)):
-                tm.that(cls._admit(tmp_path, c.Infra.VERB_TEST), eq=c.Infra.VERB_TEST)
-        finally:
-            for lock in locks:
-                os.close(lock)
+        with _scoped_environment(_hook_marker("interactive")):
+            gate = u.Infra.gate_admission_commit_gate(c.Infra.VERB_TEST)
+            waiter = TestsFlextInfraGateAdmissionBudget._waiter(tmp_path, gate)
+            try:
+                TestsFlextInfraGateAdmissionBudget._await_waiting(tmp_path, waiter)
+                tm.that((tmp_path / f"{gate}.started").exists(), eq=False)
+            finally:
+                for lock in locks:
+                    os.close(lock)
+            TestsFlextInfraGateAdmissionBudget._await_started(tmp_path, gate, waiter)
+            TestsFlextInfraGateAdmissionBudget._stop(tmp_path, gate, waiter)
+        with _scoped_environment(_hook_marker(None)):
+            tm.that(cls._admit(tmp_path, c.Infra.VERB_TEST), eq=c.Infra.VERB_TEST)
 
     @staticmethod
     def test_batch_work_under_the_hook_marker_fails_loud(tmp_path: Path) -> None:
@@ -924,22 +1041,32 @@ class TestsFlextInfraGateAdmissionDuplicate:
     """Prove the duplicate-enqueue refusal of ADR-032 amendment 2026-12-10."""
 
     @staticmethod
-    def test_a_duplicate_enqueue_is_refused_naming_the_live_ticket(
-        queue: Path, tmp_path: Path
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("held", "attempted"),
+        [
+            (c.Infra.VERB_CHECK, c.Infra.VERB_CHECK),
+            (c.Infra.VERB_CHECK, c.Infra.VERB_TEST),
+            (c.Infra.GATE_ADMISSION_CHECK_CONVERGING, c.Infra.VERB_CHECK_FULL),
+        ],
+    )
+    def test_a_second_enqueue_of_the_repository_is_refused_for_any_gate(
+        queue: Path, tmp_path: Path, held: str, attempted: str
     ) -> None:
-        """A second live ticket of one gate and repository is refused at once."""
+        """A second live ticket of the repository is refused, whatever its gate."""
         lock = TestsFlextInfraGateAdmissionHolder.plant(
-            queue, 1, c.Infra.VERB_CHECK, repository=tmp_path, admitted=False
+            queue, 1, held, repository=tmp_path, admitted=False
         )
         try:
             with (
                 flext_infra.FlextInfraTestRunner.nodes.raises(
                     RuntimeError,
-                    match=f"live ticket {1:020d}{c.Infra.GATE_ADMISSION_TICKET_SUFFIX}",
+                    match=(
+                        f"live ticket {1:020d}"
+                        f"{c.Infra.GATE_ADMISSION_TICKET_SUFFIX} "
+                        f"\\({held} pid {os.getpid()}"
+                    ),
                 ),
-                u.Infra.gate_admitted(
-                    c.Infra.VERB_CHECK, tmp_path, None, wait_seconds=_WAIT_SECONDS
-                ),
+                u.Infra.gate_admitted(attempted, tmp_path, None),
             ):
                 pass
         finally:
