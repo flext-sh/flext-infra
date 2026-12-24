@@ -78,7 +78,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             else row
             for row in u.Tests.json_rows(payload, "workflow")
         ]
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = u.Cli.config_decode(payload, m.Infra.MakeSpec)
         complete = next(
             step
             for step in make.workflow
@@ -109,7 +109,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -284,7 +284,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             },
         ]
 
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
         tm.that(active.project_check_gates[0].stage is stage, eq=True)
         tm.that(active.check_gates_default, has="fixture-project-gate")
@@ -309,7 +309,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             {"name": "fixture-project-gate", "module": "fixture_project.gate"},
         ]
 
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
         tm.that(
             active.check_gate_stages["fixture-project-gate"],
@@ -329,7 +329,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="tokens must be distinct"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
 
 class TestsFlextInfraCodegenMakeWorkflowContracts:
@@ -429,28 +429,25 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             mode="json", exclude_computed_fields=True
         )
         rows = u.Tests.json_rows(base, "workflow")
-        payload = {
-            **base,
-            "workflow": [
-                {
-                    **row,
-                    "contexts": (
-                        [
-                            context
-                            for context in u.Tests.json_strings(row["contexts"])
-                            if context != "pre_commit"
-                        ]
-                        if row["verb"] == c.Infra.VERB_SETUP
-                        else row["contexts"]
-                    ),
-                }
-                for row in rows
-            ],
-        }
+        base["workflow"] = [
+            {
+                **row,
+                "contexts": (
+                    [
+                        context
+                        for context in u.Tests.json_strings(row["contexts"])
+                        if context != "pre_commit"
+                    ]
+                    if row["verb"] == c.Infra.VERB_SETUP
+                    else row["contexts"]
+                ),
+            }
+            for row in rows
+        ]
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="pre-commit hook requires"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(base, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -487,7 +484,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -509,7 +506,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -544,7 +541,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             ).model_dump(mode="json", exclude_computed_fields=True),
         )
         payload["workflow"] = [*rows]
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = u.Cli.config_decode(payload, m.Infra.MakeSpec)
         spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
@@ -592,7 +589,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 else "make workflow verbs are not declared public verbs"
             ),
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -627,7 +624,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 else "make lifecycle verbs are not declared public verbs"
             ),
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -645,7 +642,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="tests require fresh global primary"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.MakeSpec)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -657,9 +654,10 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
     ) -> None:
         """Each CI approval step runs only after its required steps succeeded.
 
-        CI fails fast (operator order 2026-12-13): an approval step carries no
-        condition of its own, so it runs only when every earlier step
-        succeeded, and every required step renders before it. The fleet CI
+        CI fails fast (operator order 2026-12-13): an approval step's only
+        condition is the job's code-change detection, which names no outcome
+        function, so it still runs only when every earlier step succeeded, and
+        every required step renders before it. The fleet CI
         runs setup and the primary check, neither of which requires another
         step, so a configured CI phase that depends on the primary check
         supplies the dependency the renderer must honour.
@@ -684,15 +682,18 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
         rows.insert(
             rows.index(primary) + 1,
-            m.Infra.MakeWorkflowStepSpec.model_validate({
-                "identity": phase.name,
-                "verb": phase.name,
-                "contexts": ["local", "ci"],
-                "requires": [{"step": primary["identity"], "contexts": ["ci"]}],
-            }).model_dump(mode="json", exclude_computed_fields=True),
+            u.Cli.config_decode(
+                {
+                    "identity": phase.name,
+                    "verb": phase.name,
+                    "contexts": ["local", "ci"],
+                    "requires": [{"step": primary["identity"], "contexts": ["ci"]}],
+                },
+                m.Infra.MakeWorkflowStepSpec,
+            ).model_dump(mode="json", exclude_computed_fields=True),
         )
         payload["workflow"] = rows
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = u.Cli.config_decode(payload, m.Infra.MakeSpec)
         spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
@@ -707,7 +708,11 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         required = [row for row in make.workflow if "ci" in row.contexts]
         tm.that([row for row in required if row.requires], empty=False)
         for row in required:
-            tm.that(conditions[f"approval-{row.identity}"], eq="")
+            tm.that(
+                conditions[f"approval-{row.identity}"],
+                eq="steps.changes.outputs.code == 'true'",
+            )
+            tm.that(order.index("changes"), lt=order.index(f"approval-{row.identity}"))
             for prerequisite in row.requires:
                 if "ci" in prerequisite.contexts:
                     tm.that(
