@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(import-law): keep the used upstream letter that composes the member's owner
+  (flext-c5uhy.3) (#3464)
 - fix(maintenance): clean stops syncing the disk for every disposable file (flext-s9cn3)
   (#3462)
 - fix(mod): check fails when its plan was voided instead of reporting nothing pending
