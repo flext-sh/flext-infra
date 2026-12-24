@@ -1178,6 +1178,9 @@ Results for their declared failures, and any other exception escapes raw with
 its traceback to the CLI. The only conversion is a `mod` phase boundary's typed
 module failure (`u.Infra.MOD_MODULE_FAILURE_TYPES`), whose
 `c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module.
+`--check` and `--dry-run` do not quarantine: a module failure, or a planned source
+that changed meanwhile, fails the inspection and names the file. An interrupted
+inspection never reports "no pending" effects.
 
 Incremental workspace indexing accepts its prior typed index and changed paths
 as one refresh request. Module evolution and package assembly remain in the
@@ -6086,6 +6089,10 @@ Before boundary validation, normalization may repair an own-family facade import
 only when its published provider belongs to that namespace's family. A root
 publication that forwards an upstream facade retains the upstream identity;
 sharing the same facade letter does not make it an own-family dependency.
+A member declared upstream keeps the letter the module already imports when that
+letter's native MRO composes the declaring package's and publishes every consumed
+member unchanged; no second provider is added. A letter that redefines a consumed
+member is refused.
 Native member identity must also prove every consumed reference's declaring
 owner and its nearest published export through the same captured member resolver.
 Its source project supplies the physical root for a derived source view; a member
