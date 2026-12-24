@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -175,6 +176,73 @@ class TestsFlextInfraUtilitiesformatting:
             )
         )
         tm.that(u.Cli.process_succeeded(executed.outcome), eq=True, msg=executed.stderr)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "optional", ["", " | None", " | None = None"]
+    )
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("edited", [True, False])
+    def test_annotation_too_long_for_its_line_moves_to_its_own(
+        tmp_path: Path, optional: str, *, edited: bool
+    ) -> None:
+        """A parameter with a long annotation publishes, in an edit or a new file."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        path = package / "annotated.py"
+        width = u.Infra.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
+        )
+        owner = "Owner" + "x" * (width - 20)
+        untouched = "untouched =  [1,2]\n" if edited else "untouched = [1, 2]\n"
+        original = (
+            f"class {owner}:\n    class Member:\n        pass\n\n\n"
+            f"Short = {owner}.Member\n\n\n"
+            "def accepts(\n    first: int,\n    value: Short,\n) -> None:\n"
+            "    pass\n\n\n"
+            f"{untouched}"
+        )
+        candidate = original.replace("value: Short", f"value: {owner}.Member{optional}")
+        tm.that(len(f"    value: {owner}.Member,"), gt=width)
+        normalized = tm.ok(
+            u.Infra.normalize_source(
+                root, path, candidate, before_source=original if edited else None
+            )
+        )
+        tm.that(max(map(len, normalized.splitlines())), lte=width)
+        tm.that(normalized, has=untouched)
+        tm.that(ast.dump(ast.parse(normalized)), eq=ast.dump(ast.parse(candidate)))
+        tm.that(
+            tm.ok(
+                u.Infra.normalize_source(
+                    root, path, normalized, before_source=normalized
+                )
+            ),
+            eq=normalized,
+        )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "source",
+        [
+            "value: {name}[\n    int, str\n]\n",
+            "if first:\n    pass\nelse: return {name}\n",
+            "try: import {name}\nfinally:\n    pass\n",
+            'text = f"""{{\nvalue: {name}\n}}"""\n',
+            "part = rows[\n    value: {name}, second,\n]\n",
+        ],
+        ids=["open-bracket", "else", "try", "f-string", "slice"],
+    )
+    def test_long_line_that_is_no_annotation_is_left_alone(source: str) -> None:
+        """Only a whole annotation gains parentheses; anything else keeps its text."""
+        width = u.Infra.native_tool_setting(
+            config.Infra.tooling, "ruff", "line-length", int
+        )
+        text = source.format(name=f"Owner{'x' * width}.Member")
+        rows = [
+            number
+            for number, line in enumerate(text.splitlines(), 1)
+            if width < len(line)
+        ]
+        tm.that(u.Infra.wrap_long_lines(text, rows, limit=width), eq=text)
 
     @staticmethod
     def test_unbreakable_native_reference_keeps_width_failure_and_live_bytes(
