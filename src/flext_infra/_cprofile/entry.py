@@ -20,9 +20,9 @@ class FlextInfraCprofileEntry:
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Admit optional capture, then load and run the declared CLI command.
+        """Admit optional capture, then load and run the CLI.
 
-        Loading the command inside the capture measures its import as well.
+        Loading the CLI inside the capture measures its import as well.
 
         Returns:
             The native CLI status.
@@ -33,7 +33,7 @@ class FlextInfraCprofileEntry:
         """
 
         def dispatch() -> int:
-            return int(EntryPoint(**c.Infra.CLI_COMMAND_ENTRY_POINT).load()(args))
+            return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
 
         if not settings.Infra.profile:
             return dispatch()
