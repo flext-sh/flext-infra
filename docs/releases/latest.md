@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(admission): generate light\_test\_verb protocol (flext-svgq7) (#3440)
 - chore(agents): retire per-repo agent governance projections (#3439)
 - feat(codegen): the generator names itself in every governed file, never the template
   (#3435)
