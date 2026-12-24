@@ -13,10 +13,11 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Mapping, Sequence, Set as AbstractSet
 from pathlib import Path
 
-from flext_infra import m, p, t
+from flext_infra import c, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -119,6 +120,62 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
                 if (site, position) != (path.resolve(), offset)
             )
         return tuple(reported)
+
+    @classmethod
+    def holder_consumers(
+        cls,
+        project: p.Infra.RopeProject,
+        holders: Mapping[Path, AbstractSet[str]],
+        candidate: Mapping[Path, str],
+    ) -> tuple[str, ...]:
+        """Report every use of a retired holder that its candidate still carries.
+
+        ``candidate`` holds the sources this run publishes: a use one of them no
+        longer spells was rewired. The lazy exports are regenerated from it.
+
+        Returns:
+            ``path:line`` for each use left pointing to a retired holder.
+
+        """
+        leaving = {path.resolve() for path in holders}
+        retired = frozenset().union(*holders.values())
+        rewired = {
+            path
+            for path, source in candidate.items()
+            if retired.isdisjoint(cls._spelled_names(source))
+        }
+        return tuple(
+            f"{site}:{line}"
+            for path, names in holders.items()
+            for node in ast.parse(project.source_text(path)).body
+            if isinstance(node, ast.ClassDef) and node.name in names
+            for site, _position, line in cls._sites(
+                project, path, cls._identifier_offset(project.source_text(path), node)
+            )
+            if site not in leaving | rewired and site.name != c.Infra.INIT_PY
+        )
+
+    @staticmethod
+    def _spelled_names(source: str) -> frozenset[str]:
+        """Name every identifier a module reads or imports.
+
+        Returns:
+            The names, attributes, imported names and quoted references.
+
+        """
+        spelled: set[str] = set()
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Name):
+                spelled.add(node.id)
+            elif isinstance(node, ast.Attribute):
+                spelled.add(node.attr)
+            elif isinstance(node, ast.alias):
+                spelled.add(node.name)
+            elif isinstance(node, ast.Constant) and re.fullmatch(
+                r"[\w.]+", str(node.value)
+            ):
+                spelled.update(str(node.value).split("."))
+        return frozenset(spelled)
 
     @classmethod
     def _retired_declarations(
