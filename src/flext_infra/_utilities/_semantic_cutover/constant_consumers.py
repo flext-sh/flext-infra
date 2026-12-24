@@ -39,7 +39,6 @@ from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesSemanticConstantSources,
     FlextInfraUtilitiesSemanticContracts,
     FlextInfraUtilitiesSemanticCutoverEdits,
-    FlextInfraUtilitiesSemanticFamilyTypeReferences,
 )
 
 
@@ -1095,8 +1094,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        source = module.source_code
-        words = FlextInfraUtilitiesRopeRuntimeRefactors.word_finder(source)
+        chains = cls._constant_member_chains(module, name)
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
             scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
@@ -1112,17 +1110,14 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
                 )
             start, end = occurrence.get_word_range()
-            chain = source[
-                end : FlextInfraUtilitiesSemanticFamilyTypeReferences.primary_chain_end(
-                    source, words, end
-                )
-            ]
-            if chain and not cls._constant_member_preserved(
-                paths[reference], binding, chain
+            members = chains[start]
+            if members and not cls._constant_member_preserved(
+                paths[reference], binding, members
             ):
+                consumed = ".".join(members)
                 message = (
-                    f"{reference}{chain} is another declaration than {name}{chain} "
-                    f"in {resource.real_path}"
+                    f"{reference}.{consumed} is another declaration than "
+                    f"{name}.{consumed} in {resource.real_path}"
                 )
                 raise e.ValidationError(
                     message,

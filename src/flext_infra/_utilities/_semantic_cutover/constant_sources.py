@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import ast
 from collections.abc import (
     Generator,
     Iterator,
@@ -629,10 +630,37 @@ class FlextInfraUtilitiesSemanticConstantSources:
             yield f"{prefix}.{name}", binding, value
 
     @staticmethod
+    def _constant_member_chains(
+        module: p.Infra.RopePyModule, name: str
+    ) -> Mapping[int, t.StrTuple]:
+        """Collect the members each read of ``name`` consumes, however it is laid out.
+
+        Returns:
+            The attribute chain of every read, by the read's source offset.
+
+        """
+        tree = module.get_ast()
+        parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        chains: dict[int, t.StrTuple] = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Name) or node.id != name:
+                continue
+            members: list[str] = []
+            parent = parents.get(id(node))
+            while isinstance(parent, ast.Attribute):
+                members.append(parent.attr)
+                parent = parents.get(id(parent))
+            offset = FlextInfraUtilitiesRopeRuntimeModules.source_offset(
+                module.source_code, node
+            )
+            chains[offset] = tuple(members)
+        return chains
+
+    @staticmethod
     def _constant_member_preserved(
-        owner: p.Infra.RopePyName, binding: p.Infra.RopePyName, chain: str
+        owner: p.Infra.RopePyName, binding: p.Infra.RopePyName, members: t.StrTuple
     ) -> bool:
-        """Compare the declaration one ``.member`` chain reaches from two classes.
+        """Compare the declaration one member chain reaches from two classes.
 
         An owner proven by ancestry may redefine what it inherits. What follows
         a constant is read from its value, so the comparison ends there.
@@ -641,7 +669,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             Whether the chain reaches one declaration from both.
 
         """
-        for member in map(str.strip, chain.split(".")[1:]):
+        for member in members:
             declared, elected = binding.get_object(), owner.get_object()
             if not isinstance(declared, p.Infra.RopeClassObject):
                 break

@@ -394,23 +394,37 @@ class TestsFlextInfraSemanticConstantCutover:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("namespaces", "member", "elected"),
+        ("namespaces", "read", "elected"),
         [
-            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "TOKEN", "c.A"),
-            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "Kind.TOKEN", "c.A"),
-            ("class A(Chosen):\n pass\nclass B(A):\n TOKEN = 'b'\n", "TOKEN", "c.A"),
-            ("class A(Chosen):\n TOKEN = 'a'\n", "Kind.TOKEN", "c.A"),
-            ("class A(Chosen):\n TOKEN = 'a'\n", "TOKEN", None),
-            ("class A(Chosen):\n TOKEN = 'a'\nclass B(A):\n pass\n", "TOKEN", None),
+            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "Chosen.TOKEN", "c.A"),
+            (
+                "class A(Chosen):\n pass\nclass B(A):\n pass\n",
+                "Chosen.Kind.TOKEN",
+                "c.A",
+            ),
+            (
+                "class A(Chosen):\n pass\nclass B(A):\n TOKEN = 'b'\n",
+                "Chosen.TOKEN",
+                "c.A",
+            ),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "Chosen.Kind.TOKEN", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "Chosen.TOKEN", None),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen).TOKEN", None),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen  # note\n .TOKEN)", None),
+            (
+                "class A(Chosen):\n TOKEN = 'a'\nclass B(A):\n pass\n",
+                "Chosen.TOKEN",
+                None,
+            ),
             (
                 "class A(Chosen):\n class Kind(Chosen.Kind):\n  TOKEN = 'a'\n",
-                "Kind.TOKEN",
+                "Chosen.Kind.TOKEN",
                 None,
             ),
         ],
     )
     def test_inherited_publication_is_elected_only_for_the_same_member(
-        tmp_path: Path, namespaces: str, member: str, elected: str | None
+        tmp_path: Path, namespaces: str, read: str, elected: str | None
     ) -> None:
         """The elected owner declares the consumed member, or the plan is refused.
 
@@ -436,8 +450,7 @@ class TestsFlextInfraSemanticConstantCutover:
                 + "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
             ),
             consumer: (
-                f"from {package.name}._constants.base import Chosen\n"
-                f"value = Chosen.{member}\n"
+                f"from {package.name}._constants.base import Chosen\nvalue = {read}\n"
             ),
         }
         for path, source in sources.items():
@@ -452,7 +465,8 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.fail(plan, has="another declaration")
             return
         rewritten = {edit.file_path: edit.updated_source for edit in tm.ok(plan)}
-        tm.that(rewritten[consumer], has=f"value = {elected}.{member}\n")
+        expected = read.replace("Chosen", elected, 1)
+        tm.that(rewritten[consumer], has=f"value = {expected}\n")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

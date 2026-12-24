@@ -416,14 +416,14 @@ class FlextInfraUtilitiesSemanticFamilyTypeReferences:
             # The native primary of a head word excludes its own ``.member``
             # chain; extend it forward so every emitted region is maximal and
             # no wrapper-alias prefix is ever split mid-path.
-            end = cls.primary_chain_end(source, words, end)
+            end = cls._primary_chain_end(source, words, end)
             if all(part.isidentifier() for part in source[begin:end].split(".")):
                 regions.add((begin, end))
             cursor = last
         return tuple(sorted(regions))
 
     @staticmethod
-    def primary_chain_end(source: str, words: p.Infra.RopeWorder, end: int) -> int:
+    def _primary_chain_end(source: str, words: p.Infra.RopeWorder, end: int) -> int:
         """Extend an identifier primary over the following native member chain.
 
         Returns:
