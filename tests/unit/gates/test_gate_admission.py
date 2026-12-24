@@ -628,7 +628,7 @@ class TestsFlextInfraGateAdmission:
         waiter_root.mkdir()
         waiter = cls._gate(environment, "waiter", root=waiter_root)
         try:
-            cls._await_waiting(waiter_root, waiter)
+            cls._await_waiting(tmp_path, waiter)
             policy = FlextInfraConfig.fetch_global().Infra.gate_admission
             time.sleep(policy.poll_seconds + 0.5)
             tm.that(ticket.exists(), eq=True)
@@ -769,14 +769,17 @@ class TestsFlextInfraGateAdmission:
         def test_full_gate_holder_admits_no_second_gate(tmp_path: Path) -> None:
             """A full gate runs alone: the next process of the lane is refused."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
-            full = TestsFlextInfraGateAdmission._gate(
-                environment, c.Infra.VERB_CHECK_FULL
+            full = TestsFlextInfraGateAdmission._gate_in(
+                environment, c.Infra.VERB_CHECK_FULL, tmp_path
             )
             TestsFlextInfraGateAdmission._await(
                 tmp_path / f"{c.Infra.VERB_CHECK_FULL}.started"
             )
-            normal = TestsFlextInfraGateAdmission._gate(environment, c.Infra.VERB_CHECK)
+            normal = TestsFlextInfraGateAdmission._gate_in(
+                environment, c.Infra.VERB_CHECK, tmp_path
+            )
             tm.that(tm.ok(normal.wait(timeout=_WAIT_SECONDS)) != 0, eq=True)
+            tm.that("a second enqueue is refused" in normal.stderr, eq=True)
             tm.that((tmp_path / f"{c.Infra.VERB_CHECK}.started").exists(), eq=False)
             tm.that(
                 TestsFlextInfraGateAdmission._release(
@@ -784,8 +787,8 @@ class TestsFlextInfraGateAdmission:
                 ),
                 eq=0,
             )
-            admitted = TestsFlextInfraGateAdmission._gate(
-                environment, c.Infra.VERB_CHECK
+            admitted = TestsFlextInfraGateAdmission._gate_in(
+                environment, c.Infra.VERB_CHECK, tmp_path
             )
             TestsFlextInfraGateAdmission._await(
                 tmp_path / f"{c.Infra.VERB_CHECK}.started"
@@ -966,9 +969,24 @@ class TestsFlextInfraGateAdmission:
                 time.sleep(0.2)
 
         @staticmethod
+        def _polling_environment(root: Path) -> dict[str, str]:
+            """Declare a fixed one-second poll, so expiry never waits on backoff.
+
+            Returns:
+                The environment of every gate process in the case.
+
+            """
+            return {
+                **TestsFlextInfraGateAdmission._environment(root, None),
+                **TestsFlextInfraGateAdmissionHolder.declare_load(
+                    root, 0.0, poll_seconds=1
+                ),
+            }
+
+        @classmethod
         @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_hung_main_thread_with_a_live_heartbeat_is_expired(
-            tmp_path: Path,
+            cls, tmp_path: Path
         ) -> None:
             """A holder whose main thread ignores its deadline is expired and killed.
 
@@ -976,7 +994,7 @@ class TestsFlextInfraGateAdmission:
             the ticket's deadline; the next waiter then expires the holder and
             takes its slot.
             """
-            environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
+            environment = cls._polling_environment(tmp_path)
             hung = TestsFlextInfraGateAdmission._gate(
                 environment,
                 "hung",
@@ -996,21 +1014,44 @@ class TestsFlextInfraGateAdmission:
                 eq=0,
             )
 
+        @staticmethod
+        def _freeze_past_budget(
+            holder: p.Cli.ManagedProcess, ticket: Path, budget: int
+        ) -> None:
+            """Stop a real holder and age its lease past the budget.
+
+            The queue lock is held meanwhile, so the holder never stops with the
+            lock taken and no reader is halfway through the ticket.
+            """
+            with (ticket.parent / c.Infra.GATE_ADMISSION_QUEUE_LOCK).open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                os.kill(holder.pid, signal.SIGSTOP)
+                record = m.Infra.GateTicket.model_validate_json(ticket.read_bytes())
+                aged = record.heartbeat_at - timedelta(seconds=budget + 1)
+                ticket.write_text(
+                    record.model_copy(update={"heartbeat_at": aged}).model_dump_json(),
+                    encoding="utf-8",
+                )
+
         @classmethod
         @flext_infra.FlextInfraTestRunner.nodes.mark.slow
         def test_a_late_heartbeat_never_earns_a_second_expiry_signal(
             cls, tmp_path: Path
         ) -> None:
-            """A real holder frozen past its budget is signalled once, however often.
+            """A real holder whose lease outlives its budget is signalled only once.
 
-            The holder is stopped (its heartbeat thread with it) until a waiter
-            expires it, then continued: the late heartbeat renews the lease but
-            keeps ``expired_at``, so freezing it past its budget again earns no
-            second signal.
+            The holder is stopped (its heartbeat thread with it) once a waiter
+            queues, its lease is aged past the budget in the ticket, and it is
+            continued after the waiter expires it: the late heartbeat renews the
+            lease and keeps ``expired_at``. Stopped and aged again, the holder
+            earns no second signal.
+            The holder's own deadline timer signals first, before the freeze.
             """
-            environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)
+            environment = cls._polling_environment(tmp_path)
             queue = tmp_path / "state" / Path(*c.Infra.GATE_ADMISSION_STATE_PARTS)
-            budget = 2
+            # The late renewal must land before the deadline (budget plus grace),
+            # so the case never spends the budget waiting for the lease to age.
+            budget = 10
             holder = TestsFlextInfraGateAdmission._gate(
                 environment,
                 "late",
@@ -1030,15 +1071,20 @@ class TestsFlextInfraGateAdmission:
             )
             alarms = tmp_path / "late.alarms"
             try:
-                os.kill(holder.pid, signal.SIGSTOP)
-                cls._await_condition(lambda: record().expired_at is not None, "expiry")
-                expired_at = record().expired_at
-                os.kill(holder.pid, signal.SIGCONT)
                 cls._await_condition(
                     lambda: (
                         alarms.exists() and alarms.read_text(encoding="utf-8") == "x"
                     ),
-                    "first signal",
+                    "the holder's own deadline signal",
+                )
+                TestsFlextInfraGateAdmission._await_waiting(tmp_path, second)
+                cls._freeze_past_budget(holder, ticket, budget)
+                cls._await_condition(lambda: record().expired_at is not None, "expiry")
+                expired_at = record().expired_at
+                os.kill(holder.pid, signal.SIGCONT)
+                cls._await_condition(
+                    lambda: alarms.read_text(encoding="utf-8") == "xx",
+                    "the waiter's signal",
                 )
                 cls._await_condition(
                     lambda: (
@@ -1047,8 +1093,13 @@ class TestsFlextInfraGateAdmission:
                     "late heartbeat",
                 )
                 tm.that(record().expired_at, eq=expired_at)
+                cls._freeze_past_budget(holder, ticket, budget)
+                # Longer than one poll: a waiter sweep read the aged lease again.
+                time.sleep(1.5)
+                os.kill(holder.pid, signal.SIGCONT)
+                # A signal sent while the holder was stopped is delivered now.
                 time.sleep(0.5)
-                tm.that(alarms.read_text(encoding="utf-8"), eq="x")
+                tm.that(alarms.read_text(encoding="utf-8"), eq="xx")
                 tm.that(record().expired_at, eq=expired_at)
             finally:
                 os.kill(holder.pid, signal.SIGCONT)
@@ -1057,7 +1108,9 @@ class TestsFlextInfraGateAdmission:
                     eq=0,
                 )
                 tm.that(
-                    TestsFlextInfraGateAdmission._release(tmp_path, "second", second),
+                    TestsFlextInfraGateAdmission._release(
+                        second_root, "second", second
+                    ),
                     eq=0,
                 )
 
