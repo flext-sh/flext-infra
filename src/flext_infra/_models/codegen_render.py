@@ -127,7 +127,11 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
         release_tag_prefix: Annotated[
             t.NonEmptyStr,
             m.Field(description="Prefix of the version tags that publish a release"),
-        ] = c.Infra.TAG_FORMAT.format(version="")
+        ] = c.Infra.TAG_PREFIX
+        release_commit_subject_prefix: Annotated[
+            t.NonEmptyStr,
+            m.Field(description="Subject prefix that marks a release commit"),
+        ] = c.Infra.RELEASE_COMMIT_SUBJECT_PREFIX
         dist: Annotated[t.NonEmptyStr, m.Field(description="Distribution name")]
         gate_original_receipt_filename: Annotated[
             t.NonEmptyStr,

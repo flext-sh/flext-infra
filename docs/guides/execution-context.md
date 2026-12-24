@@ -684,7 +684,7 @@ The native `uv pip check` status is binding before receipt publication. A select
 requirement owner does not excuse its missing dependencies. An isolated native
 FlextCore installation reported eight missing dependencies, including Pydantic.
 The former owner-name regex would accept that captured diagnostic, but the actual
-`run_live` boundary preserves the failed exit without capturing diagnostic text;
+process boundary preserves the failed exit without capturing diagnostic text;
 the exception branch was unreachable there. Removing it preserves the unchanged
 native failure and eliminates an unsupported text-based exception. Read-only checks
 of an actual consumer and the executor environments passed with 261 and 220
@@ -1186,7 +1186,30 @@ control phase of generation and every repository run of `mod` return typed
 Results for their declared failures, and any other exception escapes raw with
 its traceback to the CLI. The only conversion is a `mod` phase boundary's typed
 module failure (`u.Infra.MOD_MODULE_FAILURE_TYPES`), whose
-`c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module.
+`c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module. A
+per-module rewrite that refuses several modules reports them all in one failure, whose
+`c.Infra.MOD_FAILURE_CAUSES_KEY` maps each module to its cause; the batch apply
+quarantines them together. A step that depends on a refused one runs only in the
+next iteration.
+
+A literal that equals several constants refuses nothing. `mod` replaces it only when
+the code around it proves exactly one constant:
+
+- For a returned literal, another `return` of the same function returns the constant.
+- For a returned literal or a frozenset predicate, the function has the constant's
+  name.
+- For a `Literal` annotation, the field has the name of the enum member or its enum.
+
+A literal without proof, or with proofs of different constants, keeps its source. The
+batch and the semantic owners warn about each one with its file, line and candidate
+constants, and replace the list in `c.Infra.AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH`
+for manual treatment. A quarantined module leaves the list; the run fails and names
+it. A run that did not finish inspecting the literals keeps the previous list. An
+inspection numbers the lines of the source it planned.
+
+`--check` and `--dry-run` do not quarantine: a module failure, or a planned source
+that changed meanwhile, fails the inspection and names the files. An interrupted
+inspection never reports "no pending" effects.
 
 Incremental workspace indexing accepts its prior typed index and changed paths
 as one refresh request. Module evolution and package assembly remain in the
@@ -1616,6 +1639,16 @@ The singular callback factory constructs only its configured owner. The batch
 composition retains its declared phase order, and facade planning shares its
 one phase instance with artifact planning. Selection ambiguity, catalogue
 authentication, physical scope and symlink checks remain admission duties.
+
+An accessor rename refuses its whole candidate when the new name is already bound in a
+scope between an occurrence and the declaration of the old name, or when code that sees
+that declaration reads the new name from an outer scope. The failure lists every
+collision of the run with its file, line and both names, and nothing is written. The
+rename owner reads the scopes from Rope's binding environment; Ruff and Pyrefly accept a
+function that is used and then defined again. An attribute access (`obj.old`) is not
+checked: its class may already declare the new name beside the deprecated one, and that
+is what the consumer migrates to. A subclass that declares the new name for something
+else is therefore not detected.
 
 Publication verification admits the complete cohort of original receipt identities
 at its authenticated Rope read owner before observing current sources. Only that
@@ -3528,9 +3561,12 @@ candidate remains invalid. Both routes use the same marker scanner.
 
 ### Heavy-gate admission (ADR-032)
 
-`workspace check`, `workspace tests`, `workspace tests-full`, `codegen generate` and
-`refactor mod` admit themselves into one per-host FIFO queue before any work
+`workspace check`, `workspace tests` without an explicit selection,
+`workspace tests-full`, `codegen generate` and `refactor mod` admit themselves into one
+per-host FIFO queue before any work
 ([ADR-032](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md)).
+`make tests TESTS=<selection>` starts at once: it takes no ticket, waits for no host
+load and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
 `u.Infra.gate_admitted` owns the queue; the routes
 enter it in their own process, and the generated Make recipes carry no `timeout`
 prefix for these verbs.
@@ -3772,7 +3808,7 @@ registry.
 | Responsibility                                                         | Existing owner                                                           | Infra orchestration                                                          |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
 | Typed requests, results and original failure metadata                  | `flext-core` models and `r`                                              | Compose the declared request and propagate the first failure.                |
-| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `ProcessOptions`, `run_live` and `capture`                   | Select the operation and its authenticated runtime.                          |
+| Native processes, explicit environment removals, deadlines and signals | `flext-cli` `u.Cli.run` with `m.Cli.RunRequest`                          | Select the operation and its authenticated runtime.                          |
 | File observations, reentrant locks, guarded publication and modes      | `flext-cli` `FileChange`, `file_changes_lock` and `publish_file_changes` | Plan only the hook sections owned by setup.                                  |
 | Tools and native platform resolution                                   | Mise and `u.Infra.managed_mise_binary`                                   | Consume the committed tool identity without selecting an ambient executable. |
 | Python packages and committed resolution                               | uv and the project's `pyproject.toml`                                    | Setup installs frozen inputs; upgrade owns resolution and lock writes.       |
@@ -4358,7 +4394,8 @@ checkpoint, not another architecture SSOT:
 1. Elect one domain/namespace/location owner from live declarations. Preserve
    `c → t → p → m → u`, layer-0 config/settings and pure declaration layers.
 2. Consume facade exports through MRO; use typed Pydantic ingress/egress and `t`/`p`
-   contracts. Inject dependencies explicitly at the sole `api.py` composition root.
+   contracts. The owning service composes its ports; `api.py` selects no implementation
+   (ADR-019 Decision 2).
 3. Reuse the existing correct-domain helpers under SSOT/YAGNI/DRY/SOLID/DI/CA.
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
@@ -6075,6 +6112,14 @@ Import aliases keep their lexical binding. Unknown origins, conflicting owners
 and incompatible member paths fail before publication; a matching letter or
 directory name never proves identity.
 
+A name another module passes on is declared by a class, a function, a `type`
+statement or an assignment. A bare annotation, and an assignment whose value starts
+at a name the provider never binds, declare nothing and are refused.
+
+A source tree declared by `generated_source` in `codegen.yaml` is read and checked
+like any other, but only its generator writes it. Normalization reports each region
+that differs from the law by file and line and leaves the bytes unchanged.
+
 Annotation-member migration validates its declared destination before planning.
 An absent protocol never selects an `m` typing destination. Canonical protocol
 and native SDK typing destinations still require their actual source and target
@@ -6084,6 +6129,10 @@ Before boundary validation, normalization may repair an own-family facade import
 only when its published provider belongs to that namespace's family. A root
 publication that forwards an upstream facade retains the upstream identity;
 sharing the same facade letter does not make it an own-family dependency.
+A member declared upstream keeps the letter the module already imports when that
+letter's native MRO composes the declaring package's and publishes every consumed
+member unchanged; no second provider is added. A letter that redefines a consumed
+member is refused.
 Native member identity must also prove every consumed reference's declaring
 owner and its nearest published export through the same captured member resolver.
 Its source project supplies the physical root for a derived source view; a member
@@ -6537,8 +6586,8 @@ existing declarations. Consumers without a bound facade and calls within the
 owning private family require the separate semantic receiver cutover; textual
 class-name replacement does not authorize those rewrites.
 
-The API composition root binds the component and import planners through
-`p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
+`FlextInfraConformWiring.codegen_conform_collaborators` binds the component planner
+through `p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
 passes the same typed candidate and snapshot to those injected capabilities.
 The component planner receives the existing initializer planner by reference;
 it does not construct a second lazy-export implementation.

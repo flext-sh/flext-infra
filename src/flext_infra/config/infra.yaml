@@ -64,8 +64,8 @@ Infra:
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
-  # Heavy gates (check, tests, tests-full, mod and ai-hub's
-  # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+  # Heavy gates (check, tests without an explicit selection, tests-full, mod and
+  # ai-hub's post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
   # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
   # and interactive (`interactive.capacity`, only the commit hook's
@@ -171,6 +171,9 @@ Infra:
       - id: callback:import-normalization
         kind: callback
         callback: import-normalization
+      - id: callback:domain-modules
+        kind: callback
+        callback: domain-modules
       - id: callback:facade-components
         kind: callback
         callback: facade-components

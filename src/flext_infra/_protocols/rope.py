@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from flext_infra._protocols import (
         FlextInfraProtocolsCheck,
         FlextInfraProtocolsRopeRuntime,
+        FlextInfraProtocolsScan,
         FlextInfraProtocolsWorkspaceSnapshot,
     )
 
@@ -55,6 +56,16 @@ class FlextInfraProtocolsRope:
             self, sources: Mapping[Path, str]
         ) -> Sequence[FlextInfraProtocolsCheck.Issue]:
             """Run the native checker without publishing the candidate."""
+            ...
+
+    @runtime_checkable
+    class AmbiguousLiteralRecorder(Protocol):
+        """Receiver of the literals a plan kept for manual treatment."""
+
+        def __call__(
+            self, literals: Sequence[FlextInfraProtocolsScan.AmbiguousLiteral], /
+        ) -> None:
+            """Replace the record with one complete phase over the sources."""
             ...
 
     @runtime_checkable
@@ -281,6 +292,9 @@ class FlextInfraProtocolsRope:
             FlextInfraProtocolsBase.NativeSemanticRenamePlanner
         ) | None
         model_envelope_checker: FlextInfraProtocolsRope.ModelEnvelopeChecker | None
+        ambiguous_literal_recorder: (
+            FlextInfraProtocolsRope.AmbiguousLiteralRecorder
+        ) | None
 
         def facade_projection(
             self,
@@ -292,6 +306,15 @@ class FlextInfraProtocolsRope:
         ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome:
             """Plan the generated family facades in this session."""
             ...
+
+        def domain_module_projection(
+            self,
+            *,
+            declared_files: tuple[
+                FlextInfraProtocolsCodegenTransaction.CodegenFilePlan, ...
+            ],
+            initializer: FlextInfraProtocolsBase.SourceInitializerPlanner,
+        ) -> FlextInfraProtocolsCodegenPipeline.CodegenRepositoryPlanOutcome: ...
 
         def domain_owner_projection(
             self,
@@ -370,6 +393,7 @@ class FlextInfraProtocolsRope:
             *,
             include_local_scopes: bool = True,
             include_references: bool = True,
+            reference_kinds: frozenset[str] | None = None,
         ) -> Sequence[FlextInfraProtocolsCensus.Object]: ...
 
         def projects(self) -> Sequence[FlextInfraProtocolsWorkspace.ProjectInfo]: ...

@@ -130,6 +130,55 @@ class TestsFlextInfraSelfFacadeCutover:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            ("ITEMS = [u.name for u in ()]\nclass Consumer(u):\n    pass\n", None),
+            ("ITEMS = [u.name for u in ()]\n", "no declared callable binding"),
+            ("def first():\n    return u.deep()\nVALUE = u.shallow()\n", "u.deep"),
+        ],
+        ids=["shadowed", "shadowed-only", "first-in-source"],
+    )
+    def test_a_reference_is_judged_in_its_scope_and_source_order(
+        tmp_path: Path, body: str, expected: str | None
+    ) -> None:
+        """A comprehension target is no import, and the first refusal is reported."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = package / "_utilities"
+        family.mkdir()
+        consumer = family / "consumer.py"
+        source = f"from {package.name} import u\n{body}"
+        sources = {
+            package / c.Infra.INIT_PY: (
+                "from .utilities import Utilities as u\n__all__ = ('u',)\n"
+            ),
+            package / c.Infra.UTILITIES_PY: (
+                "class Utilities:\n    pass\n__all__ = ('Utilities',)\n"
+            ),
+            family / c.Infra.INIT_PY: "",
+            consumer: source,
+        }
+        for path, content in sources.items():
+            path.write_text(content, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            plan = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        if expected is None:
+            edits = tm.ok(plan)
+            tm.that([edit for edit in edits if edit.file_path == consumer], eq=[])
+        else:
+            tm.fail(plan, has=expected)
+            tm.that(
+                tm.not_none(plan.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+                eq=str(consumer),
+            )
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "failure", ["call", "escape", "unknown", "cycle"]
     )
     def test_census_rejects_unresolved_uses_beside_a_composition_base(
@@ -177,18 +226,29 @@ class TestsFlextInfraSelfFacadeCutover:
             )
         for path, source in sources.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
-        with (
-            infra.rope_workspace(root) as workspace,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match=r"self-facade|cyclic facade"
-            ),
-        ):
-            FlextInfraCodemodSemanticApply.census_constants(
-                root,
-                workspace,
-                apply=True,
-                workspace_factory=infra.rope_workspace,
-            )
+        with infra.rope_workspace(root) as workspace:
+            if failure == "cycle":
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match=r"self-facade|cyclic facade"
+                ):
+                    FlextInfraCodemodSemanticApply.census_constants(
+                        root,
+                        workspace,
+                        apply=True,
+                        workspace_factory=infra.rope_workspace,
+                    )
+            else:
+                refused = FlextInfraCodemodSemanticApply.census_constants(
+                    root,
+                    workspace,
+                    apply=True,
+                    workspace_factory=infra.rope_workspace,
+                )
+                tm.fail(refused, has="self-facade")
+                tm.that(
+                    tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+                    eq=str(consumer),
+                )
         for path, source in sources.items():
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
@@ -424,14 +484,16 @@ class TestsFlextInfraSelfFacadeCutover:
             path.write_text(source, encoding="utf-8")
         with infra.rope_workspace(root) as rope:
             if stateful:
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match="requires facade dispatch"
-                ):
-                    u.Infra.plan_semantic_cutover(
-                        c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
-                        rope_workspace=rope,
-                        sources=sources,
-                    )
+                refused = u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources=sources,
+                )
+                tm.fail(refused, has="requires facade dispatch")
+                tm.that(
+                    tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+                    eq=str(consumer),
+                )
                 return
             edits = tm.ok(
                 u.Infra.plan_semantic_cutover(
@@ -790,13 +852,15 @@ class TestsFlextInfraSelfFacadeCutover:
         }
         for path, content in sources.items():
             path.write_text(content, encoding="utf-8")
-        with (
-            infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=expected),
-        ):
-            u.Infra.plan_semantic_cutover(
+        with infra.rope_workspace(root) as rope:
+            refused = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
                 rope_workspace=rope,
                 sources=sources,
             )
+        tm.fail(refused, has=expected)
+        tm.that(
+            tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+            eq=str(consumer),
+        )
         tm.that(consumer.read_text(encoding="utf-8"), eq=source)

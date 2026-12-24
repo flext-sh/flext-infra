@@ -156,6 +156,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def release_commit_subject_prefix(self) -> t.NonEmptyStr:
+            """Subject prefix that marks a release commit."""
+            ...
+
+        @property
         def dist(self) -> t.NonEmptyStr:
             """Distribution name."""
             ...

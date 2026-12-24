@@ -546,6 +546,11 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def light_test_verb(self) -> str:
+            """Test verb whose explicit selections run without a ticket."""
+            ...
+
+        @property
         def hook_admission(
             self,
         ) -> FlextInfraProtocolsConfigMake.MakeAdmissionClassMarkerSpec:

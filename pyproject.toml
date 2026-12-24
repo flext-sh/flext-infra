@@ -1,4 +1,4 @@
-# @flext-generated: continuous
+# @flext-generated: merge
 # @flext-owner: flext-infra/config/codegen.yaml + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2
 # @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys. CUSTOM=preserve_project_keys and [tool.*] outside conflict_sections. Never edit this projection.
 # @flext-regenerate: make check
@@ -38,7 +38,7 @@ dependencies = [
   "pytest-markdown-docs>=0.9.2",
   "pytest-testmon>=2.4.1,<2.5",
   "pytest-xdist",
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@8de14ffe4873b407a7ce29be789c03a7d7ff50aa",
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993",
   "typing-extensions>=4.16.0",
 ]
 description = "FLEXT Infrastructure Tooling - Build automation, code generation, and workspace management"
@@ -59,7 +59,7 @@ name = "FLEXT Team"
 
 [project.scripts]
 flext-docs = "flext_infra.cli:FlextInfraCli.docs_main"
-flext-infra = "flext_infra.cli:FlextInfraCli.infra_main"
+flext-infra = "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main"
 
 [project.urls]
 Documentation = "https://github.com/flext-sh/flext-infra/blob/main/README.md"
@@ -541,7 +541,7 @@ whitelines = 1
 [tool.uv]
 link-mode = "clone"
 override-dependencies = [
-  "rope @ git+https://github.com/marlon-costa-dc/rope.git@8de14ffe4873b407a7ce29be789c03a7d7ff50aa",
+  "rope @ git+https://github.com/marlon-costa-dc/rope.git@94d01ea9803ab81c0322622f91a29bdd72000993",
   "flext-cli @ git+https://github.com/flext-sh/flext-cli.git@0.12.0-dev",
   "flext-core @ git+https://github.com/flext-sh/flext-core.git@0.12.0-dev",
   "flext-tests @ git+https://github.com/flext-sh/flext-tests.git@0.12.0-dev",

@@ -152,14 +152,15 @@ class TestsFlextInfraInfraMaintenancePythonVersion:
         version_file = ws / ".python-version"
         version_file.unlink()
         svc = self._svc(ws)
+        pin = f"# {c.Infra.GENERATED_KEY} full\n3.{self._MINOR}\n"
 
         tm.ok(svc.execute(check_only=False, verbose=False), eq=0)
-        tm.that(version_file.read_text(encoding="utf-8"), eq=f"3.{self._MINOR}\n")
+        tm.that(version_file.read_text(encoding="utf-8"), eq=pin)
         version_file.write_text(f"3.{self._BAD}\n", encoding="utf-8")
         tm.ok(svc.execute(check_only=False, verbose=False), eq=0)
-        tm.that(version_file.read_text(encoding="utf-8"), eq=f"3.{self._MINOR}\n")
+        tm.that(version_file.read_text(encoding="utf-8"), eq=pin)
         tm.ok(svc.execute(check_only=True, verbose=False), eq=0)
-        tm.that(version_file.read_text(encoding="utf-8"), eq=f"3.{self._MINOR}\n")
+        tm.that(version_file.read_text(encoding="utf-8"), eq=pin)
 
     @staticmethod
     def test_empty_dir_returns_empty(tmp_path: Path) -> None:
