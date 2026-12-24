@@ -36,6 +36,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
     """Native Rope project whose reads see planned sources before the disk."""
 
     _source_view_lock: RLock
+    _python_inventory: tuple[File, ...] | None = None
 
     @override
     @contextmanager
@@ -752,7 +753,9 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         Captures renew and the resolver epoch restarts as for a source-view
         transition; Rope's own validation then reports the changed resources.
         """
-        # Scope inventories are physical facts: a new epoch reads them again.
+        # Module and scope inventories are physical facts: a new epoch reads
+        # them again.
+        self._python_inventory = None
         if self._frozen_scope_inventories is not None:
             self._frozen_scope_inventories.clear()
         files = self.fscommands
@@ -805,6 +808,24 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                 ),
             )
         return files.source_owned(path)
+
+    @override
+    def get_python_files(self) -> list[File]:
+        """Serve the inventory of the bound source view without walking it again.
+
+        The overlay is a closed observation: only a view transition or a new
+        physical epoch changes its membership, and each retires the list. A
+        project without an overlay reads the live tree on every call.
+
+        Returns:
+            The native Python files the current view elects.
+
+        """
+        if not isinstance(self.fscommands, self.OverlayFiles):
+            return super().get_python_files()
+        if self._python_inventory is None:
+            self._python_inventory = tuple(super().get_python_files())
+        return list(self._python_inventory)
 
     @contextmanager
     def source_view(
@@ -868,6 +889,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     previous_analysis,
                 )
                 self._custom_source_folders = list(folders)
+                self._python_inventory = None
                 self._frozen_folders = frozen
             except BaseException as restore_failure:
                 if primary is None or (
@@ -920,6 +942,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             before != after for _, before, after in changed
         )
         if changed_epoch:
+            self._python_inventory = None
             FlextInfraUtilitiesRopeRuntime.invalidate_annotation_alias_indices()
         self._notify_source_changes(changed, previous_directories)
         if changed_epoch:
