@@ -155,3 +155,33 @@ class TestsFlextInfraConstantsLiteral:
             tm.that(planned.error, has="c.TOKEN")
             tm.that(planned.error, has="c.OTHER")
         tm.that({path: path.read_bytes() for path in sources}, eq=before)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_every_refused_module_is_reported_in_one_pass(
+        constants_workspace: tuple[Path, Path],
+    ) -> None:
+        """One module without a proven owner never hides the refusal of another."""
+        root, package = constants_workspace
+        consumers = (package / "first.py", package / "second.py")
+        sources = {
+            package / c.Infra.CONSTANTS_PY: (
+                "from typing import ClassVar\n"
+                "class Values:\n"
+                "    TOKEN: ClassVar[str] = 'wire-value'\n"
+                "    OTHER: ClassVar[str] = 'wire-value'\n"
+                "c = Values\n"
+            ),
+            **dict.fromkeys(consumers, "def value():\n    return 'wire-value'\n"),
+        }
+        for path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        with infra.rope_workspace(root) as workspace:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                rope_workspace=workspace,
+                sources=sources,
+            )
+        tm.fail(planned, has="ambiguous public constant owners")
+        causes = tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_CAUSES_KEY]
+        tm.that(causes, has=[str(path) for path in consumers])
