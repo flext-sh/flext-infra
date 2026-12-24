@@ -33,7 +33,7 @@ from libcst.metadata import (
     ScopeProvider,
 )
 
-from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, r, t
+from flext_infra import FlextInfraSyntaxTree, c, config, e, m, p, t
 from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesImportLaw,
@@ -720,9 +720,6 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         Returns:
             Immutable consumer edits, or failures for unresolved identities.
 
-        Raises:
-            e.ValidationError: If a consumer has no declared project owner.
-
         """
         owners: MutableMapping[Path, MutableMapping[Path, str]] = {}
         # The workspace already elected repository membership (ADR-024).
@@ -738,18 +735,24 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             owner = next(
                 (root for root in governed if resolved.is_relative_to(root)), None
             )
-            if owner is None:
-                msg = f"behavior consumer project owner is unresolved: {path}"
-                raise e.ValidationError(
-                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
-                )
-            owners.setdefault(owner, {})[path] = source
+            if owner is not None:
+                owners.setdefault(owner, {})[path] = source
         production = {
             path: source
             for path, source in sources.items()
             if c.Infra.DEFAULT_SRC_DIR in path.parts
         }
-        edits: list[p.Infra.SemanticMigrationEdit] = []
+        contexts: MutableMapping[
+            Path,
+            tuple[
+                Path,
+                Mapping[str, tuple[str, bool]],
+                tuple[
+                    Mapping[tuple[str, str], Sequence[tuple[str, str]]],
+                    frozenset[tuple[str, str, str, str]],
+                ],
+            ],
+        ] = {}
         for project_root, owner_sources in owners.items():
             modules = cls.behavior_source_modules({**production, **owner_sources})
             with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
@@ -764,38 +767,36 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                         c.Infra.UTILITIES_PY
                     ).directory,
                 )
+            contexts.update({
+                path.resolve(): (project_root, modules, ownership)
+                for path in owner_sources
+            })
 
-            def rewrite(
-                path: Path,
-                source: str,
-                project_root: Path = project_root,
-                modules: Mapping[str, tuple[str, bool]] = modules,
-                ownership: tuple[
-                    Mapping[tuple[str, str], Sequence[tuple[str, str]]],
-                    frozenset[tuple[str, str, str, str]],
-                ] = ownership,
-            ) -> t.Infra.TransformResult:
-                utility_imports, declaration_imports = cls._behavior_import_roles(
-                    project_root, path, source
+        def rewrite(path: Path, source: str) -> t.Infra.TransformResult:
+            context = contexts.get(path)
+            if context is None:
+                msg = f"behavior consumer project owner is unresolved: {path}"
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
                 )
-                return cls.rewrite_behavior_consumer(
-                    m.Infra.SemanticBehaviorRewriteRequest(
-                        path=path,
-                        source=source,
-                        modules=modules,
-                        ownership=ownership,
-                        utility_imports=utility_imports,
-                        declaration_imports=declaration_imports,
-                    ),
-                    native_project=native_project,
-                    source_project=source_project,
-                )
+            project_root, modules, ownership = context
+            utility_imports, declaration_imports = cls._behavior_import_roles(
+                project_root, path, source
+            )
+            return cls.rewrite_behavior_consumer(
+                m.Infra.SemanticBehaviorRewriteRequest(
+                    path=path,
+                    source=source,
+                    modules=modules,
+                    ownership=ownership,
+                    utility_imports=utility_imports,
+                    declaration_imports=declaration_imports,
+                ),
+                native_project=native_project,
+                source_project=source_project,
+            )
 
-            planned = cls._semantic_edits(cls._editable_sources(owner_sources), rewrite)
-            if planned.failure:
-                return planned
-            edits.extend(planned.value)
-        return r[tuple[p.Infra.SemanticMigrationEdit, ...]].ok(tuple(edits))
+        return cls._semantic_edits(cls._editable_sources(sources), rewrite)
 
     @classmethod
     def _behavior_reference_target(

@@ -357,8 +357,9 @@ class FlextInfra(
         """Compose repository codemod runs in the declared dependency order.
 
         Declared failures arrive as typed Results: a typed failure born for
-        one module is converted at its mod phase boundary, where
-        ``c.Infra.MOD_FAILURE_MODULE_KEY`` attributes it for quarantine. Every
+        one or several modules is converted at its mod phase boundary, where
+        ``c.Infra.MOD_FAILURE_MODULE_KEY`` or ``c.Infra.MOD_FAILURE_CAUSES_KEY``
+        attributes it for quarantine. Every
         other exception escapes raw with its traceback. ``projects`` selects
         exactly those repositories and an unknown name fails before any run.
         A mutating run stops at its first failed prerequisite; later

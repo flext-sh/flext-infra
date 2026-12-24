@@ -1177,9 +1177,13 @@ control phase of generation and every repository run of `mod` return typed
 Results for their declared failures, and any other exception escapes raw with
 its traceback to the CLI. The only conversion is a `mod` phase boundary's typed
 module failure (`u.Infra.MOD_MODULE_FAILURE_TYPES`), whose
-`c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module.
+`c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module. A
+per-module rewrite that refuses several modules reports them all in one failure, whose
+`c.Infra.MOD_FAILURE_CAUSES_KEY` maps each module to its cause; the batch apply
+quarantines them together. A step that depends on a refused one runs only in the
+next iteration.
 `--check` and `--dry-run` do not quarantine: a module failure, or a planned source
-that changed meanwhile, fails the inspection and names the file. An interrupted
+that changed meanwhile, fails the inspection and names the files. An interrupted
 inspection never reports "no pending" effects.
 
 Incremental workspace indexing accepts its prior typed index and changed paths
