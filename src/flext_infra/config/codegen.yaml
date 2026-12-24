@@ -603,6 +603,8 @@ Infra:
         # Operator 2026-11-19 (flext-lgbai): every real checkout keeps the
         # wait; only the test fabric renders fixture projects with false.
         host_load_gate: true
+        # ADR-032: only this route accepts a light explicit test selection.
+        light_test_verb: tests
         # Operator order 2026-12-13: one process per run; uv and Mise run
         # serially too (Makefile.j2 host admission section).
         max_processes: 1
