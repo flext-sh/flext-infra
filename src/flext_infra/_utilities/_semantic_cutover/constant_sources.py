@@ -222,9 +222,11 @@ class FlextInfraUtilitiesSemanticConstantSources:
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         structure = FlextInfraUtilitiesRopeStructure
         found: list[tuple[str, str]] = []
-        arguments = dict[str, str]()
+        arguments = {"literal": f"type={literal_type}"}
+        shape = "${literal}"
         if frozen:
             arguments["frozen"] = "name=__builtin__.frozenset"
+            shape = "${frozen}({${literal}})"
         declarations = cls._constant_declaration_bindings(project, public)
         owners: MutableMapping[p.Infra.RopePyName, str | None] = {}
         located = cls._constant_definition_index(public)
@@ -236,6 +238,16 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 for prefix in (metadata.get("prefix"),)
                 if prefix is None or "f" not in prefix.casefold()
             }
+            # One native pass per assignment form elects every literal of the module.
+            finder = refactors.semantic_finder(module, arguments=arguments)
+            assigned = tuple(
+                (match.get_region(), match.get_capture_region("literal"))
+                for pattern in (
+                    f"${{target}} = {shape}",
+                    f"${{target}}: ${{annotation}} = {shape}",
+                )
+                for match in finder.get_matches(pattern, arguments)
+            )
             statements = structure.logical_statements(source)
             for binding, line in bindings:
                 for statement in statements:
@@ -243,13 +255,12 @@ class FlextInfraUtilitiesSemanticConstantSources:
                         module, statement, binding, line
                     ):
                         continue
-                    for start, end in refactors.semantic_regions(
-                        module,
-                        "${literal}",
-                        arguments={"literal": f"type={literal_type}"},
-                        start=statement.start_offset,
-                        end=statement.end_offset,
-                    ):
+                    for (first, last), (start, end) in assigned:
+                        if (
+                            first < statement.start_offset
+                            or last > statement.end_offset
+                        ):
+                            continue
                         literal = source[start:end]
                         if (
                             literal_type == "__builtin__.str"
@@ -259,28 +270,14 @@ class FlextInfraUtilitiesSemanticConstantSources:
                             and not literal.isdecimal()
                         ):
                             continue
-                        expression = (
-                            f"${{frozen}}({{{literal}}})" if frozen else literal
-                        )
-                        pattern = (
-                            f"${{target}}: ${{annotation}} = {expression}"
-                            if statement.category
-                            == c.Infra.StatementCategory.ANN_ASSIGN
-                            else f"${{target}} = {expression}"
-                        )
-                        if not refactors.semantic_regions(
-                            module,
-                            pattern,
-                            arguments=arguments,
-                            start=statement.start_offset,
-                            end=statement.end_offset,
-                        ):
-                            continue
                         canonical = cls._elected_constant_reference(
                             owners, located, public, binding, path
                         )
                         if canonical is not None:
-                            found.append((expression, canonical))
+                            found.append((
+                                f"${{frozen}}({{{literal}}})" if frozen else literal,
+                                canonical,
+                            ))
         return tuple(found)
 
     @classmethod
