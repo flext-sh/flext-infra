@@ -41,6 +41,18 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
     """Resolve detected identity and branch policy for one governed repository."""
 
     @staticmethod
+    def link_mode(
+        repository: p.Infra.RepositoryRef, toolchain: p.Infra.ToolchainSpec
+    ) -> str:
+        """Resolve the install link mode: the repository's own, else the toolchain's.
+
+        Returns:
+            The declared link mode.
+
+        """
+        return repository.uv_link_mode or toolchain.uv_link_mode
+
+    @staticmethod
     def invocation_runtime_root(project_root: Path) -> p.Result[Path]:
         """Elect the runtime of one invocation: declared, else the checkout's owner.
 
