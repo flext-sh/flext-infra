@@ -14,6 +14,7 @@ from typing import override
 from flext_infra import c, m, p, r, s, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import (
+    FlextInfraCodemodAmbiguousLiterals,
     FlextInfraCodemodSemanticApply,
     FlextInfraModTextGateEngine,
 )
@@ -95,9 +96,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         validated = u.Infra.validate_consumer_roots(self.consumer_roots)
         if validated.failure:
             return r[t.Cli.ResultValue].from_failure(validated)
-        if self.effective_dry_run:
-            return self._execute_dry_run()
-        return self._execute_apply()
+        return FlextInfraCodemodAmbiguousLiterals(
+            self.repository_root, self.progress
+        ).run(
+            self.rope,
+            self._execute_dry_run if self.effective_dry_run else self._execute_apply,
+        )
 
     def _execute_dry_run(self) -> p.Result[t.Cli.ResultValue]:
         """Report every pending effect without applying any phase.
@@ -115,7 +119,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             ),
             text_precondition_pending=True,
             publish=False,
-        )
+        ).flat_map(self._completed_preview)
         if preview.failure:
             return r[t.Cli.ResultValue].from_failure(preview)
         candidate = preview.value.pending
@@ -125,9 +129,9 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             seed_renames = self._preview_module_names()
             if seed_renames.failure:
                 return r[t.Cli.ResultValue].from_failure(seed_renames)
-        text_pending, cycles = self._catalog_verdicts(validate_receipts=True)
+        text_pending, findings = self._catalog_verdicts(validate_receipts=True)
         pending_count = (
-            text_pending.findings + seed_renames.value + len(cycles) + len(candidate)
+            text_pending.findings + seed_renames.value + len(findings) + len(candidate)
         )
         renames_pending = self._pending_renames()
         if renames_pending.failure:
@@ -138,12 +142,41 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
                 f"({text_pending.actionable} actionable), "
                 f"{len(candidate)} pending semantic publication(s), "
                 f"{seed_renames.value} pending module rename(s), "
-                f"{len(cycles)} module(s) in runtime import cycles and "
+                f"{len(findings)} import-law finding(s) and "
                 f"{renames_pending.value} pending CSV-rename occurrence(s)",
                 error_data={"text": text_pending.model_dump(mode="json")},
             )
         self.progress.emit("mod: no pending semantic, sed-by-list or rename fixes")
         return r[t.Cli.ResultValue].ok(value=True)
+
+    @staticmethod
+    def _completed_preview(
+        advance: p.Infra.ModPhaseAdvance,
+    ) -> p.Result[p.Infra.ModPhaseAdvance]:
+        """Refuse a voided iteration: its empty candidate proves nothing.
+
+        Apply plans a voided iteration again; an inspection reports its cause.
+
+        Returns:
+            The completed iteration, or the modules or the sources that voided it.
+
+        """
+        outcome = r[p.Infra.ModPhaseAdvance]
+        if advance.quarantined:
+            causes = "; ".join(
+                f"{module.path} failed its own planning: {module.cause}"
+                for module in advance.quarantined
+            )
+            return outcome.fail(
+                f"mod: later phases were not inspected: {causes}",
+                error_code=advance.quarantined[0].error_code,
+            )
+        if advance.drifted:
+            return outcome.fail(
+                f"mod: {', '.join(map(str, advance.drifted))} changed while the "
+                "inspection planned; run it again"
+            )
+        return outcome.ok(advance)
 
     def _execute_apply(self) -> p.Result[t.Cli.ResultValue]:
         """Converge semantic, callback and text phases over one source state.
@@ -331,8 +364,8 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         The iteration captures its inputs from the current disk state and
         rebuilds its planning graph from them. A captured input another actor
         changes before publication voids only this iteration's candidate;
-        nothing of it is published. A planning failure attributed to one source
-        module voids the candidate and names the module for quarantine.
+        nothing of it is published. A planning failure attributed to source
+        modules voids the candidate and names them all for quarantine.
 
         Returns:
             The fingerprint states the fixed-point check must observe, or the
@@ -399,6 +432,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             # Contract normalization admits model envelopes through the
             # composition-owned checker, which the planning graph must carry.
             graph.model_envelope_checker = self.rope.model_envelope_checker
+            graph.ambiguous_literal_recorder = self.rope.ambiguous_literal_recorder
             prepared = self._prepare_phase_seed(
                 root,
                 seed,
@@ -484,38 +518,42 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         voided: p.Infra.ModPhaseAdvance,
         captured: Sequence[p.Cli.AtomicFileState] = (),
     ) -> p.Result[p.Infra.ModPhaseAdvance]:
-        """Judge a planning failure: external drift, one module, or the engine.
+        """Judge a planning failure: external drift, its modules, or the engine.
 
         A failure observed while a captured input changed on disk is new
         input, never a verdict: the iteration is voided and re-captured.
 
         Returns:
-            The voided iteration naming the drift or the module, or the
-            original failure when neither drift nor one module owns it, or when
-            the exclusion of that module did not hold.
+            The voided iteration naming the drift or the modules, or the
+            original failure when neither drift nor a module owns it, or when
+            the exclusion of one of those modules did not hold.
 
         """
         outcome = r[p.Infra.ModPhaseAdvance]
         drifted = self._drifted(captured)
         if drifted:
             return outcome.ok(voided.model_copy(update={"drifted": drifted}))
-        module = (failure.error_data or {}).get(c.Infra.MOD_FAILURE_MODULE_KEY)
-        if not isinstance(module, str) or not Path(module).is_absolute():
-            return outcome.from_failure(failure)
-        path = Path(module).resolve()
-        if path in self._quarantine:
-            return outcome.from_failure(failure)
-        return outcome.ok(
-            voided.model_copy(
-                update={
-                    "quarantined": m.Infra.ModModuleQuarantine(
-                        path=path,
-                        cause=failure.error or "",
-                        error_code=failure.error_code,
-                    )
-                }
+        attributed = failure.error_data or {}
+        causes = attributed.get(c.Infra.MOD_FAILURE_CAUSES_KEY)
+        if not isinstance(causes, Mapping):
+            module = attributed.get(c.Infra.MOD_FAILURE_MODULE_KEY)
+            causes = {module: failure.error} if isinstance(module, str) else {}
+        quarantined = tuple(
+            m.Infra.ModModuleQuarantine(
+                path=Path(module).resolve(),
+                cause=str(cause or ""),
+                error_code=failure.error_code,
             )
+            for module, cause in causes.items()
+            if Path(module).is_absolute()
         )
+        if (
+            not quarantined
+            or len(quarantined) != len(causes)
+            or any(module.path in self._quarantine for module in quarantined)
+        ):
+            return outcome.from_failure(failure)
+        return outcome.ok(voided.model_copy(update={"quarantined": quarantined}))
 
     def _without_quarantined(
         self, plan: p.Infra.SemanticSourcePlan
@@ -897,21 +935,21 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
     def _catalog_verdicts(
         self, *, validate_receipts: bool
     ) -> tuple[p.Infra.ModTextReport, tuple[p.Infra.Issue, ...]]:
-        """Observe the whole-catalog text and import-cycle verdicts.
+        """Observe the whole-catalog text and import-law verdicts.
 
         A runtime import cycle (ENFORCE-006/ENFORCE-051) blocks the fixed
         point exactly as it blocks check's verdict.
 
         Returns:
-            The text report and the runtime import cycles.
+            The text report and the import-law findings.
 
         """
-        cycles = u.Infra.codemod_import_cycle_issues(self.repository_root)
+        findings = u.Infra.codemod_import_law_issues(self.repository_root)
         return (
             FlextInfraModTextGateEngine.scan(
                 self.repository_root, fix=False, validate_receipts=validate_receipts
             ).unwrap(),
-            cycles,
+            findings,
         )
 
     def _verdict_message(
@@ -926,14 +964,14 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         Returns:
             The fixed-point failure message, or ``None`` when the joint
             semantic, callback and text fixed point is verified with zero
-            remaining text findings and no runtime import cycle.
+            remaining text findings and no import-law finding.
 
         """
         before, phase_states = states
         if any(state != before for state in phase_states):
             return "mod cross-phase cycle returned to its starting source state"
-        current_text, cycles = self._catalog_verdicts(validate_receipts=False)
-        self.progress.emit("mod: observed the catalog and import-cycle verdicts")
+        current_text, findings = self._catalog_verdicts(validate_receipts=False)
+        self.progress.emit("mod: observed the catalog and import-law verdicts")
         if current_text.actionable:
             return (
                 "mod made no progress with "
@@ -942,10 +980,10 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         self._emit_residuals(current_text)
         # ENFORCE-006: the runtime import graph, not a syntax rule, decides a
         # cycle; any cycle at the fixed point blocks, like check's verdict.
-        for issue in cycles:
+        for issue in findings:
             self.progress.emit(f"mod: {issue.file}: {issue.message}")
-        if cycles:
-            return f"mod: {len(cycles)} module(s) remain in runtime import cycles"
+        if findings:
+            return f"mod: {len(findings)} import-law finding(s) remain"
         if current_text.findings:
             return (
                 f"mod: fixed point retains {current_text.findings} text "
@@ -988,17 +1026,17 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             if advanced.failure:
                 return r[t.Cli.ResultValue].from_failure(advanced)
             advance = advanced.value
-            if advance.drifted or advance.quarantined is not None:
+            if advance.drifted or advance.quarantined:
                 # A voided iteration had no effect: its start state is not a
                 # visited state of the fixed-point search.
                 del seen[before]
-                if advance.quarantined is not None:
-                    self._quarantine[advance.quarantined.path] = advance.quarantined
+                for module in advance.quarantined:
+                    self._quarantine[module.path] = module
                     self.progress.emit(
-                        f"mod: quarantine {advance.quarantined.path} for the rest "
-                        f"of this run: {advance.quarantined.cause}"
+                        f"mod: quarantine {module.path} for the rest "
+                        f"of this run: {module.cause}"
                     )
-                else:
+                if advance.drifted:
                     self._emit_drift(f"joint iteration {iteration}", advance.drifted)
                     rope_workspace.refresh()
                 continue

@@ -936,7 +936,9 @@ class TestsFlextInfraPytestRunner:
             / config.Infra.codegen.make.testmon_cache.database_filename,
         )
         tm.ok(database.is_file())
-        tm.that({context.deadline_monotonic for context in parsed}, eq={None})
+        for context in parsed:
+            tm.that(context.target_selection, eq=(str(declared),))
+            tm.that(context.deadline_monotonic, none=False)
         (file_report,) = (path.parent for path in contexts)
         tm.that(
             (file_report / "summary.txt").read_text(),

@@ -423,3 +423,187 @@ class TestsFlextInfraSourceMemberResolver:
                     str(failure.value),
                     eq=f"Ambiguous captured source owner: {source}",
                 )
+
+    @staticmethod
+    def test_captured_family_part_resolves_a_base_the_initializer_omits(
+        tmp_path: Path,
+    ) -> None:
+        """A lagging lazy projection never hides a declared family base."""
+        package = tmp_path / "demo"
+        models = package / "_models"
+        models.mkdir(parents=True)
+        initializer = models / c.Infra.INIT_PY
+        facade = package / "models.py"
+        texts = {
+            package / c.Infra.INIT_PY: (
+                '"""Demo package."""\n\nfrom __future__ import annotations\n'
+            ),
+            models / "other.py": (
+                '"""Other part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoOther:\n"
+                '    """Another model."""\n'
+            ),
+            models / "base.py": (
+                '"""Base part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoModelsBase:\n"
+                '    """Project model types inherited by the facade."""\n'
+            ),
+            initializer: (
+                '"""Demo models package."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from types import MappingProxyType\n"
+                "from typing import TYPE_CHECKING\n\n"
+                "from flext_core import install_lazy_exports\n\n"
+                "if TYPE_CHECKING:\n"
+                "    from demo._models.base import DemoModelsBase\n"
+                "    from demo._models.other import DemoOther\n\n"
+                '__all__: tuple[str, ...] = ("DemoOther",)\n\n'
+                "install_lazy_exports(\n"
+                "    __name__,\n"
+                "    globals(),\n"
+                '    MappingProxyType({"DemoOther": ".other"}),\n'
+                "    public_exports=__all__,\n"
+                ")\n"
+            ),
+            facade: (
+                '"""Public model facade."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from demo._models import DemoModelsBase\n\n\n"
+                "class DemoModels(DemoModelsBase):\n"
+                '    """Project models composed through MRO."""\n\n'
+                "    value: str\n"
+            ),
+        }
+        for path, text in texts.items():
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        sources = {
+            module: (path, texts[path])
+            for module, path in {
+                "demo": package / c.Infra.INIT_PY,
+                "demo._models": initializer,
+                "demo._models.base": models / "base.py",
+                "demo._models.other": models / "other.py",
+                "demo.models": facade,
+            }.items()
+        }
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(
+                u.Infra.snapshot_project(original, dict(sources.values()))
+            ) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(project, sources=sources)
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo.models",
+                        attributes=("DemoModels",),
+                        qualified_base="demo.models.DemoModels",
+                    )
+                ),
+                eq=True,
+            )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("base", "deferred"), [("NamedTuple", True), ("TypedDict", False)]
+    )
+    def test_named_tuple_fields_stay_deferred(
+        tmp_path: Path, base: str, *, deferred: bool
+    ) -> None:
+        """Building a named tuple never evaluates its deferred annotations."""
+        module = tmp_path / "demo.py"
+        text = (
+            '"""Demo ports."""\n\nfrom __future__ import annotations\n\n'
+            f"from typing import {base}\n\n\n"
+            f"class DemoPorts({base}):\n"
+            '    """Ports one reduction shares."""\n\n'
+            "    value: str\n"
+        )
+        module.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {module: text})) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(
+                project, sources={"demo": (module, text)}
+            )
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo", attributes=("DemoPorts",)
+                    )
+                ),
+                eq=deferred,
+            )
+
+    @staticmethod
+    def test_initializer_lazy_export_resolves_a_family_base(tmp_path: Path) -> None:
+        """A base the family initializer exports lazily resolves as declared."""
+        package = tmp_path / "demo"
+        models = package / "_models"
+        models.mkdir(parents=True)
+        initializer = models / c.Infra.INIT_PY
+        facade = package / "models.py"
+        texts = {
+            package / c.Infra.INIT_PY: (
+                '"""Demo package."""\n\nfrom __future__ import annotations\n'
+            ),
+            models / "base.py": (
+                '"""Base part."""\n\nfrom __future__ import annotations\n\n\n'
+                "class DemoModelsBase:\n"
+                '    """Project model types inherited by the facade."""\n'
+            ),
+            initializer: (
+                '"""Demo models package."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from types import MappingProxyType\n"
+                "from typing import TYPE_CHECKING\n\n"
+                "from flext_core import install_lazy_exports\n\n"
+                "if TYPE_CHECKING:\n"
+                "    from demo._models.base import DemoModelsBase\n\n"
+                '__all__: tuple[str, ...] = ("DemoModelsBase",)\n\n'
+                "install_lazy_exports(\n"
+                "    __name__,\n"
+                "    globals(),\n"
+                '    MappingProxyType({"DemoModelsBase": ".base"}),\n'
+                "    public_exports=__all__,\n"
+                ")\n"
+            ),
+            facade: (
+                '"""Public model facade."""\n\n'
+                "from __future__ import annotations\n\n"
+                "from demo._models import DemoModelsBase\n\n\n"
+                "class DemoModels(DemoModelsBase):\n"
+                '    """Project models composed through MRO."""\n\n'
+                "    value: str\n"
+            ),
+        }
+        for path, text in texts.items():
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        sources = {
+            module: (path, texts[path])
+            for module, path in {
+                "demo": package / c.Infra.INIT_PY,
+                "demo._models": initializer,
+                "demo._models.base": models / "base.py",
+                "demo.models": facade,
+            }.items()
+        }
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(
+                u.Infra.snapshot_project(original, dict(sources.values()))
+            ) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(project, sources=sources)
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo.models",
+                        attributes=("DemoModels",),
+                        qualified_base="demo.models.DemoModels",
+                    )
+                ),
+                eq=True,
+            )

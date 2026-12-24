@@ -6,14 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 import flext_infra
 from flext_infra import FlextInfraCli
 from flext_infra.transformers import FlextInfraTransformersSemantic
 from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, m, p, tm, u
+from tests import c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -52,79 +51,11 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             tm.that(target.parent.name.startswith("_"), eq=True)
 
     @staticmethod
-    def _module_move_workspace(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
-        """Declare a real published owner and a consumer of its behavior.
-
-        Returns:
-            The repository, package, original source and declared destination.
-
-        """
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        implementation = package / "_pieces"
-        implementation.mkdir()
-        (implementation / c.Infra.INIT_PY).write_text(
-            '"""Original implementation package."""\n'
-            "from .owned import DeclaredOwner\n\n"
-            "__all__ = ('DeclaredOwner',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        source = implementation / "owned.py"
-        source.write_text(
-            '"""Published text normalization owner."""\n'
-            "from __future__ import annotations\n\n"
-            "class DeclaredOwner:\n"
-            "    @staticmethod\n"
-            "    def normalize(value: str) -> str:\n"
-            "        return value.strip().upper()\n\n"
-            "__all__ = ('DeclaredOwner',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        (package / "consumer.py").write_text(
-            f"from {package.name}._pieces import DeclaredOwner\n\n"
-            "class Consumer:\n"
-            "    Owner = DeclaredOwner\n\n"
-            "    @staticmethod\n"
-            "    def normalize(value: str) -> str:\n"
-            "        return Consumer.Owner.normalize(value)\n\n"
-            "__all__ = ('Consumer',)\n",
-            encoding=c.DEFAULT_ENCODING,
-        )
-        tm.that(u.Tests.run_lazy_init(root), eq=0)
-        return root, package, source, package / "relocated" / "owned.py"
-
-    @staticmethod
-    def _module_move_inputs(
-        project: p.Infra.RopeProject,
-    ) -> tuple[Mapping[Path, str], tuple[p.Cli.AtomicFileState, ...]]:
-        """Capture the actual public planner inputs once through atomic reads.
-
-        Returns:
-            Captured source text and the original physical file states.
-
-        """
-        states = tuple(
-            tm.ok(
-                u.Cli.atomic_read_binary_file_state(
-                    resource.real_path,
-                    required=True,
-                ),
-            )
-            for resource in project.get_python_files()
-        )
-        return (
-            {
-                state.path: tm.not_none(state.content).decode(c.DEFAULT_ENCODING)
-                for state in states
-            },
-            states,
-        )
-
-    @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("via_cli", [False, True])
     def test_exact_module_destination_preserves_mixed_contents_and_identity(
-        cls, tmp_path: Path, *, nested: bool, via_cli: bool
+        tmp_path: Path, *, nested: bool, via_cli: bool
     ) -> None:
         """Publish complete modules and resolve real executable and quoted users."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -213,7 +144,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
         tm.that(original_references, eq=["True", "True", "7", "11"])
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             plans = tm.ok(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -351,13 +282,13 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         tm.fail(source.exists())
         tm.fail(target.exists())
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_occupied_package_owner(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
         """A package collision is refused and leaves captured owners untouched."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "elements.py"
         occupied = target.with_suffix("")
         occupied.mkdir()
@@ -365,7 +296,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             "VALUE = 'occupied'\n", encoding=c.DEFAULT_ENCODING
         )
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             tm.fail(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -378,17 +309,17 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_occupied_file_owner(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
         """A file collision raises and leaves captured owners untouched."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "elements.py"
         target.write_text("VALUE = 'occupied'\n", encoding=c.DEFAULT_ENCODING)
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             with flext_infra.FlextInfraTestRunner.nodes.raises(
                 FileExistsError, match=r"elements\.py$"
             ):
@@ -401,19 +332,19 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "destination", ["invalid-name.py", "class.py", "owner.txt", "__init__.py"]
     )
     def test_exact_module_destination_rejects_invalid_file_identity(
-        cls, tmp_path: Path, destination: str
+        tmp_path: Path, destination: str
     ) -> None:
         """Reject invalid Python owners without creating a destination package."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "_schema" / destination
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             tm.fail(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -427,16 +358,16 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_requires_complete_source_graph(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
         """A partial consumer graph cannot authorize a resource relocation."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "_schema" / "elements.py"
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             tm.fail(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -450,16 +381,16 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_new_package_before_publication(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
         """A later package owner cannot displace the planned module identity."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "elements.py"
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             plans = tm.ok(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -486,13 +417,43 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_exact_module_destination_ignores_a_sibling_with_the_new_name(
+        tmp_path: Path,
+    ) -> None:
+        """A module beside the source may already own the destination's name."""
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
+        sibling = source.with_name("elements.py")
+        sibling.write_text("class Neighbour:\n    pass\n", encoding=c.DEFAULT_ENCODING)
+        neighbour = package / "neighbour_consumer.py"
+        neighbour.write_text(
+            f"from {package.name}._pieces import elements\n"
+            "Published = elements.Neighbour\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        target = package / "_schema" / "elements.py"
+        with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
+            planned = u.Infra.plan_module_move(
+                workspace.rope_project,
+                source,
+                destination_file=target,
+                inputs=(sources, states),
+            )
+        effects = {plan.path: plan.desired_content for plan in tm.ok(planned)}
+        tm.that(effects[target], eq=sources[source].encode(c.DEFAULT_ENCODING))
+        tm.that(effects[source], eq=None)
+        tm.fail(sibling in effects)
+        tm.fail(neighbour in effects)
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_exact_module_destination_rejects_consumer_name_capture(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
         """Native relocation never captures an independently owned local name."""
-        root, package, source, _ = cls._module_move_workspace(tmp_path)
+        root, package, source, _ = u.Tests.create_module_move_workspace(tmp_path)
         consumer = package / "captured.py"
         consumer.write_text(
             f"from {package.name}._pieces import owned\n"
@@ -502,7 +463,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         )
         target = source.with_name("elements.py")
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match="capture a consumer binding"
             ):
@@ -516,18 +477,17 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_snapshot_exposes_only_declared_virtual_nested_resources(
-        cls,
         tmp_path: Path,
     ) -> None:
         """A closed snapshot resolves nested parents without filesystem effects."""
-        root, package, source, _target = cls._module_move_workspace(tmp_path)
+        root, package, source, _target = u.Tests.create_module_move_workspace(tmp_path)
         target = package / "virtual" / "nested" / "owned.py"
         content = source.read_bytes()
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             original = next(state for state in states if state.path == source)
             declaration = m.Infra.CodegenFilePlan(
                 project=root,
@@ -572,16 +532,15 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         for state in states:
             tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_move_plan_is_observational_and_publishes_real_imports(
-        cls,
         tmp_path: Path,
     ) -> None:
         """Planning creates nothing; joint publication preserves public behavior."""
-        root, package, source, target = cls._module_move_workspace(tmp_path)
+        root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             plans = tm.ok(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -620,22 +579,28 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             eq=["RECEIVER", "True"],
         )
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_module_resource_move_keeps_existing_lazy_publications_importable(
-        cls, tmp_path: Path
+        tmp_path: Path,
     ) -> None:
-        """A native move carries lazy module data without another generation pass."""
-        root, package, source, target = cls._module_move_workspace(tmp_path)
+        """A native move carries lazy module data without another generation pass.
+
+        The root initializer publishes its immediate modules only (ADR-018), so
+        the moved module is the one whose class the root publishes.
+        """
+        root, package, _, _ = u.Tests.create_module_move_workspace(tmp_path)
+        source = package / "consumer.py"
+        target = package / "relocated" / "consumer.py"
         probe = (
-            f"from {package.name} import DeclaredOwner\n"
+            f"from {package.name} import Consumer\n"
             f"import {package.name} as public\n"
-            "print(DeclaredOwner.normalize(' receiver '))\n"
+            "print(Consumer.normalize(' receiver '))\n"
             "print(sorted(public.__all__))\n"
         )
         before = u.Tests.run_lazy_init_probe(probe, python_paths=(str(package.parent),))
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            inputs = cls._module_move_inputs(workspace.rope_project)
+            inputs = u.Tests.module_move_inputs(workspace.rope_project)
             plans = tm.ok(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -652,20 +617,19 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             eq=before,
         )
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "changed", ["source", "destination", "retirement", "witness"]
     )
     def test_module_move_stale_source_rejects_before_any_effect(
-        cls,
         tmp_path: Path,
         changed: str,
     ) -> None:
         """An invalidated native move preserves every observed authorial owner."""
-        root, _package, source, target = cls._module_move_workspace(tmp_path)
+        root, _package, source, target = u.Tests.create_module_move_workspace(tmp_path)
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             plans = tm.ok(
                 u.Infra.plan_module_move(
                     workspace.rope_project,
@@ -714,7 +678,7 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
             if changed != "source" or state.path != source:
                 tm.that(state.path.read_bytes(), eq=state.content)
 
-    @classmethod
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("extra", "message"),
@@ -725,19 +689,18 @@ class TestsFlextInfraRefactorInfraRefactorNamespaceMoves:
         ],
     )
     def test_module_move_rejects_ambiguous_or_executable_modules(
-        cls,
         tmp_path: Path,
         extra: str,
         message: str,
     ) -> None:
         """An ineligible module is refused without creating relocation artifacts."""
-        root, _package, source, target = cls._module_move_workspace(tmp_path)
+        root, _package, source, target = u.Tests.create_module_move_workspace(tmp_path)
         source.write_text(
             source.read_text(encoding=c.DEFAULT_ENCODING) + extra,
             encoding=c.DEFAULT_ENCODING,
         )
         with FlextInfraRopeWorkspace.open_workspace(root) as workspace:
-            sources, states = cls._module_move_inputs(workspace.rope_project)
+            sources, states = u.Tests.module_move_inputs(workspace.rope_project)
             with flext_infra.FlextInfraTestRunner.nodes.raises(
                 ValueError, match=message
             ):

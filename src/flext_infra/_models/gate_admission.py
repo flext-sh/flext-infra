@@ -96,21 +96,6 @@ class FlextInfraModelsGateAdmission:
             t.AwareDatetime, m.Field(description="Time the run finished")
         ]
 
-    class GateWaitSample(m.ContractModel):
-        """Decided slot, pressure and rendered queue state for one waiter."""
-
-        eligible: Annotated[
-            bool, m.Field(description="Whether this ticket may take a slot")
-        ]
-        hot: Annotated[
-            str | None,
-            m.Field(description="Host pressure above the ceiling when sampled"),
-        ]
-        state: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Rendered queue state for diagnostics"),
-        ]
-
     class HostPressureSnapshot(m.ExternalContractModel):
         """Host-pressure level published by the host-budget owner."""
 

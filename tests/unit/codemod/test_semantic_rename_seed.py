@@ -285,6 +285,51 @@ class TestsFlextInfraSemanticRenameSeed:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_module_rename_retargets_its_lazy_publication(tmp_path: Path) -> None:
+        """The initializer publishes the renamed module and keeps its siblings."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        parts = package / "parts"
+        parts.mkdir()
+        for name, owner in (("base_part_01", "Runtime"), ("other", "Other")):
+            (parts / f"{name}.py").write_text(
+                f'class {owner}:\n    pass\n\n\n__all__ = ["{owner}"]\n',
+                encoding=c.DEFAULT_ENCODING,
+            )
+        initializer = parts / "__init__.py"
+        initializer.write_text(
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING\n\n"
+            "from flext_core.lazy import install_lazy_exports\n\n"
+            "if TYPE_CHECKING:\n"
+            f"    from {package.name}.parts.base_part_01 import Runtime\n"
+            f"    from {package.name}.parts.other import Other\n\n"
+            '_LAZY_IMPORTS = {"Other": ".other", "Runtime": ".base_part_01"}\n'
+            "install_lazy_exports(__name__, globals(), _LAZY_IMPORTS)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        selections = m.Infra.SemanticRenameSelections(
+            decisions=(
+                m.Infra.SemanticRenameSelection(
+                    qualified_name=f"{package.name}.parts.base_part_01",
+                    replacement_name="runtime",
+                    reason="Name the module by its content",
+                ),
+            )
+        )
+        with infra.rope_workspace(root) as workspace:
+            artifact = tm.ok(
+                FlextInfraCodemodSemanticApply.build_rename_plan(
+                    root, workspace, selections
+                )
+            )
+        planned = artifact.candidate.updates[initializer]
+        tm.that(planned, contains='"Runtime": ".runtime"')
+        tm.that(planned, contains=f"from {package.name}.parts.runtime import Runtime")
+        tm.that(planned, contains='"Other": ".other"')
+        tm.that(planned, lacks="base_part_01")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_ungoverned_module_is_left_out_of_a_package_rename(
         tmp_path: Path,
     ) -> None:

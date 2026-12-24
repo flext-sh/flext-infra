@@ -104,15 +104,15 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
         )
 
     @staticmethod
-    def is_tracked_under(rendered: str, relative_path: str) -> bool:
-        """Return whether git tracks *relative_path* under *rendered*.
+    def tracked_under(rendered: str, relative_paths: t.StrSequence) -> frozenset[str]:
+        """Return the *relative_paths* git tracks under *rendered*.
 
         Ignore semantics are subtle (ordering, negation, directory
-        prefixes), so the question is delegated to git itself against a
+        prefixes), so the question is delegated to git itself against one
         throwaway repository, never reimplemented here.
 
         Returns:
-            ``True`` when git would track the path.
+            The paths git would track.
 
         """
         with tempfile.TemporaryDirectory() as raw_root:
@@ -123,20 +123,36 @@ class TestsFlextInfraUtilitiesWorkspaceEnv:
                 ).map(lambda _: True)
             )
             (probe_root / c.Infra.GITIGNORE).write_text(rendered, encoding="utf-8")
-            target = probe_root / relative_path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("", encoding="utf-8")
-            # `git check-ignore` exits 0 when the path IS ignored, so a
-            # failed run is the success case for a tracked artifact.
+            for relative_path in relative_paths:
+                target = probe_root / relative_path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("", encoding="utf-8")
+            # `git check-ignore` prints the ignored paths and exits 1 when
+            # none of them is ignored.
             probe: p.Cli.CommandOutput = tm.ok(
                 u.Cli.run(
-                    ["git", "check-ignore", "-q", relative_path],
+                    [
+                        "git",
+                        "-c",
+                        "core.excludesFile=",
+                        "check-ignore",
+                        *relative_paths,
+                    ],
                     m.Cli.RunRequest(check=False, cwd=probe_root),
                 ),
             )
-        code = probe.outcome.raw_return_code
-        tm.that(code in {0, 1}, truth=True)
-        return code == 1
+        tm.that(probe.outcome.raw_return_code in {0, 1}, truth=True)
+        return frozenset(relative_paths) - frozenset(probe.stdout.splitlines())
+
+    @classmethod
+    def is_tracked_under(cls, rendered: str, relative_path: str) -> bool:
+        """Return whether git tracks *relative_path* under *rendered*.
+
+        Returns:
+            ``True`` when git would track the path.
+
+        """
+        return bool(cls.tracked_under(rendered, (relative_path,)))
 
 
 __all__: list[str] = ["TestsFlextInfraUtilitiesWorkspaceEnv"]

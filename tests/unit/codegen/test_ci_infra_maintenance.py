@@ -62,7 +62,6 @@ class TestsFlextInfraCiInfraMaintenance:
         ("dist", "expected"),
         [
             ("flext-infra", True),
-            ("ai-hub", True),
             ("agents-governance", True),
             ("flext-cli", False),
         ],
@@ -73,7 +72,7 @@ class TestsFlextInfraCiInfraMaintenance:
         """Only declared consumers enable maintenance through the typed render flag."""
         tm.that(
             config.Infra.codegen.ci_infra_maintenance,
-            eq=("flext-infra", "ai-hub", "agents-governance"),
+            eq=("flext-infra", "agents-governance"),
         )
         spec = u.CodegenTestSupport.Ci.workflow_spec(
             dist=dist,

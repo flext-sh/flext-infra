@@ -102,26 +102,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         """
         return merge_class_lineages(lineages, message=message)
 
-    @classmethod
-    def source_member_relocation(
-        cls,
-        project: p.Infra.RopeProject,
-        receiver: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-        canonical: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-        member: str,
-    ) -> bool:
-        """Prove canonical source ancestry and absence of a retired member.
-
-        Unknown bases and inconsistent C3 orders propagate their native failure.
-
-        Returns:
-            Whether every source ancestor leaves the member undeclared.
-
-        """
-        return cls._RuntimeBaseResolver(project, {}).member_relocation_origin(
-            receiver, canonical, member
-        )
-
     _external_inventories: ClassVar[
         WeakKeyDictionary[
             p.Infra.RopeProject,
@@ -181,41 +161,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
 
             """
             return self.source_member_binding(qualified)
-
-        def member_relocation_origin(
-            self,
-            receiver: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-            canonical: tuple[p.Infra.RopePyName, p.Infra.RopePyName],
-            member: str,
-        ) -> bool:
-            """Prove both source lineages and refuse every existing old member.
-
-            Returns:
-                Whether both origins and the retired member absence are known.
-
-            """
-            self._object_id = self._external_reference("builtins", ("object",))
-            lineage = self._linearize(self._external_identity(receiver[0].get_object()))
-            if self._external_identity(canonical[0].get_object()) not in lineage:
-                return False
-            # Identical model objects need no reconstruction of their source MRO.
-            if receiver[1].get_object() is not canonical[1].get_object() and (
-                self._external_identity(canonical[1].get_object())
-                not in self._linearize(
-                    self._external_identity(receiver[1].get_object())
-                )
-            ):
-                return False
-            for ancestor in lineage:
-                if ancestor in self._definitions:
-                    if member in self._definitions[ancestor].members:
-                        return False
-                elif ancestor in self._external:
-                    if member in self._external[ancestor].get_attributes():
-                        return False
-                else:
-                    return False
-            return True
 
         def source_member_binding(
             self, qualified: str | p.Infra.SourceClassReference
@@ -472,7 +417,13 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # ``typing.Protocol`` constructs ordinarily; its own lineage
             # (``Generic`` is a compiled builtin with no source declaration on
             # Python 3.12+) is part of that proof, not an unknown ancestor.
-            ordinary = {self._object_id, *self._linearize(protocol)}
+            # ``typing.NamedTuple`` only wraps a deferred field annotation in a
+            # ``ForwardRef``: building the class never evaluates it.
+            ordinary = {
+                self._object_id,
+                self._external_reference("typing", ("NamedTuple",)),
+                *self._linearize(protocol),
+            }
             for identity in self._linearize(self._resolve(qualified)):
                 if identity in ordinary:
                     continue
@@ -2307,13 +2258,41 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # A part this run projects is planned for the initializer's lazy
             # exports but absent from the captured initializer bytes: the
             # single captured submodule declaring the name is its route.
-            routes = [
-                binding
+            routes = self._captured_part_routes(module, name)
+            return routes[0] if len(routes) == 1 else None
+
+        def _captured_part_routes(
+            self, module: str, name: str
+        ) -> tuple[p.Infra.SourceClassReference, ...]:
+            """Elect every captured part of one namespace that declares a name.
+
+            A direct child module is a candidate whether or not an earlier
+            question already inventoried it: its captured source is inventoried
+            once, and the result is retained for later queries. The initializer
+            projection may lag the parts it does not export yet; the declaring
+            source part remains the truth.
+
+            Returns:
+                The route bindings of the declaring parts, in module order.
+
+            """
+            parts: MutableMapping[
+                str, Mapping[str, p.Infra.SourceClassReference | None]
+            ] = {
+                submodule: inventory
                 for submodule, inventory in self._modules.items()
                 if submodule.rpartition(".")[0] == module
-                and (binding := inventory.get(name)) is not None
-            ]
-            return routes[0] if len(routes) == 1 else None
+            }
+            for submodule, captured in sorted(self._sources.items()):
+                if submodule.rpartition(".")[0] != module or submodule in parts:
+                    continue
+                parts[submodule] = self._inventory(submodule, captured)
+            self._modules.update(parts)
+            return tuple(
+                binding
+                for inventory in parts.values()
+                if (binding := inventory.get(name)) is not None
+            )
 
         def _bases(self, identity: str) -> t.StrTuple:
             """Return one identity's declared or native base identities.
@@ -2607,27 +2586,6 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
         """
         resolver = cls._RuntimeBaseResolver(project, sources)
         return tuple(resolver.class_order(group) for group in groups)
-
-    @classmethod
-    def source_class_reaches(
-        cls,
-        project: p.Infra.RopeProject,
-        sources: Mapping[str, tuple[Path, str]],
-        declarations: Sequence[p.Infra.SourceClassReference],
-        anchors: Sequence[p.Infra.SourceClassReference],
-    ) -> tuple[frozenset[str], ...]:
-        """Answer which anchors every declaration inherits, in one resolver.
-
-        Each ancestor is resolved and linearized once from the captured
-        sources, so a pass asking about many classes shares one ancestry.
-
-        Returns:
-            Per declaration, the anchor spellings its source C3 order holds.
-
-        """
-        return cls._RuntimeBaseResolver(project, sources).class_reaches(
-            declarations, anchors
-        )
 
 
 __all__: list[str] = ["FlextInfraUtilitiesRopeSourceBasesRuntime"]

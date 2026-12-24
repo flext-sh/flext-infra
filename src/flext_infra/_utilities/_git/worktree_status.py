@@ -43,19 +43,34 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                     "--ahead-behind",
                     kill_after_timeout=settings.Infra.git_command_timeout_seconds,
                 )
-                ahead = cls._ahead_from_status(status)
-                if ahead is None:
-                    ahead = int(
-                        repo.git.rev_list(
-                            "--count",
-                            f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                            "--",
-                            kill_after_timeout=settings.Infra.git_command_timeout_seconds,
-                        )
-                    )
+                return cls._dirty_count(status), cls._ahead(
+                    repo, status, integration_branch
+                )
         except (GitCommandError, OSError, ValueError):
             return None, None
-        return cls._dirty_count(status), ahead
+
+    @classmethod
+    def _ahead(cls, repo: Repo, status: str, integration_branch: str) -> int | None:
+        """Count unpublished commits against the upstream, else the origin's line.
+
+        Returns:
+            The count, or nothing when neither baseline exists.
+
+        """
+        ahead = cls._ahead_from_status(status)
+        if ahead is not None:
+            return ahead
+        try:
+            return int(
+                repo.git.rev_list(
+                    "--count",
+                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
+                    "--",
+                    kill_after_timeout=settings.Infra.git_command_timeout_seconds,
+                )
+            )
+        except GitCommandError:
+            return None
 
     @staticmethod
     def _ahead_from_status(status: str) -> int | None:
@@ -81,36 +96,6 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
         return sum(
             1 for line in status.splitlines() if line and not line.startswith("# ")
         )
-
-    @staticmethod
-    def _observe_counts(
-        repo: Repo,
-        integration_branch: str,
-        observed: dict[str, int],
-    ) -> None:
-        """Record the dirty entry count and commits ahead in ``observed``."""
-        timeout = settings.Infra.git_command_timeout_seconds
-        status = repo.git.status(
-            "--porcelain=v2",
-            "--branch",
-            "--ahead-behind",
-            kill_after_timeout=timeout,
-        )
-        observed["dirty"] = 0
-        for line in status.splitlines():
-            if line.startswith("# branch.ab +"):
-                observed["ahead"] = int(line.split()[2])
-            elif line and not line.startswith("# "):
-                observed["dirty"] += 1
-        if "ahead" not in observed:
-            observed["ahead"] = int(
-                repo.git.rev_list(
-                    "--count",
-                    f"refs/remotes/{c.Infra.GIT_ORIGIN}/{integration_branch}..HEAD",
-                    "--",
-                    kill_after_timeout=timeout,
-                )
-            )
 
     @classmethod
     def _lifecycle_porcelain(cls, repo: Repo, repo_path: Path, porcelain: str) -> str:
@@ -240,7 +225,8 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
 
         The comparison is ``base...commitish``, so a checkout measured against
         its integration tip reports only the paths its own commits add: a
-        branch superseded by ancestry yields no path.
+        branch superseded by ancestry yields no path. A move is a removal and an
+        addition, so both of its paths are reported.
 
         Returns:
             The resulting ``p.Result[tuple[str, ...]]``.
@@ -253,6 +239,7 @@ class FlextInfraUtilitiesGitWorktreeStatus(FlextInfraUtilitiesGitRepo):
                 name
                 for name in repo.git.diff(
                     "--name-only",
+                    "--no-renames",
                     "-z",
                     f"{base}...{commitish}",
                     "--",

@@ -23,7 +23,9 @@ class FlextInfraConstantsCodegenLazy:
 
     MAX_ALIAS_LENGTH: ClassVar[int] = 2
     "Maximum length of a public facade alias."
-    AUTOGEN_MARKER: ClassVar[str] = "# AUTO-GENERATED FILE — "
+    AUTOGEN_NOTICE: ClassVar[str] = "AUTO-GENERATED FILE — "
+    "Notice every generated module carries, free of any comment syntax."
+    AUTOGEN_MARKER: ClassVar[str] = f"# {AUTOGEN_NOTICE}"
     "Stable prefix that identifies every generator projection, whatever text follows."
     AUTOGEN_HEADER: ClassVar[str] = f"{AUTOGEN_MARKER}Regenerate with: make check"
     "Header opening every generator projection (ADR-037: make check regenerates)."
@@ -61,10 +63,6 @@ class FlextInfraConstantsCodegenLazy:
     "Lazy-machinery names the runtime removed; no initializer may publish them."
     LAZY_EXPORT_MAPPING_ARGUMENT_INDEX: ClassVar[int] = 2
     "Positional index of the export mapping in an ``install_lazy_exports`` call."
-    TEST_ONLY_SOURCE_MODULE_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"^(?:_?test(?:_[A-Za-z0-9_]+)?|[A-Za-z0-9_]+_tests?)\.py$",
-    )
-    "Test-module filenames forbidden from installable package export maps."
     INIT_PYI: ClassVar[str] = "__init__.pyi"
     "Typing stub paired with generated thin package initializers."
     ALL_SCAN_PATTERNS: ClassVar[Sequence[str]] = (
@@ -84,10 +82,6 @@ class FlextInfraConstantsCodegenLazy:
         "tests",
     })
     "Root import surfaces generated as private lazy plumbing, not public ABI."
-    WRAPPER_NAMESPACE_DEPTH: ClassVar[int] = 2
-    "Dotted depth of a namespace package under a governed wrapper surface."
-    DUUNDER_ASSIGNMENT_FRAGMENT_DEPTH: ClassVar[int] = 3
-    "Fragment depth of a module-level dunder assignment inside its class scope."
     LAZY_BOOTSTRAP_ROOT_PACKAGE: ClassVar[str] = "flext_core"
     LAZY_BOOTSTRAP_MODULE: ClassVar[str] = "flext_core.lazy"
     "Defining module imported directly only by the bootstrap root initializer."
@@ -112,24 +106,6 @@ class FlextInfraConstantsCodegenLazy:
         ),
     )
     "Lint tool names and their CLI command templates for validation."
-    LOCAL_INFERRED_SEGMENTS: ClassVar[frozenset[str]] = frozenset({
-        "_constants",
-        "_exceptions",
-        "_models",
-        "_protocols",
-        "_typings",
-        "_utilities",
-        "constants",
-        "exceptions",
-        "models",
-        "protocols",
-        "typings",
-        "utilities",
-        "services",
-        "docs",
-        "tools",
-    })
-    "Module segments recognized as local inferred imports in lazy-load chain."
     PUBLIC_ROOT_ALIAS_ORDER: ClassVar[Sequence[str]] = (
         "c",
         "t",

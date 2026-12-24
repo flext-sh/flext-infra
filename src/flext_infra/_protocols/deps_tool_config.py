@@ -160,11 +160,6 @@ class FlextInfraProtocolsDepsToolConfig:
             ...
 
         @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
-            ...
-
-        @property
         def slow_suite_stop_reserve_seconds(self) -> int:
             """Derive the slow-phase reserve bounded by the slow ceiling."""
             ...
@@ -290,6 +285,24 @@ class FlextInfraProtocolsDepsToolConfig:
         forward_import_form: Literal["absolute"]
 
     @runtime_checkable
+    class ImportLawConfig(FlextCliProtocols.BaseModel, Protocol):
+        """Structural data contract projected from the owning model."""
+
+        @property
+        def pending_services(self) -> tuple[t.NonEmptyStr, ...] | None:
+            """Services that still import outside the isolation law."""
+            ...
+
+        @property
+        def pending_tests(self) -> tuple[t.NonEmptyStr, ...] | None:
+            """Structural member projected from the owning model.
+
+            Project-relative test modules that still import outside the isolation
+            law.
+            """
+            ...
+
+    @runtime_checkable
     class FacadeMembersConfig(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -372,6 +385,13 @@ class FlextInfraProtocolsDepsToolConfig:
         @property
         def lazy_init(self) -> FlextInfraProtocolsDepsToolConfig.LazyInitConfig:
             """Declarative lazy-init generation policy."""
+            ...
+
+        @property
+        def import_law(
+            self,
+        ) -> FlextInfraProtocolsDepsToolConfig.ImportLawConfig | None:
+            """Service isolation the project declares, if any."""
             ...
 
         @property

@@ -10,13 +10,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from collections.abc import (
-    Mapping,
-    MutableMapping,
-    MutableSequence,
-    MutableSet,
-    Sequence,
-)
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -37,55 +31,6 @@ if TYPE_CHECKING:
 
 class FlextInfraProtocolsRefactor:
     """Own the structural contracts declared by its model source."""
-
-    @runtime_checkable
-    class SemanticBehaviorOwners(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def modules(self) -> Mapping[str, tuple[str, bool]]:
-            """Qualified source text and package identities."""
-            ...
-
-        @property
-        def owners(self) -> Mapping[tuple[str, str], tuple[tuple[str, str], ...]]:
-            """Utility class candidates by package and method."""
-            ...
-
-        @property
-        def contextual(self) -> frozenset[tuple[str, str, str, str]]:
-            """Methods requiring dispatch through their facade."""
-            ...
-
-    @runtime_checkable
-    class SemanticBehaviorResolution(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        path: Path
-
-        @property
-        def inventory(self) -> FlextInfraProtocolsRefactor.SemanticBehaviorOwners:
-            """Declared behavior owners."""
-            ...
-
-        typing_directory: str
-        identities: frozenset[tuple[str, str]]
-        lineages: MutableMapping[tuple[str, str], tuple[tuple[str, str], ...]]
-        obsolete: MutableSet[tuple[str, str]]
-
-    @runtime_checkable
-    class ModConvergencePolicy(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def apply(self) -> bool:
-            """Whether planned changes are published."""
-            ...
-
-        @property
-        def max_passes(self) -> t.PositiveInt:
-            """Publication rounds before convergence is checked."""
-            ...
 
     @runtime_checkable
     class ModTextCommand(FlextInfraProtocolsMixins.WriteMixin, Protocol):
@@ -127,33 +72,6 @@ class FlextInfraProtocolsRefactor:
         resources: Sequence[t.Infra.RopeResource]
         in_hierarchy: bool
         docs: bool
-
-    @runtime_checkable
-    class RopeSearchOptions(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        resources: Sequence[t.Infra.RopeResource] | None
-        in_hierarchy: bool
-        unsure: bool
-
-    @runtime_checkable
-    class RopeFinderOptions(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def imports(self) -> bool:
-            """Whether imported bindings are followed."""
-            ...
-
-        @property
-        def in_hierarchy(self) -> bool:
-            """Whether inherited declarations are followed."""
-            ...
-
-        @property
-        def include_unsure(self) -> bool:
-            """Whether uncertain native occurrences are accepted."""
-            ...
 
     @runtime_checkable
     class RopeMoveOptions(FlextCliProtocols.BaseModel, Protocol):
@@ -420,22 +338,6 @@ class FlextInfraProtocolsRefactor:
         refactored_code: str | None
 
     @runtime_checkable
-    class RefactorProjectInfo(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        name: t.NonEmptyStr
-        path: Path
-        src_path: Path
-        package_roots: MutableSet[str]
-
-    @runtime_checkable
-    class FileImportData(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        imported_modules: MutableSet[str]
-        imported_symbols: MutableSet[str]
-
-    @runtime_checkable
     class ProjectClassification(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -638,20 +540,6 @@ class FlextInfraProtocolsRefactor:
             ...
 
     @runtime_checkable
-    class ParsedPythonModule(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def source(self) -> str:
-            """Raw source text."""
-            ...
-
-        @property
-        def tree(self) -> t.Infra.RopePyModule:
-            """Parsed PyObject module representation."""
-            ...
-
-    @runtime_checkable
     class ImportLawScope(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -691,6 +579,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def cycle(self) -> frozenset[str]:
+            """Members of the runtime import cycle it closes."""
+            ...
+
+        @property
         def family_letter(self) -> str | None:
             """Structural member projected from the owning model.
 
@@ -700,18 +593,12 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
-        def direct_imports(self) -> bool:
+        def bootstrap_dependency(self) -> bool:
             """Structural member projected from the owning model.
 
-            Whether the module keeps direct leaf imports: a settings/config module
-            or a family base.py, which must never route through the namespace root
-            or a lazy package.
+            Whether the package root executes this module before its lazy exports
+            exist; only such a module imports directly.
             """
-            ...
-
-        @property
-        def bootstrap_dependency(self) -> bool:
-            """Whether the captured root graph bootstraps this module."""
             ...
 
         @property
@@ -734,6 +621,11 @@ class FlextInfraProtocolsRefactor:
         @property
         def tree(self) -> ast.Module:
             """Parsed module."""
+            ...
+
+        @property
+        def runtime_reads(self) -> Mapping[str, tuple[ast.Name, ...]]:
+            """Runtime loads by binding in AST walk order."""
             ...
 
         @property

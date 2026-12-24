@@ -10,7 +10,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Annotated, ClassVar, Literal, Self
-from warnings import warn
 
 from flext_cli import m
 
@@ -207,37 +206,6 @@ class FlextInfraModelsConfigWorkspace:
         model_config: ClassVar[t.ConfigDict] = m.ConfigDict(
             use_enum_values=False, extra="forbid"
         )
-
-        deferred_instances: Annotated[
-            t.DocumentInput[tuple[t.NonEmptyStr, ...]],
-            m.Field(
-                deprecated=True,
-                description=(
-                    "Deprecated for at most one week from 2026-12-13: the "
-                    "removed stand-in declaration is accepted so older "
-                    "checkouts validate; it has no effect"
-                ),
-            ),
-        ] = ()
-
-        @m.field_validator("deferred_instances")
-        @classmethod
-        def _warn_deferred_instances(cls, values: tuple[str, ...]) -> tuple[str, ...]:
-            """Report the removed key once per declaration.
-
-            Returns:
-                The accepted values, unchanged and inert.
-
-            """
-            if values:
-                warn(
-                    "deferred_instances is removed and ignored; delete it from "
-                    "the configuration (compat window ends one week after "
-                    "2026-12-13)",
-                    DeprecationWarning,
-                    stacklevel=2,
-                )
-            return values
 
         ci_enabled: Annotated[
             bool,

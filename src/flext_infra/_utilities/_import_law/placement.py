@@ -14,7 +14,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from flext_infra import c, p, r
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
-from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -136,12 +136,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         )
         if any(not isinstance(node, c.Infra.AST_IMPORT_TYPES) for node in region):
             return ()
-        first_party = frozenset({
-            state.scope.namespace.partition(".")[0],
-            *FlextInfraUtilitiesRopeSource.discover_first_party_namespaces(
-                state.scope.project_root, source_project=state.source_project
-            ),
-        })
+        first_party = cls._import_law_first_party(state, statements)
         ordered = sorted(
             statements,
             key=lambda node: cls._import_law_import_sort_key(node, first_party),
@@ -157,6 +152,49 @@ class FlextInfraUtilitiesImportLawPlacement(
             replacement.extend(lines[node.lineno - 1 : cls._import_law_end_line(node)])
             previous_section = section
         return [(start, end, tuple(replacement))]
+
+    @classmethod
+    def _import_law_first_party(
+        cls,
+        state: p.Infra.ImportLawPass,
+        statements: Sequence[ast.Import | ast.ImportFrom],
+    ) -> frozenset[str]:
+        """Return the imported packages the project's ``src`` tree owns.
+
+        Each imported name is looked up as a directory under ``src``; the tree
+        is never walked to rank one module's imports.
+
+        Returns:
+            The first-party package names among the statements.
+
+        """
+        src_dir = state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+        project = state.source_project
+        return frozenset({
+            state.scope.namespace.partition(".")[0],
+            *(
+                package
+                for package in map(cls._import_law_root_package, statements)
+                if package
+                and (
+                    (src_dir / package).is_dir()
+                    if project is None
+                    else project.source_query(src_dir / package, "isdir")
+                )
+            ),
+        })
+
+    @staticmethod
+    def _import_law_root_package(node: ast.Import | ast.ImportFrom) -> str:
+        """Return the top-level package one import statement names.
+
+        Returns:
+            The package name, or an empty string for a relative import.
+
+        """
+        if isinstance(node, ast.Import):
+            return node.names[0].name.partition(".")[0]
+        return "" if node.level else (node.module or "").partition(".")[0]
 
     @classmethod
     def _import_law_import_sort_key(
@@ -196,17 +234,10 @@ class FlextInfraUtilitiesImportLawPlacement(
             for third parties and ``3`` for first-party packages.
 
         """
-        root = (
-            (node.module or "")
-            if isinstance(node, ast.ImportFrom) and not node.level
-            else node.names[0].name
-            if isinstance(node, ast.Import) and node.names
-            else ""
-        )
-        package = root.partition(".")[0]
-        if not root or package in first_party:
+        package = cls._import_law_root_package(node)
+        if not package or package in first_party:
             return cls._IMPORT_SECTION_OWN
-        if root == c.Infra.FUTURE_MODULE:
+        if package == c.Infra.FUTURE_MODULE:
             return cls._IMPORT_SECTION_FUTURE
         return (
             cls._IMPORT_SECTION_STDLIB
@@ -406,7 +437,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             if not cls._import_law_runtime_uses(state, bound):
                 continue
             if cls._import_law_is_reverse(state, node, alias):
-                reads = cls._import_law_runtime_reads(state, bound)
+                reads = state.runtime_reads.get(bound, ())
                 positions = ", ".join(
                     f"{read.lineno}:{read.col_offset + 1}" for read in reads
                 )
@@ -469,7 +500,12 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
-        if reverse and cls._import_law_runtime_uses(state, bound):
+        # A ``type`` alias resolves its value when ``__value__`` is read: hiding
+        # its import under ``TYPE_CHECKING`` would break that read.
+        if reverse and (
+            cls._import_law_runtime_uses(state, bound)
+            or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(state.tree)
+        ):
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
             return c.Infra.ImportPlacement.STAY
@@ -520,6 +556,8 @@ class FlextInfraUtilitiesImportLawPlacement(
             )
             if exports is not None:
                 target = exports.get(alias.name, target)
+        if target in scope.cycle:
+            return True
         if target != scope.namespace and not target.startswith(f"{scope.namespace}."):
             return False
         return cls.module_import_layer(target, namespace=scope.namespace) > scope.layer

@@ -188,6 +188,29 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_type_alias_value_keeps_its_runtime_import(cls, tmp_path: Path) -> None:
+        """An alias resolves when ``__value__`` is read, so its import must stay."""
+        project, package = cls._project(tmp_path)
+        directory = package / u.Infra.facade_families()["t"].directory
+        cls._lazy_init(directory, {"DemoDeclaration": ".declaration"})
+        source = (
+            "from __future__ import annotations\n\n"
+            "from demo_pkg import m\n\n\n"
+            "class DemoDeclaration:\n"
+            "    type Record = m.DemoRecord\n"
+        )
+        normalized = tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=directory / "declaration.py",
+                source=source,
+            )
+        )
+        tm.that(normalized, lacks="TYPE_CHECKING")
+        tm.that(normalized, has="import m")
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_function_local_annotation_is_never_evaluated(cls, tmp_path: Path) -> None:
         """A variable annotation inside a function body is never a runtime read."""
         project, module, source = cls._family_module(
@@ -198,6 +221,38 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
             "    def narrow(value: str) -> str:\n"
             "        record: p.DemoRecord | None = None\n"
             "        return value if record is None else value\n",
+        )
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=source
+            ),
+            eq=source,
+        )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_runtime_reads_follow_the_current_candidate(cls, tmp_path: Path) -> None:
+        """A deferred use must not hide a later runtime use of the same binding."""
+        project, module, source = cls._family_module(
+            tmp_path,
+            "t",
+            "class DemoDeclaration:\n"
+            "    def accept(self, value: m.DemoRecord) -> None:\n"
+            "        pass\n",
+        )
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=source
+            ),
+            eq=source,
+        )
+        tm.fail(
+            u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=module,
+                source=source + "    RECORD = m.DemoRecord\n",
+            ),
+            has="forbidden reverse namespace import",
         )
         tm.ok(
             u.Infra.normalize_import_source(

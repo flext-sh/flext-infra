@@ -1,8 +1,8 @@
-# Release v0.12.20
+# Release v0.12.21
 
 ## Scope
 
-- Release version: 0.12.20
+- Release version: 0.12.21
 - Projects packaged: 2
 
 ## Projects impacted
@@ -12,6 +12,14 @@
 
 ## Pull requests since last release
 
+- chore(wip): flext-3l126 work-in-progress save (#3415)
+- fix(deps): move rope to the PEP 695 type parameter fix (#3413)
+- feat(codegen): ignora a pasta ragops-demo nas projeções geradas (#3414)
+- chore(wip): flext-n994r work-in-progress save (#3412)
+- test(workspace): keep provisioned Mise data when isolating shell startup files (#3411)
+- test(codegen): activate the selected member and provision a release-capable workflow
+  fixture (#3409)
+- chore(release): v0.12.20 (#3380)
 - test(pytest): prove timeout cleanup against the live process boundary (#3408)
 - test(ci): distinguish release dispatch from reusable workflow permissions (#3407)
 - test(codegen): opt into member snapshots in the convergence fixture (#3406)

@@ -105,6 +105,110 @@ class FlextInfraWorkspaceRoutes:
         return u.Infra.process_exit_result(result.value.outcome)
 
     @staticmethod
+    def _attestation_documents(
+        paths: tuple[Path, ...],
+    ) -> p.Result[tuple[m.Infra.GateReceiptDocument, ...]]:
+        """Read every signed receipt document, refusing the first unreadable one.
+
+        Returns:
+            The parsed documents, or the first read or parse failure.
+
+        """
+        documents: list[m.Infra.GateReceiptDocument] = []
+        for path in paths:
+            try:
+                documents.append(
+                    m.Infra.GateReceiptDocument.model_validate_json(path.read_bytes())
+                )
+            except (OSError, ValueError) as failure:
+                return r[tuple[m.Infra.GateReceiptDocument, ...]].fail(
+                    f"gate receipt document unreadable: {path}", exception=failure
+                )
+        return r[tuple[m.Infra.GateReceiptDocument, ...]].ok(tuple(documents))
+
+    @staticmethod
+    def _attestation_signers(
+        params: p.Infra.GateAttestationVerifyRequest,
+    ) -> p.Result[Path]:
+        """Elect the allowed signers file the verification trusts.
+
+        Returns:
+            The requested file, or the native Git setting when absent.
+
+        """
+        if params.allowed_signers is not None:
+            return r[Path].ok(params.allowed_signers)
+        identity = u.Infra.git_signing_identity(
+            m.Infra.GitRepoRequest(repo_root=params.repository_root)
+        )
+        if identity.failure:
+            return r[Path].from_failure(identity)
+        signers = identity.value.allowed_signers_path
+        if signers is None:
+            return r[Path].fail(
+                "gate receipt verification requires "
+                f"{c.Infra.GIT_CONFIG_ALLOWED_SIGNERS}; it is unset"
+            )
+        return r[Path].ok(signers)
+
+    @staticmethod
+    def _attestation_target(
+        params: p.Infra.GateAttestationVerifyRequest,
+    ) -> p.Result[tuple[str, str]]:
+        """Resolve the receipt target: normalized origin identity and commit.
+
+        Returns:
+            The target pair, or the identity failure or the missing remote.
+
+        """
+        identity = u.Infra.git_identity(
+            m.Infra.GitRepoRequest(repo_root=params.repository_root)
+        )
+        if identity.failure:
+            return r[tuple[str, str]].from_failure(identity)
+        remote = identity.value.origin_remote
+        if remote is None:
+            return r[tuple[str, str]].fail(
+                "gate receipt verification requires an origin remote in "
+                f"{params.repository_root}"
+            )
+        return r[tuple[str, str]].ok((
+            u.Infra.git_remote_identity(remote),
+            params.commit,
+        ))
+
+    @classmethod
+    def _verify_attestation(
+        cls,
+        params: p.Infra.GateAttestationVerifyRequest,
+    ) -> p.Cli.ErasedCommandResult:
+        """Prove one tree from signed receipt documents before any gate runs.
+
+        Returns:
+            The number of proving gates, or the first unreadable or rejected
+            document, the missing signer setting or the unproven tree.
+
+        """
+        signers = cls._attestation_signers(params)
+        if signers.failure:
+            return r[int].from_failure(signers)
+        documents = cls._attestation_documents(params.documents)
+        if documents.failure:
+            return r[int].from_failure(documents)
+        target = cls._attestation_target(params)
+        if target.failure:
+            return r[int].from_failure(target)
+        proven = u.Infra.gate_receipts_verify(
+            documents.value,
+            params.tree,
+            allowed_signers=signers.value,
+            target=target.value,
+        )
+        if proven.failure:
+            return r[int].from_failure(proven)
+        return r[int].ok(len(proven.value))
+
+    @staticmethod
     def _tests(
         params: p.Infra.WorkspaceTestsRequest,
         *,
@@ -119,27 +223,31 @@ class FlextInfraWorkspaceRoutes:
 
         """
         full = execution_mode is c.Infra.PytestExecutionMode.FULL
-        # The commit hook's incremental tests admit in the interactive class
-        # (ADR-032 amendment 2026-12-11 item 3).
-        gate = u.Infra.gate_admission_commit_gate(
-            {
-                c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
-                c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
-            }.get(execution_mode, c.Infra.VERB_TEST)
-        )
+        verb = {
+            c.Infra.PytestExecutionMode.FULL: c.Infra.VERB_TEST_FULL,
+            c.Infra.PytestExecutionMode.HARNESS: c.Infra.VERB_TEST_HARNESS,
+        }.get(execution_mode, c.Infra.VERB_TEST)
         if full:
             u.Infra.gate_repeat_refuse(
-                gate,
+                verb,
                 params.repository_root,
                 config.Infra.gate_admission.repeat.tests_full,
             )
-        with u.Infra.gate_admitted(gate, params.repository_root, None) as ticket:
+        members = u.Infra.git_submodule_declarations(params.repository_root)
+        if members.failure:
+            return r[int].from_failure(members)
+        budget = u.Infra.gate_admission_suite_budget(
+            execution_mode, len(members.value) + 1, selected=bool(params.tests)
+        )
+        with u.Infra.gate_admitted_tests(
+            verb, params.repository_root, budget, selection=bool(params.tests)
+        ) as ticket:
             completed = infra.workspace_tests(params, execution_mode=execution_mode)
         if completed.failure:
             return r[int].from_failure(completed)
         if completed.value:
             u.Cli.framework_exit(completed.value)
-        if full:
+        if full and ticket is not None:
             u.Infra.gate_repeat_record(ticket)
         return completed
 
@@ -254,25 +362,21 @@ class FlextInfraWorkspaceRoutes:
             make.ci.pre_commit_value,
         }
         # The gate registry bounds the captured gate phase, gate by gate. A
-        # complete run then composes conform and documentation phases
-        # whose owners carry their own native limits, so the route must not
-        # inherit the largest single-gate budget as a total deadline: doing so
-        # truncates a healthy complete run after the gates already passed.
-        # A converging local check adds the declared ``converge`` budget to the
-        # check gates' own.
-        budget = (
-            None
-            if complete
-            else u.Infra.gate_admission_check_budget(
-                FlextInfraGateRegistry(
-                    project_gates=make.project_check_gates
-                ).check_budget_seconds(
-                    make.check_gates_default,
-                    (root, *(root / member.path for member in members)),
-                ),
-                grace,
-                converge=converge,
-            )
+        # complete run executes every selected gate in sequence and then
+        # composes conform and documentation phases whose owners carry their
+        # own native limits, so its ceiling sums the gates instead of
+        # inheriting the largest single-gate budget; a converging local check
+        # adds the declared ``converge`` budget.
+        budget = u.Infra.gate_admission_check_budget(
+            FlextInfraGateRegistry(
+                project_gates=make.project_check_gates
+            ).check_budget_seconds(
+                make.check_gates_default,
+                (root, *(root / member.path for member in members)),
+                sequential=complete,
+            ),
+            grace,
+            converge=converge,
         )
         # A converging check writes the workspace, so its admission gate is a
         # mutating one and serializes with other mutating routes per workspace.
@@ -302,8 +406,8 @@ class FlextInfraWorkspaceRoutes:
 
         The child ``make`` inherits the admitted ticket, so every route it
         starts runs inside the check's own queue slot. It runs under its own
-        deadline (the declared ``converge`` budget plus the kill grace), so a
-        complete check, which carries no route budget, still bounds it.
+        deadline (the declared ``converge`` budget plus the kill grace), so it
+        cannot spend the part of the route budget the gates own.
 
         Returns:
             The convergence exit status, or its original failure with the
@@ -537,6 +641,17 @@ class FlextInfraWorkspaceRoutes:
                     "Run one native command under the admitted gate budget",
                     m.Infra.NativeGateRequest,
                     cls._native_gate,
+                    None,
+                ),
+                (
+                    c.Infra.VERB_VERIFY_ATTESTATION,
+                    (
+                        "Prove one tree and commit from signed gate receipts before "
+                        "any "
+                        "gate runs"
+                    ),
+                    m.Infra.GateAttestationVerifyRequest,
+                    cls._verify_attestation,
                     None,
                 ),
                 (

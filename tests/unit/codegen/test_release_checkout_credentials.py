@@ -94,7 +94,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             document[c.ParserBooleanToken.ON]
         )
         tm.that(set(triggers), eq={"push", "workflow_dispatch"})
-        tm.that(triggers["push"], eq={"branches": ["develop"]})
+        tm.that(triggers["push"], eq={"branches": ["develop"], "tags": ["v*"]})
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(document["jobs"])
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
         tm.that(
@@ -104,7 +104,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
                 "(github.event_name == 'push' && "
                 "github.ref_type == 'branch' && "
                 "github.ref_name == 'develop' && "
-                "github.sha != '')"
+                "github.sha != '') || "
+                "(github.event_name == 'push' && github.ref_type == 'tag')"
             ),
         )
         permissions = u.Cli.JSON_MAPPING_ADAPTER.validate_python(
@@ -128,7 +129,9 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             eq=(
                 "github.event_name == 'workflow_dispatch' || "
                 "(github.event_name == 'push' && "
-                "needs.identity.outputs.proven != 'true')"
+                "needs.identity.outputs.proven != 'true' && "
+                "(github.ref_type == 'branch' || "
+                "needs.identity.outputs.release_commit == 'true'))"
             ),
         )
         tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
@@ -153,11 +156,16 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             tm.that(checkout_inputs["ref"], eq=inputs["ref"])
         publish = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["publish"])
         tm.that(
-            publish["if"],
+            " ".join(str(publish["if"]).split()),
             eq=(
-                "github.event_name == 'workflow_dispatch' && "
+                "${{ !cancelled() && needs.identity.result == 'success' && "
+                "(github.ref_type == 'tag' || "
+                "github.event_name == 'workflow_dispatch') && "
                 "needs.identity.outputs.release_commit == 'true' && "
-                "needs.candidate-ci.result == 'success'"
+                "(needs.candidate-ci.result == 'success' || "
+                "(github.event_name == 'push' && "
+                "needs.identity.outputs.proven == 'true' && "
+                "needs.candidate-ci.result == 'skipped')) }}"
             ),
         )
         identity = u.Cli.JSON_MAPPING_ADAPTER.validate_python(jobs["identity"])
@@ -197,6 +205,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             " ".join(str(version["if"]).split()),
             eq=(
                 "${{ !cancelled() && needs.identity.result == 'success' && "
+                "github.ref_type == 'branch' && "
                 "needs.identity.outputs.release_commit == 'false' && "
                 "(needs.candidate-ci.result == 'success' || "
                 "(github.event_name == 'push' && "
@@ -442,6 +451,11 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         environment = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version_ci["env"])
         tm.that(environment["RELEASE_REF"], eq="${{ needs.version.outputs.ref }}")
         tm.that(environment["RELEASE_BRANCH"], eq="${{ needs.version.outputs.branch }}")
+        tm.that(environment["WORKFLOW"], eq="${{ matrix.workflow }}")
+        strategy = u.json_mapping_adapter().validate_python(version_ci["strategy"])
+        matrix = u.json_mapping_adapter().validate_python(strategy["matrix"])
+        tm.that(matrix["workflow"], eq=["ci.yml", "release-plan.yml"])
+        tm.that(strategy["fail-fast"], eq=False)
         steps = u.json_list_adapter().validate_python(version_ci["steps"])
         dispatch = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[0])
         tm.that(
@@ -449,8 +463,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             has=[
                 'test "${head}" = "${RELEASE_REF}"',
                 (
-                    'gh workflow run ci.yml --repo "${REPOSITORY}" '
-                    '--ref "${RELEASE_BRANCH}"'
+                    'gh workflow run "${WORKFLOW}" --repo "${REPOSITORY}" '
+                    '--ref "${RELEASE_BRANCH}" -f expected_sha="${RELEASE_REF}"'
                 ),
             ],
         )
@@ -458,6 +472,34 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         outputs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(version["outputs"])
         tm.that(outputs["ref"], eq="${{ steps.version.outputs.ref }}")
         tm.that(outputs["branch"], eq="${{ steps.version.outputs.branch }}")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_release_plan_dispatch_checks_the_head_and_reads_the_title(self) -> None:
+        """Release dispatch supplies only the expected commit, never a title."""
+        spec = u.Tests.Ci.workflow_spec(
+            dist="example-workspace",
+            make_profile=c.Infra.MakeProfile.STANDALONE,
+            repository_branch="candidate-line",
+            ci_trigger_branches=("candidate-line",),
+        )
+        template = self.release_template.with_name("release-plan.yml.j2")
+        rendered = tm.ok(u.Cli.template_render(template, spec))
+        document = tm.ok(u.Cli.yaml_parse(rendered))
+        mapping = u.json_mapping_adapter()
+        events = mapping.validate_python(document[c.ParserBooleanToken.ON])
+        dispatch = mapping.validate_python(events["workflow_dispatch"])
+        inputs = mapping.validate_python(dispatch["inputs"])
+        tm.that(set(inputs), eq={"expected_sha"})
+        tm.that(mapping.validate_python(inputs["expected_sha"])["required"], eq=True)
+        jobs = mapping.validate_python(document["jobs"])
+        plan = mapping.validate_python(jobs["release-plan"])
+        tm.that(plan["permissions"], eq={"contents": "read", "pull-requests": "read"})
+        steps = u.json_list_adapter().validate_python(plan["steps"])
+        verify = mapping.validate_python(steps[0])
+        tm.that(verify["run"], eq='test "$EXPECTED_SHA" = "$GITHUB_SHA"')
+        guard = mapping.validate_python(steps[-1])
+        tm.that(guard["run"], eq="make release-plan")
+        tm.that(guard["env"], eq={"PR_TITLE": "${{ github.event.pull_request.title }}"})
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_reusable_ci_checks_requested_commit_with_canonical_gates(self) -> None:
@@ -485,18 +527,13 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(ref["type"], eq="string")
         tm.that(ref["default"], eq="")
         jobs = u.json_mapping_adapter().validate_python(document["jobs"])
-        proof = u.json_mapping_adapter().validate_python(jobs["proof"])
-        tm.that(
-            proof["if"],
-            eq="${{ github.event_name == 'pull_request' "
-            "&& github.event.pull_request.draft == false && inputs.ref == '' }}",
-        )
+        self._verify_release_proof(triggers, jobs)
         ci = u.json_mapping_adapter().validate_python(jobs["ci"])
-        tm.that(ci["needs"], eq="proof")
+        tm.that(ci["needs"], eq="candidate")
         tm.that(
             ci["if"],
-            eq="${{ !cancelled() && needs.proof.result != 'failure' "
-            "&& needs.proof.outputs.proven != 'true' "
+            eq="${{ !cancelled() && needs.candidate.result != 'failure' "
+            "&& needs.candidate.outputs.proven != 'true' "
             "&& github.event_name != 'issue_comment' "
             "&& (github.event_name != 'pull_request' "
             "|| github.event.pull_request.draft == false) }}",
@@ -512,6 +549,47 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             if "ci" not in step.contexts:
                 continue
             tm.that(step.make_command in commands)
+
+    @staticmethod
+    def _verify_release_proof(triggers: t.JsonMapping, jobs: t.JsonMapping) -> None:
+        """Require the checked-out SHA and the gate result in the final check."""
+        mapping = u.json_mapping_adapter()
+        dispatch = mapping.validate_python(triggers["workflow_dispatch"])
+        requested = u.json_mapping_adapter().validate_python(dispatch["inputs"])
+        expected = u.json_mapping_adapter().validate_python(requested["expected_sha"])
+        tm.that(expected["type"], eq="string")
+        tm.that(expected["default"], eq="")
+        candidate = u.json_mapping_adapter().validate_python(jobs["candidate"])
+        outputs = u.json_mapping_adapter().validate_python(candidate["outputs"])
+        tm.that(outputs["commit"], eq="${{ steps.checkout.outputs.commit }}")
+        tm.that(
+            str(candidate["if"]),
+            has=[
+                "workflow_dispatch",
+                "pull_request",
+                "draft == false",
+                "inputs.ref == ''",
+            ],
+        )
+        proof = u.json_mapping_adapter().validate_python(jobs["proof"])
+        tm.that(proof["needs"], eq=["candidate", "ci"])
+        tm.that(
+            proof["if"],
+            eq=str(candidate["if"]).replace("${{ ", "${{ always() && "),
+        )
+        proof_steps = u.json_list_adapter().validate_python(proof["steps"])
+        verify = u.json_mapping_adapter().validate_python(proof_steps[0])
+        env = u.json_mapping_adapter().validate_python(verify["env"])
+        tm.that(
+            " ".join(str(env["VALIDATED_SHA"]).split()),
+            eq="${{ needs.candidate.result == 'success' && "
+            "(inputs.expected_sha == '' || inputs.expected_sha == github.sha) && "
+            "(needs.ci.result == 'success' || (github.event_name == 'pull_request' "
+            "&& needs.ci.result == 'skipped' && "
+            "needs.candidate.outputs.proven == 'true')) && "
+            "needs.candidate.outputs.commit || '' }}",
+        )
+        tm.that(verify["run"], eq='test "$VALIDATED_SHA" = "$GITHUB_SHA"')
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_version_admits_detached_candidate_without_moving_its_sha(

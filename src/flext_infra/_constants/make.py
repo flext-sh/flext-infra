@@ -104,7 +104,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Make variable the workspace orchestrator passes to attached members."
     VERB_CLEAN: ClassVar[str] = "clean"
     VERB_VALIDATE: ClassVar[str] = "validate"
-    VERB_PUBLISH: ClassVar[str] = "publish"
     VERB_RUN: ClassVar[str] = "run"
     VERB_CHECKS: ClassVar[str] = "checks"
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
@@ -118,6 +117,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Admission names of full forms without a separate public Make verb."
     VERB_TEST_HARNESS: ClassVar[str] = "tests-harness"
     VERB_NATIVE_GATE: ClassVar[str] = "native-gate"
+    VERB_VERIFY_ATTESTATION: ClassVar[str] = "verify-attestation"
     RUFF_UNSAFE_FIXES_FLAG: ClassVar[str] = "--unsafe-fixes"
     """Ruff's immutable external cache-directory environment contract."""
     TEMPORARY_DIRECTORY_VARIABLE: ClassVar[str] = "TMPDIR"
@@ -129,9 +129,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     CLI_GROUP_MAINTENANCE: ClassVar[str] = "maintenance"
     CLI_GROUP_REFACTOR: ClassVar[str] = "refactor"
     CLI_GROUP_RELEASE: ClassVar[str] = "release"
-    CLI_ROUTE_RELEASE: ClassVar[str] = "release run"
     CLI_GROUP_VALIDATE: ClassVar[str] = "validate"
-    CLI_ROUTE_MAINTENANCE: ClassVar[str] = "maintenance run"
     CLI_GROUP_WORKSPACE: ClassVar[str] = "workspace"
 
     # Host-wide heavy-gate admission (FLEXT ADR-032).
