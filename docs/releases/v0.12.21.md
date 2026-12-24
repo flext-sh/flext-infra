@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(mod): elect the declaring namespace for members of nested classes (flext-0pcki)
+  (#3468)
 - fix(codegen): retire generated protocol mirrors that no longer mirror a model
   (flext-brr3y.15.1) (#3461)
 - fix(import-law): keep the used upstream letter that composes the member's owner
