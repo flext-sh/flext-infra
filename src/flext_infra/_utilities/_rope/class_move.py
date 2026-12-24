@@ -2115,51 +2115,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         )
 
     @classmethod
-    def move_module(
-        cls,
-        rope_project: p.Infra.RopeProject,
-        source_file: Path,
-        destination_directory: Path,
-    ) -> Path:
-        """Move one module through Rope's existing identity-preserving engine.
-
-        Returns:
-            The relocated module path.
-
-        Raises:
-            FileNotFoundError: If either declared owner is absent.
-            FileExistsError: If the destination already contains the module.
-
-        """
-        root = Path(rope_project.root.real_path).resolve()
-        source = cls._owned_path(root, root / source_file)
-        destination = cls._owned_path(root, root / destination_directory)
-        if not source.is_file():
-            raise FileNotFoundError(source)
-        if not destination.is_dir():
-            raise FileNotFoundError(destination)
-        target = destination / source.name
-        if target.exists():
-            raise FileExistsError(target)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
-            root,
-            source_project=rope_project,
-            declared_files=rope_project.source_plans,
-        ) as (project, sources):
-            view = cls.NativeSourceView(
-                sources,
-                tuple(project.source_state(path, required=False) for path in sources),
-                declared_files=project.source_plans,
-            )
-            plans = cls.plan_module_move(
-                project, source, destination_file=target, inputs=view
-            ).unwrap()
-        FlextInfraUtilitiesProtectedEditLinting.publish_codegen_plans(
-            root, plans
-        ).unwrap()
-        return target
-
-    @classmethod
     def move_class(cls, request: p.Infra.ClassMoveRequest) -> Path:
         """Move one top-level class or return its validated preview target.
 

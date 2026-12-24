@@ -6,8 +6,13 @@
           bash -eu -o pipefail -c 'invoking=$(git rev-parse --show-toplevel); unset $(git rev-parse --local-env-vars); FLEXT_INVOKING_CHECKOUT="$invoking" {{ step.make_command }}
 {%- if context == "pre_commit" %} {{ make.admission.hook_admission.variable }}={{ make.admission.hook_admission.value }}{% endif %}'
         pass_filenames: false
-{%- if context == "pre_commit" and step.pre_commit_files %}
+{%- if context == "pre_commit" and (step.pre_commit_files or step.skip_docs_only) %}
+{%- if step.pre_commit_files %}
 {{ {"files": step.pre_commit_files | join("|")} | toyaml(allow_unicode=false) | indent(8, true) }}
+{%- endif %}
+{%- if step.skip_docs_only %}
+{{ {"exclude": {"glob": docs_only_globs | list}} | toyaml(allow_unicode=false) | indent(8, true) }}
+{%- endif %}
 {%- else %}
         always_run: true
 {%- endif %}
