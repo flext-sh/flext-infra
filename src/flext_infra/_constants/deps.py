@@ -36,7 +36,6 @@ class FlextInfraConstantsDeps(FlextInfraConstantsConfig):
     # An internal requirement declares its integration line; the commit it
     # resolves to is recorded only in uv.lock, written by `make upg`.
     BANNER: ClassVar[str] = (
-        "# @flext-generated: continuous\n"
         "# @flext-owner: flext-infra/config/codegen.yaml"
         " + flext-infra/src/flext_infra/templates/project/base/pyproject.toml.j2\n"
         "# @flext-adjust: MANAGED=conflict_sections + overwrite_project_keys."
