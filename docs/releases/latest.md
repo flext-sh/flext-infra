@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(import-law): enter another package only through its root (flext-qq72t) (#3463)
 - fix(codemod): compare forwarder contracts by the types they name (flext-wrdz5) (#3459)
 - fix(git): list both sides of a rename an open merge brings (flext-x3vak) (#3460)
 - test(admission): make the gate admission cases prove their rule (flext-n2c8v) (#3458)
