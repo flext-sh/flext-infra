@@ -90,6 +90,8 @@ class TestsFlextInfraDocumentationLanguage:
             normalized = " ".join(page.split())
             tm.that(normalized, has="`make lints`")
             tm.that(normalized, has="`make setup`")
+            tm.that(normalized, lacks="Local agents")
+            tm.that(normalized, lacks="Agentes locais")
         for page in portuguese[:2]:
             tm.that(page, has="::: sample\n\n    options:")
             tm.that(page, has="      show_source: false")

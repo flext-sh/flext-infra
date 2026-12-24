@@ -63,9 +63,7 @@ class FlextInfraConstantsDocs:
         QUALITY_GATES = ("Quality Gates", "Verificações de qualidade")
         QUALITY_BODY = (
             (
-                "Consult `make help` for the current command surface. Local agents "
-                "run these verbs through the command wrapper their environment "
-                "declares. "
+                "Consult `make help` for the current command surface. "
                 "Keep bootstrap, internal recipes, hooks and CI direct. "
                 "`make setup` installs the committed "
                 "frozen locks; only `make upg` resolves updates and writes locks. "
@@ -84,9 +82,7 @@ class FlextInfraConstantsDocs:
                 "precedes installation."
             ),
             (
-                "Consulte `make help` para conhecer os comandos atuais. Agentes "
-                "locais executam esses comandos pelo wrapper declarado no seu "
-                "ambiente. "
+                "Consulte `make help` para conhecer os comandos atuais. "
                 "A instalação inicial, as receitas internas, os hooks e a CI "
                 "continuam diretos. `make setup` instala os locks "
                 "congelados e versionados; somente `make upg` resolve atualizações "
