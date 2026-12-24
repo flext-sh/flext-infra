@@ -4375,7 +4375,8 @@ checkpoint, not another architecture SSOT:
 1. Elect one domain/namespace/location owner from live declarations. Preserve
    `c → t → p → m → u`, layer-0 config/settings and pure declaration layers.
 2. Consume facade exports through MRO; use typed Pydantic ingress/egress and `t`/`p`
-   contracts. Inject dependencies explicitly at the sole `api.py` composition root.
+   contracts. The owning service composes its ports; `api.py` selects no implementation
+   (ADR-019 Decision 2).
 3. Reuse the existing correct-domain helpers under SSOT/YAGNI/DRY/SOLID/DI/CA.
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
