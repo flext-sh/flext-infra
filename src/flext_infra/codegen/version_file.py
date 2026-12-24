@@ -93,7 +93,7 @@ class FlextInfraCodegenVersionFile(FlextInfraCodegenExecution[bool]):
         return self._publish_version(
             project,
             src_pkg / f"{c.Infra.VERSION_MODULE}.py",
-            rendered.value,
+            f"{c.Infra.AUTOGEN_HEADER}\n{rendered.value}",
         )
 
     def _publish_version(

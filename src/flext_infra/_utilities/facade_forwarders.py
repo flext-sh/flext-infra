@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence, Set as AbstractSet
+from copy import deepcopy
 from itertools import groupby
 from pathlib import Path
 
@@ -107,7 +108,7 @@ class FlextInfraUtilitiesFacadeForwarders:
             if isinstance(item, ast.FunctionDef)
             and len(item.decorator_list) == 1
             and declared.count(item.name) == 1
-            and (forwarded := cls._forwarded(owner, item)) is not None
+            and (forwarded := cls._forwarded(project, owner, item)) is not None
             and cls._inherited(forwarded, item.name, parts, domain)
         }
         reads = {name: cls._class_reads(*item) or () for name, item in found.items()}
@@ -137,7 +138,10 @@ class FlextInfraUtilitiesFacadeForwarders:
 
     @classmethod
     def _forwarded(
-        cls, owner: p.Infra.RopeSourceClass, statement: ast.FunctionDef
+        cls,
+        project: p.Infra.RopeProject,
+        owner: p.Infra.RopeSourceClass,
+        statement: ast.FunctionDef,
     ) -> tuple[p.Infra.RopeSourceClass, str] | None:
         """Resolve the part operation a facade method repeats unchanged.
 
@@ -179,7 +183,7 @@ class FlextInfraUtilitiesFacadeForwarders:
         if (
             "method" in {function.get_kind(), target.get_kind()}
             or cls._parameters(function) != cls._parameters(target)
-            or not cls._same_defaults(function, target)
+            or not cls._same_contract(project, function, target)
             or not cls._repeats(call, cls._parameters(function))
         ):
             return None
@@ -255,9 +259,9 @@ class FlextInfraUtilitiesFacadeForwarders:
         origin = candidate.get_module().get_resource()
         return origin is not None and Path(origin.real_path).is_relative_to(domain)
 
-    @staticmethod
+    @classmethod
     def _class_reads(
-        part: p.Infra.RopeSourceClass, method: str
+        cls, part: p.Infra.RopeSourceClass, method: str
     ) -> AbstractSet[str] | None:
         """Name the members a part operation reads through its class.
 
@@ -278,23 +282,34 @@ class FlextInfraUtilitiesFacadeForwarders:
                 or target.get_kind() != "classmethod"
             ):
                 continue
-            nodes = tuple(ast.walk(target.get_ast()))
-            routes = {
-                id(item.value): item.attr
-                for item in nodes
-                if isinstance(item, ast.Attribute) and isinstance(item.ctx, ast.Load)
-            }
-            _role, receiver = target.get_parameter_layout()[0]
-            for item in nodes:
-                if not isinstance(item, ast.Name) or item.id not in {receiver, "super"}:
-                    continue
-                read = routes.get(id(item), "")
-                if item.id != receiver or read not in members or read.endswith("__"):
-                    return None
-                if read not in reads:
-                    reads.add(read)
-                    pending.append(read)
+            taken = cls._receiver_reads(target)
+            if any(name not in members or name.endswith("__") for name in taken):
+                return None
+            pending.extend(taken - reads)
+            reads |= taken
         return reads
+
+    @staticmethod
+    def _receiver_reads(function: p.Infra.RopeSourceFunction) -> AbstractSet[str]:
+        """Name what a class method takes from the class it receives.
+
+        Returns:
+            Each attribute read, with an empty name when the body uses the class
+            itself or the next class of the hierarchy.
+
+        """
+        nodes = tuple(ast.walk(function.get_ast()))
+        routes = {
+            id(item.value): item.attr
+            for item in nodes
+            if isinstance(item, ast.Attribute) and isinstance(item.ctx, ast.Load)
+        }
+        _role, receiver = function.get_parameter_layout()[0]
+        return {
+            routes.get(id(item), "") if item.id == receiver else ""
+            for item in nodes
+            if isinstance(item, ast.Name) and item.id in {receiver, "super"}
+        }
 
     @staticmethod
     def _parameters(
@@ -311,44 +326,178 @@ class FlextInfraUtilitiesFacadeForwarders:
         """
         return function.get_parameter_layout()[function.get_kind() == "classmethod" :]
 
-    @staticmethod
-    def _defaults(
-        function: p.Infra.RopeSourceFunction,
+    @classmethod
+    def _contract(
+        cls, project: p.Infra.RopeProject, function: p.Infra.RopeSourceFunction
     ) -> Mapping[str, tuple[str, tuple[p.Infra.RopePyName | None, ...]]]:
-        """Read each default with the definitions its names reach.
+        """Read each default and the result type with the names they reach.
 
         Returns:
-            The default's syntax and its resolved names, by parameter.
+            Each expression's syntax and resolved names, by parameter; the
+            declared result is under ``return``, which no parameter can use.
 
         """
         scope = function.get_scope().parent
+        if scope is None:
+            return {}
+        reads: dict[str, tuple[ast.AST, ...]] = {
+            name: (value,)
+            for name, value in function.get_parameter_defaults().items()
+            if isinstance(value, ast.expr)
+        }
+        node = function.get_ast()
+        own: AbstractSet[str] = frozenset()
+        if isinstance(node, ast.FunctionDef) and node.returns is not None:
+            own = {
+                parameter.name
+                for parameter in node.type_params
+                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
+            }
+            reads["return"] = cls._result_syntax(project, scope, node, own)
         return {
             name: (
-                ast.dump(default),
+                "".join(ast.dump(item) for item in items),
                 tuple(
-                    FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, item)
-                    for item in ast.walk(default)
-                    if isinstance(item, ast.Name)
+                    FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, read)
+                    for item in items
+                    for read in ast.walk(item)
+                    if isinstance(read, ast.Name)
+                    and not (name == "return" and read.id in own)
                 ),
             )
-            for name, default in function.get_parameter_defaults().items()
-            if scope is not None and isinstance(default, ast.expr)
+            for name, items in reads.items()
         }
 
     @classmethod
-    def _same_defaults(
-        cls, function: p.Infra.RopeSourceFunction, target: p.Infra.RopeSourceFunction
-    ) -> bool:
-        """Whether both functions default every parameter to the same value.
-
-        Equal text is not enough: each name must reach the same definition from
-        the class that declares its function.
+    def _result_syntax(
+        cls,
+        project: p.Infra.RopeProject,
+        scope: p.Infra.RopeScope,
+        node: ast.FunctionDef,
+        own: AbstractSet[str],
+    ) -> tuple[ast.AST, ...]:
+        """Read the declared result with whatever decides its type parameters.
 
         Returns:
-            True when no omitted argument changes.
+            The result type; when it uses a type parameter of the function, the
+            parameter declarations and the arguments that bind them follow.
 
         """
-        own, other = cls._defaults(function), cls._defaults(target)
+        result, *others = (
+            cls._type_syntax(project, scope, deepcopy(item))
+            for item in (
+                node.returns,
+                *node.type_params,
+                *(
+                    argument
+                    for argument in ast.walk(node.args)
+                    if isinstance(argument, ast.arg) and argument.annotation is not None
+                ),
+            )
+            if item is not None
+        )
+
+        def uses_own(item: ast.AST) -> bool:
+            return any(
+                isinstance(read, ast.Name) and read.id in own for read in ast.walk(item)
+            )
+
+        if not uses_own(result):
+            return (result,)
+        return (
+            result,
+            *(
+                item
+                for item in others
+                if not isinstance(item, ast.arg) or uses_own(item)
+            ),
+        )
+
+    @classmethod
+    def _type_syntax(
+        cls, project: p.Infra.RopeProject, scope: p.Infra.RopeScope, node: ast.AST
+    ) -> ast.AST:
+        """Unquote the types of an owned type expression.
+
+        ``Literal`` members and ``Annotated`` metadata are values: their strings
+        stay strings.
+
+        Returns:
+            The same expression with each quoted type read as its own syntax.
+
+        """
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return cls._type_syntax(
+                project, scope, ast.parse(node.value, mode="eval").body
+            )
+        if isinstance(node, ast.Subscript):
+            origin = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
+                scope, node.value
+            )
+            if cls._typing_form(project, origin, "Literal"):
+                return node
+            if isinstance(node.slice, ast.Tuple) and cls._typing_form(
+                project, origin, "Annotated"
+            ):
+                node.slice.elts[:1] = [
+                    item
+                    for value in node.slice.elts[:1]
+                    if isinstance(
+                        item := cls._type_syntax(project, scope, value), ast.expr
+                    )
+                ]
+                return node
+        for name, value in ast.iter_fields(node):
+            if isinstance(value, ast.AST):
+                setattr(node, name, cls._type_syntax(project, scope, value))
+            elif isinstance(value, list):
+                value[:] = [
+                    cls._type_syntax(project, scope, item)
+                    if isinstance(item, ast.AST)
+                    else item
+                    for item in value
+                ]
+        return node
+
+    @staticmethod
+    def _typing_form(
+        project: p.Infra.RopeProject, origin: p.Infra.RopePyName | None, form: str
+    ) -> bool:
+        """Whether a resolved name is one special form of ``typing``.
+
+        Returns:
+            True for the form itself, imported from ``typing`` or its backport.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        return origin is not None and any(
+            runtime.same_name(
+                runtime.qualified_name(project, f"{module}.{form}"), origin
+            )
+            for module in ("typing", "typing_extensions")
+        )
+
+    @classmethod
+    def _same_contract(
+        cls,
+        project: p.Infra.RopeProject,
+        function: p.Infra.RopeSourceFunction,
+        target: p.Infra.RopeSourceFunction,
+    ) -> bool:
+        """Whether both functions share every default and declare one result.
+
+        Equal text is not enough: each name must reach the same definition from
+        the class that declares its function. A parameter annotation may differ,
+        unless it binds a type parameter the result uses: the part already
+        receives whatever the facade accepts, and the call checks neither. The
+        result type is what callers of the facade rely on, so another one keeps
+        the method.
+
+        Returns:
+            True when no omitted argument and no declared result changes.
+
+        """
+        own, other = cls._contract(project, function), cls._contract(project, target)
         return own.keys() == other.keys() and all(
             text == other[name][0]
             and all(

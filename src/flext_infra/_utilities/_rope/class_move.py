@@ -11,6 +11,8 @@ import hashlib
 import keyword
 import re
 from collections.abc import Callable, Mapping, MutableMapping
+from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -27,6 +29,7 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
+    FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCorePyModule,
     FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeModulePatch,
@@ -470,9 +473,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         initializer the same ``make mod`` candidate regenerates (the semantic
         publication joins the planned lazy inits). Importing the package, never
         its leaf module, keeps a layer-zero consumer on a lazy barrel. A
-        consumer importing the barrel module itself cannot be proved and
-        refuses the move. Initializers are owned by the publication rewrite and
-        their regeneration.
+        consumer that holds the package itself and reads a moved export from an
+        object, or that imports a barrel by star or relatively, cannot be proved
+        and refuses the move. Initializers are owned by the publication rewrite
+        and their regeneration.
 
         Returns:
             True, or the first consumer whose barrel route cannot be rewired.
@@ -502,7 +506,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             if (
                 path in {source, target}
                 or not any(name in text for name in exports)
-                or not any(barrel in text for barrel in barrels)
+                or not any(route in text for route in (*barrels, "from ."))
             ):
                 continue
             if path.name == c.Infra.INIT_PY:
@@ -535,21 +539,19 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         root, path = location
         barrels, exports, destination_package = route
         runtime = FlextInfraUtilitiesRopeRuntimeModules
-        imports = runtime.module_imports_for_pymodule(
-            project,
-            runtime.build_string_module(
-                project, text, resource=cls._resource(project, root, path)
-            ),
+        resource = cls._resource(project, root, path)
+        text = cls._barrel_nested_text(
+            runtime.build_string_module(project, text, resource=resource), text, route
         )
+        module = runtime.build_string_module(project, text, resource=resource)
+        if cls._reaches_export_unproved(module, text, (barrels, exports)):
+            return r[str].fail(
+                f"module move cannot prove how a consumer reads the export: {path}"
+            )
+        imports = runtime.module_imports_for_pymodule(project, module)
         retargeted: list[tuple[str, str | None]] = []
         for statement in imports.imports:
             info = statement.import_info
-            if isinstance(info, p.Infra.RopeNormalImport) and any(
-                name in barrels for name, _alias in info.names_and_aliases
-            ):
-                return r[str].fail(
-                    f"module move cannot prove a barrel attribute consumer: {path}"
-                )
             if not (
                 isinstance(info, p.Infra.RopeFromImport)
                 and info.level == 0
@@ -576,6 +578,124 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         return r[str].ok(imports.get_changed_source())
 
     @classmethod
+    def _reaches_export_unproved(
+        cls,
+        module: p.Infra.RopeSourceModule,
+        text: str,
+        route: tuple[frozenset[str], frozenset[str]],
+    ) -> bool:
+        """Whether a consumer may reach a moved export by a route no edit follows.
+
+        A star or a relative import of a barrel hides the route, and a name that
+        holds the package itself reaches whatever the consumer reads from it.
+
+        Returns:
+            True when one import of any scope opens such a route.
+
+        """
+        barrels, exports = route
+        package = module.get_name().split(".")
+        for layout in module.get_source_binding_index().import_layouts():
+            provider = ".".join((
+                *(package[: -layout.level] if layout.level else ()),
+                *((layout.module_name,) if layout.module_name else ()),
+            ))
+            names = {name for name, _alias, _span in layout.aliases}
+            if provider in barrels and (
+                "*" in names or (layout.level and not names.isdisjoint(exports))
+            ):
+                return True
+            held = {f"{provider}.{name}" if provider else name for name in names}
+            if not held.isdisjoint(barrels) and cls._reads_through_object(
+                text, exports
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _reads_through_object(text: str, exports: frozenset[str]) -> bool:
+        """Whether a moved export is read as an attribute or named in a literal.
+
+        A package object may reach the read through any name, so the object is
+        not identified: every ``object.Export`` counts, in code and in quoted
+        text, and so does the literal ``"Export"`` that dynamic access takes.
+
+        Returns:
+            True when one spelling could read an export from a package object.
+
+        """
+        literals = tuple(
+            text[first:last]
+            for first, last, _groups in FlextInfraUtilitiesRopeRuntime.ignored_regions(
+                text
+            )
+            if text[first] != "#"
+        )
+        return any(
+            any(
+                text[:offset].rstrip(" \t\r\n\\").endswith(".")
+                for offset in FlextInfraUtilitiesRopeAst.name_offsets(text, name)
+            )
+            or any(
+                literal.lstrip("rRbBuUfF").strip("'\"") == name
+                or any(
+                    not (following[:1].isalnum() or following[:1] == "_")
+                    for following in literal.split(f".{name}")[1:]
+                )
+                for literal in literals
+            )
+            for name in exports
+        )
+
+    @staticmethod
+    def _barrel_nested_text(
+        module: p.Infra.RopeSourceModule,
+        text: str,
+        route: tuple[frozenset[str], frozenset[str], str],
+    ) -> str:
+        """Retarget the barrel imports that live inside a block.
+
+        Rope's import owner reads the module body alone, so a statement under
+        ``if TYPE_CHECKING:`` or inside a function would keep the retired
+        route. The native layouts cover every scope; each statement is split in
+        place, because its block decides when the name is bound.
+
+        Returns:
+            The consumer text with every nested statement retargeted.
+
+        """
+        barrels, exports, destination_package = route
+        for layout in reversed(module.get_source_binding_index().import_layouts()):
+            start, end = layout.region
+            indent = text[text.rfind("\n", 0, start) + 1 : start]
+            if not indent or layout.level or layout.module_name not in barrels:
+                continue
+            routes = {
+                provider: [
+                    name if alias is None else f"{name} as {alias}"
+                    for name, alias, _span in layout.aliases
+                    if (name in exports) is moved
+                ]
+                for provider, moved in (
+                    (layout.module_name, False),
+                    (destination_package, True),
+                )
+            }
+            if not routes[destination_package]:
+                continue
+            separator = "; " if indent.strip() else f"\n{indent}"
+            text = (
+                text[:start]
+                + separator.join(
+                    f"from {provider} import {', '.join(names)}"
+                    for provider, names in routes.items()
+                    if names
+                )
+                + text[end:]
+            )
+        return text
+
+    @classmethod
     def _module_resource_relocation(
         cls,
         project: p.Infra.RopeProject,
@@ -584,11 +704,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         virtual: list[p.Infra.CodegenFilePlan],
         mode: int,
     ) -> p.Result[Path]:
-        """Compose lookup-only native Move followed by native Rename.
+        """Compose one native Move and one native Rename, in the order that fits.
 
         Both passes search the consumers for the module's present name. The
         new stem is often a common word, so moving after the rename would
-        resolve every use of that word in the project.
+        resolve every use of that word in the project: the move goes first
+        unless another module already holds the old name in the new folder.
 
         Returns:
             The intermediate path, or an admission/publication refusal.
@@ -596,30 +717,28 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         """
         root = Path(project.root.real_path).resolve()
         source, target = paths
-        intermediate = target.with_name(source.name)
-        if intermediate not in {source, target}:
-            if intermediate.with_suffix("").exists():
-                return r[Path].fail(
-                    f"module intermediate is occupied: {intermediate.with_suffix('')}"
+        routes = (target.with_name(source.name), source.with_name(target.name))
+        intermediate = next(
+            (
+                path
+                for path in routes
+                if path in paths
+                or not (
+                    path.exists()
+                    or path.with_suffix("").exists()
+                    or candidate.get(path)
                 )
-            virtual.append(cls._module_destination_plan(root, intermediate, "", mode))
-        if intermediate != source:
-            moved = cls._module_resource_step(
-                project,
-                (source, intermediate),
-                candidate,
-                tuple(virtual),
-                lambda native, resources: FlextInfraUtilitiesRopeRuntime.create_move(
-                    native, cls._resource(native, root, source), None
-                ).get_changes(
-                    native.get_folder(target.parent.relative_to(root).as_posix()),
-                    resources=resources,
-                ),
+            ),
+            None,
+        )
+        if intermediate is None:
+            return r[Path].fail(
+                f"module move has no free intermediate: {routes[0]}, {routes[1]}"
             )
-            if moved.failure:
-                return r[Path].from_failure(moved)
-        if intermediate != target:
-            folder = target.parent.relative_to(root).as_posix()
+        if intermediate not in paths:
+            virtual.append(cls._module_destination_plan(root, intermediate, "", mode))
+        folder = target.parent.relative_to(root).as_posix()
+        if source.stem != target.stem:
             shadowed = (
                 project.find_module(target.stem)
                 if any(item.path == folder for item in project.get_source_folders())
@@ -631,22 +750,50 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     f" {target.stem!r} ({shadowed.real_path}): choose another"
                     " destination stem"
                 )
-            renamed = cls._module_resource_step(
+        for origin, destination in pairwise((source, intermediate, target)):
+            if origin == destination:
+                continue
+            stepped = cls._module_resource_step(
                 project,
-                (intermediate, target),
+                (origin, destination),
                 candidate,
                 tuple(virtual),
-                lambda native, resources: FlextInfraUtilitiesRopeRuntime.rename_changes(
-                    native,
-                    cls._resource(native, root, intermediate),
-                    None,
-                    target.stem,
-                    options=m.Infra.RopeRenameOptions(resources=resources),
-                ),
+                partial(cls._module_step_changes, root, (origin, destination)),
             )
-            if renamed.failure:
-                return r[Path].from_failure(renamed)
+            if stepped.failure:
+                return r[Path].from_failure(stepped)
         return r[Path].ok(intermediate)
+
+    @classmethod
+    def _module_step_changes(
+        cls,
+        root: Path,
+        paths: tuple[Path, Path],
+        native: p.Infra.RopeProject,
+        resources: tuple[p.Infra.RopeResource, ...],
+    ) -> p.Infra.RopeChangeSet:
+        """Rename a module inside its folder, or move it to another folder.
+
+        Returns:
+            The native changes of the one step.
+
+        """
+        origin, destination = paths
+        resource = cls._resource(native, root, origin)
+        if origin.parent == destination.parent:
+            return FlextInfraUtilitiesRopeRuntime.rename_changes(
+                native,
+                resource,
+                None,
+                destination.stem,
+                options=m.Infra.RopeRenameOptions(resources=resources),
+            )
+        return FlextInfraUtilitiesRopeRuntime.create_move(
+            native, resource, None
+        ).get_changes(
+            native.get_folder(destination.parent.relative_to(root).as_posix()),
+            resources=resources,
+        )
 
     @classmethod
     def _module_resource_step(
@@ -917,6 +1064,8 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                     checks[path] = required
         finally:
             composed.close()
+        if not checks:
+            return r[bool].ok(value=True)
         verified = runtime.snapshot_project(
             project, candidate, declared_files=declared_files
         )
