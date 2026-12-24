@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(gen): keep a foreign facade base that the namespace still reads (flext-nhorg)
+  (#3470)
 - wip(codemod): domain modules move into private domains, tests still f… (#3444)
 - fix(mod): keep the semantic phases fast on large projects (flext-qq72t) (#3469)
 - fix(mod): elect the declaring namespace for members of nested classes (flext-0pcki)
