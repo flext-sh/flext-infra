@@ -344,17 +344,23 @@ class TestsFlextInfraCodegenCandidateBootstrap:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_current_repository_is_a_valid_relative_bootstrap_target() -> None:
         """Self recovery remains relative while invalid path inputs fail."""
-        target = m.Infra.CandidateBootstrapTargetSpec.model_validate({
-            "path": ".",
-            "what": c.Infra.CodegenConformSurface.MAKEFILE,
-        })
+        surface = c.Infra.CodegenConformSurface.MAKEFILE.value
+        target = u.Cli.config_decode(
+            {"path": ".", "what": surface}, m.Infra.CandidateBootstrapTargetSpec
+        )
         tm.that(target.path, eq=Path())
-        for invalid in ("", " ", Path.cwd()):
-            with flext_infra.FlextInfraTestRunner.nodes.raises(m.ValidationError):
-                m.Infra.CandidateBootstrapTargetSpec.model_validate({
-                    "path": invalid,
-                    "what": c.Infra.CodegenConformSurface.MAKEFILE,
-                })
+        for invalid, reason in (
+            ("", "must not be empty"),
+            (" ", "must not be empty"),
+            (str(Path.cwd()), "must be relative"),
+        ):
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                m.ValidationError, match=reason
+            ):
+                u.Cli.config_decode(
+                    {"path": invalid, "what": surface},
+                    m.Infra.CandidateBootstrapTargetSpec,
+                )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

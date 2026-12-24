@@ -14,10 +14,14 @@ import sys
 import time
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import flext_infra
 from flext_infra import FlextInfraConfig, config
 from tests import FlextInfraCli, FlextInfraNativeSetup, c, m, p, tm, u
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -36,6 +40,26 @@ class TestsFlextInfraSetupIntegration:
         return root
 
     @staticmethod
+    def _policy_env(
+        *, remote: bool = False, mise_data: Path | None = None
+    ) -> Mapping[str, str]:
+        """Declare the CI policy and tool store of one setup process.
+
+        Mise colours its diagnostics whenever a CI variable is present, even
+        empty, so a native control run must share this environment.
+
+        Returns:
+            The child environment overrides.
+
+        """
+        policy = config.Infra.codegen.make.ci
+        return {
+            policy.variable: "",
+            policy.remote_variable: policy.remote_value if remote else "",
+            **({} if mise_data is None else {"MISE_DATA_DIR": str(mise_data)}),
+        }
+
+    @staticmethod
     def _run(
         root: Path,
         command: str,
@@ -44,7 +68,6 @@ class TestsFlextInfraSetupIntegration:
         mise_data: Path | None = None,
         log_level: str | None = None,
     ) -> p.Cli.CommandOutput:
-        policy = config.Infra.codegen.make.ci
         return tm.ok(
             u.Cli.run(
                 (
@@ -61,15 +84,9 @@ class TestsFlextInfraSetupIntegration:
                     check=False,
                     cwd=Path(__file__).resolve().parents[3],
                     timeout=c.Infra.TIMEOUT_SHORT,
-                    env={
-                        policy.variable: "",
-                        policy.remote_variable: policy.remote_value if remote else "",
-                        **(
-                            {"MISE_DATA_DIR": str(mise_data)}
-                            if mise_data is not None
-                            else {}
-                        ),
-                    },
+                    env=TestsFlextInfraSetupIntegration._policy_env(
+                        remote=remote, mise_data=mise_data
+                    ),
                     remove_env_keys=("PREK_HOOK_STAGE",),
                 ),
             )
@@ -389,7 +406,7 @@ class TestsFlextInfraSetupIntegration:
                         cwd=root,
                         timeout=c.Infra.TIMEOUT_SHORT,
                         env={
-                            "MISE_DATA_DIR": str(mise_data),
+                            **self._policy_env(mise_data=mise_data),
                             c.Infra.MISE_CEILING_PATHS: str(root.parent),
                         },
                     ),

@@ -69,15 +69,17 @@ class TestsFlextInfraModTextGateEngine:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_unsupported_declared_input_is_red_and_preserves_original_sources(
+    def test_unphysical_declared_input_is_red_and_preserves_original_sources(
         mod_workspace: Path,
     ) -> None:
-        """An unhandled configured input cannot masquerade as a zero-match run."""
+        """A declared input the engine refuses cannot pass as a zero-match run."""
         selected = mod_workspace / "selected.py"
-        unsupported = mod_workspace / "declared.toml"
+        original = mod_workspace / "original.toml"
+        declared = mod_workspace / "declared.toml"
         tm.ok(u.Cli.atomic_write_text_file(selected, 'value = "before"\n'))
-        tm.ok(u.Cli.atomic_write_text_file(unsupported, 'value = "before"\n'))
-        before = unsupported.read_bytes()
+        tm.ok(u.Cli.atomic_write_text_file(original, 'value = "before"\n'))
+        declared.symlink_to(original)
+        before = original.read_bytes()
         tm.ok(
             u.Cli.atomic_write_text_file(
                 mod_workspace / c.Infra.CODEMOD_TEXT_RULES_RELPATH,
@@ -96,12 +98,12 @@ class TestsFlextInfraModTextGateEngine:
             m.Infra.ModTextCommand(repository_root=mod_workspace, apply=True),
         )
         tm.fail(result)
-        tm.that("unsupported input" in str(result.error), truth=True)
+        tm.that("text source must be physical" in str(result.error), truth=True)
         tm.that(
             selected.read_text(encoding=c.DEFAULT_ENCODING) == 'value = "before"\n',
             truth=True,
         )
-        tm.that(unsupported.read_bytes() == before, truth=True)
+        tm.that(original.read_bytes() == before, truth=True)
         tm.fail(FlextInfraModTextGateEngine.source_paths(mod_workspace))
 
     @staticmethod

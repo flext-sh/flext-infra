@@ -192,27 +192,17 @@ class TestsFlextInfraClassNestingSuiteScope:
             "--collect-only",
             "-q",
         )
-        old_nodes = [line for line in before.splitlines() if "::" in line]
-        new_nodes = [line for line in after.splitlines() if "::" in line]
+        # Testmon orders nodes by recorded duration once its database exists.
+        old_nodes = sorted(line for line in before.splitlines() if "::" in line)
+        new_nodes = sorted(line for line in after.splitlines() if "::" in line)
+        renamed = "TestsFlextTestProjectExisting"
         tm.that(
-            [node.rsplit("::", 1)[-1] for node in new_nodes],
-            eq=[node.rsplit("::", 1)[-1] for node in old_nodes],
+            new_nodes,
+            eq=sorted(node.replace("TestsExisting", renamed) for node in old_nodes),
         )
-        if existing:
-            tm.that(published.count("class TestsExisting:"), eq=1)
-            tm.that(
-                new_nodes,
-                eq=[
-                    node
-                    if "::TestsExisting::" in node
-                    else node.replace("::", "::TestsExisting::", 1)
-                    for node in old_nodes
-                ],
-            )
-        else:
-            tm.ok(all("::Tests" in node for node in new_nodes))
-        tm.ok("\npytestmark =" in published)
-        tm.ok("\npytest_plugins =" in published)
+        tm.that(published.count(f"class {renamed}:"), eq=int(existing))
+        tm.that(published, has="'pytestmark': pytestmark")
+        tm.that(published, has="'pytest_plugins': pytest_plugins")
         TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
         tm.that(
             (path.parent / "session.log").read_text().splitlines(),
@@ -222,31 +212,54 @@ class TestsFlextInfraClassNestingSuiteScope:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "declaration",
+        ("declaration", "name", "native_test"),
         [
-            "@pytest.fixture\ndef injected():\n    return 1\n",
-            "from pytest import fixture as fx\n@fx\ndef injected():\n    return 1\n",
-            "def pytest_generate_tests(metafunc):\n    pass\n",
-            "def setup_function(function):\n    pass\n",
+            (
+                "@pytest.fixture\ndef injected():\n    return 1\n",
+                "injected",
+                "def test_native(injected):\n    assert injected == 1\n",
+            ),
+            (
+                (
+                    "from pytest import fixture as fx\n"
+                    "@fx\ndef injected():\n    return 1\n"
+                ),
+                "injected",
+                "def test_native(injected):\n    assert injected == 1\n",
+            ),
+            (
+                (
+                    "def pytest_generate_tests(metafunc):\n"
+                    "    metafunc.parametrize('value', [1])\n"
+                ),
+                "pytest_generate_tests",
+                "def test_native(value):\n    assert value == 1\n",
+            ),
+            (
+                "def setup_function(function):\n    function.prepared = True\n",
+                "setup_function",
+                "def test_native(request):\n    assert request.function.prepared\n",
+            ),
         ],
     )
-    def test_unmigrated_framework_registration_fails_loudly(
+    def test_module_registration_still_reaches_the_native_test(
         tmp_path: Path,
         declaration: str,
+        name: str,
+        native_test: str,
     ) -> None:
-        """Admitting native tests never admits unresolved hooks, fixtures or xunit."""
-        source = "import pytest\n\n" + declaration + "\ndef test_native():\n    pass\n"
+        """Hooks, fixtures and xunit setup act on the test after they move."""
+        source = "import pytest\n\n" + declaration + "\n" + native_test
         root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
             tmp_path, source
         )
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                rope_workspace=rope,
-                sources={path: source},
-            )
-        tm.fail(planned, has="framework registration contract")
-        tm.that(path.read_text(encoding=c.Infra.ENCODING_DEFAULT), eq=source)
+        before = TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
+        published = TestsFlextInfraClassNestingSuiteScope._plan_test(root, path, source)
+        after = TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
+        tm.that(published, lacks=f"\ndef {name}(")
+        tm.that(published, has=f"    def {name}(")
+        tm.that(before, has="1 passed")
+        tm.that(after, has="1 passed")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -290,11 +303,18 @@ class TestsFlextInfraClassNestingSuiteScope:
             "--collect-only",
             "-q",
         )
+        renamed = "TestsFlextTestProjectLifecycle"
         tm.that(
-            [line for line in after.splitlines() if "::" in line],
-            eq=[line for line in before.splitlines() if "::" in line],
+            sorted(line for line in after.splitlines() if "::" in line),
+            eq=sorted(
+                line.replace(
+                    "TestsLifecycle", f"TestsFlextTestProjectNativeSuite::{renamed}"
+                )
+                for line in before.splitlines()
+                if "::" in line
+            ),
         )
-        tm.that(published.count("class TestsLifecycle:"), eq=1)
+        tm.that(published.count(f"class {renamed}:"), eq=1)
         TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
         tm.that(
             (path.parent / "class.log").read_text().splitlines(),
@@ -320,25 +340,46 @@ class TestsFlextInfraClassNestingSuiteScope:
         tmp_path: Path,
         member: str,
     ) -> None:
-        """Changed fixture, xunit or mark inheritance fails instead of applying.
+        """A free test keeps its own fixtures, marks and collection beside a suite.
 
-        Silent inheritance changes are rejected.
+        The module owner publishes the suite and the free test as siblings, so
+        neither inherits the other's registration.
         """
         source = (
             "import pytest\n\nclass TestsExisting:\n"
             + member
-            + "\ndef test_native():\n    pass\n"
+            + "    def test_existing(self):\n        pass\n"
+            + "\ndef test_native(request):\n"
+            + "    assert request.cls is None\n"
+            + "    assert 'injected' not in request.fixturenames\n"
+            + "    assert request.getfixturevalue('injected') == 0\n"
         )
         root, path = TestsFlextInfraClassNestingSuiteScope._test_workspace(
             tmp_path, source
         )
-        with infra.rope_workspace(root) as rope:
-            planned = u.Infra.plan_semantic_cutover(
-                c.Infra.SemanticCutoverPhase.CLASS_NESTING,
-                rope_workspace=rope,
-                sources={path: source},
+        (path.parent / "conftest.py").write_text(
+            "import pytest\n\n@pytest.fixture\ndef injected():\n    return 0\n",
+            encoding=c.Infra.ENCODING_DEFAULT,
+        )
+
+        def collected() -> list[str]:
+            listing = TestsFlextInfraClassNestingSuiteScope._cold_pytest(
+                root, path, "--collect-only", "-q"
             )
-        tm.fail(planned, has="registration or lifecycle would change")
+            TestsFlextInfraClassNestingSuiteScope._cold_pytest(root, path, "-q")
+            return sorted(line for line in listing.splitlines() if "::" in line)
+
+        before = collected()
+        TestsFlextInfraClassNestingSuiteScope._plan_test(root, path, source)
+        after = collected()
+        tm.that(
+            after,
+            eq=sorted(
+                node.replace("TestsExisting", "TestsFlextTestProjectExisting")
+                for node in before
+            ),
+        )
+        tm.that(any(node.endswith("_test.py::test_native") for node in after), eq=True)
 
     @staticmethod
     def _models_owner() -> tuple[str, str, str]:

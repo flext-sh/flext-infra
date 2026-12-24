@@ -92,6 +92,9 @@ class FlextInfraConstantsRope:
     PYDANTIC_MODEL_IDENTITY: ClassVar[str] = "pydantic.BaseModel"
     "Qualified identity every relocated payload model must inherit."
 
+    CLI_EXIT_IDENTITY: ClassVar[str] = "flext_cli.cli.exit"
+    "Public CLI facade exit that propagates one entry point's process outcome."
+
     FLEXT_MODELS_BASE_MODULE: ClassVar[str] = "flext_core._models.base"
     "flext-core module that defines the model presets; Rope never follows lazy facades."
 

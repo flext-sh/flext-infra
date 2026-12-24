@@ -776,8 +776,10 @@ class TestsFlextInfraUtilitiesToolingFixture:
         ``shutil.copytree`` writes every byte again; coreutils ``cp`` with
         ``--reflink=auto`` clones extents on copy-on-write filesystems and
         falls back to a byte copy elsewhere, so a fixture never duplicates the
-        environments and Git objects it copies.
+        environments and Git objects it copies. Missing destination parents are
+        created, as ``shutil.copytree`` does.
         """
+        destination.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(
             u.Cli.run(
                 ("cp", "-a", "--reflink=auto", str(source), str(destination)),

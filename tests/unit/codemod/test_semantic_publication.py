@@ -191,10 +191,15 @@ class TestsFlextInfraSemanticPublication:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "occupied", ["module.py", "__module.py", "module"]
+        ("occupied", "refusal"),
+        [
+            ("module.py", r"conflict|occupied"),
+            ("__module.py", r"both derive `module`; one responsibility per module"),
+            ("module", r"conflict|occupied"),
+        ],
     )
     def test_module_policy_collision_has_no_live_effects(
-        tmp_path: Path, occupied: str
+        tmp_path: Path, occupied: str, refusal: str
     ) -> None:
         """Reject occupied or competing module destinations before publication."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -210,9 +215,7 @@ class TestsFlextInfraSemanticPublication:
             destination.mkdir()
             (destination / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match=r"conflict|occupied"
-        ):
+        with flext_infra.FlextInfraTestRunner.nodes.raises(ValueError, match=refusal):
             FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
         tm.ok(destination.exists())

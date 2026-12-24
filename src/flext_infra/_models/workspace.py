@@ -923,7 +923,13 @@ class FlextInfraModelsWorkspace:
         )
 
     class FleetPullRequest(m.ContractModel):
-        """One open pull request observed in a member repository."""
+        """One open pull request observed in a member repository.
+
+        The provider names the branch ``headRefName``; the published receipt
+        names it ``head``, and the same model reads both back.
+        """
+
+        model_config: ClassVar[t.ConfigDict] = m.ConfigDict(validate_by_name=True)
 
         number: Annotated[
             int,

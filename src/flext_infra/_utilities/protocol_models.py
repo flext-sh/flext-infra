@@ -2288,11 +2288,13 @@ class FlextInfraUtilitiesModelsProtocol(
                 imports[owner] = f"from {module_name} import {owner}"
                 modules[owner] = module_name
             protocol_dir = package_dir / "_protocols"
-            if protocol_dir.is_dir():
-                for path in sorted(protocol_dir.glob("*.py")):
+            if self.project.source_query(protocol_dir, "isdir"):
+                # A holder scaffolded in this run exists in the source view only.
+                for path in sorted(self.project.source_children(protocol_dir)):
                     relative = path.relative_to(self.repository_root)
                     if (
-                        path.name.startswith("_")
+                        path.suffix != c.Infra.EXT_PYTHON
+                        or path.name.startswith("_")
                         or relative in rendered
                         or not self.project.source_query(path, "isfile")
                     ):
@@ -2333,6 +2335,14 @@ class FlextInfraUtilitiesModelsProtocol(
             facade, namespace = classes
             candidates = tuple(dict.fromkeys(candidates))
             holders: dict[str, p.Infra.RopeSourceClass] = {}
+            # A facade this run scaffolds names every template part; one the
+            # adopted package does not receive has no holder to compose.
+            scaffolded = any(
+                plan.path == destination
+                and plan.before.content is None
+                and plan.desired_content is not None
+                for plan in self.project.source_plans
+            )
             declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
                 self.repository_root,
                 (),
@@ -2361,6 +2371,8 @@ class FlextInfraUtilitiesModelsProtocol(
                     if binding is None or not self.py_class(
                         holder := binding.get_object()
                     ):
+                        if scaffolded and name not in modules:
+                            continue
                         msg = (
                             f"{destination.relative_to(self.repository_root)}:"
                             f"{namespace.name} base {name} resolves to no "

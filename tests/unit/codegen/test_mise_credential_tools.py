@@ -70,13 +70,13 @@ class TestsFlextInfraMiseCredentialTools:
         """
         declared = {
             name: value
-            for name, value in config.Infra.codegen.toolchain.model_dump().items()
+            for name, value in config.Infra.codegen.toolchain.model_dump(
+                mode="json"
+            ).items()
             if name in m.Infra.ToolchainSpec.model_fields
         }
-        return m.Infra.ToolchainSpec.model_validate({
-            **declared,
-            "tools": [*declared["tools"], *entries],
-        })
+        declared["tools"] = [*declared["tools"], *entries]
+        return u.Cli.config_decode(declared, m.Infra.ToolchainSpec)
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

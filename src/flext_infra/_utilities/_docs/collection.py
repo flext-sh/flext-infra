@@ -235,6 +235,26 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
                     msg = f"immutable canonical artifact changed or disappeared: {path}"
                     raise ValueError(msg)
 
+        def repaired_states(self) -> MutableMapping[Path, p.Cli.AtomicFileState]:
+            """Return the captured states with every flagged artifact restored.
+
+            ``verify_immutable_owned`` has proved that each restored content is
+            the exact published one, so only provenance remains to compare.
+
+            Returns:
+                The states the published revisions are compared with.
+
+            """
+            return {
+                **self.states,
+                **{
+                    path: self.states[path].model_copy(
+                        update={"content": self.desired[path]}
+                    )
+                    for path in self.invalid_owned
+                },
+            }
+
         def record_manifest(self) -> None:
             """Serialize the updated manifest into the desired outputs."""
             manifest_path = self.canonical / "collection-manifest.json"
@@ -587,8 +607,6 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             projection,
             states,
         )
-        if manifest.revisions:
-            cls._verify_collection_revisions(canonical, manifest, states)
         state = cls._CollectionState(
             canonical,
             projection,
@@ -597,6 +615,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
             states=states,
         )
         if not configuration.enabled:
+            cls._verify_collection_revisions(canonical, manifest, states)
             return cls._disabled_collection_bundle(root, state)
         state.absorb_owned_artifacts()
         cls._collect_all_sources(root, configuration, state, excluded_outputs)
@@ -612,6 +631,7 @@ class FlextInfraUtilitiesDocsCollection(FlextInfraUtilitiesDocsCollectionSources
         index_text = cls._collection_index_text(revisions, width=width)
         state.desired[canonical / "collection-index.md"] = index_text.encode()
         state.verify_immutable_owned()
+        cls._verify_collection_revisions(canonical, manifest, state.repaired_states())
         return cls._planned_collection_bundle(root, state, revisions)
 
     @classmethod

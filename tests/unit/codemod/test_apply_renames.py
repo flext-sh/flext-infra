@@ -37,15 +37,15 @@ class TestsFlextInfraApplyRenames:
         fixture = Path(__file__).parents[2] / "fixtures" / "imported_model_reference.py"
         source = fixture.read_text(encoding=c.DEFAULT_ENCODING)
         rewritten = u.Infra.retarget_imported_names(
-            source, "flext_infra", ("models.FlextInfraModels", "m")
+            source, "flext_infra", ("FlextInfraModels", "m")
         )
         tm.that(rewritten, contains="return m.Infra.WorkspaceTestsRequest.__name__")
         tm.that(rewritten, contains="return ImportedModels")
         tm.that(rewritten, contains="from flext_infra import m")
-        tm.that(rewritten, lacks="from flext_infra.models import")
+        tm.that(rewritten, lacks="import FlextInfraModels")
         tm.that(
             u.Infra.retarget_imported_names(
-                rewritten, "flext_infra", ("models.FlextInfraModels", "m")
+                rewritten, "flext_infra", ("FlextInfraModels", "m")
             ),
             eq=rewritten,
         )
@@ -61,7 +61,7 @@ class TestsFlextInfraApplyRenames:
             u.Infra.retarget_imported_names(
                 fixture.read_text(encoding=c.DEFAULT_ENCODING),
                 "flext_infra",
-                ("models.FlextInfraModels", "m"),
+                ("FlextInfraModels", "m"),
             )
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
@@ -340,7 +340,11 @@ class TestsFlextInfraApplyRenames:
                                         " native receivers together"
                                     ),
                                 ),
-                            )
+                            ),
+                            # External checkouts are explicit typed run inputs.
+                            consumer_roots=(
+                                tuple(projects[1:]) if authority == "external" else ()
+                            ),
                         ),
                     )
                 )
@@ -965,6 +969,42 @@ class TestsFlextInfraApplyRenames:
             "assert changed\nassert result.failure\n"
             "msg = result.error\n"
             "assert 'rename campaign driver changed during publish' in msg, msg\n"
+        )
+        tm.ok(
+            u.Cli.run(
+                (sys.executable, "-c", script, str(mod_workspace)), m.Cli.RunRequest()
+            ).map(lambda _: True)
+        )
+        tm.that(target.read_bytes(), eq=original)
+        tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_driver_drift_after_acceptance_writes_no_consumer(
+        self,
+        mod_workspace: Path,
+    ) -> None:
+        """A driver changed between acceptance and the locked write is refused."""
+        target = self._seed(mod_workspace)
+        original = target.read_bytes()
+        script = (
+            "import sys\nfrom pathlib import Path\n"
+            "from flext_infra import m\n"
+            "from flext_infra.codemod import FlextInfraApplyRenames\n"
+            "root = Path(sys.argv[1])\nchanged = False\n"
+            "def interfere(event, args):\n"
+            "    global changed\n"
+            "    if event == 'open' and Path(str(args[0])).name == 'flext-infra.lock'"
+            " and not changed:\n"
+            "        changed = True\n"
+            "        (root / 'renames.csv')"
+            ".write_text('old,new\\ncampaign_token,concurrent_name\\n')\n"
+            "sys.addaudithook(interfere)\n"
+            "result = FlextInfraApplyRenames.run(m.Infra.ApplyRenamesInput(\n"
+            "    csv=str(root / 'renames.csv'), roots=(str(root),), apply=True,"
+            " text_globs=('**/*.md',)))\n"
+            "assert changed\nassert result.failure\n"
+            "msg = result.error\n"
+            "assert 'atomic source changed' in msg and 'renames.csv' in msg, msg\n"
         )
         tm.ok(
             u.Cli.run(

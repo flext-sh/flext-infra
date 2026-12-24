@@ -50,7 +50,13 @@ class TestsFlextInfraMakeGenRootContract:
                 has='--repository-root "$(PROJECT_ROOT)" --scope "self"',
             )
         selected = rendered.split("_builtin_tests_all:", 1)[1].split("\n\n", 1)[0]
-        tm.that(selected, has="$(foreach entry,$(TESTS), --tests '$(entry)')")
+        # The recipe reads TESTS from its environment, so no selector is ever
+        # expanded into shell source.
+        tm.that(
+            selected,
+            has='for entry in $$TESTS; do set -- "$$@" --tests "$$entry"; done;',
+        )
+        tm.that(selected, lacks="$(TESTS)")
         full = rendered.split("_builtin_tests_full_all:", 1)[1].split("\n\n", 1)[0]
         tm.that(full, lacks="--tests")
 

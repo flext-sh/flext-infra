@@ -2117,7 +2117,10 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                         list[tuple[str, p.Infra.RopePyObject]],
                     ]
                 ].fail(message)
-            if not types.abstract_class(base):
+            # A subscripted base (``Protocol[ItemT]``) resolves to its alias.
+            if not types.abstract_class(base) and not isinstance(
+                base, types.runtime_type("rope.base.builtins", "GenericAlias")
+            ):
                 if rendered:
                     continue
                 return r[

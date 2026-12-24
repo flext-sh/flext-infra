@@ -66,9 +66,10 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     (directory / "containers.py").write_text(
-        "class FrozenList(list[str]): pass\n"
-        "class FrozenMapping(dict[str, str]): pass\n"
-        "__all__ = ['FrozenList', 'FrozenMapping']\n",
+        "class PublicContainers:\n"
+        "    class FrozenList(list[str]): pass\n"
+        "    class FrozenMapping(dict[str, str]): pass\n"
+        "__all__ = ['PublicContainers']\n",
         encoding=c.Infra.ENCODING_DEFAULT,
     )
     (directory / c.Infra.INIT_PY).write_text("", encoding=c.Infra.ENCODING_DEFAULT)
@@ -98,16 +99,17 @@ def test_mixed_model_publication_preserves_identity_and_cold_fixed_point(
         f"sys.path.insert(0, {str(package.parent)!r})\n"
         "from pydantic import BaseModel\n"
         f"from {package.name}.models import m\n"
-        f"from {package.name}.{family.directory}.containers import FrozenList, "
-        f"FrozenMapping\n"
+        f"from {package.name}.{family.directory}.containers import "
+        "PublicContainers\n"
         + imports
-        + "owners = (Actions, Connections, Queries, Catalog)\n"
+        + "owners = (Actions, Connections, Queries, Catalog, PublicContainers)\n"
         "assert set(m.Sample.__bases__) == set(owners), m.Sample.__bases__\n"
         "assert m.Sample.__mro__ == (m.Sample, *m.Sample.__bases__, object)\n"
         "assert not issubclass(m.Sample, BaseModel)\n"
         "assert Credential not in m.Sample.__mro__\n"
-        "assert m.Sample.FrozenList is FrozenList\n"
-        "assert m.Sample.FrozenMapping is FrozenMapping\n"
+        "assert m.Sample.FrozenList is PublicContainers.FrozenList\n"
+        "assert m.Sample.FrozenMapping is "
+        "PublicContainers.FrozenMapping\n"
         "assert m.Sample.FrozenList(['item']) == ['item']\n"
         "assert m.Sample.FrozenMapping(key='value') == {'key': 'value'}\n"
         "assert m.Sample.Password is Credential\n"

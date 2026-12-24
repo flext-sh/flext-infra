@@ -133,13 +133,15 @@ class TestsFlextInfraCodegenConformHatchHook:
     )
     def test_hatch_build_hook_rejects_unsafe_paths(unsafe_path: str) -> None:
         """Test hatch build hook rejects unsafe paths."""
-        payload = u.Tests.project_spec("unsafe-hook").model_dump()
-        payload["hatch_build_hook_path"] = unsafe_path
+        payload = {
+            **u.Tests.project_spec("unsafe-hook").model_dump(mode="json"),
+            "hatch_build_hook_path": unsafe_path,
+        }
 
         with flext_infra.FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="safe project-relative path"
         ):
-            m.Infra.ProjectSpec.model_validate(payload)
+            u.Cli.config_decode(payload, m.Infra.ProjectSpec)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_hatch_build_hook_conform_reaches_pyproject_fixed_point(

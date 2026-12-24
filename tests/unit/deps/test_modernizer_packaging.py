@@ -239,28 +239,6 @@ class TestsFlextInfraDepsModernizerPackaging:
             PurePosixPath(c.Infra.DEFAULT_SRC_DIR, tm.not_none(primary_package)),
         )
 
-        manifest_path = infra_git_repo / c.PYPROJECT_FILENAME
-        header = "[tool.hatch.build.targets.sdist.force-include]\n"
-        # The stale entry must really be injected, or ``lacks`` below passes
-        # vacuously on an unchanged manifest.
-        tm.that(manifest.count(header), eq=1)
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                manifest_path,
-                manifest.replace(header, header + '"stale.txt" = "stale.txt"\n'),
-            ),
-        )
-        tm.that(self._conform_self(infra_git_repo), eq=0)
-        repaired = u.Tests.toml_table_at(
-            manifest_path.read_text(encoding="utf-8"),
-            c.Infra.TOOL,
-            "hatch",
-            "build",
-            "targets",
-            "sdist",
-        )
-        tm.that(u.Tests.toml_mapping(repaired["force-include"]), lacks="stale.txt")
-
         fixed_point = FlextInfraCli.infra_main([
             c.Infra.CLI_GROUP_CODEGEN,
             "conform",
@@ -272,6 +250,33 @@ class TestsFlextInfraDepsModernizerPackaging:
             c.Infra.CodegenConformMode.CHECK.value,
         ])
         tm.that(fixed_point, eq=0)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_conform_repairs_a_stale_sdist_entry(self, infra_git_repo: Path) -> None:
+        """Conformance keeps the declared forced files and drops any other."""
+        root_module, _root_package = self._prepare_project(
+            infra_git_repo,
+            materialize_module=True,
+            materialize_package=True,
+        )
+        manifest_path = infra_git_repo / c.PYPROJECT_FILENAME
+        sdist = ("hatch", "build", "targets", "sdist")
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                manifest_path,
+                manifest_path.read_text(encoding="utf-8")
+                + f"\n[tool.{'.'.join(sdist)}.force-include]\n"
+                '"stale.txt" = "stale.txt"\n',
+            ),
+        )
+        tm.that(self._conform_self(infra_git_repo), eq=0)
+        forced = u.Tests.toml_mapping(
+            u.Tests.toml_table_at(
+                manifest_path.read_text(encoding="utf-8"), c.Infra.TOOL, *sdist
+            )["force-include"]
+        )
+        tm.that(forced, has=f"{c.Infra.DEFAULT_SRC_DIR}/{root_module}.py")
+        tm.that(forced, lacks="stale.txt")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_modernizer_preserves_declared_packaging_surfaces(

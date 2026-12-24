@@ -14,7 +14,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from flext_infra import _utilities, c, m, p, r, u
+from flext_infra import _utilities, c, config, m, p, r, u
 from flext_infra._utilities import _rope
 
 
@@ -135,12 +135,12 @@ class _ProductionUsageAnalysis:
         self._contracts: set[str] = set()
         self._entrypoints: set[Path] = set()
         for member in rope_workspace.snapshot.members:
-            config = u.Infra.pyproject_payload(
+            document = u.Infra.pyproject_payload(
                 member / c.PYPROJECT_FILENAME,
                 source_project=rope_workspace.rope_project,
             )
-            self._register(member, config.get("project", {}))
-            for filename in ("Makefile", "custom.mk"):
+            self._register(member, document.get("project", {}))
+            for filename in (c.Infra.MAKEFILE_FILENAME, c.Infra.CUSTOM_MAKE_FILENAME):
                 build = member / filename
                 if rope_workspace.rope_project.source_query(build, "isfile"):
                     state = rope_workspace.rope_project.source_state(
@@ -155,7 +155,7 @@ class _ProductionUsageAnalysis:
                         )
             self._register(
                 member,
-                u.Cli.json_walk_path(config, ("tool", "hatch", "build", "hooks")),
+                u.Cli.json_walk_path(document, ("tool", "hatch", "build", "hooks")),
             )
         self._changes: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
         self._cases: dict[tuple[Path, int], tuple[int, int, str]] = {}
@@ -993,6 +993,8 @@ class _ProductionUsageAnalysis:
             path=path,
             before=item.state,
             desired_content=desired.encode(c.DEFAULT_ENCODING),
-            desired_mode=item.state.mode,
+            desired_mode=item.state.mode
+            if item.state.content is not None
+            else config.Infra.codegen.modes.file_default,
             owner=self.name,
         )

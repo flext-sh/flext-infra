@@ -127,6 +127,7 @@ class TestsFlextInfraPayloadCensusSemantics:
             + second_serializer
         )
         tm.ok(u.Cli.atomic_write_text_file(path, source))
+        u.Tests.initialize_git_repo(root)
         rope_workspace.refresh()
         objects = tuple(
             item
@@ -171,7 +172,8 @@ class TestsFlextInfraPayloadCensusSemantics:
         rope_workspace: p.Infra.RopeWorkspaceDsl,
     ) -> None:
         """A class named BaseModel cannot enter the native Pydantic candidate route."""
-        path = Path(rope_workspace.rope_project.root.real_path) / "homonyms.py"
+        root = Path(rope_workspace.rope_project.root.real_path)
+        path = root / "homonyms.py"
         tm.ok(
             u.Cli.atomic_write_text_file(
                 path,
@@ -182,6 +184,7 @@ class TestsFlextInfraPayloadCensusSemantics:
                 "    class Output(BaseModel):\n        value: str = 'same'\n",
             )
         )
+        u.Tests.initialize_git_repo(root)
         rope_workspace.refresh()
         objects = rope_workspace.objects(
             path,

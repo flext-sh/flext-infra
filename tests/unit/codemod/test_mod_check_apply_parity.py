@@ -62,6 +62,7 @@ class TestsFlextInfraModCheckApplyParity:
         tm.ok(
             u.Cli.atomic_write_text_file(source, f"class {owner}Contract:\n    pass\n")
         )
+        tm.that(u.Tests.run_lazy_init(root), eq=0)
         return root, source
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

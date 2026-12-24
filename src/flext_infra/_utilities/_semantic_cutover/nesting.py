@@ -410,17 +410,50 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             ):
                 return False
             call = call.args[0]
-        if not isinstance(call, ast.Call):
+            propagated = None
+        else:
+            propagated = cls._cli_exit_argument(module, call)
+        entry = call if propagated is None else propagated
+        if not isinstance(entry, ast.Call):
             return False
-        target = runtime.expression_name(module.get_scope(), ast.unparse(call.func))
+        target = runtime.expression_name(module.get_scope(), ast.unparse(entry.func))
         if target is None:
             return False
         holder, line = target.get_definition_location()
         return (
             FlextInfraUtilitiesRopeRuntimeTypes.py_function(target.get_object())
             if holder is module
-            else cls._promoted_entrypoint(project, holder, line)
+            else propagated is None and cls._promoted_entrypoint(project, holder, line)
         )
+
+    @staticmethod
+    def _cli_exit_argument(
+        module: p.Infra.RopeParsedModule, call: ast.Call
+    ) -> ast.expr | None:
+        """Unwrap the CLI facade exit around the entry point it propagates.
+
+        The declared import proves the provider: generated entry points import
+        ``cli`` from the CLI package root and never bind it locally.
+
+        Returns:
+            The only argument of the facade's ``exit``, or ``None`` for any
+            other call.
+
+        """
+        if (
+            not isinstance(call.func, ast.Attribute)
+            or len(call.args) != 1
+            or call.keywords
+        ):
+            return None
+        facade = FlextInfraUtilitiesRopeRuntimeModules.expression_name(
+            module.get_scope(), ast.unparse(call.func.value)
+        )
+        if not isinstance(facade, p.Infra.RopeImportedName):
+            return None
+        provider = facade.imported_module.module_name
+        identity = f"{provider}.{facade.imported_name}.{call.func.attr}"
+        return call.args[0] if identity == c.Infra.CLI_EXIT_IDENTITY else None
 
     @staticmethod
     def _promoted_entrypoint(
@@ -613,6 +646,8 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
             )
         declaration_error = cls._nesting_declaration_error(
             project, file_path, classes, (tree, loose), convention
+        ) or cls._unpublished_hook_error(
+            project, convention, (tree, loose), pytest_patterns
         )
         if declaration_error is not None:
             return planned.fail(declaration_error)
@@ -631,33 +666,9 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         )
         if owned.failure:
             return planned.from_failure(owned)
-        return cls._nesting_owned_definitions(
-            convention,
-            (tree, classes, loose),
-            owned.value,
-            collection=(test_module, pytest_patterns[2]),
+        return cls._nesting_members_under_owner(
+            tree, classes, loose, owned.value, convention
         )
-
-    @classmethod
-    def _nesting_owned_definitions(
-        cls,
-        convention: p.Infra.RopeModuleConvention,
-        members: tuple[ast.Module, Mapping[str, ast.ClassDef], t.StrTuple],
-        owner: str,
-        *,
-        collection: tuple[bool, Sequence[str]],
-    ) -> p.Result[Mapping[str, str]]:
-        tree, classes, loose = members
-        if collection[0] and cls._suite_lifecycle_risk(
-            tree, classes.get(owner), collection[1]
-        ):
-            planned = r[Mapping[str, str]]
-            return planned.fail(
-                f"class-nesting cannot add free tests to "
-                f"{convention.module_name}.{owner}: existing suite "
-                "registration or lifecycle would change",
-            )
-        return cls._nesting_members_under_owner(tree, classes, loose, owner, convention)
 
     @classmethod
     def _nesting_module_members(
@@ -781,59 +792,32 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         return None
 
     @classmethod
-    def _suite_lifecycle_risk(
+    def _unpublished_hook_error(
         cls,
-        tree: ast.Module,
-        suite: ast.ClassDef | None,
-        function_patterns: Sequence[str],
-    ) -> bool:
-        if suite is None or not any(
-            isinstance(node, c.Infra.AST_FUNCTION_TYPES)
-            and cls._pytest_name_matches(node.name, function_patterns)
-            for node in tree.body
+        project: p.Infra.RopeProject,
+        convention: p.Infra.RopeModuleConvention,
+        members: tuple[ast.Module, t.StrTuple],
+        pytest_patterns: tuple[t.StrTuple, t.StrTuple, t.StrTuple],
+    ) -> str | None:
+        """Refuse bare pytest hooks in a module that would not publish them.
+
+        Pytest reads hooks from module globals; only a proven pytest module
+        publishes its nested members back there.
+
+        Returns:
+            The refusal naming the hooks, or ``None`` when none would be lost.
+
+        """
+        tree, loose = members
+        hooks = tuple(name for name in loose if name.startswith("pytest_"))
+        if not hooks or cls._is_pytest_module(
+            project, convention.file_path, tree, pytest_patterns
         ):
-            return False
-        registered_decorators = {"fixture", "hookimpl"} | {
-            alias.asname or alias.name
-            for node in tree.body
-            if isinstance(node, ast.ImportFrom) and node.module == "pytest"
-            for alias in node.names
-            if alias.name in {"fixture", "hookimpl"}
-        }
-        return bool(
-            suite.bases
-            or suite.keywords
-            or suite.decorator_list
-            or any(
-                any(
-                    name in {"__test__", "pytestmark"}
-                    for name in cls._scope_bindings(node)
-                )
-                or (
-                    isinstance(node, c.Infra.AST_FUNCTION_TYPES)
-                    and (
-                        node.name
-                        in {
-                            "__init__",
-                            "__new__",
-                            "setup_class",
-                            "teardown_class",
-                            "setup_method",
-                            "teardown_method",
-                        }
-                        or any(
-                            cls._tail_name(
-                                decorator.func
-                                if isinstance(decorator, ast.Call)
-                                else decorator
-                            )
-                            in registered_decorators
-                            for decorator in node.decorator_list
-                        )
-                    )
-                )
-                for node in suite.body
-            )
+            return None
+        return (
+            f"class-nesting cannot move framework-registered functions in "
+            f"{convention.module_name}: {', '.join(hooks)}; "
+            "the framework registration contract must move with their owner"
         )
 
     @classmethod

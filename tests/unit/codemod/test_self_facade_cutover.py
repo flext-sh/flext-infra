@@ -8,21 +8,62 @@ from __future__ import annotations
 
 import os
 import sys
-from typing import TYPE_CHECKING
+from functools import partial
+from pathlib import Path
 
 import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, tm, u
+from flext_infra.services import FlextInfraModHandlers
+from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraSelfFacadeCutover:
     """Preserve eager execution, lexical bindings and standalone consumers."""
+
+    @staticmethod
+    def _bind_envelope_checker(rope: p.Infra.RopeWorkspaceDsl) -> None:
+        """Run the envelope gate on this runtime; the fixture carries no checker."""
+        rope.model_envelope_checker = partial(
+            FlextInfraModHandlers.model_envelope_diagnostics,
+            rope.repository_root,
+            runtime_root=Path(sys.prefix).parent,
+        )
+
+    @staticmethod
+    def _elect_factory_consumer(root: Path, module: str) -> None:
+        """Declare the closed empty-factory wave for one fixture module.
+
+        The packaged catalogue scopes each rule to its real consumers, so the
+        fixture repository elects itself through its own catalogue.
+        """
+        rules = tuple(
+            m.Infra.RopeContractRule.model_validate(
+                rule, from_attributes=True
+            ).model_copy(
+                update={
+                    "id": f"fixture-{rule.id}",
+                    "scope": m.Infra.RopeContractScope(
+                        targets=(
+                            m.Infra.RopeContractScopeTarget(
+                                distribution=root.name, module=module
+                            ),
+                        )
+                    ),
+                }
+            )
+            for rule in u.Infra.declared_contract_rules(root)
+            if rule.id in {"pydantic-empty-factory", "pydantic-described-empty-factory"}
+        )
+        tm.that(len(rules), eq=2)
+        tm.ok(
+            u.Cli.yaml_dump(
+                root / c.Infra.CODEMOD_ROPE_CONTRACTS_RELPATH,
+                m.Infra.RopeContractRules(rules=rules).model_dump(mode="json"),
+            )
+        )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -278,8 +319,8 @@ class TestsFlextInfraSelfFacadeCutover:
                 "from flext_core import t, u\n"
                 "from typing_extensions import TypeForm\n"
                 "class Consumer(m.ContractModel):\n"
-                "    values: MutableSequence[str] = m.Field("
-                "default_factory=u.empty(TypeForm(MutableSequence[str])), "
+                "    values: t.MutableSequenceOf[str] = m.Field("
+                "default_factory=u.empty(TypeForm(t.MutableSequenceOf[str])), "
                 "description='Consumer values')\n"
             ),
         }
@@ -349,14 +390,16 @@ class TestsFlextInfraSelfFacadeCutover:
         source = (
             "from __future__ import annotations\n"
             "from flext_core import m, p, t\n"
-            f"type Bag[T] = t.{'MutableSequence' if mutable else 'Sequence'}[T]\n"
+            f"type Bag[T] = t.{'MutableSequenceOf' if mutable else 'SequenceOf'}[T]\n"
             "class Consumer(m.ContractModel):\n"
             '    """Consumer-owned collection declaration."""\n'
             "    values: Bag[str] = m.Field(default_factory=list, "
             'description="Consumer values")\n'
         )
         consumer.write_text(source, encoding="utf-8")
+        TestsFlextInfraSelfFacadeCutover._elect_factory_consumer(root, module)
         with infra.rope_workspace(root) as rope:
+            TestsFlextInfraSelfFacadeCutover._bind_envelope_checker(rope)
             edits = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
@@ -571,11 +614,15 @@ class TestsFlextInfraSelfFacadeCutover:
             "    class Child(m.ContractModel):\n"
             "        value: str\n"
             "    class Consumer(m.ContractModel):\n"
-            "        children: Sequence[Outer.Child] = m.Field("
+            "        children: t.SequenceOf[Outer.Child] = m.Field("
             "default_factory=list, description='Owned child values')\n"
         )
         consumer.write_text(source, encoding="utf-8")
+        TestsFlextInfraSelfFacadeCutover._elect_factory_consumer(
+            root, f"{package.name}.models"
+        )
         with infra.rope_workspace(root) as rope:
+            TestsFlextInfraSelfFacadeCutover._bind_envelope_checker(rope)
             edits = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,
@@ -646,14 +693,18 @@ class TestsFlextInfraSelfFacadeCutover:
             "try:\n"
             "    class Strict(BaseModel):\n"
             "        model_config = ConfigDict(arbitrary_types_allowed=False)\n"
-            "        items: Sequence[Capability] = Field(default_factory=list)\n"
+            "        items: t.SequenceOf[Capability] = Field(default_factory=list)\n"
             "except PydanticSchemaGenerationError:\n"
             "    STRICT_REJECTED = True\n"
             "class Arbitrary(m.ArbitraryTypesModel):\n"
-            "    items: Sequence[Capability] = m.Field(default_factory=list)\n"
+            "    items: t.SequenceOf[Capability] = m.Field(default_factory=list)\n"
         )
         consumer.write_text(source, encoding="utf-8")
+        TestsFlextInfraSelfFacadeCutover._elect_factory_consumer(
+            root, f"{package.name}.models"
+        )
         with infra.rope_workspace(root) as rope:
+            TestsFlextInfraSelfFacadeCutover._bind_envelope_checker(rope)
             edits = tm.ok(
                 u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.CONTRACT_NORMALIZATION,

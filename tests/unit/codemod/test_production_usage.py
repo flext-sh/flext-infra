@@ -18,6 +18,22 @@ class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
+    def _declare_owner(root: Path) -> None:
+        """Declare the usage phase in the project, which alone may elect it."""
+        declaration = root / "config" / "infra.yaml"
+        declaration.parent.mkdir(exist_ok=True)
+        declaration.write_text(
+            "Infra:\n"
+            "  refactor_csv_campaigns:\n"
+            "    owners:\n"
+            "      - id: callback:production-usage\n"
+            "        kind: callback\n"
+            "        callback: production-usage\n"
+            "        max_passes: 64\n",
+            encoding="utf-8",
+        )
+
+    @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
@@ -129,6 +145,7 @@ def test_live():
 """,
             encoding="utf-8",
         )
+        TestsFlextInfraProductionUsage._declare_owner(tmp_path)
         u.Tests.initialize_git_repo(tmp_path)
         for check in (False, True):
             request = m.Infra.ModCommand(
@@ -179,6 +196,8 @@ def test_live():
         workspace = tmp_path / "workspace"
         workspace.mkdir()
         member = u.Tests.WorktreeFixture.governed_workspace_with_member(workspace)
+        for repository in (workspace, member):
+            TestsFlextInfraProductionUsage._declare_owner(repository)
         guest = tmp_path / "guest"
         external = guest / "src" / "consumer.py"
         external.parent.mkdir(parents=True)
