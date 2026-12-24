@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(mod): keep the semantic phases fast on large projects (flext-qq72t) (#3469)
 - fix(mod): elect the declaring namespace for members of nested classes (flext-0pcki)
   (#3468)
 - fix(codegen): retire generated protocol mirrors that no longer mirror a model
