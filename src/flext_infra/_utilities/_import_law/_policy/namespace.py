@@ -57,6 +57,9 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                     names = [
                         target.id for target in targets if isinstance(target, ast.Name)
                     ]
+                case ast.AnnAssign(value=None):
+                    # A bare annotation declares a type and binds no name.
+                    pass
                 case (
                     ast.AnnAssign(target=ast.Name(id=name))
                     | ast.TypeAlias(name=ast.Name(id=name))

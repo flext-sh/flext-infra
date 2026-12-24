@@ -414,7 +414,11 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             if parent is None:
                 continue
-            path = parent / f"{provider.rpartition('.')[2]}.py"
+            path = cls._provider_source(
+                parent / provider.rpartition(".")[2], sources=sources
+            )
+            if path is None:
+                continue
             tree = ast.parse(
                 path.read_text(encoding=c.DEFAULT_ENCODING)
                 if sources is None
@@ -462,6 +466,70 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                         )
         return frozenset(ancestors)
 
+    @staticmethod
+    def _provider_source(
+        provider: Path, *, sources: Mapping[Path, str] | None = None
+    ) -> Path | None:
+        """Find the file that declares one provider, a module or a package.
+
+        Returns:
+            The module file or package initializer, or None when neither exists.
+
+        """
+        return next(
+            (
+                path
+                for path in (
+                    provider.with_name(f"{provider.name}.py"),
+                    provider / c.Infra.INIT_PY,
+                )
+                if (path.is_file() if sources is None else path in sources)
+            ),
+            None,
+        )
+
+    @staticmethod
+    def _imported_origin(
+        binding: ast.ImportFrom, name: str, package: str
+    ) -> tuple[str, str]:
+        """Resolve one name a ``from`` import binds inside its package.
+
+        Returns:
+            The absolute source module and the name it declares there.
+
+        """
+        imported = next(
+            alias.name
+            for alias in binding.names
+            if (alias.asname or alias.name) == name
+        )
+        if not binding.level:
+            return binding.module or "", imported
+        parts = package.split(".")
+        base = parts[: len(parts) - binding.level + 1]
+        return ".".join((*base, binding.module or "")).rstrip("."), imported
+
+    @staticmethod
+    def _reads_unbound_name(
+        binding: ast.stmt, bindings: Mapping[str, ast.stmt]
+    ) -> bool:
+        """Say whether an assigned value starts at a name its module never binds.
+
+        Returns:
+            True when evaluating the assignment raises ``NameError``.
+
+        """
+        if not isinstance(binding, c.Infra.AST_ASSIGNMENT_TYPES):
+            return False
+        origin = binding.value
+        while isinstance(origin, (ast.Attribute, ast.Call, ast.Subscript)):
+            origin = origin.func if isinstance(origin, ast.Call) else origin.value
+        return (
+            isinstance(origin, ast.Name)
+            and origin.id not in bindings
+            and origin.id not in c.Infra.DUPLICATE_BUILTIN_NAMES
+        )
+
     @classmethod
     def _declaration_identity(
         cls,
@@ -496,10 +564,12 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         if parent is None:
             return identity
-        path = parent / f"{module.rpartition('.')[2]}.py"
-        if not (path.is_file() if sources is None else path in sources):
+        provider = parent / module.rpartition(".")[2]
+        path = cls._provider_source(provider, sources=sources)
+        if path is None:
             msg = f"Missing declared public import: {identity}"
             raise ValueError(msg)
+        in_package = path.name == c.Infra.INIT_PY
         bindings = cls._module_bindings(
             ast.parse(
                 path.read_text(encoding=c.DEFAULT_ENCODING)
@@ -509,33 +579,37 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         )
         binding = bindings.get(name)
         if isinstance(binding, ast.ImportFrom):
-            alias = next(
-                alias for alias in binding.names if (alias.asname or alias.name) == name
+            target, imported = cls._imported_origin(
+                binding, name, module if in_package else module.rpartition(".")[0]
             )
-            parts = module.split(".")[:-1]
-            target = (
-                ".".join((
-                    *parts[: len(parts) - binding.level + 1],
-                    binding.module or "",
-                )).rstrip(".")
-                if binding.level
-                else binding.module
-            )
-            if target:
+            if (target, imported) == (module, name):
+                # `from . import child` binds the package's own submodule.
+                binding = None
+            elif target:
                 return cls._declaration_identity(
-                    scope, target, alias.name, seen | {identity}, sources=sources
+                    scope, target, imported, seen | {identity}, sources=sources
                 )
         if (
-            isinstance(binding, ast.Assign)
+            isinstance(binding, c.Infra.AST_ASSIGNMENT_TYPES)
             and isinstance(binding.value, ast.Name)
             and binding.value.id in bindings
         ):
             return cls._declaration_identity(
                 scope, module, binding.value.id, seen | {identity}, sources=sources
             )
-        # An assigned name is declared where it is assigned; only an import
-        # leaves the declaration somewhere this lookup could not reach.
-        if binding is None or isinstance(binding, (ast.Import, ast.ImportFrom)):
+        # A package that binds no such value provides its submodule of that name.
+        submodule = (
+            binding is None
+            and in_package
+            and cls._provider_source(provider / name, sources=sources) is not None
+        )
+        # An assigned name is declared where it is assigned; an import leaves
+        # the declaration somewhere this lookup could not reach.
+        if not submodule and (
+            binding is None
+            or isinstance(binding, c.Infra.AST_IMPORT_TYPES)
+            or cls._reads_unbound_name(binding, bindings)
+        ):
             msg = f"Missing declared public import: {identity}"
             raise TypeError(msg)
         return identity
