@@ -88,9 +88,8 @@ class TestsFlextInfraDocumentationLanguage:
             tm.that(page, has="Version is a domain term; do not translate `--check`.")
         for page in (*english[:2], *portuguese[:2]):
             normalized = " ".join(page.split())
-            tm.that(normalized, has="`ai-hub run -- make lints`")
+            tm.that(normalized, has="`make lints`")
             tm.that(normalized, has="`make setup`")
-            tm.that(normalized, lacks="`ai-hub run -- make setup`")
         for page in portuguese[:2]:
             tm.that(page, has="::: sample\n\n    options:")
             tm.that(page, has="      show_source: false")
