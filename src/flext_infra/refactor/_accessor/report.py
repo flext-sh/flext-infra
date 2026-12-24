@@ -141,7 +141,9 @@ class FlextInfraRefactorAccessorReport(FlextInfraRefactorAccessorRewrite):
                         ),
                     })
                 )
-        return result_type.ok((tuple(plans), tuple(reports)))
+        return resolver.require_free_names().map(
+            lambda _: (tuple(plans), tuple(reports))
+        )
 
     def _process_files(
         self,

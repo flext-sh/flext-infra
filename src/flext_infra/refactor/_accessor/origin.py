@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, MutableSequence, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,6 +41,7 @@ class FlextInfraRefactorAccessorOrigin:
         self._lineages: dict[int, tuple[p.Infra.RopePyObject, ...]] = {}
         self._namespace_owners: tuple[p.Infra.RopePyObject, ...] | None = None
         self._target_module: str | None = None
+        self._collisions: MutableSequence[str] = []
         self._forbidden_prefixes = (
             config.Infra.tooling.accessor_policy.forbidden_prefixes
         )
@@ -504,6 +505,79 @@ class FlextInfraRefactorAccessorOrigin:
             ) is not None and self._binding_selected(binding):
                 return self._contract_origin(binding)
         return None
+
+    def reserve_name(
+        self,
+        change: p.Infra.AccessorMigrationChange,
+        offset: int,
+        *,
+        declares: bool,
+    ) -> None:
+        """Record a rename whose bare name would meet another declaration.
+
+        The scopes from the occurrence to the one that binds the old name are
+        those the new name crosses. Rope's binding environment gives them for
+        lambdas, comprehensions, decorators and defaults too. The scope that
+        binds the old name must not read the new one either: the renamed
+        binding would capture that read.
+
+        Args:
+            change: The planned rename of one occurrence.
+            offset: The occurrence's source offset.
+            declares: Whether the occurrence is the name after ``def``, which
+                belongs to the scope that encloses the function.
+
+        """
+        index = self.original_module(Path(change.file)).get_source_binding_index()
+        context = index.context_at(offset)
+        start = context.structural_scope.parent if declares else context.environment
+        taken = False
+        for scope in self._visible_scopes(start):
+            names = scope.get_names()
+            taken = taken or change.replacement_name in names
+            if change.original_name not in names:
+                continue
+            if taken or any(
+                read.context.environment.lookup(change.original_name)
+                is names[change.original_name]
+                for read in index.name_references(change.replacement_name, scope)
+            ):
+                self._collisions.append(
+                    f"{change.file}:{change.line}: {change.original_name} -> "
+                    f"{change.replacement_name}"
+                )
+            return
+
+    @staticmethod
+    def _visible_scopes(
+        start: p.Infra.RopeScope | None,
+    ) -> Iterator[p.Infra.RopeScope]:
+        """Walk the scopes whose names one position sees, nearest first.
+
+        Yields:
+            The starting scope, then its enclosing scopes. A class scope is
+            visible only to its own statements.
+
+        """
+        scope = start
+        while scope is not None:
+            if scope is start or scope.get_kind() != c.Infra.RopeScopeKind.CLASS:
+                yield scope
+            scope = scope.parent
+
+    def require_free_names(self) -> p.Result[bool]:
+        """Refuse the whole candidate when any planned name is already taken.
+
+        Returns:
+            Success, or one failure that names every collision of the run.
+
+        """
+        if self._collisions:
+            return r[bool].fail(
+                "accessor rename targets a name already declared in scope:\n"
+                + "\n".join(dict.fromkeys(self._collisions))
+            )
+        return r[bool].ok(value=True)
 
     def namespace_classes(
         self, py_files: Sequence[Path], selector: str
