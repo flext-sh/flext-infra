@@ -4,8 +4,12 @@
 - **Owner:** operador FLEXT
 - **Decision date:** pendente
 - **Target phase:** 0.12.x (integração `0.12.0-dev`)
-- **PRD pai:** [hierarquia de reuso FLEXT](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-reuse-hierarchy/prd.md),
-  dono da hierarquia, do mapa de reuso e dos consumidores
+- **PRD pai:** [publicação na raiz e rotas de import](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-root-publication/plan.md),
+  dono das formas de publicação (P-02) e dos consumidores
+- **Documentos donos que este PRD não repete:** o [PRD de reuso hierárquico](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/plans/2026-12-24-hierarchical-reuse/plan.md)
+  (dono de cada capacidade, carregamento, hook de `settings` e `config`) e o PRD irmão
+  [geração e portões que impõem o reuso](hierarchy-enforcement.md) (fachadas geradas,
+  ligação do motor lazy, portões de dono acima e de orçamento de import)
 - **ADRs donas:** [ADR-015 R1](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/015-consumer-consumption-law.md#r1--facade-only-import-grammar),
   [ADR-018](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md),
   [ADR-028 Decisões 10, 18 e 21](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md),
@@ -91,24 +95,26 @@ cada import e reescreve os consumidores. Hoje a regra está certa e a saída del
 
 ### Funcionais
 
-| ID    | Prioridade | Requisito                                                                                                                                         | PRD pai     |
+| ID    | Prioridade | Requisito                                                                                                                                         | Origem      |
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| I-01  | Must       | Quando a raiz publica o mesmo objeto, o codemod reescreve o import do consumidor para a raiz, também vindo de um subpacote público                | H-06        |
-| I-02  | Must       | A falha de rota ausente nomeia, por local, o pacote dono, o nome e as formas possíveis de publicação (operação da fachada, classe na raiz, porta) | H-07        |
-| I-03  | Must       | A eleição considera o ramo "pacote público mais próximo" só como diagnóstico para consumidor de fora do pacote dono; a rota de contrato é a raiz | H-01        |
-| I-04  | Must       | A leitura da especificação de workspace e do contexto de resolução é publicada na raiz, como parte de `u.Infra` se for leitura pura de arquivos e Git, ou como operação da fachada `FlextInfra` | H-10 |
-| I-05  | Must       | `api.py` do `flext-infra` não alcança classe por objeto de módulo nem importa módulo privado                                                      | H-01        |
-| I-06  | Must       | Um registro diz, para cada um dos 348 identificadores ausentes, se a lei está coberta (ferramenta e teste), restaurada ou encerrada como migração única | -    |
-| I-07  | Must       | O gerador escreve a declaração de singleton do `flext-core` e remove o `__getattr__` de módulo dos pacotes migrados                               | H-08        |
-| I-08  | Should     | A fase `production-usage` vê classes aninhadas, não pula módulos gerados e não conta como uso um nome que só aparece com hífen numa string        | -           |
+| I-01  | Must       | Quando a raiz publica o mesmo objeto, o codemod reescreve o import do consumidor para a raiz, também vindo de um subpacote público                | PRD pai P-03 |
+| I-02  | Must       | A falha de rota ausente nomeia, por local, o pacote dono, o nome e as formas possíveis de publicação (operação da fachada, classe na raiz, porta) | PRD pai P-04 |
+| I-03  | Must       | A eleição trata o ramo "pacote público mais próximo" conforme a decisão do operador na questão 2 do PRD pai; até lá o comportamento atual fica   | PRD pai P-01 |
+| I-04  | Must       | A leitura da especificação de workspace e do contexto de resolução é publicada na raiz, como parte de `u.Infra` se for leitura pura de arquivos e Git, ou como operação da fachada `FlextInfra` | PRD pai P-07 |
+| I-05  | Must       | `api.py` do `flext-infra` não alcança classe por objeto de módulo nem importa módulo privado                                                      | PRD pai P-06 |
+| I-06  | Must       | Um registro diz, para cada um dos 348 identificadores ausentes, se a lei está coberta (ferramenta e teste), restaurada ou encerrada como migração única | ADR-028 D21 |
+| I-07  | Should     | A fase `production-usage` vê classes aninhadas, não pula módulos gerados e não conta como uso um nome que só aparece com hífen numa string        | estudo de 24/12 |
+
+A geração do hook de `settings` e `config` é R-11 do PRD de reuso hierárquico; a ligação
+das fachadas ao carregamento e o orçamento de módulos são FR-1, FR-5 e FR-7 do PRD irmão
+[geração e portões](hierarchy-enforcement.md). Este PRD não os repete.
 
 ### Não funcionais
 
 | ID    | Prioridade | Requisito                                                                                              |
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| IN-01 | Must       | Abrir cada letra e a fachada do `flext-infra` carrega menos de 100 módulos em processo novo            |
-| IN-02 | Must       | A eleição de rota é calculada uma vez por execução (já vale: `cache(partial(...))` em `normalization.py`) |
-| IN-03 | Must       | Nenhum texto, regra ou teste do pacote cita um consumidor pelo nome                                     |
+| IN-01 | Must       | A eleição de rota é calculada uma vez por execução (já vale: `cache(partial(...))` em `normalization.py`) |
+| IN-02 | Must       | Nenhum texto, regra ou teste do pacote cita um consumidor pelo nome (PRD pai P-09)                      |
 
 ## Arquitetura
 
@@ -127,7 +133,7 @@ flowchart LR
   quando a raiz publica o mesmo objeto (I-01) e relatório útil nos outros casos (I-02).
   Reescrever um uso de classe para uma fachada muda a semântica e não é feito pelo
   codemod: vira item do relatório.
-- A leitura de workspace (I-04) segue a forma (a) ou (b) do PRD pai. Se os métodos de
+- A leitura de workspace (I-04) segue a forma (a) ou (b) de P-02 do PRD pai. Se os métodos de
   classe do detector só leem arquivos e fatos do Git, eles pertencem a uma parte de
   `_utilities` composta em `u.Infra`; o serviço fica com o que tem estado.
 - O registro de leis (I-06) é dado, não código: cada linha aponta a ferramenta mais
@@ -140,7 +146,8 @@ flowchart LR
    a perda de 20/12.
 2. I-02 e I-03 com fixtures de consumidor sintético (sem nome de projeto real).
 3. I-04 e I-05 na mesma PR: a fachada própria passa a usar a rota que publica.
-4. I-01 e I-07 quando o motor lazy do `flext-core` estiver na ponta.
+4. I-01 depois da fatia 3 do PRD de reuso hierárquico (forma de carregamento na ponta);
+   I-07 a qualquer momento depois de I-06.
 5. Cada consumidor recebe as mudanças por `make upg`; o `make mod` dele aplica as
    reescritas.
 
@@ -152,8 +159,8 @@ flowchart LR
 | AC-02 | I-02         | Numa fixture sem rota, a falha do `make gen` cita o pacote dono, o nome e as três formas                               |
 | AC-03 | I-04, I-05   | `make check` do `flext-infra` passa, e `api.py` não contém `workspace.` nem `check.` como acesso a classe              |
 | AC-04 | I-06         | O registro tem 348 linhas com destino, e cada lei coberta aponta um teste que falha sem ela                            |
-| AC-05 | IN-01        | O portão de import em processo novo passa para as letras e a fachada do `flext-infra`                                  |
-| AC-06 | IN-03        | A busca por nomes de consumidores em `src`, `config` e `docs/guides` do `flext-infra` não encontra nada; `config/tooling.yaml` só muda com autorização do operador e as notas de versão são histórico |
+| AC-05 | IN-01        | Uma execução de `make gen` elege cada rota uma vez (contagem no relatório de fase)                                     |
+| AC-06 | IN-02        | A busca por nomes de consumidores em `src`, `config` e `docs/guides` do `flext-infra` não encontra nada; `config/tooling.yaml` só muda com autorização do operador e as notas de versão são histórico |
 
 ## Riscos
 
@@ -165,14 +172,13 @@ flowchart LR
 
 ## Questões em aberto para o operador
 
-1. A leitura de workspace vai para `u.Infra` (leitura pura) ou para a fachada `FlextInfra`?
-   Recomendação: `u.Infra`, se a revisão do detector confirmar que os métodos não têm
-   estado.
-2. O ramo "pacote público mais próximo" continua aceito como rota de consumidor de fora
-   (texto atual da ADR-028, Decisão 10, item 1), ou só como diagnóstico (I-03)? A
-   resposta muda a ADR-028; este PRD não a muda sozinho.
-3. Git em runtime: mover para um pacote leve, ou esperar a medição das fachadas
-   dinâmicas (`flext-sfy14`)?
+As questões 2 e 3 do PRD pai (ramo "pacote público mais próximo" e destino da leitura de
+workspace) decidem I-03 e I-04. Recomendação para a leitura de workspace: `u.Infra`, se a
+revisão do detector confirmar que os métodos não têm estado. Questão própria deste PRD:
+
+1. Git em runtime: um consumidor carrega o `flext-infra` em runtime por causa do Git.
+   Mover o Git para um pacote leve, ou esperar a medição das fachadas novas
+   (`flext-sfy14`)? Recomendação do estudo de 24/12: esperar a medição.
 
 ## Referências
 
@@ -182,4 +188,4 @@ flowchart LR
   [`workspace/detector.py`](../../src/flext_infra/workspace/detector.py).
 - Commits `d7f5598756` e `65c97e57d5` (`flext-qq72t`).
 - Estudo "flext-infra: menos código, mais reuso" (24/12/2026), substituído por este PRD.
-- PRD pai: requisitos H-01, H-06, H-07, H-08 e H-10.
+- PRD pai: requisitos P-01, P-03, P-04, P-06, P-07 e P-09.

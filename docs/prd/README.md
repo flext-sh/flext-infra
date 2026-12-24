@@ -12,6 +12,7 @@
 | PRD                                                                           | Owner       | Status |
 | ----------------------------------------------------------------------------- | ----------- | ------ |
 | [Codegen and gates that enforce hierarchical reuse](hierarchy-enforcement.md) | flext-infra | Draft  |
+| [Rotas de publicação na raiz](rotas-de-publicacao.md)                         | flext-infra | Draft  |
 
 Sibling PRDs of the same set: flext-sh/flext-core
 `docs/prd/runtime-dirs-config-settings.md`,
