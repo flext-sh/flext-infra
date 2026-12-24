@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(maintenance): clean stops syncing the disk for every disposable file (flext-s9cn3)
+  (#3462)
 - fix(mod): check fails when its plan was voided instead of reporting nothing pending
   (flext-ydfk7) (#3467)
 - test(release): expect candidate CI to skip a non-release tag (flext-hu7fb) (#3466)
