@@ -533,6 +533,37 @@ class TestsFlextInfraGitWorktreeRemoval:
         tm.ok(defaulted.value)
 
     @staticmethod
+    def test_merge_incoming_paths_name_both_sides_of_a_rename(
+        tmp_path: Path,
+    ) -> None:
+        """A file the merged-in side moved is listed where it was and where it is."""
+        repository = u.Tests.git_repository(tmp_path)
+        (repository / "before.txt").write_text("same content\n", encoding="utf-8")
+        (repository / "shared.txt").write_text("base\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "add", "before.txt", "shared.txt")
+        _ = u.Tests.git_run(repository, "commit", "-m", "base")
+        _ = u.Tests.git_run(repository, "switch", "-c", "incoming")
+        _ = u.Tests.git_run(repository, "mv", "before.txt", "after.txt")
+        (repository / "shared.txt").write_text("incoming\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "incoming")
+        _ = u.Tests.git_run(repository, "switch", "-")
+        (repository / "shared.txt").write_text("local\n", encoding="utf-8")
+        _ = u.Tests.git_run(repository, "commit", "-am", "local")
+        tm.fail(
+            u.Infra.git_merge_no_edit(
+                m.Infra.GitCommitishRequest(repo_root=repository, commitish="incoming"),
+            ),
+        )
+
+        incoming = tm.ok(
+            u.Infra.git_merge_incoming_paths(
+                m.Infra.GitRepoRequest(repo_root=repository),
+            ),
+        )
+
+        tm.that(set(incoming), eq={"before.txt", "after.txt", "shared.txt"})
+
+    @staticmethod
     def test_merge_conflict_is_listed_aborted_or_concluded_as_a_merge(
         tmp_path: Path,
     ) -> None:
