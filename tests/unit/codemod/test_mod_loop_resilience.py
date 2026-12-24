@@ -328,6 +328,74 @@ class TestsFlextInfraModLoopResilience:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("focused", [False, True])
+    def test_ambiguous_literal_is_warned_and_reported(
+        tmp_path: Path, *, focused: bool
+    ) -> None:
+        """Batch and semantic owner name each kept literal on screen and in a report."""
+        project, alpha, _beta, _gamma = _fixture(tmp_path)
+        declared = project / c.CONFIG_DIR_NAME / "infra.yaml"
+        _ = declared.write_text(
+            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+            "      - id: semantic:cutover\n        kind: semantic\n",
+            encoding="utf-8",
+        )
+        _ = (alpha.parent / c.Infra.CONSTANTS_PY).write_text(
+            '"""Constants."""\n\nfrom __future__ import annotations\n\n'
+            "from typing import ClassVar\n\n\n"
+            'class SamplePkgConstants:\n    """Constants."""\n\n'
+            '    TOKEN: ClassVar[str] = "wire-value"\n'
+            '    OTHER: ClassVar[str] = "wire-value"\n\n\n'
+            "c = SamplePkgConstants\n\n"
+            '__all__: list[str] = ["SamplePkgConstants", "c"]\n',
+            encoding="utf-8",
+        )
+        source = alpha.read_text(encoding="utf-8")
+        _ = alpha.write_text(
+            source.replace("-> int", "-> str").replace(
+                "return 1", 'return "wire-value"'
+            ),
+            encoding="utf-8",
+        )
+
+        def inspect() -> tuple[list[str], list[Path]]:
+            """Run the route without writing sources, then read what it reported.
+
+            Returns:
+                The warnings shown and the modules the report lists.
+
+            """
+            progress = _RecordingProgress()
+            if focused:
+                _ = infra.mod(
+                    m.Infra.ModCommand(
+                        repository_root=project, rule_id="semantic:cutover", check=True
+                    ),
+                    progress,
+                )
+            else:
+                _result, progress = _run(project, check=True)
+            report = m.Infra.AmbiguousLiteralReport.model_validate_json(
+                (project / c.Infra.AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH).read_text(
+                    encoding="utf-8"
+                )
+            )
+            return (
+                [line for line in progress.messages if line.startswith("WARNING")],
+                [kept.path for kept in report.literals],
+            )
+
+        warned, reported = inspect()
+
+        tm.that(warned, length=1)
+        tm.that(warned[0], has=[str(alpha), '"wire-value"', "c.TOKEN", "c.OTHER"])
+        tm.that(reported, eq=[alpha])
+        if focused:
+            _ = alpha.write_text(source, encoding="utf-8")
+            tm.that(inspect(), eq=([], []))
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_drift_discards_iteration_and_adopts_disk(
         tmp_path: Path,
     ) -> None:

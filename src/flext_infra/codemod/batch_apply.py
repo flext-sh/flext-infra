@@ -14,6 +14,7 @@ from typing import override
 from flext_infra import c, m, p, r, s, t, u
 from flext_infra.codegen import FlextInfraStagedPackage
 from flext_infra.codemod import (
+    FlextInfraCodemodAmbiguousLiterals,
     FlextInfraCodemodSemanticApply,
     FlextInfraModTextGateEngine,
 )
@@ -95,9 +96,12 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
         validated = u.Infra.validate_consumer_roots(self.consumer_roots)
         if validated.failure:
             return r[t.Cli.ResultValue].from_failure(validated)
-        if self.effective_dry_run:
-            return self._execute_dry_run()
-        return self._execute_apply()
+        return FlextInfraCodemodAmbiguousLiterals(
+            self.repository_root, self.progress
+        ).run(
+            self.rope,
+            self._execute_dry_run if self.effective_dry_run else self._execute_apply,
+        )
 
     def _execute_dry_run(self) -> p.Result[t.Cli.ResultValue]:
         """Report every pending effect without applying any phase.
@@ -428,6 +432,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             # Contract normalization admits model envelopes through the
             # composition-owned checker, which the planning graph must carry.
             graph.model_envelope_checker = self.rope.model_envelope_checker
+            graph.ambiguous_literal_recorder = self.rope.ambiguous_literal_recorder
             prepared = self._prepare_phase_seed(
                 root,
                 seed,

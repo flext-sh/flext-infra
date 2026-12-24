@@ -405,7 +405,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         # The render-provenance line names the running generator's version:
         # drift reports can then state both sides (rendered-by vs consumed)
-        # instead of a bare byte diff (aihub-l42it.11 consolidation postmortem).
+        # instead of a bare byte diff.
         return formatted.map(cls.published_pyproject_source)
 
     @classmethod
@@ -852,6 +852,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             spec = m.Infra.MakeWorkflowRenderSpec.model_validate({
                 "dist": (dist),
                 "make": (codegen.make),
+                "docs_only_globs": (codegen.docs_only_globs),
             })
         elif destination == c.Infra.MARKDOWN_CONFIG_FILENAME:
             tooling = render_inputs.tooling_runtime

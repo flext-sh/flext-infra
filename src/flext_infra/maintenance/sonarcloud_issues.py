@@ -56,7 +56,7 @@ class FlextInfraMaintenanceSonarcloudIssues(
         if not token_result.value.get_secret_value():
             u.Cli.info(
                 "SKIP: sonarcloud-issues — SONAR_TOKEN not available "
-                "(ai-hub credential ingress); operator ruling 2026-10-08 "
+                "(environment credential ingress); operator ruling 2026-10-08 "
                 "run-if-available-else-skip",
             )
             return r[bool].ok(value=False)

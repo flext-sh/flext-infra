@@ -1200,6 +1200,48 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
                     names.add(".".join(parts))
         return tuple(sorted(names))
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def require_declared_rope() -> None:
+        """Refuse a Rope revision other than the one flext-infra declares.
+
+        A consumer's stale ``[tool.uv] override-dependencies`` replaces the
+        Rope pin flext-infra was built against; the generator would then fail
+        on a missing native API before it could render the fresh override.
+        The installed revision is compared to the declared one once per
+        process. A Rope installed without VCS provenance (a local path or an
+        editable checkout) carries no revision and is accepted as declared.
+
+        Raises:
+            RuntimeError: The installed Rope revision differs from the pin.
+
+        """
+        requirement = next(
+            (
+                spelled.split(";", 1)[0].strip()
+                for spelled in metadata.requires("flext-infra") or ()
+                if spelled.split(" ", 1)[0] == "rope" and "@" in spelled
+            ),
+            None,
+        )
+        provenance = metadata.distribution("rope").read_text("direct_url.json")
+        if requirement is None or provenance is None:
+            return
+        declared = requirement.rpartition("@")[2]
+        document = u.Cli.json_as_mapping(u.Cli.json_parse(provenance).unwrap_or({}))
+        vcs = document.get("vcs_info")
+        installed = vcs.get("commit_id") if isinstance(vcs, dict) else None
+        if installed is None or installed == declared:
+            return
+        message = (
+            f"installed rope {installed} differs from the rope {declared} that "
+            "flext-infra declares; a stale [tool.uv] override-dependencies "
+            "pinned it. Bootstrap the declared revision with `uv pip install "
+            f"--reinstall-package rope '{requirement}'`, then run `make upg` "
+            "to render the fresh override."
+        )
+        raise RuntimeError(message)
+
     def __init__(
         self,
         projectroot: str | PathLike[str],
@@ -1220,6 +1262,7 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
             TypeError: The ``python_path`` preference is not a folder sequence.
 
         """
+        self.require_declared_rope()
         root = (
             fscommands.realpath(str(projectroot))
             if fscommands is not None

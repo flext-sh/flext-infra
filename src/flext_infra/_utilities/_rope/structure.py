@@ -290,34 +290,6 @@ class FlextInfraUtilitiesRopeStructure:
             if (terminal := item.split("[", maxsplit=1)[0].strip().rsplit(".", 1)[-1])
         }
 
-    @staticmethod
-    def binding_symbols_match(
-        expected: p.Infra.RopePyName | None,
-        actual: p.Infra.RopePyName | None,
-    ) -> bool:
-        """Compare the resolved expectation against the actual occurrence.
-
-        Returns:
-            Whether both sides resolve to the same symbol or facade alias.
-
-        """
-        if expected is None or actual is None:
-            return False
-        if (
-            isinstance(expected, p.Infra.RopeAssignedName)
-            and len(expected.assignments) > 1
-        ):
-            return False
-        if FlextInfraUtilitiesRopeRuntimeModules.same_name(expected, actual):
-            return True
-        # A facade alias is an assignment of the identical class, not a
-        # duplicate declaration. Scalar/unknown object inference is never proof.
-        owner = expected.get_object()
-        return (
-            FlextInfraUtilitiesRopeRuntime.abstract_class(owner)
-            and owner is actual.get_object()
-        )
-
     @classmethod
     def _binding_expression(cls, text: str) -> str | None:
         """Admit the dotted-name grammar before native lexical evaluation.

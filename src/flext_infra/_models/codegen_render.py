@@ -368,6 +368,10 @@ class FlextInfraModelsCodegenRender(FlextInfraModelsCodegenLazyInit):
             FlextInfraModelsConfigMake.MakeSpec,
             m.Field(description="Canonical workflow command contract"),
         ]
+        docs_only_globs: Annotated[
+            tuple[t.NonEmptyStr, ...],
+            m.Field(description="Globs naming documentation-only paths"),
+        ]
 
     class GitHookRenderSpec(FlextInfraModelsConfigContract.ConfigContract):
         """Typed input consumed by the generated Git hook validator."""

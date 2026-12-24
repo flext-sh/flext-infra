@@ -313,19 +313,6 @@ class FlextInfraProtocolsConfigTemplates:
             ...
 
     @runtime_checkable
-    class GitignoreRenderContext(
-        FlextInfraProtocolsConfigContract.ConfigContract, Protocol
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def gitignore_sections(
-            self,
-        ) -> tuple[FlextInfraProtocolsConfigScaffold.ScaffoldGitignoreSectionSpec, ...]:
-            """Applicable Git ignore sections."""
-            ...
-
-    @runtime_checkable
     class GitignoreRenderSpec(
         FlextInfraProtocolsConfigContract.ConfigContract, Protocol
     ):

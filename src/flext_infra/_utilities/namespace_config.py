@@ -168,19 +168,5 @@ class FlextInfraUtilitiesNamespaceConfig:
             ))
         )
 
-    @staticmethod
-    def namespace_include_dynamic_dirs(project_root: Path) -> bool:
-        """Return whether namespace enforcement scans non-canonical dirs (off if unset).
-
-        Returns:
-            Whether namespace enforcement scans non-canonical dirs (off when unset).
-
-        """
-        return FlextInfraUtilitiesNamespaceConfig._namespace_flag(
-            project_root,
-            "include_dynamic_dirs",
-            absent=False,
-        )
-
 
 __all__: list[str] = ["FlextInfraUtilitiesNamespaceConfig"]

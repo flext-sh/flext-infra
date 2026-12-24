@@ -331,19 +331,6 @@ class FlextInfraUtilitiesPyprojectDocument(FlextInfraUtilitiesPyprojectUvSources
         return u.Cli.toml_mapping_from_text_result(text).unwrap()
 
     @staticmethod
-    def normalized_toml_payload(document: t.Cli.TomlDocument) -> t.JsonMapping:
-        """Return the shared TOML ingress's validated document mapping.
-
-        Returns:
-            One mapping validated by the shared TOML ingress.
-
-        """
-        payload = u.Cli.toml_as_mapping(document)
-        if not payload:
-            return {}
-        return payload
-
-    @staticmethod
     def tool_flext_meta(project_root: Path) -> t.JsonMapping:
         """Return the normalized ``tool.flext`` table from a project root.
 
