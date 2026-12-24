@@ -3,7 +3,7 @@
 - **Status:** Draft
 - **Owner:** flext-infra
 - **Decision date:** 2026-12-24
-- **Target phase:** MVP; R-001 and R-005 wait for the loading engine
+- **Target phase:** MVP; R-001 and R-005 wait for the acceptance of the loading engine
 - **Shared record:**
   [PRD set, measured state and reuse matrix](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/runtime-configuration.md);
   this PRD is the last of three
@@ -126,7 +126,7 @@ R-006 has no criterion yet, and neither have R-008 to R-010.
 | ----------------------------------------- | -------------: | ------------------------------------ | ------------------------ |
 | Duration of the gate on a consumer        |          < 2 s | duration of the gate in `make check` | the pull request         |
 | Findings in the three FLEXT base packages |              0 | the gate                             | the pull request         |
-| Modules opened by a facade                |          < 100 | `sys.modules` in a fresh process     | the engine is integrated |
+| Modules opened by a facade                |          < 100 | `sys.modules` in a fresh process     | the engine is connected  |
 
 ## User journey
 
@@ -147,12 +147,12 @@ flowchart LR
 
 ## Assumptions and risks
 
-| Assumption or risk                                                                            | Validation or response                                                                                   |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| R-001 and R-005 are blocked: the engine lost its approval on 2026-12-23 and is not integrated | Start them when flext-core integrates an accepted form                                                   |
-| Test fixtures may give false positives                                                        | The gate reads `src/` only                                                                               |
-| Four flext-infra modules match the first rows today, listed in the shared record              | Correct each one, or decide its case, before AC-002                                                      |
-| The fresh-import gate measures only the package, with a limit of 400 modules                  | R-007 extends that gate; it does not add a second one                                                    |
+| Assumption or risk                                                                                                                                                                                 | Validation or response                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| The loading engine is in flext-core since [#922](https://github.com/flext-sh/flext-core/pull/922), but its `make check` and its independent review are still owed, and no generated facade uses it | R-001 and R-005 start when it passes the acceptance of ADR-018 |
+| Test fixtures may give false positives                                                                                                                                                             | The gate reads `src/` only                                     |
+| Four flext-infra modules match the first rows today, listed in the shared record                                                                                                                   | Correct each one, or decide its case, before AC-002            |
+| The fresh-import gate measures only the package, with a limit of 400 modules                                                                                                                       | R-007 extends that gate; it does not add a second one          |
 
 ## Open questions
 
