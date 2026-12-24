@@ -78,6 +78,9 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.helper_references import (
         FlextInfraUtilitiesSemanticHelperReferences,
     )
+    from flext_infra._utilities._semantic_cutover.literal_election import (
+        FlextInfraUtilitiesSemanticLiteralElection,
+    )
     from flext_infra._utilities._semantic_cutover.model_aliases import (
         FlextInfraUtilitiesSemanticModelAliases,
     )
@@ -154,6 +157,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticFamilyReferences": ".family_references",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences": ".family_type_references",
     "FlextInfraUtilitiesSemanticHelperReferences": ".helper_references",
+    "FlextInfraUtilitiesSemanticLiteralElection": ".literal_election",
     "FlextInfraUtilitiesSemanticModelAliases": ".model_aliases",
     "FlextInfraUtilitiesSemanticModelFieldContracts": ".model_field_contracts",
     "FlextInfraUtilitiesSemanticOpaquePorts": ".opaque_ports",
@@ -192,6 +196,7 @@ __all__ = (
     "FlextInfraUtilitiesSemanticFamilyReferences",
     "FlextInfraUtilitiesSemanticFamilyTypeReferences",
     "FlextInfraUtilitiesSemanticHelperReferences",
+    "FlextInfraUtilitiesSemanticLiteralElection",
     "FlextInfraUtilitiesSemanticModelAliases",
     "FlextInfraUtilitiesSemanticModelFieldContracts",
     "FlextInfraUtilitiesSemanticOpaquePorts",

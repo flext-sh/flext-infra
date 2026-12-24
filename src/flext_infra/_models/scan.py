@@ -48,6 +48,24 @@ class FlextInfraModelsScan:
             m.Field(description="Name of the detector that produced this result"),
         ]
 
+    class AmbiguousLiteral(FlextInfraModelsMixins.PositiveLineMixin, m.ContractModel):
+        """One literal kept because several constants declare its value."""
+
+        path: Annotated[Path, m.Field(description="Source module of the literal")]
+        literal: Annotated[str, m.Field(description="Literal exactly as written")]
+        candidates: Annotated[
+            tuple[str, ...],
+            m.Field(description="Constant references that declare the same value"),
+        ]
+
+    class AmbiguousLiteralReport(m.ContractModel):
+        """Literals the latest run that inspected them left for manual treatment."""
+
+        literals: Annotated[
+            tuple[FlextInfraModelsScan.AmbiguousLiteral, ...],
+            m.Field(description="Kept literals, ordered by module and line"),
+        ] = ()
+
     class ModModuleQuarantine(m.ContractModel):
         """One source module excluded from a mod run by its own planning failure."""
 
