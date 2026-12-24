@@ -65,8 +65,7 @@ class TestsFlextInfraPytestFullInventory:
                 },
             ),
         )
-        if distributed:
-            u.Tests.PytestRunner.declare_parallel_project(project)
+        u.Tests.PytestRunner.declare_worker_ceiling(project, 2 if distributed else 1)
         (project / "conftest.py").write_text(
             "import json\n"
             "import os\n"
