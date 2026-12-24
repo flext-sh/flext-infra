@@ -6,7 +6,7 @@
 - **Target phase:** MVP; R-001 and R-005 wait for the loading engine
 - **Shared record:**
   [PRD set, measured state and reuse matrix](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/runtime-configuration.md);
-  this PRD is the third of four
+  this PRD is the last of three
 - **Related PRD:**
   [hierarchical reuse](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/hierarchical-reuse.md)
   owns the placement rule and the loading order; this PRD owns the gates
@@ -39,9 +39,9 @@
 ## Problem
 
 The facades and the `__init__` files are generated, but nothing refuses a consumer that
-writes again what a library below already owns. AI Hub has its own names for the XDG
-variables, its own placeholder engine and its own home paths, and `make check` accepts
-them. The generator also still has to connect each facade to loading on use.
+writes again what a library below already owns. A consumer can keep its own names for
+the XDG variables, its own placeholder engine and its own home paths, and `make check`
+accepts them. The generator also still has to connect each facade to loading on use.
 
 ## Goals
 
@@ -59,7 +59,7 @@ them. The generator also still has to connect each facade to loading on use.
 
 | User                                                | Need                                   | Use case                                            |
 | --------------------------------------------------- | -------------------------------------- | --------------------------------------------------- |
-| Maintainer of a `flext-*` library, ai-hub or agents | To learn of a duplicate before a merge | Runs `make check` and reads the name to use instead |
+| Maintainer of a `flext-*` library or a consumer     | To learn of a duplicate before a merge | Runs `make check` and reads the name to use instead |
 | Author of a rule                                    | A new owned concept without new code   | Adds one row to the table in `config/`              |
 
 ## User stories
@@ -80,7 +80,7 @@ them. The generator also still has to connect each facade to loading on use.
 | R-006 | Must     | Rule `unused-parent` refuses a base whose package gives no name that the consumer reads                                                                                                                                           | MVP   |
 | R-007 | Must     | A gate in a fresh process holds the package, each letter and each entry point below 100 new modules (ADR-028 Decision 16, R6); an excess is repaired by codemod, never by raising the budget                                      | MVP   |
 | R-008 | Must     | Rules are data, in YAML or TOML under `config/`, not branches in code                                                                                                                                                             | MVP   |
-| R-009 | Must     | The gate takes less than 2 s on ai-hub and reuses the existing parse, one per module                                                                                                                                              | MVP   |
+| R-009 | Must     | The gate takes less than 2 s on the largest consumer and reuses the existing parse, one per module                                                                                                                                | MVP   |
 | R-010 | Must     | The only suppression is the authorized mechanism that already exists                                                                                                                                                              | MVP   |
 
 First rows of the table of R-002. Each pattern is refused outside flext-core:
@@ -103,22 +103,20 @@ FlextConstants
     ├ FlextApiConstants         (adds Api)
     │  └ FlextAuthConstants     (adds Auth)
     └ FlextInfraConstants       (adds Infra)
-AiHubConstants(FlextAuthConstants, FlextInfraConstants)   (adds AiHub)
+AcmeConstants(FlextAuthConstants, FlextInfraConstants)   (adds Acme)
 ```
 
 The gate starts as an error once flext-core ships the owners, with no list of tolerated
-offenders. The
-[ai-hub PRD](https://github.com/datacosmos-br/ai-hub/blob/dev/docs/prd/declare-only-runtime-config.md)
-(private repository) removes its own in the same campaign.
+offenders. The first consumer removes its own in the same campaign.
 
 ## Acceptance criteria
 
-| ID     | Requirement         | Pass condition                                                                                                                                                                                                                |
-| ------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-001 | R-002, R-003        | Before its migration, the gate reports in ai-hub every module that matches, among them `_settings.py`, `_constants/base.py`, `_constants/config_env.py`, `_constants/hook_client.py`, `_utilities/config.py` and `_config.py` |
-| AC-002 | R-002               | The gate reports zero in flext-core, flext-cli and flext-infra                                                                                                                                                                |
-| AC-003 | R-004               | A facade without an upstream base fails `make check`, and the message names the base                                                                                                                                          |
-| AC-004 | R-001, R-005, R-007 | With the engine connected, each generated facade opens in fewer than 100 modules                                                                                                                                              |
+| ID     | Requirement         | Pass condition                                                                                                                |
+| ------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| AC-001 | R-002, R-003        | Before its migration, the gate reports in the first consumer every module that matches; the list is in the consumer's own PRD |
+| AC-002 | R-002               | The gate reports zero in flext-core, flext-cli and flext-infra                                                                |
+| AC-003 | R-004               | A facade without an upstream base fails `make check`, and the message names the base                                          |
+| AC-004 | R-001, R-005, R-007 | With the engine connected, each generated facade opens in fewer than 100 modules                                              |
 
 R-006 has no criterion yet, and neither have R-008 to R-010.
 
@@ -126,7 +124,7 @@ R-006 has no criterion yet, and neither have R-008 to R-010.
 
 | Metric                                    | Numeric target | Measurement method                   | Review point             |
 | ----------------------------------------- | -------------: | ------------------------------------ | ------------------------ |
-| Duration of the gate on ai-hub            |          < 2 s | duration of the gate in `make check` | the pull request         |
+| Duration of the gate on a consumer        |          < 2 s | duration of the gate in `make check` | the pull request         |
 | Findings in the three FLEXT base packages |              0 | the gate                             | the pull request         |
 | Modules opened by a facade                |          < 100 | `sys.modules` in a fresh process     | the engine is integrated |
 

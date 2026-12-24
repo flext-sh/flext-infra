@@ -13,6 +13,6 @@
 | [Codegen and gates that enforce hierarchical reuse](hierarchy-enforcement.md) | flext-infra | Draft  |
 | [Rotas de publicação na raiz](rotas-de-publicacao.md)                         | flext-infra | Draft  |
 
-The hierarchical reuse gates PRD is the third of four about runtime configuration. Their
+The hierarchical reuse gates PRD is the last of three about runtime configuration. Their
 order, the measured state of the code and the reuse matrix are in the
 [shared record of the set](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/runtime-configuration.md).
