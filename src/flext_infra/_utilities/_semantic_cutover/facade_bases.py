@@ -17,6 +17,7 @@ import ast
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import lru_cache, partial
 from pathlib import Path
+from symtable import symtable
 from typing import TYPE_CHECKING, override
 
 import libcst as cst
@@ -1005,6 +1006,10 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             The checked concrete source and its actual behavior migration changes.
 
         """
+        if not cls._behavior_reference_resolves(request, tree, resolve):
+            return cls._behavior_consumer_outcome(
+                request, request.source, (), project=project
+            )
         module_name = cls._source_module_name(request.path)
         context = CodemodContext(full_module_name=module_name)
         updated = MetadataWrapper(cst.parse_module(request.source)).visit(
@@ -1032,6 +1037,90 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             ("rebound relocated behavior to declared utility owners",),
             project=project,
         )
+
+    @classmethod
+    def _behavior_reference_resolves(
+        cls,
+        request: p.Infra.SemanticBehaviorRewriteRequest,
+        tree: ast.Module,
+        resolve: Callable[[str], tuple[str, str, str] | None],
+    ) -> bool:
+        """Decide whether any imported reference moves, before the scope rewrite.
+
+        A name bound only by module-level imports has one identity at every read,
+        so the syntax tree answers for it. A name bound in any other way needs the
+        lexical scopes of the rewrite; ``symtable`` hides inlined comprehension
+        targets, so the stored names of the tree complete it. A refused reference
+        is visited too: the rewrite refuses the first one in source order.
+
+        Returns:
+            Whether the module has a reference the rewrite must visit.
+
+        """
+        imports: MutableMapping[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    root = alias.name.split(".")[0]
+                    imports.setdefault(alias.asname or root, set()).add(
+                        alias.name if alias.asname else root
+                    )
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                for alias in node.names:
+                    imports.setdefault(alias.asname or alias.name, set()).add(
+                        f"{node.module}.{alias.name}"
+                    )
+        top = symtable(request.source, str(request.path), "exec")
+        rebound = {
+            symbol.get_name() for symbol in top.get_symbols() if symbol.is_assigned()
+        }
+        scopes = list(top.get_children())
+        while scopes:
+            scope = scopes.pop()
+            scopes.extend(scope.get_children())
+            rebound.update(
+                symbol.get_name() for symbol in scope.get_symbols() if symbol.is_local()
+            )
+        rebound.update(
+            node.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)
+        )
+        try:
+            return any(
+                local in rebound
+                or any(
+                    resolve(".".join((identity, *members))) is not None
+                    for identity in imports[local]
+                )
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Attribute)
+                for local, members in (cls._reference_chain(node),)
+                if local in imports
+            )
+        except (ValueError, e.ValidationError):
+            return True
+
+    @staticmethod
+    def _reference_chain(node: ast.Attribute) -> tuple[str, tuple[str, ...]]:
+        """Read the root name of an attribute chain and its members in order.
+
+        Returns:
+            The root name, empty when the chain starts at no name, and the members.
+
+        """
+        members: list[str] = []
+        current: ast.expr = node
+        while not isinstance(current, ast.Name):
+            match current:
+                case ast.Attribute(value=value, attr=attr):
+                    members.append(attr)
+                    current = value
+                case ast.Call(func=value) | ast.Subscript(value=value):
+                    current = value
+                case _:
+                    return "", ()
+        return current.id, tuple(reversed(members))
 
     @staticmethod
     def _is_model_behavior_source(

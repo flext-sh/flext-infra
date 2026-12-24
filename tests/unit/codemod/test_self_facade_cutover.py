@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+from functools import partial
 from typing import TYPE_CHECKING
 
 import flext_infra
@@ -126,6 +127,55 @@ class TestsFlextInfraSelfFacadeCutover:
                 )
             )
             tm.that(evidence.stdout.strip(), eq="forwarded composition accepted")
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("body", "expected"),
+        [
+            ("ITEMS = [u.name for u in ()]\nclass Consumer(u):\n    pass\n", None),
+            ("ITEMS = [u.name for u in ()]\n", "no declared callable binding"),
+            ("def first():\n    return u.deep()\nVALUE = u.shallow()\n", r"u\.deep"),
+        ],
+        ids=["shadowed", "shadowed-only", "first-in-source"],
+    )
+    def test_a_reference_is_judged_in_its_scope_and_source_order(
+        tmp_path: Path, body: str, expected: str | None
+    ) -> None:
+        """A comprehension target is no import, and the first refusal is reported."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        family = package / "_utilities"
+        family.mkdir()
+        consumer = family / "consumer.py"
+        source = f"from {package.name} import u\n{body}"
+        sources = {
+            package / c.Infra.INIT_PY: (
+                "from .utilities import Utilities as u\n__all__ = ('u',)\n"
+            ),
+            package / c.Infra.UTILITIES_PY: (
+                "class Utilities:\n    pass\n__all__ = ('Utilities',)\n"
+            ),
+            family / c.Infra.INIT_PY: "",
+            consumer: source,
+        }
+        for path, content in sources.items():
+            path.write_text(content, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            plan = partial(
+                u.Infra.plan_semantic_cutover,
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources=sources,
+            )
+            if expected is None:
+                edits = tm.ok(plan())
+                tm.that([edit for edit in edits if edit.file_path == consumer], eq=[])
+            else:
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match=expected
+                ):
+                    plan()
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
