@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(mod): check fails when its plan was voided instead of reporting nothing pending
+  (flext-ydfk7) (#3467)
 - test(release): expect candidate CI to skip a non-release tag (flext-hu7fb) (#3466)
 - fix(import-law): enter another package only through its root (flext-qq72t) (#3463)
 - fix(codemod): compare forwarder contracts by the types they name (flext-wrdz5) (#3459)
