@@ -721,18 +721,59 @@ class FlextInfraUtilitiesRopeModulePatch:
         if named is not None and alias:
             clause = f"from {named[0]} import {named[1]} as {alias}"
             return (), (clause,), (), False
-        finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
-            module.pycore.project, local, binding, imports=False
-        )
         return cls._routed_reads(
             module,
-            tuple(
-                read.get_word_range()
-                for read in finder.find_occurrences(pymodule=module)
-            ),
+            cls._bound_reads(module, local, binding),
             (owner, named),
             (home, binding),
             route,
+        )
+
+    @staticmethod
+    def _bound_reads(
+        module: p.Infra.RopeSourceModule, local: str, binding: p.Infra.RopePyName
+    ) -> tuple[tuple[int, int], ...]:
+        """Locate the reads of one import binding by lexical scope alone.
+
+        An import binds its name lexically, so the syntax tree and the scope of
+        each read decide it. Only a quoted annotation naming the import needs the
+        native finder, which infers every call of the module.
+
+        Returns:
+            The source range of every read of the binding.
+
+        """
+        index = module.get_source_binding_index()
+        nodes = tuple(ast.walk(module.get_ast()))
+        if any(
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and local in node.value
+            for node in nodes
+        ) and index.quoted_annotation_references(local):
+            finder = FlextInfraUtilitiesRopeRuntimeRefactors.create_occurrence_finder(
+                module.pycore.project, local, binding, imports=False
+            )
+            return tuple(
+                read.get_word_range()
+                for read in finder.find_occurrences(pymodule=module)
+            )
+        source = module.source_code
+        starts = (0, *(found.end() for found in re.finditer(r"\n", source)))
+        return tuple(
+            (start, start + len(local))
+            for node in nodes
+            if isinstance(node, ast.Name) and node.id == local
+            for line in (starts[node.lineno - 1],)
+            for start in (
+                line
+                + len(
+                    source[line : line + node.col_offset]
+                    .encode(c.DEFAULT_ENCODING)[: node.col_offset]
+                    .decode(c.DEFAULT_ENCODING)
+                ),
+            )
+            if index.context_at(start).environment.lookup(local) is binding
         )
 
     @classmethod
@@ -772,6 +813,12 @@ class FlextInfraUtilitiesRopeModulePatch:
                 target, end = route(owner, member.group()), member.end()
             if target is None:
                 retained = True
+            elif not target[1]:
+                line = source.count("\n", 0, start) + 1
+                blocked.append((
+                    line,
+                    f"{target[0]} does not publish {owner}{source[name_end:end]}",
+                ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(

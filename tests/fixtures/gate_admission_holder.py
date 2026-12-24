@@ -48,13 +48,16 @@ class TestsFlextInfraGateAdmissionHolder:
     HANG_SECONDS = 600
 
     @staticmethod
-    def declare_load(root: Path, load_per_cpu: float) -> dict[str, str]:
+    def declare_load(
+        root: Path, load_per_cpu: float, *, poll_seconds: int | None = None
+    ) -> dict[str, str]:
         """Declare the host load through the real config overlay.
 
         Writes a load-average file under ``root`` and an operator overlay that
         names it as ``execution_budget.load_source`` through the config owner's
         environment seam, so capacity cases never depend on the real host load.
-        Calling it again only rewrites the load.
+        Calling it again only rewrites the load. ``poll_seconds`` also fixes the
+        waiters' poll interval, without backoff.
 
         Returns:
             The environment entry that selects the overlay.
@@ -65,8 +68,16 @@ class TestsFlextInfraGateAdmissionHolder:
             f"{load_per_cpu * u.Infra.host_cpus()} 0.00 0.00 1/1 1\n",
             encoding="utf-8",
         )
-        delta = json.dumps({"execution_budget": {"load_source": str(loadavg)}})
-        return {f"{FlextInfraConfig.model_config.get('env_prefix')}Infra": delta}
+        delta: dict[str, dict[str, str | int]] = {
+            "execution_budget": {"load_source": str(loadavg)}
+        }
+        if poll_seconds is not None:
+            delta["gate_admission"] = {
+                "poll_seconds": poll_seconds,
+                "poll_seconds_max": poll_seconds,
+            }
+        overlay = f"{FlextInfraConfig.model_config.get('env_prefix')}Infra"
+        return {overlay: json.dumps(delta)}
 
     @staticmethod
     def plant(
