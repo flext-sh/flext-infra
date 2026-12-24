@@ -2019,7 +2019,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     )
                 elif not composed:
                     # A comma or a comment may stand before the parenthesis.
-                    closing = re.compile(r"(?:[\s,\\]|#[^\n]*)*\)").match(source, end)
+                    closing = re.compile(r"(?:[\s,\\]|#[^\n]*+)*+\)").match(source, end)
                     if closing is None:
                         msg = f"protocol bases have no closing parenthesis: {owner}"
                         raise ValueError(msg)
