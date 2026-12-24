@@ -1164,11 +1164,7 @@ class FlextInfraUtilitiesImportLawNormalization(
             if providers.failure:
                 return r[str].from_failure(providers)
             if providers.value:
-                provider = next(iter(providers.value))
-                if not cls._import_law_bound_from_upstream(
-                    state, (bound, name), provider
-                ):
-                    upstream[bound] = provider
+                upstream[bound] = next(iter(providers.value))
         cls._import_law_own_family_annotations(state.tree, scope.file_path)
         with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(state.source_project.root.real_path),
@@ -1200,8 +1196,9 @@ class FlextInfraUtilitiesImportLawNormalization(
         contribute the upstream package that publishes the letter.
 
         Returns:
-            The upstream providers of the binding (at most one), or the typed
-            failure of an unroutable or ambiguous reference.
+            The upstream provider the binding still needs, empty when an
+            existing import serves it, or the typed failure of an unroutable
+            or ambiguous reference.
 
         """
         scope = state.scope
@@ -1215,6 +1212,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                 f"published_by={state.root_exports.get(name)}",
             )
         providers: set[str] = set()
+        members: dict[str, p.Infra.RopePyName] = {}
         for path in paths:
             qualified = f"{module}.{name}.{'.'.join(path)}"
             route = cls._import_law_own_family_route(
@@ -1226,10 +1224,10 @@ class FlextInfraUtilitiesImportLawNormalization(
             if route is None:
                 # Declared upstream: the route keeps the letter, bound to
                 # the upstream package that publishes it (ADR-028 D10).
+                member = member_resolver(qualified)
+                members[".".join((name, *path))] = member
                 providers.add(
-                    cls._import_law_upstream_letter_provider(
-                        state, member_resolver(qualified), name
-                    )
+                    cls._import_law_upstream_letter_provider(state, member, name)
                 )
                 continue
             if any(
@@ -1241,16 +1239,30 @@ class FlextInfraUtilitiesImportLawNormalization(
                     f"path={scope.file_path} owner={route[1]}",
                 )
             routes[bound, *path] = route
+        elect = partial(
+            cls._import_law_most_derived_provider,
+            state,
+            letter=name,
+            members=members,
+            member_resolver=member_resolver,
+        )
+        if len(providers) > 1 and (derived := elect(providers)) is not None:
+            providers = {derived}
         if len(providers) > 1:
-            derived = cls._import_law_most_derived_provider(state, providers, name)
-            if derived is not None:
-                return r[frozenset[str]].ok(value=frozenset({derived}))
             return r[frozenset[str]].fail(
                 "Own-family upstream routes need more than one provider: "
                 f"path={scope.file_path} binding={bound} "
                 f"providers={sorted(providers)}",
             )
-        return r[frozenset[str]].ok(value=frozenset(providers))
+        return r[frozenset[str]].ok(
+            value=frozenset(
+                provider
+                for provider in providers
+                if not cls._import_law_bound_from_upstream(
+                    state, (bound, name), provider, elect=elect
+                )
+            )
+        )
 
     @classmethod
     def _import_law_own_family_imports(
@@ -1363,17 +1375,22 @@ class FlextInfraUtilitiesImportLawNormalization(
         cls,
         state: p.Infra.ImportLawPass,
         providers: set[str],
+        *,
         letter: str,
+        members: Mapping[str, p.Infra.RopePyName],
+        member_resolver: p.Infra.RopeSourceMemberResolver,
     ) -> str | None:
         """Elect the provider whose letter already composes every other's.
 
         ``u.Cli.*`` is declared in flext-cli and ``u.Infra.*`` in flext-infra,
         yet flext-infra's ``u`` extends flext-cli's: one import of the most
-        derived letter serves every consumed path.
+        derived letter serves every consumed path. A letter that redefines a
+        consumed member would change what the module reads: it is not elected.
 
         Returns:
-            The provider whose letter MRO holds every other provider's letter,
-            or ``None`` when no single provider does.
+            The provider whose letter MRO holds every other provider's letter
+            and publishes each consumed member unchanged, or ``None`` when no
+            single provider does.
 
         """
         project = state.source_project
@@ -1394,7 +1411,12 @@ class FlextInfraUtilitiesImportLawNormalization(
             if not isinstance(published, p.Infra.RopeSourceClass):
                 continue
             mro = published.get_mro()
-            if all(other in mro for other in letters.values()):
+            if all(other in mro for other in letters.values()) and all(
+                FlextInfraUtilitiesRopeRuntime.same_name(
+                    member, member_resolver(f"{provider}.{path}")
+                )
+                for path, member in members.items()
+            ):
                 return provider
         return None
 
@@ -1437,15 +1459,20 @@ class FlextInfraUtilitiesImportLawNormalization(
 
     @classmethod
     def _import_law_bound_from_upstream(
-        cls, state: p.Infra.ImportLawPass, binding: tuple[str, str], provider: str
+        cls,
+        state: p.Infra.ImportLawPass,
+        binding: tuple[str, str],
+        provider: str,
+        *,
+        elect: Callable[[set[str]], str | None],
     ) -> bool:
         """Return whether an import already binds the name to what serves it.
 
         Three imports do: the provider itself; an ancestor package that
         lazy-exports the name, whose demotion would oscillate against the
         routing that hoists published names; and another upstream whose letter
-        composes the provider's by MRO, a used letter that stays (ADR-028
-        Decision 10).
+        ``elect`` proves to serve the same members, a used letter that stays
+        (ADR-028 Decision 10).
 
         Returns:
             Whether one existing absolute import serves ``bound``.
@@ -1466,10 +1493,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                         alias.name == letter and (alias.asname or alias.name) == bound
                         for alias in node.names
                     )
-                    and cls._import_law_most_derived_provider(
-                        state, {node.module, provider}, letter
-                    )
-                    == node.module
+                    and elect({node.module, provider}) == node.module
                 )
             )
             for node in cls._import_law_iter_imports(state.tree)

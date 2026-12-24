@@ -910,16 +910,45 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_own_letter_repair_keeps_the_composing_upstream_letter(
-        cls, tmp_path: Path
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("redefines", "reads_own", "sibling"),
+        [
+            (False, True, ""),
+            (False, False, ""),
+            (False, False, "    from pathlib import Path\n"),
+            (True, True, ""),
+        ],
+    )
+    def test_own_letter_repair_keeps_only_a_letter_with_the_same_member(
+        cls, tmp_path: Path, *, redefines: bool, reads_own: bool, sibling: str
     ) -> None:
-        """A used upstream letter that composes the member's owner stays bound.
+        """A used upstream letter stays when it serves the same member.
 
-        ``p.Result`` is declared by flext-core, and the ``p`` of flext-cli
-        composes it: repairing the own letter adds no second provider.
+        The own ``p`` composes ``base_pkg``; the imported ``p`` of ``mid_pkg``
+        extends it: no second provider is added, unless ``mid_pkg`` declares
+        another ``Result``, which is refused.
         """
         project, package = cls._project(tmp_path)
         family = u.Infra.facade_families()["p"]
+        base = "class BaseProtocols:\n    class Result(Protocol):\n        base: str\n"
+        mid = (
+            "from base_pkg.protocols import BaseProtocols\n\n\n"
+            "class MidProtocols(BaseProtocols):\n"
+        )
+        mid += (
+            "    class Result(Protocol):\n        mid: str\n"
+            if redefines
+            else "    pass\n"
+        )
+        for facade, body in (("Base", base), ("Mid", mid)):
+            provider = package.parent / f"{facade.lower()}_pkg"
+            name = f"{facade}Protocols"
+            cls._lazy_init(provider, {name: ".protocols", "p": ".protocols"})
+            (provider / "protocols.py").write_text(
+                f"from typing import Protocol\n\n{body}\n\np = {name}\n"
+                f"__all__: list[str] = ['{name}', 'p']\n",
+                encoding="utf-8",
+            )
         directory = package / family.directory
         cls._lazy_init(
             directory,
@@ -934,33 +963,45 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
             encoding="utf-8",
         )
         (package / f"{family.module}.py").write_text(
-            "from flext_cli import FlextCliProtocols\n\n"
+            "from base_pkg.protocols import BaseProtocols\n\n"
             f"from demo_pkg.{family.directory} import DemoProtocolsResults\n\n\n"
-            "class DemoProtocols(FlextCliProtocols, DemoProtocolsResults):\n"
+            "class DemoProtocols(BaseProtocols, DemoProtocolsResults):\n"
             "    pass\n\n\n"
             "p = DemoProtocols\n"
             "__all__: list[str] = ['DemoProtocols', 'p']\n",
             encoding="utf-8",
         )
         cls._lazy_init(package, {"p": f".{family.module}"})
+        returned = "Record" if reads_own else "Result"
         source = (
             "from __future__ import annotations\n\n"
             "from typing import TYPE_CHECKING, Protocol\n\n"
-            "from flext_cli import p\n\n"
-            "if TYPE_CHECKING:\n"
+            "from mid_pkg import p\n\n"
+            f"if TYPE_CHECKING:\n{sibling}"
             "    from demo_pkg import p\n\n\n"
             "class DemoProtocolsClient:\n"
-            "    class Pipeline(p.Service[str], Protocol):\n"
-            "        def run(self) -> p.Result[p.Record]: ...\n\n\n"
+            "    class Pipeline(p.Result, Protocol):\n"
+            f"        def run(self) -> p.{returned}: ...\n"
+            f"{'        def at(self) -> Path: ...' if sibling else ''}\n\n\n"
             "__all__: list[str] = ['DemoProtocolsClient']\n"
         )
+        module = directory / "client.py"
+        if redefines:
+            with flext_infra.FlextInfraTestRunner.nodes.raises(
+                ValueError, match="ambiguous facade binding"
+            ):
+                u.Infra.normalize_import_source(
+                    project_root=project, file_path=module, source=source
+                )
+            return
 
-        repaired = cls._normalize(project, directory / "client.py", source)
+        repaired = cls._normalize(project, module, source)
 
-        tm.that(repaired, has="from flext_cli import p")
-        tm.that(repaired, has="p.Result[DemoProtocolsResults.Record]")
-        tm.that(repaired, lacks="from demo_pkg import p")
-        tm.that(repaired, lacks="from flext_core import p")
+        tm.that(repaired, has=["from mid_pkg import p", "class Pipeline(p.Result"])
+        tm.that(repaired, lacks=["demo_pkg import p", "base_pkg"])
+        tm.that("DemoProtocolsResults.Record" in repaired, eq=reads_own)
+        tm.that("TYPE_CHECKING" in repaired, eq=reads_own or bool(sibling))
+        tm.that(repaired, lacks="pass")
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
