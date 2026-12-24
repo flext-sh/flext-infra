@@ -118,6 +118,97 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("statement", "read"),
+        [
+            ("from demo_pkg import tools", "tools.Runner"),
+            ("from demo_pkg import tools as tool_box", "tool_box.Runner"),
+            ("from demo_pkg.tools.runner import Runner", "Runner"),
+        ],
+    )
+    def test_test_tier_enters_the_public_package_its_root_does_not_serve(
+        cls, tmp_path: Path, statement: str, read: str
+    ) -> None:
+        """Without a root facade, the package that publishes the name serves it."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "DemoApi"), ("tools/runner.py", "Runner")):
+            (package / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        cls._lazy_init(project / "tests", {})
+
+        normalized = cls._normalize(
+            project,
+            project / "tests" / "test_demo.py",
+            f"from __future__ import annotations\n\n{statement}\n\n\n"
+            f"def test_demo() -> None:\n    {read}()\n",
+        )
+
+        tm.that(normalized, has="from demo_pkg.tools import Runner\n")
+        tm.that(normalized, has="    Runner()\n")
+        tm.that(normalized, lacks="import tools")
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("module", "name", "routed"),
+        [
+            ("demo_pkg.tools._impl.worker", "Worker", True),
+            ("demo_pkg.tools.legacy", "Worker", False),
+            ("demo_pkg.legacy", "DemoApi", False),
+            ("demo_pkg.tools._impl", "Hidden", False),
+        ],
+        ids=["private-part", "namesake", "root-namesake", "private-only"],
+    )
+    def test_test_tier_route_serves_the_same_object_only(
+        cls, tmp_path: Path, module: str, name: str, *, routed: bool
+    ) -> None:
+        """A public package publishes the very object, or the import is refused."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoApi": ".api"})
+        cls._lazy_init(package / "tools", {"Worker": "._impl.worker"})
+        cls._lazy_init(package / "tools" / "_impl", {"Hidden": ".hidden"})
+        for path, declared in (
+            ("api.py", "DemoApi"),
+            ("legacy.py", "DemoApi"),
+            ("tools/legacy.py", "Worker"),
+            ("tools/_impl/worker.py", "Worker"),
+            ("tools/_impl/hidden.py", "Hidden"),
+        ):
+            (package / path).write_text(
+                f"class {declared}:\n    pass\n\n\n"
+                f"__all__: list[str] = ['{declared}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        cls._lazy_init(project / "tests", {})
+        consumer = project / "tests" / "test_demo.py"
+        source = (
+            f"from __future__ import annotations\n\nfrom {module} import {name}\n\n\n"
+            f"def test_demo() -> None:\n    {name}()\n"
+        )
+
+        planned = u.Infra.normalize_import_source(
+            project_root=project, file_path=consumer, source=source
+        )
+        if not routed:
+            tm.fail(planned, has="have no lazy package route")
+            return
+        normalized = tm.ok(planned)
+        tm.that(normalized, has=f"from demo_pkg.tools import {name}\n")
+        tm.that(
+            tm.ok(
+                u.Infra.normalize_import_source(
+                    project_root=project, file_path=consumer, source=normalized
+                )
+            ),
+            eq=normalized,
+        )
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("annotation", "routed"),
         [("str", "str"), ('"list[tool_box.Runner]"', '"list[Runner]"')],
     )

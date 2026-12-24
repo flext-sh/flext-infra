@@ -1182,6 +1182,22 @@ per-module rewrite that refuses several modules reports them all in one failure,
 `c.Infra.MOD_FAILURE_CAUSES_KEY` maps each module to its cause; the batch apply
 quarantines them together. A step that depends on a refused one runs only in the
 next iteration.
+
+A literal that equals several constants refuses nothing. `mod` replaces it only when
+the code around it proves exactly one constant:
+
+- For a returned literal, another `return` of the same function returns the constant.
+- For a returned literal or a frozenset predicate, the function has the constant's
+  name.
+- For a `Literal` annotation, the field has the name of the enum member or its enum.
+
+A literal without proof, or with proofs of different constants, keeps its source. The
+batch and the semantic owners warn about each one with its file, line and candidate
+constants, and replace the list in `c.Infra.AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH`
+for manual treatment. A quarantined module leaves the list; the run fails and names
+it. A run that did not finish inspecting the literals keeps the previous list. An
+inspection numbers the lines of the source it planned.
+
 `--check` and `--dry-run` do not quarantine: a module failure, or a planned source
 that changed meanwhile, fails the inspection and names the files. An interrupted
 inspection never reports "no pending" effects.
