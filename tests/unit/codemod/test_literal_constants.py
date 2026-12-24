@@ -27,6 +27,8 @@ class TestsFlextInfraConstantsLiteral:
             ("'''wire-value'''", '"wire-value"'),
             ("r'wire-value'", 'r"wire-value"'),
             ("u'wire-value'", 'u"wire-value"'),
+            ("'wire-value'", '("wire-value")'),
+            ("'wire-value'", '"wire-" "value"'),
         ],
     )
     def test_literal_return_reuses_owner_and_reaches_fixed_point(
@@ -57,6 +59,7 @@ class TestsFlextInfraConstantsLiteral:
                 "def value() -> str:\n"
                 '    """wire-value"""\n'
                 f"    return {return_source}  # Preserve the wire contract.\n"
+                f"def accented(text: str = 'é') -> str: return {return_source}\n"
                 "def computed(suffix: str = 'value') -> str:\n"
                 "    return 'wire-' + suffix\n"
                 "def computed_owner() -> str:\n"
@@ -77,7 +80,7 @@ class TestsFlextInfraConstantsLiteral:
                     (
                         f"from {package.name} import c; "
                         f"from {package.name}.consumer import "
-                        "value, computed, computed_owner, metadata; "
+                        "value, accented, computed, computed_owner, metadata; "
                         "assert value() == c.TOKEN; "
                         "assert computed() == c.TOKEN; "
                         "assert computed_owner() == c.COMPUTED; "
@@ -85,7 +88,7 @@ class TestsFlextInfraConstantsLiteral:
                         "assert value.__doc__ == c.TOKEN; "
                         "c.TOKEN = 'updated-wire'; "
                         "c.COMPUTED = 'updated-computed'; "
-                        "assert value() == c.TOKEN; "
+                        "assert value() == accented() == c.TOKEN; "
                         "assert computed() == 'wire-value'; "
                         "assert computed_owner() == 'WIRE-VALUE'; "
                         "assert metadata() == 'wire-value'"
