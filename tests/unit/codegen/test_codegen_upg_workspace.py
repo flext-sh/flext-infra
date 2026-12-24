@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import flext_infra
 from tests import c, m, p, r, tm, u
@@ -16,9 +17,25 @@ pytestmark = [
     flext_infra.FlextInfraTestRunner.nodes.mark.remote,
 ]
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 
 class TestsFlextInfraCodegenUpgWorkspace:
     """Upgrade a real workspace with an indexed, uninitialized member."""
+
+    @staticmethod
+    def _routed_origins(origins: Mapping[str, Path]) -> Mapping[str, str]:
+        """Serve each declared HTTPS member identity from its local origin.
+
+        Returns:
+            The Make environment that materializes members without a network.
+
+        """
+        return {
+            **u.Tests.route_declared_origins({"GIT_CONFIG_COUNT": "0"}, origins),
+            "GIT_ALLOW_PROTOCOL": "file:https:ssh",
+        }
 
     @staticmethod
     def _declared_member_checkout(
@@ -54,11 +71,13 @@ class TestsFlextInfraCodegenUpgWorkspace:
             (
                 "-c",
                 "protocol.file.allow=always",
+                "-c",
+                f"url.{source.as_uri()}.insteadOf={member.url}",
                 "submodule",
                 "add",
                 "-b",
                 branch,
-                str(source),
+                member.url,
                 member.path.as_posix(),
             ),
         )
@@ -81,6 +100,30 @@ class TestsFlextInfraCodegenUpgWorkspace:
             ).map(lambda output: output.stdout.strip()),
         ).strip()
         return gitlink, root / member.path, member
+
+    @staticmethod
+    def _author_infra_source(root: Path) -> None:
+        """Author the infrastructure source an existing project must declare.
+
+        Generated development requirements never speak for the checkout: source
+        detection reads authored declarations only.
+
+        Args:
+            root: Workspace root whose project file declares the source.
+
+        """
+        path = root / c.PYPROJECT_FILENAME
+        live = path.read_text(encoding=c.DEFAULT_ENCODING)
+        document = tm.not_none(u.Cli.toml_parse_text(live))
+        u.Cli.toml_sync_value(
+            u.Cli.toml_ensure_table(document, "project"),
+            "dependencies",
+            [
+                *u.Tests.toml_strings_at(live, "project", "dependencies"),
+                u.Tests.flext_source(),
+            ],
+        )
+        path.write_text(u.Cli.toml_dumps(document), encoding=c.DEFAULT_ENCODING)
 
     @staticmethod
     def _added_member_checkout(root: Path, tmp_path: Path) -> Path:
@@ -112,11 +155,13 @@ class TestsFlextInfraCodegenUpgWorkspace:
             (
                 "-c",
                 "protocol.file.allow=always",
+                "-c",
+                f"url.{added_source.as_uri()}.insteadOf={added.url}",
                 "submodule",
                 "add",
                 "-b",
                 added_branch,
-                str(added_source),
+                added.url,
                 added.path.as_posix(),
             ),
         )
@@ -144,6 +189,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
             c.Infra.MakeProfile.WORKSPACE,
             bootstrap=True,
         )
+        self._author_infra_source(root)
         gitlink, checkout, member = self._declared_member_checkout(root, tmp_path)
         repository = u.Tests.repository_ref(
             root.name,
@@ -183,7 +229,7 @@ class TestsFlextInfraCodegenUpgWorkspace:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "upg"],
                 cwd=root,
-                env={"GIT_ALLOW_PROTOCOL": "file:https:ssh"},
+                env=self._routed_origins({member.url: tmp_path / "member-origin"}),
             ),
         )
 
@@ -226,7 +272,12 @@ class TestsFlextInfraCodegenUpgWorkspace:
             u.Tests.run_isolated_make(
                 ["--no-print-directory", "upg"],
                 cwd=root,
-                env={"GIT_ALLOW_PROTOCOL": "file:https:ssh"},
+                env=self._routed_origins({
+                    member.url: tmp_path / "member-origin",
+                    u.Tests.repository_ref("added-member").url: (
+                        tmp_path / "added-origin"
+                    ),
+                }),
             ),
         )
         tm.that(

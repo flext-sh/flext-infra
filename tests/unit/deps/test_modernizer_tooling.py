@@ -363,6 +363,7 @@ class TestsFlextInfraDepsModernizerTooling:
     ) -> None:
         """New native options require only YAML and retain complete ordered values."""
         root = u.Tests.git_repository(tmp_path, "project")
+        u.Tests.copy_tracked_mise_seeds(root)
         workspace = u.Tests.standalone_workspace(root)
         project = u.Tests.project_spec(workspace.repository.name)
         native_root = "fixture_native_tool"
@@ -423,6 +424,7 @@ class TestsFlextInfraDepsModernizerTooling:
                 m.RootModel[t.JsonDict].model_validate({
                     **project.model_dump(mode="json", exclude_computed_fields=True),
                     "dist": workspace.repository.distribution,
+                    "package": workspace.repository.package,
                     "version": metadata["version"],
                     "scaffold": codegen.scaffold.model_dump(mode="json"),
                     "project_dependencies": metadata["dependencies"],
@@ -457,6 +459,7 @@ class TestsFlextInfraDepsModernizerTooling:
                     "packaged_data_excludes": [],
                     "project_declaration_resource": None,
                     "hatch_build_hook_path": "",
+                    "uv_cache_key_files": [],
                     "namespace_scan_dirs": [],
                     "cli_module": False,
                     "repository": "",

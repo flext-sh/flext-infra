@@ -296,9 +296,14 @@ class TestsFlextInfraCodegenHookConformance:
             ),
             "entry",
         )
+        admission = make.admission.hook_admission
         tm.that(
             entry,
-            has=f"unset $(git rev-parse --local-env-vars); {check.make_command}'",
+            has=(
+                "unset $(git rev-parse --local-env-vars); "
+                f'FLEXT_INVOKING_CHECKOUT="$invoking" {check.make_command} '
+                f"{admission.variable}={admission.value}'"
+            ),
         )
         # The verb reads prek's PREK_HOOK_STAGE; the hook passes no CI token.
         tm.that(entry, lacks=f"{make.ci.variable}=")
@@ -339,7 +344,7 @@ class TestsFlextInfraCodegenHookConformance:
         hooks = u.Cli.json_as_sequence(
             u.Cli.json_as_mapping(repositories[0])["hooks"],
         )
-        tm.that(hooks, eq=())
+        tm.that(hooks, eq=[])
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

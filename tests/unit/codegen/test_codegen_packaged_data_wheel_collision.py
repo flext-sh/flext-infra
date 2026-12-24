@@ -748,6 +748,27 @@ class TestsFlextInfraCodegenPackagedDataWheel:
         root.mkdir()
         _ = u.Tests.initialize_git_repo(root, origin_url=project.homepage)
         self._prepare_runtime(root)
+        # A scaffold's own manifest is authored before its first generation and
+        # is the only declaration of the FLEXT line until a project file exists.
+        manifest = root / c.CONFIG_DIR_NAME / c.Infra.CODEGEN_CONFIG_FILENAME
+        manifest.parent.mkdir()
+        tm.ok(
+            u.Cli.yaml_dump(
+                manifest,
+                {
+                    "Infra": {
+                        "codegen": {
+                            "repository": {
+                                "project": {
+                                    **project.model_dump(mode="json"),
+                                    "flext_source": u.Tests.flext_source(),
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        )
         tm.fail((root / c.PYPROJECT_FILENAME).exists())
         tm.fail((root / declared_file).exists())
         # The scaffold renders its own Mise declaration; like the fixture

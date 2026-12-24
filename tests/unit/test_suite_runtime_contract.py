@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from importlib.metadata import version
 from os import stat_result
 from pathlib import Path
 
@@ -87,12 +88,17 @@ class TestsFlextInfraSuiteRuntimeContract:
 
     @staticmethod
     def _provisioned_dependency(
-        parent: Path, session_runtime: p.Tests.SessionRuntime
+        parent: Path,
+        session_runtime: p.Tests.SessionRuntime,
+        requirements: tuple[str, ...] = (),
     ) -> Path:
         """Install real dependencies and locate the environment's Pydantic source.
 
+        The suite installs one closure per distinct selection and binds it into
+        each environment, so another requirement forces another installation.
+
         Returns:
-            The installed Pydantic initializer in the newly provisioned environment.
+            The Pydantic initializer the provisioned environment imports.
 
         """
         root, _ = u.Tests.create_lazy_init_workspace(parent)
@@ -103,6 +109,7 @@ class TestsFlextInfraSuiteRuntimeContract:
                     root, session_runtime=session_runtime
                 ),
                 session_runtime=session_runtime,
+                requirements=requirements,
             )
         )
         observed = tm.ok(
@@ -114,7 +121,7 @@ class TestsFlextInfraSuiteRuntimeContract:
         )
         installed = u.installed_distributions(
             name="pydantic",
-            path=tuple(str(path) for path in observed.metadata_paths),
+            path=tuple(str(path) for path in observed.import_paths),
         )
         tm.that(len(installed), eq=1)
         distribution = installed[0]
@@ -124,7 +131,7 @@ class TestsFlextInfraSuiteRuntimeContract:
             if file.as_posix() == "pydantic/__init__.py"
         )
         path = Path(str(distribution.locate_file(source)))
-        tm.that(path.is_relative_to(observed.prefix), eq=True)
+        tm.that(path.is_relative_to(session_runtime.directory), eq=True)
         return path
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
@@ -143,7 +150,9 @@ class TestsFlextInfraSuiteRuntimeContract:
         )
         before = first.stat()
         second = TestsFlextInfraSuiteRuntimeContract._provisioned_dependency(
-            tmp_path / "second", session_runtime
+            tmp_path / "second",
+            session_runtime,
+            (f"pydantic=={version('pydantic')}",),
         )
         return first, before, second
 
@@ -151,29 +160,34 @@ class TestsFlextInfraSuiteRuntimeContract:
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_fixture_installation_preserves_existing_dependency_identity(
         native_dependency_installations: tuple[Path, stat_result, Path],
+        tmp_path: Path,
     ) -> None:
-        """A second installation cannot change the first environment's inode state."""
+        """A second installation never replaces or rewrites the first one's file.
+
+        The ``clone`` link mode isolates inodes only where the filesystem has
+        reflinks; elsewhere uv hardlinks both files to its cache, which changes
+        the link count and ctime alone (docs/guides/execution-context.md).
+        """
         first, before, second = native_dependency_installations
         after = first.stat()
         other = second.stat()
 
+        tm.that(first, ne=second)
         tm.that(
-            (
-                after.st_dev,
-                after.st_ino,
-                after.st_nlink,
-                after.st_ctime_ns,
-                after.st_mtime_ns,
-                after.st_size,
-            ),
-            eq=(
-                before.st_dev,
-                before.st_ino,
-                before.st_nlink,
-                before.st_ctime_ns,
-                before.st_mtime_ns,
-                before.st_size,
-            ),
+            (after.st_dev, after.st_ino, after.st_mtime_ns, after.st_size),
+            eq=(before.st_dev, before.st_ino, before.st_mtime_ns, before.st_size),
+        )
+        reflinked = u.Cli.run(
+            ("cp", "--reflink=always", str(first), str(tmp_path / "reflink-probe")),
+            m.Cli.RunRequest(cwd=tmp_path),
+        )
+        if reflinked.failure:
+            flext_infra.FlextInfraTestRunner.nodes.skip(
+                "NOT EXECUTED: the temporary filesystem has no reflinks"
+            )
+        tm.that(
+            (after.st_nlink, after.st_ctime_ns),
+            eq=(before.st_nlink, before.st_ctime_ns),
         )
         tm.that((after.st_dev, after.st_ino), ne=(other.st_dev, other.st_ino))
         tm.that(after.st_nlink, eq=1)

@@ -12,7 +12,10 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import config, infra
-from flext_infra.workspace import FlextInfraBindingService
+from flext_infra.workspace import (
+    FlextInfraBindingService,
+    FlextInfraWorkspaceEnvironmentProvenance,
+)
 from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -213,7 +216,7 @@ class TestsMakeBootstrapPublication:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_workspace_bootstrap_rejects_duplicate_installed_metadata(
+    def test_editable_inventory_rejects_duplicate_installed_metadata(
         self,
         tmp_path: Path,
     ) -> None:
@@ -242,13 +245,12 @@ class TestsMakeBootstrapPublication:
         )
         u.Tests.reflink_copy_tree(directory, duplicate)
 
-        result = self._run(root)
+        verdict = FlextInfraWorkspaceEnvironmentProvenance.editable_members(root)
 
-        tm.ok(result.outcome.raw_return_code != 0)
-        tm.that(result.stderr + result.stdout, has="expected=1 actual=2")
+        tm.fail(verdict, has="expected=1 actual=2")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_workspace_bootstrap_rejects_a_foreign_metadata_prefix(
+    def test_editable_inventory_rejects_a_foreign_metadata_prefix(
         self,
         tmp_path: Path,
     ) -> None:
@@ -266,10 +268,9 @@ class TestsMakeBootstrapPublication:
         directory.rename(foreign)
         directory.symlink_to(foreign, target_is_directory=True)
 
-        result = self._run(root)
+        verdict = FlextInfraWorkspaceEnvironmentProvenance.editable_members(root)
 
-        tm.ok(result.outcome.raw_return_code != 0)
-        tm.that(result.stderr + result.stdout, has="outside the elected environment")
+        tm.fail(verdict, has="outside the elected environment")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_member_failure_cannot_publish_completed_workspace_coverage(
@@ -295,7 +296,7 @@ class TestsMakeBootstrapPublication:
         )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_workspace_bootstrap_rejects_an_editable_from_another_checkout(
+    def test_editable_inventory_rejects_an_editable_from_another_checkout(
         self,
         tmp_path: Path,
     ) -> None:
@@ -328,10 +329,9 @@ class TestsMakeBootstrapPublication:
             ).map(lambda _: True),
         )
 
-        result = self._run(root)
+        verdict = FlextInfraWorkspaceEnvironmentProvenance.editable_members(root)
 
-        tm.ok(result.outcome.raw_return_code != 0)
-        tm.that(result.stderr + result.stdout, has="direct_url mismatch")
+        tm.fail(verdict, has="direct_url mismatch")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("hosted", [False, True])
