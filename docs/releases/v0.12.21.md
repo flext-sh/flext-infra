@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- test(release): expect candidate CI to skip a non-release tag (flext-hu7fb) (#3466)
 - fix(import-law): enter another package only through its root (flext-qq72t) (#3463)
 - fix(codemod): compare forwarder contracts by the types they name (flext-wrdz5) (#3459)
 - fix(git): list both sides of a rename an open merge brings (flext-x3vak) (#3460)
