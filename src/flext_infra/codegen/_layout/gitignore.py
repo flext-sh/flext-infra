@@ -79,7 +79,7 @@ class FlextInfraCodegenLayoutGitignore:
             desired_content=desired.encode(c.DEFAULT_ENCODING),
             desired_mode=inputs.spec.modes.file_default,
             owner="codegen",
-            policy="full" if managed.value is not None else "merge",
+            policy="merge",
         )
         written = u.Infra.publish_codegen_plans(project_dir, (planned,))
         if written.failure:
@@ -113,7 +113,7 @@ class FlextInfraCodegenLayoutGitignore:
             text += "\n"
         text += f"# {c.Infra.GITIGNORE_LAYOUT_SECTION_NAME}\n"
         text += "\n".join(missing) + "\n"
-        return text
+        return u.Infra.stamp_generated(text, "merge", suffix="")
 
     @staticmethod
     def _managed_profile(

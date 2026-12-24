@@ -28,7 +28,7 @@ from flext_infra.codemod.loop import (
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraCodemodLoopPhaseImportNormalization,
 )
-from flext_infra.codemod.loop.phase_production_usage import (
+from flext_infra.codemod.loop.production_usage import (
     FlextInfraCodemodLoopPhaseProductionUsage,
 )
 from flext_infra.gates import FlextInfraGatesPyrefly

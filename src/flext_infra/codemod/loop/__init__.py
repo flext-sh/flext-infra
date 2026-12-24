@@ -12,37 +12,37 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
-    from flext_infra.codemod.loop.phase_accessor_rename import (
+    from flext_infra.codemod.loop.accessor_rename import (
         FlextInfraCodemodLoopPhaseAccessorRename,
     )
-    from flext_infra.codemod.loop.phase_census_inline import (
+    from flext_infra.codemod.loop.census_inline import (
         FlextInfraCodemodLoopPhaseCensusInline,
     )
-    from flext_infra.codemod.loop.phase_cli_runtime_migration import (
+    from flext_infra.codemod.loop.cli_runtime_migration import (
         FlextInfraCodemodLoopPhaseCliRuntimeMigration,
     )
-    from flext_infra.codemod.loop.phase_domain_modules import (
+    from flext_infra.codemod.loop.domain_modules import (
         FlextInfraCodemodLoopPhaseDomainModules,
     )
-    from flext_infra.codemod.loop.phase_duplicate_apply import (
+    from flext_infra.codemod.loop.duplicate_apply import (
         FlextInfraCodemodLoopPhaseDuplicateApply,
     )
-    from flext_infra.codemod.loop.phase_facade_components import (
+    from flext_infra.codemod.loop.facade_components import (
         FlextInfraCodemodLoopPhaseFacadeComponents,
     )
-    from flext_infra.codemod.loop.phase_import_normalization import (
+    from flext_infra.codemod.loop.import_normalization import (
         FlextInfraCodemodLoopPhaseImportNormalization,
     )
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
-    "FlextInfraCodemodLoopPhaseAccessorRename": ".phase_accessor_rename",
-    "FlextInfraCodemodLoopPhaseCensusInline": ".phase_census_inline",
-    "FlextInfraCodemodLoopPhaseCliRuntimeMigration": ".phase_cli_runtime_migration",
-    "FlextInfraCodemodLoopPhaseDomainModules": ".phase_domain_modules",
-    "FlextInfraCodemodLoopPhaseDuplicateApply": ".phase_duplicate_apply",
-    "FlextInfraCodemodLoopPhaseFacadeComponents": ".phase_facade_components",
-    "FlextInfraCodemodLoopPhaseImportNormalization": ".phase_import_normalization",
+    "FlextInfraCodemodLoopPhaseAccessorRename": ".accessor_rename",
+    "FlextInfraCodemodLoopPhaseCensusInline": ".census_inline",
+    "FlextInfraCodemodLoopPhaseCliRuntimeMigration": ".cli_runtime_migration",
+    "FlextInfraCodemodLoopPhaseDomainModules": ".domain_modules",
+    "FlextInfraCodemodLoopPhaseDuplicateApply": ".duplicate_apply",
+    "FlextInfraCodemodLoopPhaseFacadeComponents": ".facade_components",
+    "FlextInfraCodemodLoopPhaseImportNormalization": ".import_normalization",
 }
 __all__ = (
     "FlextInfraCodemodLoopPhaseAccessorRename",

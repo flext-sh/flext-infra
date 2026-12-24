@@ -384,7 +384,18 @@ class TestsFlextInfraDomainModules:
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_a_module_that_a_move_would_change_is_refused(cls, tmp_path: Path) -> None:
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "statement",
+        [
+            "from flext_sample import _utilities",
+            "from . import _utilities",
+            "import flext_sample._utilities as _utilities",
+        ],
+        ids=["absolute", "relative", "aliased"],
+    )
+    def test_a_module_that_a_move_would_change_is_refused(
+        cls, tmp_path: Path, statement: str
+    ) -> None:
         """Its own location and a family read as an object keep a domain in place."""
         root, package = cls._project(tmp_path)
         writer = package / "_utilities" / "docx_writer.py"
@@ -395,10 +406,19 @@ class TestsFlextInfraDomainModules:
         )
         tm.that(cls._refused(root), has="docx_writer.py:6 reads __file__")
         writer.write_text(text, encoding=c.DEFAULT_ENCODING)
+        held = writer.with_name("_docx_writer")
+        held.mkdir()
+        (held / c.Infra.INIT_PY).write_text(
+            '"""Writer parts."""\n', encoding=c.DEFAULT_ENCODING
+        )
+        place = held / "place.py"
+        place.write_text("PLACE = __file__\n", encoding=c.DEFAULT_ENCODING)
+        tm.that(cls._refused(root), has="place.py:1 reads __file__")
+        place.write_text('PLACE = "here"\n', encoding=c.DEFAULT_ENCODING)
         reader = package / "report.py"
         reader.write_text(
             '"""Report."""\n\n'
-            "from flext_sample import _utilities\n\n\n"
+            f"{statement}\n\n\n"
             "class FlextSampleReport:\n"
             '    """Report."""\n\n'
             "    @staticmethod\n"
@@ -414,8 +434,16 @@ class TestsFlextInfraDomainModules:
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_a_moved_module_keeps_its_name_in_every_text(cls, tmp_path: Path) -> None:
-        """A setting and a docstring name the module at its new place."""
+        """A setting, a guide and a docstring name the module at its new place."""
         root, package = cls._project(tmp_path)
+        guide = root / "docs" / "readers.md"
+        guide.parent.mkdir(exist_ok=True)
+        guide.write_text(
+            "See `src/flext_sample/_utilities/docx_reader.py`.\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        archive = root / "docs" / "readers.bin"
+        archive.write_bytes(b"\0src/flext_sample/_utilities/docx_reader.py")
         setting = root / "config" / "readers.yaml"
         setting.parent.mkdir(exist_ok=True)
         setting.write_text(
@@ -438,6 +466,14 @@ class TestsFlextInfraDomainModules:
             eq="module: flext_sample._utilities._docx.reader\n"
             "source: src/flext_sample/_utilities/_docx/_reader/tables.py\n"
             "other: vendor/src/flext_sample/_utilities/docx_reader.py\n",
+        )
+        tm.that(
+            guide.read_text(encoding=c.DEFAULT_ENCODING),
+            eq="See `src/flext_sample/_utilities/_docx/reader.py`.\n",
+        )
+        tm.that(
+            archive.read_bytes(),
+            eq=b"\0src/flext_sample/_utilities/docx_reader.py",
         )
         tm.that(
             facade.read_text(encoding=c.DEFAULT_ENCODING),
@@ -816,7 +852,7 @@ class TestsFlextInfraDomainModules:
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_an_heir_of_one_alternative_keeps_its_part(self, tmp_path: Path) -> None:
-        """Parts that answer one name differently have no facade in common."""
+        """A part that another one overrides answers differently from its facade."""
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="flext-sample", package_name="flext_sample"
         )
@@ -827,27 +863,36 @@ class TestsFlextInfraDomainModules:
             family / c.Infra.INIT_PY: '"""Constants family."""\n',
             package / "constants.py": (
                 '"""Constants."""\n\nfrom flext_sample._constants import (\n'
-                f"    {prefix}CodecJson,\n    {prefix}CodecYaml,\n)\n\n\n"
-                f"class {prefix}({prefix}CodecJson, {prefix}CodecYaml):\n"
+                f"    {prefix}CodecText,\n    {prefix}CodecYaml,\n)\n\n\n"
+                f"class {prefix}({prefix}CodecText, {prefix}CodecYaml):\n"
                 '    """Constants facade."""\n\n\n'
                 f"c = {prefix}\n\n__all__ = ['{prefix}', 'c']\n"
             ),
             package / "profile.py": (
                 '"""Profile."""\n\n'
-                f"from flext_sample._constants import {prefix}CodecYaml\n\n\n"
-                f"class FlextSampleProfile({prefix}CodecYaml):\n"
+                f"from flext_sample._constants import {prefix}CodecJson\n\n\n"
+                f"class FlextSampleProfile({prefix}CodecJson):\n"
                 '    """Profile."""\n\n\n'
                 "__all__ = ['FlextSampleProfile']\n"
             ),
         } | {
             family / f"codec_{part}.py": (
-                f'"""Own {part}."""\n\nfrom typing import ClassVar\n\n\n'
-                f"class {prefix}Codec{part.title()}:\n"
+                f'"""Own {part}."""\n\nfrom typing import ClassVar\n{base}\n\n'
+                f"class {prefix}Codec{part.title()}{heir}:\n"
                 f'    """Own {part}."""\n\n'
-                f"    CODEC_NAME: ClassVar[str] = '{part}'\n\n\n"
+                f"    {member}: ClassVar[str] = '{part}'\n\n\n"
                 f"__all__ = ['{prefix}Codec{part.title()}']\n"
             )
-            for part in ("json", "yaml")
+            for part, member, base, heir in (
+                ("text", "TEXT_NAME", "", ""),
+                ("json", "CODEC_NAME", "", ""),
+                (
+                    "yaml",
+                    "CODEC_NAME",
+                    f"\nfrom flext_sample._constants import {prefix}CodecJson\n",
+                    f"({prefix}CodecJson)",
+                ),
+            )
         }
         for path, source in sources.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
@@ -862,7 +907,7 @@ class TestsFlextInfraDomainModules:
                 "print(FlextSampleProfile.CODEC_NAME)\n",
                 python_paths=(str(package.parent),),
             ),
-            eq=["yaml"],
+            eq=["json"],
         )
         refused = self._planned(root)
         tm.fail(refused)

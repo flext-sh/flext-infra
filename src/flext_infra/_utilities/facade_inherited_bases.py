@@ -169,60 +169,52 @@ class FlextInfraUtilitiesFacadeInheritedBases:
             first, last = line_start, last + 1
         return source[:first] + source[last:]
 
-    @staticmethod
+    @classmethod
     def _facade_prune_dropped_imports(
-        prefix: str, dropped: frozenset[str], remainder: str
+        cls, prefix: str, dropped: frozenset[str], remainder: str
     ) -> str:
         """Remove the header imports of bases the composition no longer lists.
 
         A base dropped from the class header (redundant through another base's
         MRO) leaves its import unused; an import that the rest of the module
         still reads stays. Only plain names imported by ``from x import ...``
-        are pruned, by their own source segment, so the remaining statement
+        are pruned, by their own source region, so the remaining statement
         keeps its authored layout.
 
         Returns:
             The module prefix without the dropped bases' unused imports.
 
         """
-        # Usage outside the import statements: the rest of the module plus the
-        # prefix itself (an enclosing facade header lives before the layout).
-        usage = (
-            re.sub(
-                r"(?ms)^(?:from [\w.]+ import \(.*?\)|(?:from|import) [^\n]*)$",
-                "",
-                prefix,
-            )
-            + remainder
+        # The prefix stops where a class starts: a class makes it a module.
+        layouts = tuple(
+            layout
+            for layout in FlextInfraUtilitiesRopeRuntimeModules
+            .build_string_module(None, f"{prefix}class _: ...\n")
+            .get_source_binding_index()
+            .import_layouts()
+            if layout.module_name or layout.level
         )
-        names = {
-            name
-            for name in dropped
-            if name.isidentifier()
-            and re.search(rf"\b{re.escape(name)}\b", usage) is None
-        }
-        for name in sorted(names):
-            # One alias per line inside a parenthesized ``from`` import.
-            prefix = re.sub(
-                rf"(?m)^[ \t]+{re.escape(name)},?[ \t]*\n(?=(?:[ \t]+\w[^\n]*\n)*\))",
-                "",
-                prefix,
-            )
-            # An alias inside a single-line ``from`` import.
-            prefix = re.sub(
-                rf"(?m)^(from [\w.]+ import [^\n(]*?)\b{re.escape(name)}\b, ",
-                r"\1",
-                prefix,
-            )
-            prefix = re.sub(
-                rf"(?m)^(from [\w.]+ import [^\n(]*?), {re.escape(name)}\b(?=[ \t]*$)",
-                r"\1",
-                prefix,
-            )
-            prefix = re.sub(
-                rf"(?m)^from [\w.]+ import {re.escape(name)}[ \t]*\n", "", prefix
-            )
-        return re.sub(r"(?m)^from [\w.]+ import \(\s*\)[ \t]*\n", "", prefix)
+        # A name may be read as code or inside a quoted type.
+        usage = prefix + remainder
+        for layout in reversed(layouts):
+            first, last = layout.region
+            usage = usage[:first] + usage[last:]
+        words = frozenset(re.findall(r"\w+", usage))
+        for layout in reversed(layouts):
+            retired = [
+                span
+                for name, alias, span in layout.aliases
+                if (alias or name) in dropped and (alias or name) not in words
+            ]
+            if len(retired) == len(layout.aliases):
+                first, last = layout.region
+                if not prefix[prefix.rfind("\n", 0, first) + 1 : first].strip():
+                    first = prefix.rfind("\n", 0, first) + 1
+                prefix = prefix[:first] + prefix[last:].removeprefix("\n")
+                continue
+            for span in reversed(retired):
+                prefix = cls._facade_without_base(prefix, span)
+        return prefix
 
 
 __all__: list[str] = ["FlextInfraUtilitiesFacadeInheritedBases"]

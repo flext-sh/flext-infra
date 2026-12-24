@@ -10,7 +10,6 @@ import ast
 import hashlib
 import keyword
 import re
-from collections import Counter
 from collections.abc import Callable, Mapping, MutableMapping
 from functools import partial
 from itertools import pairwise
@@ -630,29 +629,28 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         Returns:
             True when one spelling may read an export from a barrel object.
 
+        Raises:
+            TypeError: If Rope's name finder misses its admitted contract.
+
         """
         barrels, exports = route
-        # A name bound once in the whole source names one object everywhere in
-        # it, so Rope answers for each such receiver once.
-        bound = Counter(
-            name
-            for node in ast.walk(module.get_ast())
-            for name in cls._node_bound_names(node)
+        runtime = FlextInfraUtilitiesRopeRuntime
+        names = runtime.runtime_callable("rope.base.evaluate", "ScopeNameFinder")(
+            module
         )
-        verdicts: dict[str, bool] = {}
+        if not isinstance(names, p.Infra.RopeScopeNameFinder):
+            msg = "rope ScopeNameFinder violates its admitted contract"
+            raise TypeError(msg)
+        unknown = runtime.runtime_callable("rope.base.pyobjects", "get_unknown")()
 
         def may_be_package(offset: int) -> bool:
-            before = text[:offset]
-            words = before.rstrip(".")
-            start = len(words)
-            while start and (words[start - 1].isalnum() or words[start - 1] in "_."):
-                start -= 1
-            receiver = before[start:]
-            if bound[receiver.partition(".")[0]] != 1:
-                return cls._may_be_package(module, before, barrels)
-            if receiver not in verdicts:
-                verdicts[receiver] = cls._may_be_package(module, before, barrels)
-            return verdicts[receiver]
+            receiver = names.get_primary_and_pyname_at(offset)[0]
+            if receiver is None:
+                return False
+            value = receiver.get_object()
+            return value is unknown or (
+                runtime.pymodule(value) and value.get_name() in barrels
+            )
 
         return any(
             any(may_be_package(offset) for offset in code)
@@ -672,51 +670,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             True for the literal ``"name"`` and for ``.name`` inside a literal.
 
         """
-        for first, last, _groups in FlextInfraUtilitiesRopeRuntime.ignored_regions(
-            text
-        ):
-            literal = text[first:last]
-            if literal.startswith("#"):
-                continue
-            if literal.lstrip("rRbBuUfF").strip("'\"") == name:
-                return True
-            at = literal.find(f".{name}")
-            while at >= 0:
-                following = literal[at + 1 + len(name) :][:1]
-                if first + at + 1 not in code and not (
-                    following.isalnum() or following == "_"
-                ):
-                    return True
-                at = literal.find(f".{name}", at + 1)
-        return False
-
-    @staticmethod
-    def _may_be_package(
-        module: p.Infra.RopeSourceModule, before: str, packages: frozenset[str]
-    ) -> bool:
-        """Whether the object an attribute is read from may be one of the packages.
-
-        Returns:
-            False for a plain name and for an object Rope proves to be another.
-
-        """
-        spacing = " \t\r\n\\"
-        receiver, dot, gap = before.rstrip(spacing).rpartition(".")
-        if not dot or gap:
-            return False
-        receiver = receiver.rstrip(spacing)
-        if not (receiver[-1:].isalnum() or receiver[-1:] == "_"):
-            return True
-        runtime = FlextInfraUtilitiesRopeRuntime
-        binding = runtime.runtime_callable("rope.base.evaluate", "eval_location")(
-            module, len(receiver) - 1
-        )
-        if not isinstance(binding, p.Infra.RopePyName):
-            return True
-        value = binding.get_object()
-        unknown = runtime.runtime_callable("rope.base.pyobjects", "get_unknown")()
-        return value is unknown or (
-            runtime.pymodule(value) and value.get_name() in packages
+        whole = re.compile(rf"\w*(['\"]+){re.escape(name)}\1")
+        attribute = re.compile(rf"\.({re.escape(name)})\b")
+        return any(
+            whole.fullmatch(text, first, last)
+            or any(
+                read.start(1) not in code
+                for read in attribute.finditer(text, first, last)
+            )
+            for first, last, _groups in FlextInfraUtilitiesRopeRuntime.ignored_regions(
+                text
+            )
+            if text[first] != "#"
         )
 
     @staticmethod

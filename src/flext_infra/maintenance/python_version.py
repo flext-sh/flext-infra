@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, override
 
-from flext_infra import c, m, r, s, u
+from flext_infra import c, config, m, r, s, u
 
 if TYPE_CHECKING:
     from flext_infra import p
@@ -178,13 +178,14 @@ class FlextInfraMaintenancePythonVersion(s[int]):
 
         """
         version_file = project / c.Infra.PYTHON_VERSION_FILENAME
-        desired = f"3.{required_minor}\n"
+        pin = f"3.{required_minor}"
         current = (
             u.Cli.files_read_text(version_file).unwrap_or("")
             if version_file.is_file()
             else ""
         )
-        if current == desired:
+        # Its readers skip comments, and so does the pin.
+        if [line for line in current.splitlines() if not line.startswith("#")] == [pin]:
             return True
         if self.check_only:
             self.logger.error(
@@ -193,14 +194,19 @@ class FlextInfraMaintenancePythonVersion(s[int]):
                 file=c.Infra.PYTHON_VERSION_FILENAME,
             )
             return False
-        write_result = u.Cli.files_write_text(version_file, desired)
+        write_result = u.Cli.files_write_text(
+            version_file,
+            u.Infra.stamp_governed(
+                config.Infra.codegen, c.Infra.PYTHON_VERSION_FILENAME, f"{pin}\n"
+            ),
+        )
         if write_result.failure:
             msg = f"failed to write {version_file}: {write_result.error}"
             raise RuntimeError(msg)
         self.logger.info(
             "python_version_file_conformed",
             project=project.name,
-            version=desired.strip(),
+            version=pin,
         )
         return True
 

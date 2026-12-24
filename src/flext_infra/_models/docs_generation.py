@@ -62,6 +62,12 @@ class FlextInfraModelsDocsGeneration:
             ...,
         ] = m.Field(description="Official external documentation references")
 
+        @m.computed_field
+        @property
+        def generated_header(self) -> str:
+            """The canonical generated-file marker."""
+            return c.Infra.GENERATED_HEADER
+
     class DocsRootInputs(m.FrozenModel):
         """Workspace-level inputs shared by the aggregate root page rendering."""
 

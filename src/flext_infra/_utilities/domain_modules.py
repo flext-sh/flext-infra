@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from itertools import groupby, takewhile
 from keyword import iskeyword
 from pathlib import Path
@@ -24,6 +24,7 @@ from flext_infra._utilities import (
 )
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
@@ -124,12 +125,14 @@ class FlextInfraUtilitiesDomainModules:
         """
         location = {"__file__", "__package__", "__path__", "__spec__"}
         packages = {
-            path.parent.name: path.parent
+            FlextInfraUtilitiesProjectDiscovery.module_name_for_file(
+                path, project_root=root, source_project=project
+            ): path.parent
             for path in texts
             if path.name == c.Infra.INIT_PY and path.parent.name.startswith("_")
         }
         # Only a module that spells one of the names can read it.
-        watched = (*location, *packages)
+        watched = (*location, *{package.name for package in packages.values()})
         for path, text in texts.items():
             if not any(name in text for name in watched):
                 continue
@@ -143,16 +146,18 @@ class FlextInfraUtilitiesDomainModules:
             for node in ast.walk(module.get_ast()):
                 if isinstance(node, ast.Name) and node.id in location:
                     yield path, f"{path.name}:{node.lineno} reads {node.id}"
-                elif isinstance(node, ast.ImportFrom):
-                    for alias in node.names:
-                        package = packages.get(alias.name)
-                        if (
-                            package is not None
-                            and package.parent.name
-                            == (node.module or package.parent.name).rpartition(".")[2]
-                        ):
-                            place = f"{path.relative_to(root)}:{node.lineno}"
-                            yield package, f"{place} reads {alias.name} as an object"
+            holder = module.get_name().split(".")
+            if path.name != c.Infra.INIT_PY:
+                holder.pop()
+            for layout in module.get_source_binding_index().import_layouts():
+                above = len(holder) - layout.level + 1 if layout.level else 0
+                provider = (*holder[:above], *filter(None, (layout.module_name,)))
+                for name, _alias, _span in layout.aliases:
+                    package = packages.get(".".join((*provider, name)))
+                    if package is not None:
+                        line = text.count("\n", 0, layout.region[0]) + 1
+                        place = f"{path.relative_to(root)}:{line}"
+                        yield package, f"{place} reads {package.name} as an object"
 
     @classmethod
     def domain_module_moves(cls, sources: DomainModuleSources) -> Mapping[Path, Path]:
@@ -178,10 +183,10 @@ class FlextInfraUtilitiesDomainModules:
     def domain_module_mentions(
         cls, project: p.Infra.RopeProject, root: Path, moves: Mapping[Path, Path]
     ) -> Mapping[Path, str]:
-        """Respell every moved module that a source or a setting names as text.
+        """Respell every moved module that a file of the project names as text.
 
-        A docstring, ``import_module`` and a configuration spell the module by
-        its dotted name or its path, which no import rewrite reaches.
+        A docstring, ``import_module``, a setting and a guide spell the module
+        by its dotted name or its path, which no import rewrite reaches.
 
         Returns:
             Each file that named a moved module, with the final names.
@@ -213,16 +218,35 @@ class FlextInfraUtilitiesDomainModules:
             + r")(?!\w)"
         )
         files = {Path(resource.real_path) for resource in project.get_python_files()}
+        spelled = tuple(name.encode(c.DEFAULT_ENCODING) for name in names)
         files |= {
             path
             for path in FlextInfraUtilitiesGit.git_source_scope_paths(root) or ()
-            if path.suffix in c.Infra.CONFIGURATION_SUFFIXES and path.is_file()
+            # Rope already lists the modules, moved ones at their planned place.
+            if path.suffix != c.Infra.EXT_PYTHON
+            and path.is_file()
+            # Git calls a file with a NUL byte binary: it names no module.
+            and b"\0" not in (content := project.source_bytes(path))
+            and any(name in content for name in spelled)
         }
-        texts = {path: project.source_text(path) for path in sorted(files)}
+        sources = {path: project.source_text(path) for path in sorted(files)}
+
+        def respelled(path: Path, source: str) -> str:
+            # Rope rewrites the code of a module: only its text is left here.
+            regions = (
+                FlextInfraUtilitiesRopeRuntimeRefactors.ignored_regions(source)
+                if path.suffix == c.Infra.EXT_PYTHON
+                else ((0, len(source), {}),)
+            )
+            for first, last, _groups in reversed(regions):
+                region = pattern.sub(lambda match: names[match[0]], source[first:last])
+                source = source[:first] + region + source[last:]
+            return source
+
         return {
-            path: pattern.sub(lambda match: names[match[0]], text)
-            for path, text in texts.items()
-            if pattern.search(text)
+            path: text
+            for path, source in sources.items()
+            if pattern.search(source) and (text := respelled(path, source)) != source
         }
 
     @classmethod
@@ -313,7 +337,7 @@ class FlextInfraUtilitiesDomainModules:
                 )
                 reason = (
                     anchored.get(directory)
-                    or next(filter(None, map(anchored.get, targets)), "")
+                    or cls._anchor(targets, anchored)
                     or (f"{facade.name} is a contract" if facade in contracts else "")
                     or cls._refusal(domain, targets, present | contracts)
                 )
@@ -330,6 +354,24 @@ class FlextInfraUtilitiesDomainModules:
             for package in packages.keys() & set(place.parents):
                 moves[path] = packages[package] / place.relative_to(package)
         return moves
+
+    @staticmethod
+    def _anchor(sources: Iterable[Path], anchored: Mapping[Path, str]) -> str:
+        """Find what pins a module or the private package that goes with it.
+
+        Returns:
+            The first reason, or an empty text when everything may move.
+
+        """
+        return next(
+            (
+                reason
+                for source in sources
+                for path, reason in anchored.items()
+                if path == source or source.with_name(f"_{source.stem}") in path.parents
+            ),
+            "",
+        )
 
     @classmethod
     def _directory_domains(
