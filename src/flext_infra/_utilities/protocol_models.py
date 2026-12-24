@@ -853,7 +853,9 @@ class FlextInfraUtilitiesModelsProtocol(
             package_dir, package_name, grouped = inventory
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
-            retired = self._source_retired_projections(package_dir, grouped)
+            retired = self._source_retired_projections(
+                (package_dir, package_name), grouped
+            )
             grouped = self._source_owned_model_protocols(grouped)
             declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
                 self.repository_root,
@@ -896,7 +898,7 @@ class FlextInfraUtilitiesModelsProtocol(
 
         def _source_retired_projections(
             self,
-            package_dir: Path,
+            package: tuple[Path, str],
             grouped: Mapping[
                 Path, list[tuple[ast.ClassDef, tuple[str, ...], ast.Module]]
             ],
@@ -907,12 +909,14 @@ class FlextInfraUtilitiesModelsProtocol(
             whether this run removes the last one or an earlier run already did.
             An authored module keeps its authored contracts and loses only the
             projected ones, and no holder keeps a retired module as a base.
-            Modules a model still owns are reconciled by their own render.
+            Modules a model still owns are reconciled by their own render, and so
+            is the facade of a model domain, whose parts may all have moved.
 
             Returns:
                 Relative paths mapped to the pruned source, or ``None`` to retire.
 
             """
+            package_dir = package[0]
             protocols = package_dir / "_protocols"
             retired: dict[Path, str | None] = {}
             if not self.project.source_query(protocols, "isdir"):
@@ -936,27 +940,67 @@ class FlextInfraUtilitiesModelsProtocol(
                         if path.resolve() in owned
                         else self._source_retire_stale_contracts(source, frozenset())
                     )
-            pending, holders = self._source_settle_retirements(
-                pending,
-                owned,
-                {
-                    path: self._source_declared_model_aliases(
-                        package_dir / "_models" / path.relative_to(protocols)
-                    )
-                    for path in pending
-                },
-            )
+            aliases = {
+                path: self._source_declared_model_aliases(
+                    package_dir / "_models" / path.relative_to(protocols)
+                )
+                for path in pending
+            }
+            settled, holders = self._source_settle_retirements(pending, owned, aliases)
+            if holders and not holders.keys().isdisjoint(
+                domains := self._source_domain_mirrors(package)
+            ):
+                settled, holders = self._source_settle_retirements(
+                    pending, owned | domains, aliases
+                )
             self.retired_holders = {
                 path.relative_to(self.repository_root): names
                 for path, names in holders.items()
             }
             retired.update(dict.fromkeys(self.retired_holders))
-            for path, source in pending.items():
+            for path, source in settled.items():
                 if source != originals[path]:
                     retired[path.relative_to(self.repository_root)] = normalize(
                         path, source
                     ).unwrap()
             return retired
+
+        def _source_domain_mirrors(self, package: tuple[Path, str]) -> frozenset[Path]:
+            """Name the facades this run renders for the private model domains.
+
+            Returns:
+                The protocol module of every domain with a public composition.
+
+            """
+            publics = self._source_domain_publics(package[1])[1]
+            return frozenset(
+                composed[1][1]
+                for domain, _children, _files in self.project.source_walk(
+                    package[0] / "_models"
+                )
+                if (
+                    composed := self._source_domain_composition(
+                        domain, package, publics, None
+                    )
+                )
+                is not None
+            )
+
+        def _source_domain_publics(
+            self, package_name: str
+        ) -> tuple[tuple[str, str], tuple[str, set[str], p.Infra.RopePyObject]]:
+            """Read what identifies the public composition of a model domain.
+
+            Returns:
+                The facade prefixes, and the model prefix with the public
+                ancestry and the native model base.
+
+            """
+            prefixes, ancestry = self._source_domain_public_ancestry(package_name)
+            model_base = self.qualified_name(
+                self.project, "BaseModel", module_name="pydantic"
+            ).get_object()
+            return prefixes, (prefixes[0], ancestry, model_base)
 
         def _source_declared_model_aliases(self, models: Path) -> frozenset[str]:
             """Name the aliases one model module still declares.
@@ -1287,12 +1331,7 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             models_root = package_dir / "_models"
-            prefixes, public_ancestry = self._source_domain_public_ancestry(
-                package_name
-            )
-            model_base = self.qualified_name(
-                self.project, "BaseModel", module_name="pydantic"
-            ).get_object()
+            prefixes, publics = self._source_domain_publics(package_name)
             template = (
                 FlextInfraUtilitiesGitignore.codegen_templates_root(
                     config.Infra.codegen
@@ -1307,7 +1346,7 @@ class FlextInfraUtilitiesModelsProtocol(
                     model_domain,
                     (package_dir, package_name),
                     rendered,
-                    (prefixes, (prefixes[0], public_ancestry, model_base), template),
+                    (prefixes, publics, template),
                     selected_owner,
                 )
                 if entry is not None:

@@ -383,33 +383,108 @@ class TestsProtocolRetiredModelProjection:
         tm.that(self._generate(root, check_only=True), eq=0)
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_renamed_part_keeps_its_domain_facade(self, tmp_path: Path) -> None:
+        """A domain facade outlives the rename of the only part it composes."""
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, project_name="flext-infra", package_name="flext_infra"
+        )
+        sources = self._stale_sources(package)
+        part = package / "_models" / "_git" / "part.py"
+        owner = package / "_models" / "git.py"
+        sources[part] = self._PAYLOAD_MODELS.replace(
+            "ModelsPayload", "ModelsGitPart"
+        ).replace("Packet", "Scope")
+        sources[part.with_name(c.Infra.INIT_PY)] = ""
+        sources[owner] = (
+            "from flext_infra._models._git.part import FlextInfraModelsGitPart\n"
+            "class FlextInfraModelsGit(FlextInfraModelsGitPart): pass\n"
+            "__all__ = ['FlextInfraModelsGit']\n"
+        )
+        sources[package / "models.py"] = self._MODEL_FACADE.replace(
+            "class FlextInfraModels(",
+            "from flext_infra._models.git import FlextInfraModelsGit\n"
+            "class FlextInfraModels(FlextInfraModelsGit, ",
+        )
+        self._write(sources)
+        self._generate(root)
+        facade = package / "_protocols" / "git.py"
+        tm.that(facade.read_text(encoding="utf-8"), has="FlextInfraProtocolsGitPart")
+
+        self._write({
+            part.with_name("other.py"): sources[part].replace("GitPart", "GitOther"),
+            owner: sources[owner].replace("part", "other").replace("Part", "Other"),
+        })
+        part.unlink()
+        self._generate(root)
+
+        renamed = facade.read_text(encoding="utf-8")
+        tm.that(renamed, has="FlextInfraProtocolsGitOther")
+        tm.that(renamed, lacks="FlextInfraProtocolsGitPart")
+        tm.fail((package / "_protocols" / "_git" / "part.py").exists())
+        tm.that(self._generate(root, check_only=True), eq=0)
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("imported", "use", "site"),
+        ("module", "source", "site"),
         [
             (
-                "FlextInfraProtocolsLegacy",
-                "HOLDER = FlextInfraProtocolsLegacy",
+                "_protocols/consumer.py",
+                (
+                    "from flext_infra._protocols.legacy import "
+                    "FlextInfraProtocolsLegacy\n"
+                    "HOLDER = FlextInfraProtocolsLegacy\n"
+                ),
                 r"consumer\.py:2",
             ),
             (
-                "FlextInfraProtocolsLegacy as Legacy",
-                "class Heir(Legacy): ...",
+                "_protocols/consumer.py",
+                (
+                    "from flext_infra._protocols.legacy import (\n"
+                    "    FlextInfraProtocolsLegacy as Legacy\n"
+                    ")\n"
+                    "class Heir(Legacy): ...\n"
+                ),
+                r"consumer\.py:2",
+            ),
+            (
+                "authored/__init__.py",
+                (
+                    "from flext_infra._protocols.legacy import "
+                    "FlextInfraProtocolsLegacy\n"
+                    "HOLDER = FlextInfraProtocolsLegacy\n"
+                ),
+                r"authored/__init__\.py:2",
+            ),
+            (
+                "_protocols/consumer.py",
+                "import flext_infra._protocols.legacy\n",
                 r"consumer\.py:1",
             ),
+            (
+                "_protocols/consumer.py",
+                "from flext_infra._protocols import legacy\n",
+                r"consumer\.py:1",
+            ),
+            ("_protocols/consumer.py", "from . import legacy\n", r"consumer\.py:1"),
         ],
-        ids=["value", "aliased-base"],
+        ids=[
+            "value",
+            "aliased-base",
+            "authored-init",
+            "module",
+            "module-from-package",
+            "relative-module",
+        ],
     )
     def test_retired_mirror_with_another_consumer_fails(
-        self, tmp_path: Path, imported: str, use: str, site: str
+        self, tmp_path: Path, module: str, source: str, site: str
     ) -> None:
         """A use the candidate cannot rewire refuses the retirement, located."""
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="flext-infra", package_name="flext_infra"
         )
         sources = self._stale_sources(package)
-        sources[package / "_protocols" / "consumer.py"] = (
-            f"from flext_infra._protocols.legacy import {imported}\n{use}\n"
-        )
+        sources[package / module] = source
         self._write(sources)
 
         with (

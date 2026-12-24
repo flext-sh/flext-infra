@@ -131,7 +131,8 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
         """Report every use of a retired holder that its candidate still carries.
 
         ``candidate`` holds the sources this run publishes: a use one of them no
-        longer spells was rewired. The lazy exports are regenerated from it.
+        longer spells was rewired. The lazy exports are regenerated from it. An
+        import of the module itself counts too, whatever it reads from it.
 
         Returns:
             ``path:line`` for each use left pointing to a retired holder.
@@ -144,16 +145,71 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             for path, source in candidate.items()
             if retired.isdisjoint(cls._spelled_names(source))
         }
-        return tuple(
-            f"{site}:{line}"
+        reported = {
+            (site, line)
             for path, names in holders.items()
             for node in ast.parse(project.source_text(path)).body
             if isinstance(node, ast.ClassDef) and node.name in names
             for site, _position, line in cls._sites(
                 project, path, cls._identifier_offset(project.source_text(path), node)
             )
-            if site not in leaving | rewired and site.name != c.Infra.INIT_PY
+            if site not in leaving | rewired
+        }
+        if leaving:
+            reported |= cls._module_imports(project, leaving, candidate)
+        return tuple(
+            f"{site}:{line}"
+            for site, line in sorted(reported)
+            if site.name != c.Infra.INIT_PY
+            or not project.source_text(site).startswith(c.Infra.AUTOGEN_MARKER)
         )
+
+    @staticmethod
+    def _module_imports(
+        project: p.Infra.RopeProject,
+        leaving: AbstractSet[Path],
+        candidate: Mapping[Path, str],
+    ) -> set[tuple[Path, int]]:
+        """Find the imports that still name a module of a retired holder.
+
+        Returns:
+            The surviving module and line of each import.
+
+        """
+        modules = FlextInfraUtilitiesRopeRuntimeModules
+
+        def dotted(path: Path) -> str:
+            return FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                project.get_pymodule(modules.file_resource_at(project, path))
+            ).get_name()
+
+        retired = frozenset(map(dotted, leaving))
+        spelled = frozenset(path.stem for path in leaving)
+        found: set[tuple[Path, int]] = set()
+        for resource in project.get_python_files():
+            path = Path(resource.real_path).resolve()
+            source = candidate.get(path, project.source_text(path))
+            if path in leaving or not any(name in source for name in spelled):
+                continue
+            package = dotted(path).split(".")
+            if path.name != c.Infra.INIT_PY:
+                package.pop()
+            layouts = (
+                modules
+                .build_string_module(project, source)
+                .get_source_binding_index()
+                .import_layouts()
+            )
+            for layout in layouts:
+                above = len(package) - layout.level + 1 if layout.level else 0
+                provider = (*package[:above], *filter(None, (layout.module_name,)))
+                named = {
+                    ".".join(provider),
+                    *(".".join((*provider, name)) for name, _as, _at in layout.aliases),
+                }
+                if not retired.isdisjoint(named):
+                    found.add((path, source.count("\n", 0, layout.region[0]) + 1))
+        return found
 
     @staticmethod
     def _spelled_names(source: str) -> frozenset[str]:
