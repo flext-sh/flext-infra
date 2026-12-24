@@ -269,6 +269,15 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def skip_docs_only(self) -> bool:
+            """Structural member projected from the owning model.
+
+            Skip this row in the pre_commit context when the commit changes only
+            docs_only_globs paths (ADR-032 amendment 2026-12-12).
+            """
+            ...
+
+        @property
         def requires(
             self,
         ) -> tuple[FlextInfraProtocolsConfigMake.MakeWorkflowRequirementSpec, ...]:

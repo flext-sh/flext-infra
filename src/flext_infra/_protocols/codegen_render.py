@@ -378,6 +378,11 @@ class FlextInfraProtocolsCodegenRender:
             """Canonical workflow command contract."""
             ...
 
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Globs naming documentation-only paths."""
+            ...
+
     @runtime_checkable
     class GitHookRenderSpec(FlextInfraProtocolsConfigContract.ConfigContract, Protocol):
         """Structural data contract projected from the owning model."""
