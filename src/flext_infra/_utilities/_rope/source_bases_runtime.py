@@ -472,7 +472,13 @@ class FlextInfraUtilitiesRopeSourceBasesRuntime:
             # ``typing.Protocol`` constructs ordinarily; its own lineage
             # (``Generic`` is a compiled builtin with no source declaration on
             # Python 3.12+) is part of that proof, not an unknown ancestor.
-            ordinary = {self._object_id, *self._linearize(protocol)}
+            # ``typing.NamedTuple`` only wraps a deferred field annotation in a
+            # ``ForwardRef``: building the class never evaluates it.
+            ordinary = {
+                self._object_id,
+                self._external_reference("typing", ("NamedTuple",)),
+                *self._linearize(protocol),
+            }
             for identity in self._linearize(self._resolve(qualified)):
                 if identity in ordinary:
                     continue
