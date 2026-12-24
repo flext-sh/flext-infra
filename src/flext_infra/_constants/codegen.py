@@ -83,6 +83,9 @@ class FlextInfraConstantsCodegen(
     ))
     "Declared configuration and docs can be rendered before member provisioning."
 
+    GENERATION_RULE_IDS: ClassVar[tuple[str, ...]] = ("callback:import-normalization",)
+    "Concrete codemod owners a complete generation applies first (ADR-037 item 1)."
+
     PARTIAL_PLAN_SURFACES: ClassVar[
         frozenset[FlextInfraConstantsConfig.CodegenConformSurface]
     ] = ALLOW_UNPROVISIONED_SURFACES | frozenset((
