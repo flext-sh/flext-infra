@@ -12,6 +12,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import os
+import shutil
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -141,7 +142,7 @@ class TestsFlextInfraReleasePublicationLane:
         self,
         tmp_path: Path,
     ) -> None:
-        """A body GitHub would reject fails loud: nothing pushed, no ``gh`` call."""
+        """A body GitHub would reject fails loud: nothing pushed or written."""
         with self._lane(tmp_path) as (repo, request, gh_log):
             request.body_file.write_text(
                 "x" * (c.Infra.GH_PULL_REQUEST_BODY_MAX_CHARS + 1),
@@ -155,14 +156,14 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(result)
             tm.that(result.error or "", has=str(request.body_file))
             tm.that(self._published(tmp_path), eq="")
-            tm.fail(gh_log.exists())
+            tm.that(gh_log.read_text(encoding="utf-8"), lacks="--method")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("open_numbers", "expected"),
         [
-            ("", "pr create"),
-            ("7\n", "pr edit 7"),
+            ("", "api --method POST repos/{owner}/{repo}/pulls "),
+            ("7\n", "api --method PATCH repos/{owner}/{repo}/pulls/7 "),
             ("7\n8\n", None),
         ],
     )
@@ -187,16 +188,24 @@ class TestsFlextInfraReleasePublicationLane:
             )
 
             calls = gh_log.read_text(encoding="utf-8")
-            tm.that(calls, has="--state open")
+            tm.that(calls, has="pulls?state=open&head={owner}:lane%2Fpropagation&")
             if expected is None:
                 tm.fail(result)
                 tm.that(result.error or "", has="several open pull requests")
-                tm.that(calls, lacks="pr edit")
-                tm.that(calls, lacks="pr create")
+                tm.that(calls, lacks="--method")
+                tm.that(self._published(tmp_path), eq="")
             else:
                 tm.ok(result, eq=True)
-                tm.that(calls, has=expected)
-                tm.that(calls, lacks="pr view")
+                tm.that(calls.count("--method"), eq=1)
+                write = calls.splitlines()[-1]
+                tm.that(
+                    write,
+                    has=[
+                        expected,
+                        f"-f title={self.SUBJECT}",
+                        f"-F body=@{request.body_file}",
+                    ],
+                )
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_dirty_checkout_is_refused(self, tmp_path: Path) -> None:
@@ -238,7 +247,37 @@ class TestsFlextInfraReleasePublicationLane:
 
             tm.fail(result)
             tm.that(self._published(tmp_path), eq="")
-            tm.fail(gh_log.exists())
+            tm.that(gh_log.read_text(encoding="utf-8"), lacks="--method")
+
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        "cause", ["", "gh: Bad credentials (HTTP 401)\n"], ids=("absent", "refused")
+    )
+    def test_an_unusable_gh_fails_before_the_lane_begins(
+        self, tmp_path: Path, cause: str
+    ) -> None:
+        """Without GitHub access nothing is produced, committed or pushed."""
+        with self._lane(tmp_path) as (repo, request, gh_log):
+            produced = repo / "produced.txt"
+            shims = gh_log.parent
+            search = {"PATH": os.environ["PATH"]}
+            if cause:
+                (shims / f"{c.Infra.GH}.refused").write_text(cause, encoding="utf-8")
+            else:
+                (shims / c.Infra.GH).unlink()
+                (shims / c.Infra.GIT).symlink_to(shutil.which(c.Infra.GIT) or "")
+                search = {"PATH": str(shims)}
+            with u.Tests.env_vars_context(env_vars=search):
+                result = u.Infra.git_publish_lane(request, self._produce(produced))
+
+            tm.fail(result, has=cause.strip() or c.Infra.GH)
+            tm.that(produced.exists(), eq=False)
+            tm.that(u.Tests.git_ref_exists(repo, f"refs/heads/{self.LANE}"), eq=False)
+            tm.that(
+                u.Tests.git_capture(repo, "branch", "--show-current").strip(),
+                eq=request.base,
+            )
+            tm.that(self._published(tmp_path), eq="")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]

@@ -1083,11 +1083,11 @@ class TestsFlextInfraReleaseProtocol:
                 tm.that(
                     recorded,
                     has=(
-                        f"pr create --base {integration} "
-                        f"--head {c.Infra.RELEASE_BRANCH}"
+                        "api --method POST repos/{owner}/{repo}/pulls "
+                        f"-f base={integration} -f head={c.Infra.RELEASE_BRANCH}"
                     ),
                 )
-                tm.that(recorded, has="--title chore(release): v0.1.0")
+                tm.that(recorded, has="-f title=chore(release): v0.1.0")
 
         @staticmethod
         @flext_infra.FlextInfraTestRunner.nodes.mark.slow
