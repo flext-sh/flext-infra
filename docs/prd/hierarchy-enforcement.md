@@ -1,4 +1,22 @@
-# PRD: codegen and gates that enforce hierarchical reuse
+# Hierarchical reuse gates requirements
+
+- **Status:** Draft
+- **Owner:** flext-infra
+- **Decision date:** 2026-12-24
+- **Target phase:** MVP; R-001 and R-005 wait for the loading engine
+- **Shared record:**
+  [PRD set, measured state and reuse matrix](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/runtime-configuration.md);
+  this PRD is the third of four
+- **Related PRD:**
+  [hierarchical reuse](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/prd/platform/hierarchical-reuse.md)
+  owns the placement rule and the loading order; this PRD owns the gates
+- **Governing ADRs:**
+  [ADR-005 §6](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/005-config-settings-constants-templates-schemas-ssot.md#6-enforcement-is-declarative-data-over-a-rope-semantic-engine),
+  [ADR-010 §3a](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/010-unified-project-standardization-via-codegen.md#3a-namespaced-runtime-directories-via-settings),
+  [ADR-014](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/014-family-part-shape-rope-codemod-rules.md),
+  [ADR-018](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/018-generator-declarations.md#dynamic-resolution-on-use-restored-2026-12-22),
+  [ADR-028](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/028-facade-boundary-orchestrators-declarative-enforcement.md)
+  (Decisions 10 and 16); agents ADR-0044
 
 <!-- TOC START -->
 
@@ -6,146 +24,145 @@
 - [Goals](#goals)
 - [Non-goals](#non-goals)
 - [Users and use cases](#users-and-use-cases)
+- [User stories](#user-stories)
 - [Requirements](#requirements)
-- [Proposed design](#proposed-design)
-- [Migration](#migration)
 - [Acceptance criteria](#acceptance-criteria)
+- [Success metrics](#success-metrics)
+- [User journey](#user-journey)
+- [Scope boundary](#scope-boundary)
 - [Assumptions and risks](#assumptions-and-risks)
 - [Open questions](#open-questions)
-- [PRD set](#prd-set)
-- [References](#references)
+- [Approval](#approval)
 
 <!-- TOC END -->
 
-- **Status:** Draft
-- **Owner:** flext-infra
-- **Decision date:** 2026-12-24
-- **Base:** `0.12.0-dev` at `db11171f60`
-- **Governing ADRs (flext-sh/flext):** ADR-005 §6, ADR-010 §3a and Phase 3, ADR-014,
-  ADR-018 (generated form), ADR-028 Decisions 10 and 16
-
 ## Problem
 
-Facades and `__init__` files are generated, but nothing refuses a consumer that
-re-implements a concept an upstream layer owns: ai-hub redeclares `XDG_*` environment
-names, a placeholder engine, XDG fallbacks and `Path.home()` in `src/`. The per-member
-lazy engine (ADR-018, 2026-12-23) also still needs facade wiring from this generator.
+The facades and the `__init__` files are generated, but nothing refuses a consumer that
+writes again what a library below already owns. AI Hub has its own names for the XDG
+variables, its own placeholder engine and its own home paths, and `make check` accepts
+them. The generator also still has to connect each facade to loading on use.
 
 ## Goals
 
-1. Generated facades compose upstream layers by MRO and expose them lazily, per ADR-018.
-2. `make check` fails when a project duplicates an upstream-owned surface.
+- A generated facade inherits the libraries below it and loads on use, as ADR-018 says.
+- `make check` fails when a project duplicates what a library below owns, and says what
+  to use instead.
 
 ## Non-goals
 
-- Implementing the directory and placeholder owner (flext-core PRD).
-- Rewriting consumer code automatically beyond the Rope codemods already in ADR-014.
+- The owner of directories and placeholders, required in the
+  [flext-core PRD](https://github.com/flext-sh/flext-core/blob/0.12.0-dev/docs/prd/runtime-dirs-config-settings.md).
+- Rewriting consumers beyond the Rope codemods that ADR-014 already has.
 
 ## Users and use cases
 
-Every fleet repository that runs `make check` (flext-*, ai-hub, agents).
+| User                                                | Need                                   | Use case                                            |
+| --------------------------------------------------- | -------------------------------------- | --------------------------------------------------- |
+| Maintainer of a `flext-*` library, ai-hub or agents | To learn of a duplicate before a merge | Runs `make check` and reads the name to use instead |
+| Author of a rule                                    | A new owned concept without new code   | Adds one row to the table in `config/`              |
+
+## User stories
+
+- As a maintainer, I want the error to name the replacement, so that I correct the code
+  without searching for the owner.
+- As a rule author, I want rules to be data, so that a new row needs no engine change.
 
 ## Requirements
 
-Functional:
+| ID    | Priority | Requirement                                                                                                                                                                                                                       | Phase |
+| ----- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| R-001 | Must     | The generator connects each facade (`c`, `m`, `p`, `t`, `u` and the others) to the per-member engine once flext-core integrates it, with no pre-generated substitute and no direct module import (operator decision 2026-12-22)   | MVP   |
+| R-002 | Must     | Gate `upstream-ownership` reads a table in `config/` (owned concept, forbidden pattern, upstream symbol). Its first rows are listed below                                                                                         | MVP   |
+| R-003 | Must     | The gate names the upstream replacement, such as `settings.state_dir`, `FlextConfig.PLACEHOLDERS` or `u.Cli.bind_home`                                                                                                            | MVP   |
+| R-004 | Must     | The generator checks the bases: a consumer facade inherits the facade of every `flext-*` package it depends on in `pyproject.toml`, and shadows no attribute of an upstream namespace; the check uses `PythonModuleFacts.classes` | MVP   |
+| R-005 | Must     | A letter has the generated form of ADR-018, with no table of members or of inheritance order, and only after the engine passes the acceptance written there (`super()`, `__init__` and special methods on parts not loaded)       | MVP   |
+| R-006 | Must     | Rule `unused-parent` refuses a base whose package gives no name that the consumer reads                                                                                                                                           | MVP   |
+| R-007 | Must     | A gate in a fresh process holds the package, each letter and each entry point below 100 new modules (ADR-028 Decision 16, R6); an excess is repaired by codemod, never by raising the budget                                      | MVP   |
+| R-008 | Must     | Rules are data, in YAML or TOML under `config/`, not branches in code                                                                                                                                                             | MVP   |
+| R-009 | Must     | The gate takes less than 2 s on ai-hub and reuses the existing parse, one per module                                                                                                                                              | MVP   |
+| R-010 | Must     | The only suppression is the authorized mechanism that already exists                                                                                                                                                              | MVP   |
 
-- FR-1 The lazy-init generator wires each facade (`c`, `m`, `p`, `t`, `u`, …) to the
-  per-member engine once flext-core integrates it; no pre-generated substitutes and no
-  direct module imports (operator decision 2026-12-22).
-- FR-2 New gate `upstream-ownership`: a declarative table in `config/` (owner concept,
-  forbidden pattern, upstream symbol). Initial rows:
-  `XDG_(DATA|STATE|CONFIG|CACHE)_HOME` and `XDG_RUNTIME_DIR` string literals outside
-  flext-core; `Path.home()` in `src/` outside flext-core; regexes matching `\$\{…:-`
-  outside flext-core; subclasses of `YamlConfigSettingsSource` or
-  `FlextStrictYamlConfigSource` outside flext-core.
-- FR-3 Gate output names the upstream replacement (`settings.state_dir`,
-  `FlextConfig.PLACEHOLDERS`, `u.Cli.bind_home`, …).
-- FR-4 The facade generator checks the MRO: a consumer facade inherits the facade of
-  every flext-* package it depends on (from `pyproject` dependencies) and does not
-  shadow an upstream namespace attribute; it uses `PythonModuleFacts.classes`.
-- FR-5 Generated form per ADR-018: under `if not TYPE_CHECKING:` the letter class with
-  metaclass `FlextLazyNamespaceMeta` and one `lazy_namespace(...)` call naming direct
-  parts as (package root, exported name); under `else:` the same class with real bases.
-  No member or linearization tables. Enabled only after the engine passes the ADR-018
-  acceptance (`super()`, `__init__` and dunders on unloaded parts).
-- FR-6 Rule `unused-parent`: refuse a facade base whose package contributes no name the
-  consumer reads (measured: first letter use of flext-api loads 738 modules with
-  flext-web, 696 without).
-- FR-7 Fresh-process budget gate: package, each letter and each entry point below 100
-  new modules (ADR-028 Decision 16 R6); repaired by codemod, never by raising the
-  budget.
+First rows of the table of R-002. Each pattern is refused outside flext-core:
 
-Non-functional:
+| Pattern                                                                                       | Where it is searched |
+| --------------------------------------------------------------------------------------------- | -------------------- |
+| Literal text `XDG_(DATA\|STATE\|CONFIG\|CACHE)_HOME` and `XDG_RUNTIME_DIR`                    | `src/`               |
+| `Path.home()`                                                                                 | `src/`               |
+| A regular expression that matches `\$\{…:-`                                                   | `src/`               |
+| A subclass of `YamlConfigSettingsSource` or `FlextStrictYamlConfigSource`                     | `src/`               |
 
-- NFR-1 Rules are data (YAML/TOML in `config/`), not code branches.
-- NFR-2 Gate runtime below 2 s on ai-hub, reusing the existing parse facts (one parse
-  per module).
-- NFR-3 No suppression mechanism other than the existing authorized one.
-
-## Proposed design
-
-Rules live in `src/flext_infra/config/` beside the existing codegen and conform config;
-the gate runs in the `check` pipeline next to lazy-init. Ownership derives from the
-layer order flext-core, flext-cli, flext-infra, consumers.
-
-### MRO chain the generator must produce
+The rules live in `src/flext_infra/config/`, and the gate runs in `make check` beside
+the generation of lazy exports. Ownership follows the order flext-core, flext-cli,
+flext-infra, consumers. This is the inheritance the generator must produce, the same for
+every letter:
 
 ```text
 FlextConstants
- └ FlextCliConstants            (adds inner Cli)
-    ├ FlextApiConstants         (adds Api)        └ FlextAuthConstants (adds Auth)
+ └ FlextCliConstants            (adds Cli)
+    ├ FlextApiConstants         (adds Api)
+    │  └ FlextAuthConstants     (adds Auth)
     └ FlextInfraConstants       (adds Infra)
-AiHubConstants(FlextAuthConstants, FlextInfraConstants)  (adds AiHub)   ; c = AiHubConstants
+AiHubConstants(FlextAuthConstants, FlextInfraConstants)   (adds AiHub)
 ```
 
-The same shape applies to `t`, `p`, `m` and `u` (ADR-028 Decision 10: bases by class
-name, own parts inside one nested namespace class, letter rebound as a plain alias).
-Consumer-authored code is only the part classes; the facade is generated.
-
-## Migration
-
-The gate lands in fail mode once flext-core ships the owners; the ai-hub PRD removes the
-offenders in the same campaign. No allowlist of legacy offenders.
+The gate starts as an error once flext-core ships the owners, with no list of tolerated
+offenders. The
+[ai-hub PRD](https://github.com/datacosmos-br/ai-hub/blob/dev/docs/prd/declare-only-runtime-config.md)
+(private repository) removes its own in the same campaign.
 
 ## Acceptance criteria
 
-- AC-1 On ai-hub `origin/dev` the gate reports `_settings.py`, `_constants/base.py`,
-  `_constants/config_env.py`, `_constants/hook_client.py`, `_utilities/config.py` and
-  `_config.py`.
-- AC-2 On flext-core, flext-cli and flext-infra it reports zero.
-- AC-3 A facade missing an upstream base fails `make check` naming the missing base.
-- AC-4 Generated facades open in fewer than 100 modules (ADR-028) with the engine wired.
+| ID     | Requirement         | Pass condition                                                                                                                                                                                                                |
+| ------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-001 | R-002, R-003        | Before its migration, the gate reports in ai-hub every module that matches, among them `_settings.py`, `_constants/base.py`, `_constants/config_env.py`, `_constants/hook_client.py`, `_utilities/config.py` and `_config.py` |
+| AC-002 | R-002               | The gate reports zero in flext-core, flext-cli and flext-infra                                                                                                                                                                |
+| AC-003 | R-004               | A facade without an upstream base fails `make check`, and the message names the base                                                                                                                                          |
+| AC-004 | R-001, R-005, R-007 | With the engine connected, each generated facade opens in fewer than 100 modules                                                                                                                                              |
+
+R-006 has no criterion yet, and neither have R-008 to R-010.
+
+## Success metrics
+
+| Metric                                    | Numeric target | Measurement method                   | Review point             |
+| ----------------------------------------- | -------------: | ------------------------------------ | ------------------------ |
+| Duration of the gate on ai-hub            |          < 2 s | duration of the gate in `make check` | the pull request         |
+| Findings in the three FLEXT base packages |              0 | the gate                             | the pull request         |
+| Modules opened by a facade                |          < 100 | `sys.modules` in a fresh process     | the engine is integrated |
+
+## User journey
+
+```mermaid
+flowchart LR
+    A[Maintainer runs make check] --> B{Declares again what a library owns?}
+    B -- no --> C[Green]
+    B -- yes --> D[Error with the name to use]
+    D --> A
+```
+
+## Scope boundary
+
+```mermaid
+flowchart LR
+    I[Generated facades, ownership, parents, budget] -. excluded .-> O[Owners in flext-core, rewriting consumers]
+```
 
 ## Assumptions and risks
 
-- Engine wiring is blocked until flext-core re-integrates `flextlazy_namespace`
-  (approval withdrawn 2026-12-23).
-- False positives on test fixtures: the gate is scoped to `src/`.
+| Assumption or risk                                                                            | Validation or response                                                                                   |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| R-001 and R-005 are blocked: the engine lost its approval on 2026-12-23 and is not integrated | Start them when flext-core integrates an accepted form                                                   |
+| Test fixtures may give false positives                                                        | The gate reads `src/` only                                                                               |
+| Four flext-infra modules match the first rows today, listed in the shared record              | Correct each one, or decide its case, before AC-002                                                      |
+| The fresh-import gate measures only the package, with a limit of 400 modules                  | R-007 extends that gate; it does not add a second one                                                    |
 
 ## Open questions
 
-- Is `Path.home()` legitimate in consumer code that targets the live user explicitly
-  (for example native acceptance isolation checks)? Proposed: use `settings.home`.
+1. Is `Path.home()` legitimate in a consumer that means the live user, such as a check
+   that an acceptance run is isolated? Proposed: use `settings.home`.
 
-## PRD set
+## Approval
 
-This PRD is one of four that organize the same capability by owning library, lowest
-layer first. Implementation order follows the table.
-
-| Order | Repository           | PRD                                        | Scope                                                                              |
-| ----- | -------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
-| 1     | flext-sh/flext-core  | `docs/prd/runtime-dirs-config-settings.md` | XDG directories, config layers, ingress `${…}` expansion, config/settings contract |
-| 2     | flext-sh/flext-cli   | `docs/prd/deferred-binding.md`             | Deferred binding of verbatim values to a chosen home; portability check            |
-| 3     | flext-sh/flext-infra | `docs/prd/hierarchy-enforcement.md`        | Generated MRO facades, lazy wiring, upstream-ownership and budget gates            |
-| 4     | datacosmos-br/ai-hub | `docs/prd/declare-only-runtime-config.md`  | First consumer: delete re-derivations, keep declarations only                      |
-
-The research evidence for the whole set is in `docs/prd/README.md` of each repository
-carrying a PRD of the set.
-
-## References
-
-- `src/flext_infra/codegen/lazy_init.py`,
-  `src/flext_infra/_models/_codegen/lazy_init.py`, `src/flext_infra/constants.py`.
-- `docs/architecture/adr/README.md` (decision map).
-- flext-sh/flext ADR-010, ADR-014, ADR-018, ADR-028; agents ADR-0044.
-- Evidence: `docs/prd/README.md` §5, §9, §12.
+| Stakeholder    | Decision | Date       |
+| -------------- | -------- | ---------- |
+| FLEXT operator | Pending  | 2026-12-24 |
