@@ -26,6 +26,14 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         description="Composition-owned native checker for model-envelope admission",
     )
 
+    ambiguous_literal_recorder: t.Port[p.Infra.AmbiguousLiteralRecorder] | None = (
+        m.Field(
+            default=None,
+            exclude=True,
+            description="Receiver of the literals a plan kept for manual treatment",
+        )
+    )
+
     semantic_rename_planner: t.Port[p.Infra.NativeSemanticRenamePlanner] | None = (
         m.Field(
             default=None,

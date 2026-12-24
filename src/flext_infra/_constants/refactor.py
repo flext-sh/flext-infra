@@ -60,6 +60,12 @@ class FlextInfraConstantsRefactor:
         / "accessor-migration.json"
     )
     "Canonical single-file evidence snapshot for the latest accessor migration."
+    AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH: ClassVar[Path] = (
+        Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME)
+        / "refactor"
+        / "ambiguous-literals.json"
+    )
+    "Literals the latest mod run kept because no rule proves their constant."
     LINT_REPORT_COUNT_LINE: ClassVar[t.RegexPattern] = re.compile(
         r"^- lint: (?:PASS|FAIL) \((\d+) issues\)$",
         re.MULTILINE,
