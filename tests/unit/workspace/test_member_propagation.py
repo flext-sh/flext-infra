@@ -18,16 +18,22 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import FlextInfraCli, infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceMemberPropagation:
@@ -110,7 +116,17 @@ class TestsFlextInfraWorkspaceMemberPropagation:
 
         """
         # Dependency reads use the run's local mirrors without resolving locks.
-        with u.Tests.env_vars_context(env_vars=hermetic):
+        # Each checkout renders its own Mise declaration, trusted by path through
+        # Mise's native setting instead of the host's trust records.
+        trusted = os.pathsep.join(
+            filter(
+                None,
+                (u.Infra.env_value("MISE_TRUSTED_CONFIG_PATHS"), str(tmp_path)),
+            )
+        )
+        with u.Tests.env_vars_context(
+            env_vars={**hermetic, "MISE_TRUSTED_CONFIG_PATHS": trusted}
+        ):
             root = tmp_path / "workspace"
             shutil.copytree(self._template(tmp_path, settled), root, symlinks=True)
             origins = dict((
@@ -202,18 +218,18 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         ).strip()
 
     @staticmethod
-    def _on_clean_base(member: Path) -> bool:
-        """Return whether the member checkout rests clean on its integration line.
+    def _on_clean_base(member: Path, base: str = "") -> bool:
+        """Return whether the checkout rests clean on ``base`` or the fleet line.
 
         Returns:
-            Whether the member checkout rests clean on its integration line.
+            Whether the checkout rests clean on that branch.
 
         """
         current = u.Tests.git_capture(member, "branch", "--show-current").strip()
         status = u.Tests.git_capture(member, "status", "--porcelain").strip()
-        return current == u.Tests.integration_branch(member) and not status
+        return current == (base or u.Tests.integration_branch(member)) and not status
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_member_gets_one_lane_and_settled_member_nothing(
         self,
         tmp_path: Path,
@@ -256,16 +272,17 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.ok(u.Cli.process_succeeded(help_output.outcome))
             tm.that(help_output.stdout, lacks="propagate")
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=1)
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=1)
             tm.that(
                 recorded,
                 has=(
-                    f"pr create --base {u.Tests.integration_branch(changed)} "
-                    f"--head {c.Infra.PROPAGATION_BRANCH}"
+                    f"{opened} -f base={u.Tests.integration_branch(changed)} "
+                    f"-f head={c.Infra.PROPAGATION_BRANCH}"
                 ),
             )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_rerun_commits_nothing_new(
         self,
         tmp_path: Path,
@@ -289,7 +306,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             tm.that(self._published(tmp_path, self.SETTLED), eq="")
             tm.ok(self._on_clean_base(root / self.CHANGED))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failing_member_stops_the_run(
         self,
         tmp_path: Path,
@@ -316,7 +333,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
                 tm.that(self._published(tmp_path, name), eq="")
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_consumer_lane_runs_its_own_verbs(
         self,
         tmp_path: Path,
@@ -326,8 +343,7 @@ class TestsFlextInfraWorkspaceMemberPropagation:
         consumer_root = tmp_path / "consumer"
         consumer_root.mkdir()
         (consumer_root / "Makefile").write_text(
-            "gen fix-namespace fix-accessors fix fmt:\n"
-            "\tprintf '%s\\n' \"$@\" >> ran.txt\n",
+            "check:\n\tprintf '%s\\n' \"$@\" >> ran.txt\n",
             encoding="utf-8",
         )
         # The fixture Git owner seeds the origin a published consumer carries.
@@ -342,37 +358,20 @@ class TestsFlextInfraWorkspaceMemberPropagation:
             hermetic=hermetic_git_environment,
             external=(consumer,),
         ) as (root, gh_log):
-            manifest = root / "config" / "workspace.yaml"
-            manifest.write_text(
-                manifest.read_text(encoding="utf-8")
-                + (
-                    "external_consumers:\n"
-                    f"  - name: consumer-x\n"
-                    f"    root: {consumer_root}\n"
-                ),
-                encoding="utf-8",
-            )
+            u.Tests.declare_host_inventory(root, {consumer_root: "main"})
 
             tm.that(self._propagate(root), eq=0)
 
             lane = self._published(tmp_path, "consumer")
             tm.that(lane, ne="")
-            tm.ok(self._on_clean_base(consumer_root))
+            tm.ok(self._on_clean_base(consumer_root, "main"))
             verbs_ran = u.Tests.git_capture(
                 consumer_root,
                 "show",
                 f"{c.Infra.PROPAGATION_BRANCH}:ran.txt",
             )
-            tm.that(
-                verbs_ran.splitlines(),
-                eq=[
-                    "gen",
-                    "fix-namespace",
-                    "fix-accessors",
-                    "fix",
-                    "fmt",
-                ],
-            )
+            tm.that(verbs_ran.splitlines(), eq=[c.Infra.VERB_CHECK])
             recorded = gh_log.read_text(encoding="utf-8")
-            tm.that(recorded.count("pr create"), eq=2)
-            tm.that(recorded, has="pr create --base main --head")
+            opened = "api --method POST repos/{owner}/{repo}/pulls"
+            tm.that(recorded.count(opened), eq=2)
+            tm.that(recorded, has=f"{opened} -f base=main -f head=")

@@ -9,19 +9,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsRopeContractFamilyRoutes:
     """Exercise real lazy publication, function identity and cold composition."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "helper_binding", ["absent", "alias", "module", "shadow"]
     )
     def test_same_family_never_reenters_composing_facade(
@@ -113,9 +111,7 @@ class TestsRopeContractFamilyRoutes:
         ]
         with infra.rope_workspace(root) as workspace:
             if helper_binding == "shadow":
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
-                    ValueError, match="shadowed"
-                ):
+                with FlextInfraTestRunner.nodes.raises(ValueError, match="shadowed"):
                     u.Infra.plan_contract_rules(workspace, sources, rules)
                 tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=sources[path])
                 return
@@ -156,7 +152,7 @@ class TestsRopeContractFamilyRoutes:
         tm.ok(u.Cli.process_succeeded(outcome.outcome))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_richer_foreign_facade_binding_is_unchanged(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
     ) -> None:
@@ -194,10 +190,8 @@ class TestsRopeContractFamilyRoutes:
         tm.that(edits[0].updated_source, has="u.normalize_to_json_value(")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "arguments", ["*args", "**kwargs"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("arguments", ["*args", "**kwargs"])
     def test_expanded_arguments_cannot_authorize_contract_normalization(
         rope_contract_consumer: tuple[p.Infra.RopeWorkspaceDsl, Path],
         arguments: str,
@@ -231,8 +225,6 @@ class TestsRopeContractFamilyRoutes:
                 )
             },
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            ValueError, match="expanded arguments"
-        ):
+        with FlextInfraTestRunner.nodes.raises(ValueError, match="expanded arguments"):
             u.Infra.plan_contract_rules(workspace, {path: source}, (rule,))
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)

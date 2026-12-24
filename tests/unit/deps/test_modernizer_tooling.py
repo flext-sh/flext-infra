@@ -14,12 +14,20 @@ from pathlib import Path
 
 from typing_extensions import TypeForm
 
-import flext_infra
-from flext_infra import FlextInfraConfig, config
-from flext_infra.check import FlextInfraGateRegistry
-from flext_infra.deps import FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import FlextInfraEnsureRuffConfigPhase
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraConfig,
+    FlextInfraEnsureRuffConfigPhase,
+    FlextInfraGateRegistry,
+    FlextInfraPyprojectModernizer,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraDepsModernizerTooling:
@@ -52,7 +60,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_settings_yaml_pairs_validate_as_tuples(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -71,8 +79,8 @@ class TestsFlextInfraDepsModernizerTooling:
                 tm.that(type(pair), eq=tuple)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("table", "key", "value"),
         [
             ("pyrefly", "stub-path", "local_typing"),
@@ -103,7 +111,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.fail(u.Infra.load_tooling_inputs(root), has="Local stub")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_stub_options_cannot_be_claimed_by_derived_settings(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -120,14 +128,12 @@ class TestsFlextInfraDepsModernizerTooling:
                 ),
             },
         }
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
-            m.ValidationError, match="Local stub"
-        ):
+        with FlextInfraTestRunner.nodes.raises(m.ValidationError, match="Local stub"):
             m.Infra.ToolConfigDocument.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "path", ["typings/vendor", "vendor-stubs", "stubs", "src/site-packages/stubs"]
     )
     def test_topology_cannot_reintroduce_local_stub_paths(
@@ -159,7 +165,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.fail(u.Infra.load_tooling_inputs(root), has="Local stub search roots")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_source_paths_and_installed_dependency_typing_are_preserved(
         tmp_path: Path,
         tool_config_document: p.Infra.ToolConfigDocument,
@@ -196,10 +202,8 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.that(dict(validated.settings["pyrefly"])["search-path"], eq=paths)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "relative_to_project", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("relative_to_project", [False, True])
     def test_member_tooling_paths_use_elected_root_not_process_cwd(
         tmp_path: Path,
         *,
@@ -245,8 +249,8 @@ class TestsFlextInfraDepsModernizerTooling:
             tm.fail(loaded, has="Local stub search roots")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "pair",
         [[], ["option"], ["option", True, False], [1, True], ["", True], "ab"],
     )
@@ -259,13 +263,13 @@ class TestsFlextInfraDepsModernizerTooling:
             tool_config_document,
         )
         payload["settings"] = {"invalid_table": [pair]}
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             m.ValidationError, match=r"settings\.invalid_table"
         ):
             _ = m.Infra.ToolConfigDocument.model_validate(payload)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_tool_configurations_round_trip_without_mutating_policy(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -295,7 +299,7 @@ class TestsFlextInfraDepsModernizerTooling:
         tm.that(tool_config_document.settings, eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_tooling_render_keeps_caller_nested_tables_unchanged() -> None:
         """Missing output tables never become mutations of the caller's tree."""
         options: Mapping[str, t.JsonMapping] = {
@@ -325,7 +329,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_markdown_render_does_not_mutate_the_shared_policy(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -343,7 +347,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_tool_configuration_rejects_an_undeclared_root(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -352,17 +356,18 @@ class TestsFlextInfraDepsModernizerTooling:
         missing = "undeclared_tool"
         while missing in roots:
             missing = f"_{missing}"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(KeyError) as rejected:
+        with FlextInfraTestRunner.nodes.raises(KeyError) as rejected:
             u.Infra.native_tool_configuration(tool_config_document, missing)
         tm.that(rejected.value.args, eq=(missing,))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_new_native_root_and_subtable_survive_template_and_conformance(
         tmp_path: Path,
     ) -> None:
         """New native options require only YAML and retain complete ordered values."""
         root = u.Tests.git_repository(tmp_path, "project")
+        u.Tests.copy_tracked_mise_seeds(root)
         workspace = u.Tests.standalone_workspace(root)
         project = u.Tests.project_spec(workspace.repository.name)
         native_root = "fixture_native_tool"
@@ -423,6 +428,7 @@ class TestsFlextInfraDepsModernizerTooling:
                 m.RootModel[t.JsonDict].model_validate({
                     **project.model_dump(mode="json", exclude_computed_fields=True),
                     "dist": workspace.repository.distribution,
+                    "package": workspace.repository.package,
                     "version": metadata["version"],
                     "scaffold": codegen.scaffold.model_dump(mode="json"),
                     "project_dependencies": metadata["dependencies"],
@@ -455,6 +461,7 @@ class TestsFlextInfraDepsModernizerTooling:
                     "repository_namespace_packages": [],
                     "packaged_data_paths": [],
                     "packaged_data_excludes": [],
+                    "uv_cache_key_files": [],
                     "project_declaration_resource": None,
                     "hatch_build_hook_path": "",
                     "namespace_scan_dirs": [],
@@ -544,7 +551,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_typecheck_policy_keeps_tracked_surfaces_visible(
         tool_config_document: p.Infra.ToolConfigDocument,
     ) -> None:
@@ -587,7 +594,7 @@ class TestsFlextInfraDepsModernizerTooling:
             eq=True,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_phase_sets_expected_state(
         self,
         tmp_path: Path,
@@ -723,7 +730,7 @@ class TestsFlextInfraDepsModernizerTooling:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_project_cannot_declare_its_own_ruff_exemption(
         tmp_path: Path,
     ) -> None:
@@ -741,7 +748,7 @@ class TestsFlextInfraDepsModernizerTooling:
 
         tm.fail(u.Infra.load_project_managed_artifacts(project_dir), has="Ruff")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ruff_phase_skips_nonmember_workspace_namespaces(
         self,
         tmp_path: Path,

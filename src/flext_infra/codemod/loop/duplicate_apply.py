@@ -6,16 +6,13 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from flext_infra import c, p, r
 from flext_infra.codemod import FlextInfraCodemodDuplicateApply
-from flext_infra.refactor._census import (
-    FlextInfraRefactorCensusCollectHelpers,
-    FlextInfraRefactorCensusFilters,
-)
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.refactor import FlextInfraRefactorCensus
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseDuplicateApply:
@@ -54,7 +51,9 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
             return r[bool].from_failure(outcome)
         if outcome.value.plans:
             return r[bool].fail(
-                "\n".join(plan.reason for plan in outcome.value.plans),
+                FlextInfraCodemodLoopPhaseDuplicateApply._unresolved(
+                    outcome.value.plans
+                ),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
         if outcome.value.edits:
@@ -87,19 +86,28 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         outcome, _deletions = planned.value
         if outcome.plans:
             return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
-                "\n".join(
-                    f"{plan.kind} {plan.name}: {plan.reason} ("
-                    + ", ".join(
-                        f"{edit.file_path}:{edit.line} {edit.action}"
-                        for edit in plan.edits
-                    )
-                    + ")"
-                    for plan in outcome.plans
-                ),
+                FlextInfraCodemodLoopPhaseDuplicateApply._unresolved(outcome.plans),
                 error_code=c.Infra.ToolOutcome.ERROR.value,
             )
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
+        return FlextInfraTransformersSemantic.edit_file_plans(
             root, outcome.edits, owner=FlextInfraCodemodLoopPhaseDuplicateApply.name
+        )
+
+    @staticmethod
+    def _unresolved(plans: Sequence[p.Infra.DuplicateCurePlan]) -> str:
+        """Name each refused group with its reason and every copy.
+
+        Returns:
+            One line per group.
+
+        """
+        return "\n".join(
+            f"{plan.kind} {plan.name}: {plan.reason} ("
+            + ", ".join(
+                f"{edit.file_path}:{edit.line} {edit.action}" for edit in plan.edits
+            )
+            + ")"
+            for plan in plans
         )
 
     @staticmethod
@@ -114,14 +122,14 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
         """
         project_objects: dict[str, list[p.Infra.Object]] = {}
         for module in rope_workspace.modules():
-            if not FlextInfraRefactorCensusCollectHelpers.production_module(
+            if not FlextInfraRefactorCensus.production_module(
                 module,
-            ) or FlextInfraRefactorCensusCollectHelpers.generated_module(
+            ) or FlextInfraRefactorCensus.generated_module(
                 rope_workspace, module.file_path
             ):
                 continue
             convention = rope_workspace.convention(module.file_path)
-            project = FlextInfraRefactorCensusCollectHelpers.project_name_for_module(
+            project = FlextInfraRefactorCensus.project_name_for_module(
                 module,
                 convention,
             )
@@ -134,7 +142,7 @@ class FlextInfraCodemodLoopPhaseDuplicateApply:
                     include_references=False,
                 ),
             )
-        return FlextInfraRefactorCensusFilters.duplicate_groups(
+        return FlextInfraRefactorCensus.duplicate_groups(
             tuple(project_objects.values()),
         )
 

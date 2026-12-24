@@ -300,7 +300,7 @@ class FlextInfraUtilitiesDependencies(
             return r[bool].from_failure(lease)
         with u.Cli.file_changes_lock(lease.value):
             u.Cli.atomic_verify_binary_file_states(plan.inputs).unwrap()
-            unchanged = cls._verified_deptry_sources(
+            unchanged = cls.verified_deptry_sources(
                 plan.source,
                 moment="before publication",
             )

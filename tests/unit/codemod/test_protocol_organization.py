@@ -8,18 +8,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from tests import c, p, tm, u
+from tests import FlextInfraTestRunner, c, infra, p, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraProtocolOrganization:
     """Exercise classification, movement and a fresh real consumer together."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_public_make_selects_facade_components(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -56,10 +55,19 @@ class TestsFlextInfraProtocolOrganization:
                 "    return isinstance(value, Path)\n"
             ),
         }
+        # The managed lint policy keeps a generated initializer's guarded imports.
+        manifest = root / c.PYPROJECT_FILENAME
+        policy = u.Tests.ruff_policy_toml(module)
+        tm.ok(
+            u.Cli.atomic_write_text_file(
+                manifest, f"{manifest.read_text(encoding='utf-8')}\n{policy}"
+            )
+        )
         for path, source in sources.items():
             tm.ok(u.Cli.ensure_dir(path.parent))
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         tm.ok(u.Tests.provision_scan_workspace(root, session_runtime=session_runtime))
+        u.Tests.provision_checkout(root)
         process = tm.ok(
             u.Tests.run_isolated_make(
                 ["mod", "RULES=callback:facade-components"], cwd=root
@@ -84,8 +92,8 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("published", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("published", [False, True])
     def test_model_inventory_resolves_existing_or_planned_protocol_owner(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,
@@ -162,9 +170,9 @@ class TestsFlextInfraProtocolOrganization:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("narrowing", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("nested", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("narrowing", [False, True])
     def test_mixed_holder_preserves_public_names_and_recursive_contracts(
         tmp_path: Path,
         native_consumer: p.Tests.NativeConsumer,

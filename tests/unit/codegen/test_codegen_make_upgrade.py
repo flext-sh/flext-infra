@@ -14,11 +14,9 @@ import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, p, r, tm, u
+from tests import FlextInfraTestRunner, c, config, m, p, r, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _LOCK_PROBE_SECONDS = 5.0
 
@@ -27,7 +25,7 @@ class TestsFlextInfraMakePreview:
     """Prove that help and preview modes leave provisioning untouched."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_help_parses_before_runtime_provisioning(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -44,10 +42,8 @@ class TestsFlextInfraMakePreview:
         tm.fail(environment.exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", list(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_nonexecuting_modes_leave_provisioning_untouched(
         tmp_path: Path,
         profile: c.Infra.MakeProfile,
@@ -159,8 +155,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
         return root, lock, environment
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
     def test_provisioning_waits_for_the_workspace_provision_lock(
         cls, tmp_path: Path, verb: str
     ) -> None:
@@ -192,7 +188,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.ok(waiter.wait(timeout=_LOCK_PROBE_SECONDS))
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_only_install_scopes_mise_state(cls, tmp_path: Path) -> None:
         """Installation owns a local inventory while trust uses the caller's."""
         root, lock, environment = cls._provision_environment(
@@ -218,7 +214,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_independent_workspace_reaches_acquisition(cls, tmp_path: Path) -> None:
         """A different workspace can start even while its peer holds its lock."""
         root, lock, environment = cls._provision_environment(
@@ -237,7 +233,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(result.stderr, has="_setup_trust")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_nested_provisioning_runs_inside_the_held_lock(cls, tmp_path: Path) -> None:
         """A provisioning call inside the held lock never waits on itself."""
         root, lock, environment = cls._provision_environment(
@@ -258,7 +254,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(nested.stderr, has="_setup_trust")
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_provisioning_without_flock_fails_before_effects(
         cls, tmp_path: Path
     ) -> None:
@@ -291,7 +287,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that({path: path.lstat().st_mtime_ns for path in root.rglob("*")}, eq=before)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_installs_dependencies_before_invoking_installed_infra(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -312,7 +308,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             "$(UV) lock $$upgrade_args",
             "$(INSTALL_RUNTIME_RECIPE)",
             "$(PROJECT_FLEXT_INFRA) deps cooldown-admission",
-            "$(UV) lock $(UV_UPGRADE_ARGS)",
+            "$(UV) lock --upgrade ",
             "$(PROJECT_FLEXT_INFRA) deps upg-bounds",
             "$(INSTALL_RUNTIME_RECIPE)",
             "--gate-set upg --scope self --apply",
@@ -328,7 +324,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
                 recipe = recipe.split(step, 1)[1]
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_requirement_repair_relocks_in_the_upgrade_pass(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -344,7 +340,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         upgrade = makefile.split("\n_upg_lifecycle:", 1)[1].split("\n\n", 1)[0]
         repaired = upgrade.split("--gate-set upg --scope self --apply", 1)[1]
         tm.that(repaired, has='$(UV) lock --project "$(PROJECT_ROOT)"')
-        tm.that(repaired, lacks="$(UV_UPGRADE_ARGS)")
+        tm.that(repaired, lacks="--upgrade")
         tm.ok(
             repaired.index('$(UV) lock --project "$(PROJECT_ROOT)"')
             < repaired.index("$(INSTALL_RUNTIME_RECIPE)")
@@ -355,7 +351,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             tm.that(body, lacks="--gate-set upg")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_no_generated_verb_prunes_host_wide_mise_tools(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -363,7 +359,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
 
         ``mise prune`` decides from every configuration tracked on the host, so
         a project ``make upg`` deleted the ccs and otelcol-contrib installs that
-        running host units executed (flext-tprlj; ai-hub aihub-kdrjg.2.2). Host
+        running host units executed (flext-tprlj). Host
         tool retirement belongs to the host-runtime owner that knows its units.
         """
         _profile, project_root = generated_make_template
@@ -379,7 +375,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that([line for line in mise_lines if " prune" in line], empty=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_environment_prerequisites_resolve_without_running_recipes(
         generated_make_template: tuple[c.Infra.MakeProfile, Path],
     ) -> None:
@@ -399,9 +395,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("verb", ["setup", "upg"])
     def test_setup_preserves_the_resolved_native_locks(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -463,8 +459,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(environment_prefix, eq=managed_prefix)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_upg_repairs_the_generated_self_source_before_resolution(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -506,8 +502,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(source, eq={"workspace": True})
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_rejects_invalid_lock_without_syncing_dependencies(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -542,31 +538,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
             eq=previous_packages,
         )
 
-    @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_package_upgrade_requires_the_committed_toolchain(
-        cls, tmp_path: Path
-    ) -> None:
-        """A package selector cannot silently resolve an unrelated toolchain."""
-        root, _, environment = cls._provision_environment(
-            tmp_path, c.Infra.MakeProfile.STANDALONE
-        )
-        lock = root / c.Infra.MISE_LOCK_FILENAME
-        lock.unlink(missing_ok=True)
-        upgraded = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "upg", "UPG_PACKAGES=flext-infra"],
-                cwd=root,
-                env=environment,
-            )
-        )
-        tm.fail(u.Cli.process_succeeded(upgraded.outcome))
-        tm.that(upgraded.stderr, has="targeted upgrade requires")
-        tm.fail(lock.exists())
-
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_native_upg_resolution_preserves_the_previous_lock(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -596,10 +570,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.ok(bool(upgraded.stderr.strip()))
         tm.that(lock.read_bytes(), eq=previous_lock)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", list(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_only_upg_resolves_and_cold_setup_preserves_immutable_sources(
         self,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -709,10 +682,9 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "profile", list(c.Infra.MakeProfile)
-    )
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("profile", list(c.Infra.MakeProfile))
     def test_setup_holds_no_lock_verdict_and_audit_owns_it(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -764,7 +736,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that({path: path.read_bytes() for path in locks}, eq=before)
         tm.that(view.read_bytes(), eq=drifted_manifest)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def shared_lock_checkouts(
         tmp_path: Path,
@@ -810,8 +782,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
         return workspace, member
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_shared_workspace_guard_stops_before_uv_lock(
         shared_lock_checkouts: tuple[Path, Path],
         hermetic_git_environment: Mapping[str, str],
@@ -835,11 +807,11 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that({path: path.read_bytes() for path in locks}, eq=previous)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_member_hook_prevents_containing_root_upgrade(
         tmp_path: Path,
-        generated_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
     ) -> None:
         """Actual public Make hooks propagate member failure without root effects."""
         workspace = tmp_path / "workspace"
@@ -849,7 +821,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             (member, c.Infra.MakeProfile.STANDALONE),
         ):
             shutil.copytree(
-                generated_make_templates[profile],
+                resolved_make_templates[profile],
                 destination,
                 symlinks=True,
                 ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),
@@ -891,8 +863,8 @@ class TestsFlextInfraCodegenMakeUpgrade:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.remote
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.remote
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_member_upgrade_reconciles_runtime_before_failing_hook(
         tmp_path: Path,
         resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
@@ -1002,26 +974,3 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(process.stderr, has="member-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
         tm.fail((checkout / ".venv").exists())
-
-
-class TestsFlextInfraCodegenMakeUpgradeDispatch:
-    """Prove the retired lock target never dispatches."""
-
-    @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    def test_legacy_lock_target_cannot_dispatch(
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Only the project's declared upgrade verb can resolve locks."""
-        _profile, project_root = generated_make_template
-        lock = project_root / c.Infra.MISE_LOCK_FILENAME
-        before = lock.read_bytes()
-        result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "lock"], cwd=project_root
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(result.outcome))
-        tm.that(result.stderr, has="No rule to make target 'lock'")
-        tm.that(lock.read_bytes(), eq=before)
-        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())

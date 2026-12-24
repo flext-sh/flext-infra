@@ -1,5 +1,5 @@
 {% from "submodule_setup_recipe.j2" import governed_checkouts, submodule_setup_recipe -%}
-{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, mise_locked_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
+{% from "tool_bootstrap_recipe.j2" import mise_operation_defines, mise_lock_defines, tool_bootstrap_recipe, uv_lock_resolution, direnv_allow_governed, mise_declared_reader, toml_projection_preflight, mise_lock_changed, mise_lock_publish -%}
 {% from "runtime_context_recipe.j2" import physical_file_reader, git_local_env_names, git_root_reader, bootstrap_root_reader, runtime_root_reader -%}
 {% set direnv_tool = toolchain.tools | selectattr("name", "equalto", "direnv") | first -%}
 {% set uv_tool = toolchain.tools | selectattr("name", "equalto", "uv") | first %}
@@ -543,7 +543,6 @@ override UV_RUN = env -u VIRTUAL_ENV -u UV_PROJECT -u PROJECT_ROOT PATH="$(RUNTI
 # Native locked workspace membership owns control imports, never caller overlays.
 override PROJECT_INFRA_RUN = $(NATIVE_ENV_UNSET) "$(FLEXT_INFRA_PYTHON)"
 override PROJECT_FLEXT_INFRA := $(PROJECT_INFRA_RUN) -m flext_infra
-override UV_UPGRADE_ARGS = $(if $(strip $(UPG_PACKAGES)),$(foreach package,$(UPG_PACKAGES),--upgrade-package $(package)),--upgrade)
 
 # Setup checks native lock freshness without writing the lock. Native uv selects
 # every member's declared extras and groups, without copying dependency graphs.
@@ -865,13 +864,8 @@ _builtin_require_environment: _builtin_require_interpreter
 # locks record them without upgrading before the final frozen installation:
 # `make check` never changes a requirement (FLEXT ADR-030 amendment
 # 2026-12-12). The lifecycle generates no other projection.
-# A targeted UV update consumes the committed toolchain just like setup.
-# Only a full upgrade resolves new Mise versions across the workspace.
 .PHONY: _upg_toolchain _upg_lifecycle
 _upg_toolchain: _builtin_require_workspace
-ifneq ($(strip $(UPG_PACKAGES)),)
-	@test -s "$(PROJECT_ROOT)/{{ mise_lock_filename }}" || { printf 'ERROR: targeted upgrade requires {{ mise_lock_filename }}; run make upg\n' >&2; exit 2; }
-endif
 	+@set -eu; \
 	$(MISE_STAGED_TRAP) \
 	$(MISE_NETWORK_ADMISSION) \
@@ -879,13 +873,9 @@ endif
 		*" pre-upg "*) $(SELF_MAKE) pre-upg ;; \
 	esac; \
 	$(MISE_ACQUISITION) \
-	if $(if $(strip $(UPG_PACKAGES)),true,false); then \
-		{{ mise_locked_reader("$(PROJECT_ROOT)", toolchain) }}
-	else \
-		{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
-		{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
-		{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
-	fi; \
+	{{ mise_declared_reader("$(PROJECT_ROOT)", toolchain) }}
+	{{ mise_lock_changed('$$mise_reader', '"$(PROJECT_ROOT)"') }} \
+	{{ mise_lock_publish('$$mise_reader', '$(PROJECT_ROOT)', mise_config_filename, mise_lock_filename) }} \
 	uv_lock="$(RUNTIME_ROOT)/{{ uv_lock_filename }}"; \
 	{{ toml_projection_preflight('$$mise_reader', '"$$uv_lock"') }} \
 	$(MISE_INSTALL) \

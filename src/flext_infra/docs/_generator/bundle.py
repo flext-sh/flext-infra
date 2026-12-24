@@ -544,7 +544,8 @@ class FlextInfraDocsGeneratorBundle:
         """
         result_type = r[str]
         identity = u.Infra.git_identity(
-            m.Infra.GitRepoRequest(repo_root=repository_root)
+            m.Infra.GitRepoRequest(repo_root=repository_root),
+            include_status=False,
         )
         if identity.failure:
             return result_type.from_failure(identity)

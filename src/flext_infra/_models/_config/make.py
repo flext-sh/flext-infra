@@ -13,14 +13,12 @@ from typing import Annotated, Literal, Self
 
 from flext_cli import m
 
-from flext_infra import c, p, t
-from flext_infra._constants import FlextInfraConstantsConfig
+from flext_infra import FlextInfraConfigMakeContract, c, p, t
 from flext_infra._models._config import (
     FlextInfraModelsConfigContract,
     FlextInfraModelsConfigMakeClean,
     FlextInfraModelsConfigMakeDocs,
 )
-from flext_infra.make_contract import FlextInfraConfigMakeContract
 
 
 def _effective_custom_handler_policies[PolicyT: p.Infra.CustomHandlerPolicy](
@@ -52,7 +50,7 @@ def _effective_custom_handler_policies[PolicyT: p.Infra.CustomHandlerPolicy](
         )
         for profile in (
             *dict(overrides),
-            *FlextInfraConstantsConfig.MakeProfile,
+            *c.Infra.MakeProfile,
         )
     }
 
@@ -84,14 +82,14 @@ class FlextInfraModelsConfigMake(
             bool, m.Field(description="Include this check in quick runtime integrity")
         ] = False
         stage: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.GateStage],
+            t.DocumentInput[c.Infra.GateStage],
             m.Field(
                 description=(
                     "Earliest approval stage the check's cost admits; a "
                     "repository-owned validator runs locally and at pre-push"
                 ),
             ),
-        ] = FlextInfraConstantsConfig.GateStage.PUSH
+        ] = c.Infra.GateStage.PUSH
         timeout_seconds: Annotated[
             int, m.Field(gt=0, description="Native module check wall-time limit")
         ] = c.Infra.TIMEOUT_DEFAULT
@@ -188,9 +186,7 @@ class FlextInfraModelsConfigMake(
             ),
         ] = True
         profiles: Annotated[
-            t.DocumentInput[
-                tuple[t.DocumentInput[FlextInfraConstantsConfig.MakeProfile], ...]
-            ],
+            t.DocumentInput[tuple[t.DocumentInput[c.Infra.MakeProfile], ...]],
             m.Field(
                 min_length=1,
                 description=(
@@ -198,7 +194,7 @@ class FlextInfraModelsConfigMake(
                     "a verb exists only where its operation applies"
                 ),
             ),
-        ] = tuple(FlextInfraConstantsConfig.MakeProfile)
+        ] = tuple(c.Infra.MakeProfile)
         group: Annotated[
             t.NonEmptyStr | None,
             m.Field(
@@ -622,9 +618,9 @@ class FlextInfraModelsConfigMake(
             ),
         ]
         gate_acceptance_policy: Annotated[
-            t.DocumentInput[FlextInfraConstantsConfig.GateAcceptancePolicy],
+            t.DocumentInput[c.Infra.GateAcceptancePolicy],
             m.Field(description="Policy recorded by original gate execution receipts"),
-        ] = FlextInfraConstantsConfig.GateAcceptancePolicy.CLEAN
+        ] = c.Infra.GateAcceptancePolicy.CLEAN
         gate_receipts_directory: Annotated[
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
@@ -1001,7 +997,7 @@ class FlextInfraModelsConfigMake(
                 for verb in self.verbs
                 if FlextInfraConfigMakeContract.make_verb_supports_profiles(
                     verb.profiles,
-                    tuple(FlextInfraConstantsConfig.MakeProfile),
+                    tuple(c.Infra.MakeProfile),
                 )
             }
             if set(self.violations_sweep_repair_verbs) - admissible:
@@ -1067,7 +1063,7 @@ class FlextInfraModelsConfigMake(
             )
             if partial_workflow:
                 required_profiles = tuple(
-                    str(profile) for profile in FlextInfraConstantsConfig.MakeProfile
+                    str(profile) for profile in c.Infra.MakeProfile
                 )
                 msg = (
                     "make workflow and lifecycle verbs must be available "
@@ -1312,7 +1308,7 @@ class FlextInfraModelsConfigMake(
         @property
         def check_gate_stages(
             self,
-        ) -> Mapping[str, FlextInfraConstantsConfig.GateStage]:
+        ) -> Mapping[str, c.Infra.GateStage]:
             """Earliest approval stage of every active gate.
 
             Built-in stages come from their registry rows; a repository-owned
@@ -1342,8 +1338,8 @@ class FlextInfraModelsConfigMake(
                 for gate in self.check_gates_default
                 if stages[gate]
                 in {
-                    FlextInfraConstantsConfig.GateStage.COMMIT,
-                    FlextInfraConstantsConfig.GateStage.CI,
+                    c.Infra.GateStage.COMMIT,
+                    c.Infra.GateStage.CI,
                 }
             )
 
@@ -1360,7 +1356,7 @@ class FlextInfraModelsConfigMake(
             return tuple(
                 gate
                 for gate in self.check_gates_default
-                if stages[gate] == FlextInfraConstantsConfig.GateStage.COMMIT
+                if stages[gate] == c.Infra.GateStage.COMMIT
             )
 
         @m.computed_field

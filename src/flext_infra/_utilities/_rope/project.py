@@ -180,14 +180,14 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
 
             """
             path = self._resolved(str(state.path))
-            for parent in path.parents:
-                self._physical.setdefault(str(parent), parent)
             previous = self._states.get(path)
             if previous is not None:
                 if previous != state:
                     message = f"source observations disagree for physical path: {path}"
                     raise ValueError(message)
                 return
+            for parent in path.parents:
+                self._physical.setdefault(str(parent), parent)
             self._states[path] = state
             if state.content is not None:
                 self._observed_directories.update(path.parents)
@@ -1206,14 +1206,26 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         """Refuse a Rope revision other than the one flext-infra declares.
 
         A consumer's stale ``[tool.uv] override-dependencies`` replaces the
-        Rope pin flext-infra was built against; the generator would then fail
+        Rope reference flext-infra declares; the generator would then fail
         on a missing native API before it could render the fresh override.
+<<<<<<< a90db363f09cabf6d819389b622b0cf9b74780b3
         The installed revision is compared to the declared one once per
-        process. A Rope installed without VCS provenance (a local path or an
+        process. The declaration may name a branch or a commit, so it matches
+        either the reference the installer was asked for or the commit it
+        resolved. A Rope installed without VCS provenance (a local path or an
         editable checkout) carries no revision and is accepted as declared.
 
         Raises:
-            RuntimeError: The installed Rope revision differs from the pin.
+            RuntimeError: The installed Rope came from another reference.
+=======
+        Once per process, the declared reference (a branch or a commit) is
+        compared with the revision uv was asked for and the commit it
+        installed. A Rope installed without VCS provenance (a local path or an
+        editable checkout) carries no revision and is accepted as declared.
+
+        Raises:
+            RuntimeError: The installed Rope is not the declared reference.
+>>>>>>> ed2c0eb8a0fcf25a2eea441679f353db989c8743
 
         """
         requirement = next(
@@ -1230,8 +1242,16 @@ class FlextInfraRopeProject(FlextInfraRopeNativeProject):
         declared = requirement.rpartition("@")[2]
         document = u.Cli.json_as_mapping(u.Cli.json_parse(provenance).unwrap_or({}))
         vcs = document.get("vcs_info")
+<<<<<<< a90db363f09cabf6d819389b622b0cf9b74780b3
+        if not isinstance(vcs, dict):
+            return
+        installed = vcs.get("commit_id")
+        if installed is None or declared in {installed, vcs.get("requested_revision")}:
+=======
         installed = vcs.get("commit_id") if isinstance(vcs, dict) else None
-        if installed is None or installed == declared:
+        requested = vcs.get("requested_revision") if isinstance(vcs, dict) else None
+        if installed is None or declared in {installed, requested}:
+>>>>>>> ed2c0eb8a0fcf25a2eea441679f353db989c8743
             return
         message = (
             f"installed rope {installed} differs from the rope {declared} that "

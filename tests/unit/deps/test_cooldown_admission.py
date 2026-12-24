@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra.deps import FlextInfraCooldownAdmission
-from tests import c, m, tm, u
+from tests import FlextInfraCooldownAdmission, FlextInfraTestRunner, c, m, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,7 +18,7 @@ class TestsFlextInfraDepsCooldownAdmission:
     """Only the bounds ``[tool.flext.upg]`` names follow the lock."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_record_bounds_follows_the_lock_once(tmp_path: Path) -> None:
         """Owned floor and pin take the locked version; authored lines stay."""
         u.Tests.initialize_git_repo(tmp_path)
@@ -53,15 +51,15 @@ class TestsFlextInfraDepsCooldownAdmission:
         tm.that(pyproject.read_text(encoding="utf-8"), eq=written)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upg_binds_stale_override_pins_to_the_declared_fork(
         tmp_path: Path,
     ) -> None:
         """A stale fork pin moves to the codegen-declared reference before locking.
 
-        Consumers carried rope at fcfb49b1 (agents) and 553940f9 (algar) while
-        the generator declares another commit; the generation phase could not
-        project it because it ran on the stale fork.
+        Two consumers carried rope at fcfb49b1 and 553940f9 while the generator
+        declares another commit; the generation phase could not project it
+        because it ran on the stale fork.
         """
         u.Tests.initialize_git_repo(tmp_path)
         toolchain = u.Infra.load_codegen_inputs(tmp_path).unwrap().spec.toolchain

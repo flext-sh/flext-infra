@@ -10,9 +10,9 @@ import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, ClassVar
 
-from flext_cli import FlextCli
+from flext_cli import FlextCli, FlextCliUtilitiesCli
 
-from flext_infra import c, r, services, u
+from flext_infra import c, r
 from flext_infra.services import FlextInfraCliRouteService
 
 if TYPE_CHECKING:
@@ -34,7 +34,6 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             The resulting ``int``.
 
         """
-        u.ensure_structlog_configured()
         cli_args = list(args) if args is not None else sys.argv[1:]
         if not cli_args:
             self.print_help()
@@ -56,7 +55,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
                     error_code=c.ErrorCode.VALIDATION_ERROR,
                 ),
             )
-        if group == "run":
+        if group == c.Infra.CLI_GROUP_RUN:
             return self.run_command(group_args)
         return self.run_group(group, group_args)
 
@@ -76,9 +75,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             return self.finalize_result(
                 r.fail("expected -- COMMAND", error_code=c.ErrorCode.VALIDATION_ERROR)
             )
-        return services.FlextInfraRunService(
-            scope=services.FlextInfraRunPlatform.scope
-        ).execute(args[1:])
+        return int(c.Infra.CLI_RUN_OWNER.load()(args[1:]))
 
     def print_help(self) -> None:
         """Display the canonical command groups."""
@@ -100,7 +97,7 @@ class FlextInfraCliDispatchService(FlextInfraCliRouteService, FlextCli):
             The resulting ``list[str]``.
 
         """
-        return u.Cli.reorder_prefixed_options(
+        return FlextCliUtilitiesCli.reorder_prefixed_options(
             args,
             bool_options=tuple(self.shared_bool_flags),
             value_options=tuple(self.shared_value_flags),

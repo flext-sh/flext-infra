@@ -13,7 +13,7 @@ from pathlib import Path
 
 from flext_cli import u
 
-from flext_infra import c, m, p, t
+from flext_infra import c, m, p
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeCore,
@@ -229,13 +229,13 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _sorted_module_names(
-        pymodule: t.Infra.RopePyModule,
-        resource: t.Infra.RopeResource,
-    ) -> tuple[tuple[str, t.Infra.RopePyName], ...]:
+        pymodule: p.Infra.RopePyModule,
+        resource: p.Infra.RopeResource,
+    ) -> tuple[tuple[str, p.Infra.RopePyName], ...]:
         """Sorted module names.
 
         Returns:
-            The resulting ``tuple[tuple[str, t.Infra.RopePyName], ...],``.
+            The resulting ``tuple[tuple[str, p.Infra.RopePyName], ...],``.
 
         """
         return FlextInfraUtilitiesRopeInventory._sorted_names(
@@ -246,12 +246,12 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
     @staticmethod
     def _sorted_scope_names(
         scope: p.Infra.RopeScopeDsl,
-        resource: t.Infra.RopeResource,
-    ) -> tuple[tuple[str, t.Infra.RopePyName], ...]:
+        resource: p.Infra.RopeResource,
+    ) -> tuple[tuple[str, p.Infra.RopePyName], ...]:
         """Sorted scope names.
 
         Returns:
-            The resulting ``tuple[tuple[str, t.Infra.RopePyName], ...],``.
+            The resulting ``tuple[tuple[str, p.Infra.RopePyName], ...],``.
 
         """
         return FlextInfraUtilitiesRopeInventory._sorted_names(
@@ -261,16 +261,16 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _sorted_names(
-        names: Mapping[str, t.Infra.RopePyName],
-        resource: t.Infra.RopeResource,
-    ) -> tuple[tuple[str, t.Infra.RopePyName], ...]:
+        names: Mapping[str, p.Infra.RopePyName],
+        resource: p.Infra.RopeResource,
+    ) -> tuple[tuple[str, p.Infra.RopePyName], ...]:
         """Sorted names.
 
         Returns:
-            The resulting ``tuple[tuple[str, t.Infra.RopePyName], ...],``.
+            The resulting ``tuple[tuple[str, p.Infra.RopePyName], ...],``.
 
         """
-        candidates: list[tuple[int, str, t.Infra.RopePyName]] = []
+        candidates: list[tuple[int, str, p.Infra.RopePyName]] = []
         for name, pyname in names.items():
             if FlextInfraUtilitiesRopeRuntime.imported_name(pyname):
                 continue
@@ -560,7 +560,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def constant_bindings(
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
     ) -> frozenset[tuple[int, str]]:
         """Recognize immutable declarations by typing identity, independent of case.
 
@@ -590,7 +590,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _parameter_lines(
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
     ) -> Mapping[tuple[int, str], int]:
         """Index parameter positions once for one immutable module snapshot.
 
@@ -647,8 +647,8 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _definition_line(
-        pyname: t.Infra.RopePyName,
-        resource: t.Infra.RopeResource,
+        pyname: p.Infra.RopePyName,
+        resource: p.Infra.RopeResource,
     ) -> int | None:
         """Locate declarations through their native binding and source snapshot.
 
@@ -667,7 +667,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
     @staticmethod
     def _child_scope_for(
         scopes: Sequence[p.Infra.RopeScopeDsl],
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
     ) -> p.Infra.RopeScopeDsl | None:
         """Child scope for.
 
@@ -740,7 +740,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _declared_kind(
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
         *,
         class_chain: Sequence[str],
         scope_chain: Sequence[str],
@@ -771,7 +771,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _kind_for(
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
         *,
         class_chain: Sequence[str],
         scope_chain: Sequence[str],
@@ -805,11 +805,11 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
         name: str,
         *,
         all_surfaces: bool = False,
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Scope the occurrence search to the validated definition path.
 
         Returns:
-            The resulting ``tuple[t.Infra.RopeResource, ...],``.
+            The resulting ``tuple[p.Infra.RopeResource, ...],``.
 
         """
         if all_surfaces:
@@ -856,7 +856,7 @@ class FlextInfraUtilitiesRopeInventory(FlextInfraUtilitiesRopeInventorySites):
 
     @staticmethod
     def _classified_occurrence_sites(
-        hits: Sequence[t.Infra.RopeLocation],
+        hits: Sequence[p.Infra.RopeLocation],
         *,
         definition_path: Path | None,
         line: int,

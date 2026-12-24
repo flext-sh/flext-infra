@@ -11,8 +11,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, override
 
-from flext_infra.maintenance import FlextInfraMaintenancePythonVersion
-from tests import c, tm, u
+from tests import FlextInfraMaintenancePythonVersion, c, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraReleaseCheckoutCredentials:
@@ -76,7 +75,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             raise TypeError(msg)
         return value
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_release_push_jobs_persist_declared_checkout_token(self) -> None:
         """Test release push jobs persist declared checkout token."""
         document = self.render_release()
@@ -86,7 +85,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.ok(self.checkout_credentials(jobs["version"]))
         tm.ok(self.checkout_credentials(jobs["publish"]))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_integrating_push_starts_release_without_ci_trigger(self) -> None:
         """The integration push starts Release; CI itself runs only on PRs."""
         document = self.render_release()
@@ -118,7 +117,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(concurrency["cancel-in-progress"], eq=False)
         tm.that(concurrency["group"], eq="release-${{ github.ref_name }}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_release_effects_require_exact_candidate_ci(self) -> None:
         """Dispatch retains canonical CI for its immutable selected candidate."""
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
@@ -182,7 +181,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         head = u.Cli.JSON_MAPPING_ADAPTER.validate_python(steps[1])
         tm.that(str(head["run"]), has='head="$(git rev-parse "HEAD^{commit}")"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dispatch_selects_release_by_tag_and_version_otherwise(self) -> None:
         """The only dispatch input is the tag; no job carries a lane receipt."""
         document = self.render_release()
@@ -214,8 +213,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         (c.HandlerType.EVENT, "tag", "expect"),
         [
             ("push", "", (True, False, True)),
@@ -294,7 +293,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             == name
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_ci_evidence_reads_the_validated_merge_commit_of_each_run(self) -> None:
         """Evidence comes from the CI workflow runs of the pushed commit and parents."""
         collect = self.identity_step("Collect CI evidence")
@@ -370,8 +369,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.ok(u.Cli.process_succeeded(process.outcome))
         return tuple(output.read_text(encoding=c.DEFAULT_ENCODING).splitlines())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "case",
         [
             ("pull_request", "success", "owner/example", "full", True, True),
@@ -418,7 +417,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(f"proven={str(proven).lower()}" in lines, eq=True)
         tm.that(f"proof_run={'4242' if proven else ''}" in lines, eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unreadable_ci_evidence_runs_the_gates(self, tmp_path: Path) -> None:
         """No evidence row admits nothing: the canonical gates must run."""
         lines = self.admit_proof(u.Tests.git_repository(tmp_path / "repo"), "")
@@ -428,7 +427,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
         tm.that(str(candidate["if"]), has="needs.identity.outputs.proven != 'true'")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_generated_version_head_gets_direct_ci_without_publication(self) -> None:
         """The token-created PR receives CI without becoming a publication path."""
         jobs = u.Cli.JSON_MAPPING_ADAPTER.validate_python(self.render_release()["jobs"])
@@ -473,7 +472,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(outputs["ref"], eq="${{ steps.version.outputs.ref }}")
         tm.that(outputs["branch"], eq="${{ steps.version.outputs.branch }}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_release_plan_dispatch_checks_the_head_and_reads_the_title(self) -> None:
         """Release dispatch supplies only the expected commit, never a title."""
         spec = u.Tests.Ci.workflow_spec(
@@ -501,7 +500,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         tm.that(guard["run"], eq="make release-plan")
         tm.that(guard["env"], eq={"PR_TITLE": "${{ github.event.pull_request.title }}"})
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_reusable_ci_checks_requested_commit_with_canonical_gates(self) -> None:
         """The called workflow validates the supplied SHA, not its event SHA."""
         spec = u.Tests.Ci.workflow_spec(
@@ -591,7 +590,7 @@ class TestsFlextInfraReleaseCheckoutCredentials:
         )
         tm.that(verify["run"], eq='test "$VALIDATED_SHA" = "$GITHUB_SHA"')
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_version_admits_detached_candidate_without_moving_its_sha(
         self,
         tmp_path: Path,
@@ -661,10 +660,8 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             eq=candidate,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "publish_index", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("publish_index", [False, True])
     def test_index_policy_controls_publication_and_oidc(
         self,
         *,
@@ -683,3 +680,6 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             publication["run"],
             eq=f"{verb} INDEX=Y" if publish_index else verb,
         )
+
+
+__all__: list[str] = ["TestsFlextInfraReleaseCheckoutCredentials"]

@@ -8,18 +8,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import c, tm, u
+from tests import FlextInfraCodegenConform, FlextInfraTestRunner, c, config, tm, u
 
 
 class TestsFlextInfraWindowsBootstrapRetirement:
     """Exercise native Windows provenance through real plans and publication."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("content", "expected_retirement"),
         [
             (

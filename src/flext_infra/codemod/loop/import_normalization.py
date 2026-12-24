@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flext_infra import c, m, p, r, u
 from flext_infra.codegen import FlextInfraCodegenLazyInit
-from flext_infra.transformers._semantic import FlextInfraTransformersSemanticPublication
+from flext_infra.transformers import FlextInfraTransformersSemantic
 
 
 class FlextInfraCodemodLoopPhaseImportNormalization:
@@ -81,7 +81,7 @@ class FlextInfraCodemodLoopPhaseImportNormalization:
         if not planned:
             return r[bool].ok(value=False)
         return (
-            FlextInfraTransformersSemanticPublication
+            FlextInfraTransformersSemantic
             .publish_semantic_artifact_plans(
                 planned,
                 repository_root=project_root,

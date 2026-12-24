@@ -8,9 +8,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.codegen import FlextInfraCodegenConform
-from tests import FlextInfra, FlextInfraCli, c, infra, m, settings, t, tm, u
+from flext_infra import __author__, __description__, __title__, __url__, __version__
+from tests import (
+    FlextInfra,
+    FlextInfraCli,
+    FlextInfraCodegenConform,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    settings,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPublicApi:
@@ -25,12 +36,12 @@ class TestsFlextInfraPublicApi:
             ),
         )
 
-        tm.that(flext_infra.__title__, eq=metadata.project.name)
-        tm.that(flext_infra.__version__, eq=metadata.project.version)
-        tm.that(flext_infra.__description__, eq=metadata.project.description)
-        tm.that(flext_infra.__url__, eq=metadata.project.urls.homepage)
+        tm.that(__title__, eq=metadata.project.name)
+        tm.that(__version__, eq=metadata.project.version)
+        tm.that(__description__, eq=metadata.project.description)
+        tm.that(__url__, eq=metadata.project.urls.homepage)
         tm.that(metadata.project.authors, empty=False)
-        tm.that(flext_infra.__author__, eq=metadata.project.authors[0].name)
+        tm.that(__author__, eq=metadata.project.authors[0].name)
 
     @staticmethod
     def test_conform_invocations_keep_independent_mutable_state(tmp_path: Path) -> None:
@@ -178,6 +189,6 @@ class TestsFlextInfraPublicApi:
         failure = u.Cli.json_dumps(normalized)
         tm.fail(failure)
         cause = tm.not_none(failure.exception)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(type(cause)) as raised:
+        with FlextInfraTestRunner.nodes.raises(type(cause)) as raised:
             formatter(payload)
         tm.that(raised.value.args, eq=cause.args)

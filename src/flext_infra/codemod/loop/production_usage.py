@@ -14,8 +14,15 @@ from pathlib import Path
 from time import perf_counter
 from typing import NamedTuple
 
-from flext_infra import _utilities, c, m, p, r, u
-from flext_infra._utilities import _rope
+from flext_infra import c, config, m, p, r, u
+from flext_infra._utilities import FlextInfraUtilitiesRefactorCensus
+from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeHelpers,
+    FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeModulePatch,
+    FlextInfraUtilitiesRopeRuntimeModules,
+    FlextInfraUtilitiesRopeRuntimeRefactors,
+)
 
 
 class _ClassificationFacts(NamedTuple):
@@ -218,9 +225,7 @@ class _ProductionUsageAnalysis:
             Referenced names and structural contracts.
 
         """
-        module = _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
-            None, source
-        )
+        module = FlextInfraUtilitiesRopeRuntimeModules.build_string_module(None, source)
         index = module.get_source_binding_index()
         contracts = cls._contract_names(module.get_ast()).union(
             value for _, value in index.string_argument_candidates()
@@ -272,7 +277,7 @@ class _ProductionUsageAnalysis:
         """
         if name not in self._external:
             return False
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeRefactors
+        runtime = FlextInfraUtilitiesRopeRuntimeRefactors
         project = self._workspace.rope_project
         binding = runtime.runtime_callable("rope.base.evaluate", "eval_location")(
             self._module(path), offset
@@ -289,7 +294,7 @@ class _ProductionUsageAnalysis:
         for source in self._external[name]:
             if source not in self._consumers:
                 self._consumers[source] = (
-                    _rope.FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
+                    FlextInfraUtilitiesRopeRuntimeModules.build_string_module(
                         project, source
                     )
                 )
@@ -377,14 +382,14 @@ class _ProductionUsageAnalysis:
         self._suites[path] = [n for n in module.body if isinstance(n, ast.ClassDef)]
         for owner in (module, *self._suites[path]):
             for node in owner.body:
-                census = _utilities.FlextInfraUtilitiesRefactorCensus
+                census = FlextInfraUtilitiesRefactorCensus
                 name = census.retirable_test_target(node)
                 if (
                     name
                     and node.end_lineno
                     and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                 ):
-                    helpers = _rope.FlextInfraUtilitiesRopeHelpers
+                    helpers = FlextInfraUtilitiesRopeHelpers
                     first, _ = helpers.statement_line_span(node)
                     self._decorators[path, node.lineno] = first
                     for line in range(node.lineno, node.end_lineno + 1):
@@ -661,7 +666,7 @@ class _ProductionUsageAnalysis:
 
         """
         key, path, name, offset, owner, local = facts
-        file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+        file = FlextInfraUtilitiesRopeImports.location_file_path(hit)
         if file == path and hit.offset == offset:
             local.append(hit)
         elif file is None:
@@ -828,7 +833,7 @@ class _ProductionUsageAnalysis:
             if candidate is None:
                 return ()
             resources.append(candidate)
-        native = _rope.FlextInfraUtilitiesRopeImports
+        native = FlextInfraUtilitiesRopeImports
         hits = native.find_occurrences(
             self._workspace.rope_project,
             resource,
@@ -861,7 +866,7 @@ class _ProductionUsageAnalysis:
         edits: dict[Path, list[p.Infra.SourceRewrite]] = defaultdict(list)
         resources: dict[Path, p.Infra.RopeResource] = {}
         for hit in hits:
-            file = _rope.FlextInfraUtilitiesRopeImports.location_file_path(hit)
+            file = FlextInfraUtilitiesRopeImports.location_file_path(hit)
             if file is None or hit.resource is None:
                 return False
             resources[file] = hit.resource
@@ -983,7 +988,7 @@ class _ProductionUsageAnalysis:
             resource, self._sources[path], edits
         ).new_contents
         if removed or path in self._retired_imports:
-            desired = _rope.FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
+            desired = FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
                 self._module(path), desired, retired=self._retired_imports[path]
             )
         compile(desired, str(path), "exec", dont_inherit=True)
@@ -993,6 +998,10 @@ class _ProductionUsageAnalysis:
             path=path,
             before=item.state,
             desired_content=desired.encode(c.DEFAULT_ENCODING),
-            desired_mode=item.state.mode,
+            desired_mode=(
+                item.state.mode
+                if item.state.content is not None
+                else config.Infra.codegen.modes.file_default
+            ),
             owner=self.name,
         )

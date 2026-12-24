@@ -10,12 +10,22 @@ import sys
 from pathlib import Path
 from typing import override
 
-import flext_infra
-from flext_infra import FlextInfraCli, infra
-from flext_infra.services import FlextInfraCliModProgress, FlextInfraModHandlers
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfra,
+    FlextInfraCli,
+    FlextInfraCliModProgress,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
+@FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
 class TestsFlextInfraRenameCampaignMod:
     """Use separate processes and real config files, never patched owner state."""
 
@@ -36,7 +46,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_owner_declares_the_compat_alias_cutover(
         infra_project_root: Path,
     ) -> None:
@@ -45,8 +55,8 @@ class TestsFlextInfraRenameCampaignMod:
         compat = next(owner for owner in owners if owner.id == "semantic:compat-alias")
         tm.that(compat.phase, eq="compat-alias")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("dry_run", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_inspection_preserves_source(
         self, tmp_path: Path, *, dry_run: bool
     ) -> None:
@@ -68,8 +78,8 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.ok(u.Cli.atomic_verify_binary_file_states((original,)))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("apply", [False, True])
     def test_public_mod_consumes_declared_text_campaign(
         self,
         mod_workspace: Path,
@@ -130,7 +140,7 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.that(consumer.stdout, eq="campaign_token\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_selected_csv_service_propagates_progress_exception(
         self, mod_workspace: Path
     ) -> None:
@@ -156,8 +166,8 @@ class TestsFlextInfraRenameCampaignMod:
             rule_id="csv:campaign",
             dry_run_mode=True,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
-            FlextInfraModHandlers.mod(infra, request, UnavailableProgress())
+        with FlextInfraTestRunner.nodes.raises(RuntimeError) as caught:
+            FlextInfra.mod(infra, request, UnavailableProgress())
 
         tm.ok(caught.value is failure)
         (report,) = reports
@@ -165,7 +175,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq=original)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_mod_renames_only_declared_field_binding(
         mod_workspace: Path,
     ) -> None:
@@ -250,7 +260,7 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(consumer.stdout, eq="('configured', 'service')\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_repository_campaigns_preserve_prose_and_converge(
         repository_campaign_workspace: Path,
         infra_project_root: Path,
@@ -296,8 +306,8 @@ class TestsFlextInfraRenameCampaignMod:
             tm.that(second.occurrences, eq=0)
             tm.that(guide.read_bytes(), eq=first)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("csv", "roots"),
         [
             ("../outside.csv", ()),
@@ -344,10 +354,8 @@ class TestsFlextInfraRenameCampaignMod:
         )
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "escape", ["driver", "root"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("escape", ["driver", "root"])
     def test_public_mod_rejects_symlink_escape_before_publication(
         self,
         mod_workspace: Path,
@@ -396,10 +404,8 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(result.stdout + result.stderr, has=expected)
         tm.that(guide.read_text(encoding="utf-8"), eq="A campaign_token paragraph.\n")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "selector", ["csv:unknown"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("selector", ["csv:unknown"])
     def test_public_selected_rule_rejects_unknown_owners(
         self,
         mod_workspace: Path,
@@ -432,8 +438,8 @@ class TestsFlextInfraRenameCampaignMod:
         tm.that(capture.out + capture.err, has=expected)
         tm.that(sample.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "changed",
         ["callback-catalogue", "csv-driver", "text-catalogue"],
     )
@@ -448,12 +454,12 @@ class TestsFlextInfraRenameCampaignMod:
         guide.write_text(original, encoding=c.DEFAULT_ENCODING)
         match changed:
             case "callback-catalogue":
-                selector = "callback:facade-components"
+                selector = "callback:duplicate-apply"
                 target = config_dir / c.Infra.INFRA_CONFIG_FILENAME
                 target.write_text(
                     "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
-                    "      - id: callback:facade-components\n"
-                    "        kind: callback\n        callback: facade-components\n",
+                    "      - id: callback:duplicate-apply\n"
+                    "        kind: callback\n        callback: duplicate-apply\n",
                     encoding=c.DEFAULT_ENCODING,
                 )
             case "csv-driver":

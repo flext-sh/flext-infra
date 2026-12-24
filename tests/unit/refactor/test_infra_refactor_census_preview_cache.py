@@ -8,14 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
-import flext_infra
-from tests import c, infra, m, tm, u
+from tests import FlextInfraTestRunner, c, infra, m, tm, u
 
 # Real refactor census work dominates this module; measured up to 2.03 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,7 +22,7 @@ class TestsFlextInfraRefactorCensusPreview:
     """Validate removal planning only through public FLEXT facades."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_build_simple_removal_sources_collapse_excess_blank_lines(
         tmp_path: Path,
     ) -> None:
@@ -64,14 +61,16 @@ class TestsFlextInfraRefactorCensusPreview:
 
         tm.that(updates, none=False)
         if updates is None:
-            pytest.fail("simple-removal planning returned no source mapping")
+            FlextInfraTestRunner.nodes.fail(
+                "simple-removal planning returned no source mapping"
+            )
         updated_source = updates[module_path.resolve()]
         tm.that(updated_source, lacks="class Helper")
         tm.that(updated_source, has="def after")
         tm.that(updated_source, lacks="\n\n\n\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_build_simple_removal_sources_updates_multiline_consumers(
         tmp_path: Path,
     ) -> None:
@@ -132,14 +131,16 @@ class TestsFlextInfraRefactorCensusPreview:
 
         tm.that(updates, none=False)
         if updates is None:
-            pytest.fail("multiline-removal planning returned no source mapping")
+            FlextInfraTestRunner.nodes.fail(
+                "multiline-removal planning returned no source mapping"
+            )
         updated_consumer = updates[consumer_path.resolve()]
         tm.that(updated_consumer, lacks="from flext_demo.base import Shared")
         tm.that(updated_consumer, lacks="Shared,")
         tm.that(updated_consumer, has="Other,")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_preview_simple_removal_candidate_does_not_write_source(
         tmp_path: Path,
     ) -> None:
