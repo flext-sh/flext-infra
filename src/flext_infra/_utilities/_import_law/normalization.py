@@ -783,14 +783,16 @@ class FlextInfraUtilitiesImportLawNormalization(
         """Elect the lazy package and name that publish ``owner.name``.
 
         A name of ``reader``, the root package of the reading module, enters
-        through the package that publishes it. Another package is entered only
-        through its root, also when the same project owns both: by the same
-        name, or by the root facade whose MRO composes the class.
+        through the package that publishes it. Another package is entered through
+        its root, also when the same project owns both: by the same name, or by
+        the root facade whose MRO composes the class. A name the root does not
+        serve enters through the nearest public package that publishes it
+        (ADR-028 Decision 10 item 1).
 
         Returns:
-            The package and the published name, an empty name when another
-            package's root publishes no route, or ``None`` when ``owner``
-            belongs to no lazy package.
+            The package and the published name, an empty name when no
+            public package publishes it, or ``None`` when ``owner`` belongs to
+            no lazy package.
 
         """
         project_root, sources, project = native
@@ -834,18 +836,26 @@ class FlextInfraUtilitiesImportLawNormalization(
             and isinstance(facade := binding.get_object(), p.Infra.RopeSourceClass)
             and wanted.get_object() in facade.get_mro()
         }
-        return (
-            root,
-            next(
-                (
-                    export
-                    for export, facade in composers.items()
-                    if facade.get_name() == export
-                    and all(facade in other.get_mro() for other in composers.values())
-                ),
-                "",
+        composer = next(
+            (
+                export
+                for export, facade in composers.items()
+                if facade.get_name() == export
+                and all(facade in other.get_mro() for other in composers.values())
             ),
+            "",
         )
+        # Only the same object counts: a package may publish a namesake.
+        parts = owner.split(".")
+        nearest = (
+            package
+            for size in range(len(parts), 1, -1)
+            if not any(part.startswith("_") for part in parts[:size])
+            and name in (exports(package := ".".join(parts[:size])) or {})
+            and runtime.same_name(wanted, resolve(package, name))
+        )
+        published = None if composer else next(nearest, None)
+        return (published, name) if published else (root, composer)
 
     @staticmethod
     def _clean_typing_scaffold(
