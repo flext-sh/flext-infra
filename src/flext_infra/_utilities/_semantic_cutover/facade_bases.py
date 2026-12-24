@@ -171,7 +171,8 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             """Reserve module-global imports across all lexical consumer scopes.
 
             Raises:
-                ValueError: If pending imports would bind different owners to one name.
+                e.ValidationError: If pending imports would bind different owners
+                    to one name; its context names this module.
 
             """
             if (
@@ -179,7 +180,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 and self.destinations[bound_name] != identity
             ):
                 msg = f"conflicting relocated behavior import destination: {bound_name}"
-                raise ValueError(msg)
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(self.path)}
+                )
             self.destinations[bound_name] = identity
 
     @classmethod
@@ -718,7 +721,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             Immutable consumer edits, or failures for unresolved identities.
 
         Raises:
-            ValueError: If a consumer has no declared project owner.
+            e.ValidationError: If a consumer has no declared project owner.
 
         """
         owners: MutableMapping[Path, MutableMapping[Path, str]] = {}
@@ -737,7 +740,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             )
             if owner is None:
                 msg = f"behavior consumer project owner is unresolved: {path}"
-                raise ValueError(msg)
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+                )
             owners.setdefault(owner, {})[path] = source
         production = {
             path: source
@@ -807,7 +812,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             The module, receiver and member, or no target when none is declared.
 
         Raises:
-            ValueError: If ownership is ambiguous or requires internal facade dispatch.
+            e.ValidationError: If ownership is unreachable through the public
+                utilities or requires internal facade dispatch; its context names
+                the consumer module.
 
         """
         member = qualified.rpartition(".")[2]
@@ -832,7 +839,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 "relocated behavior is not reachable through public utilities: "
                 f"{qualified}"
             )
-            raise ValueError(msg)
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+            )
         owner_module, owner_class = effective
         owner_package = owner_module.split(".", 1)[0]
         internal = owner_package in path.parts and c.Infra.DEFAULT_SRC_DIR in path.parts
@@ -841,7 +850,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             and (owner_package, owner_module, owner_class, member) in contextual
         ):
             msg = f"lower behavior owner requires facade dispatch: {qualified}"
-            raise ValueError(msg)
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+            )
         return (
             owner_module if internal else qualified.partition(".")[0],
             owner_class if internal else c.Infra.FacadeFamily.U,
@@ -888,6 +899,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
         source_project: p.Infra.RopeProject,
     ) -> t.Infra.TransformResult:
         """Rebind proven imported behavior and compose its semantic import edits.
+
+        A reference whose owner is undeclared, ambiguous or not published is
+        refused with an ``e.ValidationError`` whose context names the consumer.
 
         Returns:
             The rewritten source and its changes, without publishing effects.
@@ -937,7 +951,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 None,
             )
             if model_source and own_import is not None:
-                target = cls._model_behavior_target(native_project, qualified)
+                target = cls._model_behavior_target(native_project, qualified, path)
                 cls._record_obsolete_target(obsolete, own_import, target)
                 return target
             imported = next(
@@ -964,7 +978,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 lower = cls._lower_behavior_targets(
                     request, effective, member, identities, project=native_project
                 )
-                cls._require_unambiguous_lower(lower, qualified)
+                cls._require_unambiguous_lower(lower, qualified, path)
                 if lower:
                     obsolete.add(imported)
                     return lower[0]
@@ -978,7 +992,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                     f"self-facade callable owner is unresolved: {qualified} "
                     f"in {request.path}"
                 )
-                raise ValueError(msg)
+                raise e.ValidationError(
+                    msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+                )
             cls._record_obsolete_target(obsolete, imported, target)
             return target
 
@@ -1168,7 +1184,7 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
     @staticmethod
     def _model_behavior_target(
-        native_project: p.Infra.RopeProject | None, qualified: str
+        native_project: p.Infra.RopeProject | None, qualified: str, path: Path
     ) -> tuple[str, str, str] | None:
         """Require native model ownership before resolving a utility declaration.
 
@@ -1177,14 +1193,21 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
 
         Raises:
             ValueError: If the model cutover has no authenticated Rope project.
+            e.ValidationError: If the reference has no published static owner;
+                its context names the consumer module ``path``.
 
         """
         if native_project is None:
             msg = "model utility cutover requires its authenticated Rope project"
             raise ValueError(msg)
-        return FlextInfraUtilitiesImportLaw.model_utility_target(
-            native_project, qualified
-        )
+        try:
+            return FlextInfraUtilitiesImportLaw.model_utility_target(
+                native_project, qualified
+            )
+        except ValueError as error:
+            raise e.ValidationError(
+                str(error), context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+            ) from error
 
     @classmethod
     def _lower_behavior_targets(
@@ -1234,7 +1257,8 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
             The candidate and its actual behavior edits.
 
         Raises:
-            ValueError: If a self-facade import retains an unproved reference.
+            e.ValidationError: If a self-facade import retains an unproved
+                reference; its context names the consumer module.
 
         """
         remaining = tuple(
@@ -1262,7 +1286,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
                 "self-facade reference has no declared callable binding: "
                 f"{request.path}"
             )
-            raise ValueError(msg)
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(request.path)}
+            )
         return source, changes
 
     @staticmethod
@@ -1341,20 +1367,25 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBases(
     def _require_unambiguous_lower(
         lower: Sequence[tuple[str, str, str]],
         qualified: str,
+        path: Path,
     ) -> None:
         """Fail when more than one lower receiver declares the member.
 
         Args:
             lower: The lower receivers declaring the effective member.
             qualified: The qualified reference being resolved.
+            path: The consumer module that holds the reference.
 
         Raises:
-            ValueError: If more than one lower receiver declares the member.
+            e.ValidationError: If more than one lower receiver declares the
+                member; its context names the consumer module.
 
         """
         if len(lower) > 1:
             msg = f"ambiguous lower declaration receiver: {qualified}"
-            raise ValueError(msg)
+            raise e.ValidationError(
+                msg, context={c.Infra.MOD_FAILURE_MODULE_KEY: str(path)}
+            )
 
     @staticmethod
     def _record_obsolete_target(
