@@ -346,14 +346,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         )
         if module.source_code != source:
             module = runtime.build_string_module(project, source, resource=resource)
-        returns_by_type = {
-            literal_type: refactors.semantic_regions(
-                module,
-                "return ${literal}",
-                arguments={"literal": f"type={literal_type}"},
-            )
-            for literal_type in ("__builtin__.str", "__builtin__.int")
-        }
+        returns = cls._literal_returns(module)
         enum_fields = any(
             refactors.semantic_regions(
                 module, pattern, arguments={"literal": "name=typing.Literal"}
@@ -371,7 +364,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 "${subject} not in ${frozen}(${value})",
             )
         )
-        if not (any(returns_by_type.values()) or enum_fields or frozen_predicates):
+        if not (returns or enum_fields or frozen_predicates):
             return source, ()
         package = cls._constant_facade_package(
             cls._constant_imports(project, module), layout.package_name, path
@@ -386,10 +379,8 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         contexts = (
             (
                 "literal returns",
-                cls._literal_return_matches(
-                    project, module, public, returns_by_type, path
-                )
-                if any(returns_by_type.values())
+                cls._literal_return_matches(project, module, public, returns, path)
+                if returns
                 else None,
             ),
             (
@@ -435,7 +426,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         project: p.Infra.RopeProject,
         module: p.Infra.RopePyModule,
         public: Mapping[str, p.Infra.RopePyName],
-        returns_by_type: Mapping[str, tuple[tuple[int, int], ...]],
+        returns: Mapping[tuple[int, int], str | int],
         path: Path,
     ) -> Mapping[tuple[int, int], str]:
         """Match native scalar returns, refusing competing public owners.
@@ -448,20 +439,22 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         refactors = FlextInfraUtilitiesRopeRuntimeRefactors
         scope = f"literal return has ambiguous public constant owners in {path}"
         matched: MutableMapping[tuple[int, int], str] = {}
-        for literal_type, returns in returns_by_type.items():
-            # The typed returns are already matched once; each publication is
-            # looked up by its literal value instead of rescanning the whole
-            # module per catalog constant (modules x constants scans).
+        for scalar in (str, int):
+            typed = [item for item in returns.items() if type(item[1]) is scalar]
+            if not typed:
+                continue
+            # Each publication is looked up by its literal value instead of
+            # rescanning the whole module per catalog constant.
             candidates = cls._literal_candidates(
                 cls._pass_literal_constant_patterns(
-                    project, public, literal_type=literal_type, frozen=False
+                    project,
+                    public,
+                    literal_type=f"__builtin__.{scalar.__name__}",
+                    frozen=False,
                 )
             )
-            for start, end in returns:
-                value = cls._returned_scalar(module.source_code[start:end])
-                if value is None:
-                    continue
-                for literal, reference in candidates.get(value, ()):
+            for (start, end), value in typed:
+                for literal, reference in candidates.get((scalar, value), ()):
                     if cls._constant_derives_from(
                         project, public[reference], "enum.Enum"
                     ) or (
@@ -500,25 +493,32 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         return candidates
 
     @staticmethod
-    def _returned_scalar(
-        statement_source: str,
-    ) -> tuple[type[str | int], str | int] | None:
-        """Read the typed scalar of one matched ``return`` statement.
+    def _literal_returns(
+        module: p.Infra.RopePyModule,
+    ) -> Mapping[tuple[int, int], str | int]:
+        """Read the ``return`` statements whose value is a str or int literal.
+
+        The syntax tree already tells a literal from any other expression, so
+        no returned value needs type inference.
 
         Returns:
-            The (type, value) key of a str or int constant, else ``None``.
+            Each literal by its statement region, in source order.
 
         """
-        statement = ast.parse(statement_source.strip()).body[0]
-        if not (
-            isinstance(statement, ast.Return)
-            and isinstance(statement.value, ast.Constant)
-        ):
-            return None
-        value = statement.value.value
-        if isinstance(value, bool) or not isinstance(value, (str, int)):
-            return None
-        return type(value), value
+        source = module.source_code
+        found: dict[tuple[int, int], str | int] = {}
+        for node in ast.walk(module.get_ast()):
+            if not (
+                isinstance(node, ast.Return) and isinstance(node.value, ast.Constant)
+            ):
+                continue
+            value = node.value.value
+            if isinstance(value, bool) or not isinstance(value, (str, int)):
+                continue
+            start = FlextInfraUtilitiesRopeRuntimeModules.source_offset(source, node)
+            statement = ast.get_source_segment(source, node) or ""
+            found[start, start + len(statement)] = value
+        return dict(sorted(found.items()))
 
     @staticmethod
     def _admit_literal_facade(
