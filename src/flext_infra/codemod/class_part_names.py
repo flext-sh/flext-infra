@@ -38,3 +38,6 @@ class FlextInfraCodemodClassPartNames:
                 if isinstance(node, ast.ClassDef) and cls._PART_MARKER.search(node.name)
             )
         )
+
+
+__all__: list[str] = ["FlextInfraCodemodClassPartNames"]
