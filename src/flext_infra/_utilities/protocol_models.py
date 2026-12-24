@@ -4577,22 +4577,6 @@ class FlextInfraUtilitiesModelsProtocol(
                 aliases.append(f"type {name} = {value}")
             return tuple(aliases)
 
-        @staticmethod
-        def _source_alias_reads(source: str) -> frozenset[str]:
-            """Name what the ``type`` statements of ``source`` read when evaluated.
-
-            Returns:
-                The names each alias value resolves in its module.
-
-            """
-            return frozenset(
-                name.id
-                for statement in ast.walk(ast.parse(source))
-                if isinstance(statement, ast.TypeAlias)
-                for name in ast.walk(statement.value)
-                if isinstance(name, ast.Name)
-            )
-
         @classmethod
         def _source_promote_runtime_reads(
             cls,
@@ -4612,7 +4596,9 @@ class FlextInfraUtilitiesModelsProtocol(
                 The imports with those names moved out of ``TYPE_CHECKING``.
 
             """
-            reads = cls._source_alias_reads("\n".join(aliases)) | {
+            reads = FlextInfraUtilitiesRopeAnalysis.ast_type_alias_reads(
+                ast.parse("\n".join(aliases))
+            ) | {
                 name.id
                 for contract in contracts
                 for base in contract.bases
@@ -7854,7 +7840,9 @@ class FlextInfraUtilitiesModelsProtocol(
 
             """
             generated_tree = ast.parse(generated_source)
-            alias_reads = self._source_alias_reads(generated_source)
+            alias_reads = FlextInfraUtilitiesRopeAnalysis.ast_type_alias_reads(
+                generated_tree
+            )
             base_roots = {
                 name.id
                 for declaration in ast.walk(generated_tree)
