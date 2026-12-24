@@ -131,6 +131,31 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         return render(base).map(lambda _: True)
 
     @classmethod
+    def git_base_declares_projection(cls, root: Path, path: str) -> p.Result[bool]:
+        """Read whether the incoming side of a conflict declares itself whole.
+
+        The header of the file is the ownership record every governed
+        repository carries, so the decision needs no path list beside it.
+
+        Returns:
+            Whether the base's version carries the ``full`` policy.
+
+        """
+        try:
+            item = cls._repo(root).index.entries.get((path, 3))
+            if item is None or item.mode != c.Infra.GIT_MODE_FILE:
+                return r[bool].ok(value=False)
+            header = c.Infra.GENERATED_HEADER_RE.match(
+                cls._state_blob_payload(root, item.hexsha)
+            )
+        except (GitCommandError, OSError, TypeError, ValueError, AssertionError) as exc:
+            return r[bool].fail_op("read the incoming side of a conflict", exc)
+        return r[bool].ok(
+            value=header is not None
+            and header["policy"] == c.Infra.MANAGED_FILE_POLICY_FULL.encode()
+        )
+
+    @classmethod
     def git_capture_index_file(
         cls,
         request: p.Infra.GitRelativePathRequest,

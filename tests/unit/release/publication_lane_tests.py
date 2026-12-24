@@ -313,6 +313,41 @@ class TestsFlextInfraReleasePublicationLane:
         (repo / name).write_text("base\n", encoding="utf-8")
         u.Tests.commit_git_changes(repo, "advance the base")
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("policy", "published"), [("full", True), ("merge", False), ("", False)]
+    )
+    def test_a_conflict_follows_the_policy_the_base_file_declares(
+        self, tmp_path: Path, policy: str, *, published: bool
+    ) -> None:
+        """A page the base declares ``full`` is regenerated without attributes.
+
+        Only flext-infra lists its projections in ``.gitattributes``; every
+        other repository declares them in the header of the file itself.
+        """
+        name = "projection.md"
+        header = f"# Title\n\n<!-- {c.Infra.GENERATED_KEY} {policy} -->\n\n"
+        with self._lane(tmp_path) as (repo, request, _):
+            page = repo / name
+            page.write_text("# Title\n\nseed\n", encoding="utf-8")
+            u.Tests.commit_git_changes(repo, "add the page")
+            tm.ok(u.Infra.git_publish_lane(request, self._produce(page, "lane\n")))
+            u.Tests.git_run(repo, "switch", request.base)
+            page.write_text(f"{header if policy else ''}base\n", encoding="utf-8")
+            u.Tests.commit_git_changes(repo, "advance the base")
+
+            result = u.Infra.git_publish_lane(
+                request, self._produce(page, f"{header}regenerated\n")
+            )
+
+            if published:
+                tm.ok(result, eq=True)
+                tm.that(
+                    u.Tests.git_capture(repo, "show", f"{self.LANE}:{name}"),
+                    has="regenerated",
+                )
+            else:
+                tm.fail(result, has=name)
+
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         ("attributes", "published"),

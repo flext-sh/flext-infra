@@ -146,11 +146,11 @@ declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
 Continuing the lane merges the base in with `git merge --no-ff`. A full generated
-projection is declared `-merge linguist-generated` in `.gitattributes`, so Git
-never combines two renderings of it and the lane's earlier rendering always
-conflicts with the base's (Git reports "Cannot merge binary files"). When every
-conflicted path carries both attributes, the merge concludes with the base's
-rendering and the producing step regenerates it from the merged sources.
+projection declares itself with the `@flext-generated: full` header; a format without
+comments is listed in `.gitattributes` as `-merge linguist-generated`. When the base's
+version of every conflicted path carries one of the two declarations, the merge
+concludes with the base's rendering and the producing step regenerates it from the
+merged sources.
 
 The release producer can also replay its root version stamp on `uv.lock`.
 Before changing any conflicted path, the publisher requires three regular
