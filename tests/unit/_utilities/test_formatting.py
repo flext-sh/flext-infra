@@ -12,6 +12,7 @@ from pathlib import Path
 
 import flext_infra
 from flext_infra import config
+from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
@@ -430,10 +431,10 @@ class TestsFlextInfraUtilitiesformatting:
         path = package / "published.py"
         missing = package / "removed.py"
         tm.ok(u.Cli.atomic_write_text_file(path, "import sys\n\nvalues=[1,2]\n"))
-        u.Infra.normalize_touched_files((path, path, missing), root)
+        FlextInfraRefactorCensus.normalize_touched_files((path, path, missing), root)
         normalized = path.read_text(encoding=c.DEFAULT_ENCODING)
         tm.fail("import sys" in normalized)
-        u.Infra.normalize_touched_files((path, missing), root)
+        FlextInfraRefactorCensus.normalize_touched_files((path, missing), root)
         tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=normalized)
         tm.fail(missing.exists())
         output = tm.ok(
