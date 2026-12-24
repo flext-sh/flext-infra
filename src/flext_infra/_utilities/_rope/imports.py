@@ -785,40 +785,6 @@ class FlextInfraUtilitiesRopeImports:
         return False
 
     @classmethod
-    def relocate_from_import_aliases(
-        cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-        *,
-        source_module: str,
-        target_module: str,
-        aliases: Sequence[str],
-    ) -> p.Result[str]:
-        """Move names and their bindings between absolute imports using Rope.
-
-        The relocated source is written only after successful admission.
-
-        Returns:
-            The resulting ``str | None``.
-
-        """
-        updated = cls.plan_from_import_aliases(
-            rope_project,
-            resource,
-            source_module=source_module,
-            target_module=target_module,
-            aliases=aliases,
-        )
-        if updated.failure:
-            return r[str].from_failure(updated)
-        if updated.value != resource.read():
-            FlextInfraUtilitiesProjectManagedArtifacts.contained_write_targets(
-                Path(rope_project.root.real_path), (Path(resource.real_path),)
-            )
-            resource.write(updated.value)
-        return updated
-
-    @classmethod
     def package_root_import_owner(
         cls, project_root: Path, source_module: str
     ) -> str | None:

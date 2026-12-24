@@ -16,7 +16,6 @@ from flext_cli import FlextCliProtocols
 
 from flext_infra._protocols._git import (
     FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
     FlextInfraProtocolsGitWorktreeState,
 )
 
@@ -28,7 +27,6 @@ if TYPE_CHECKING:
 
 class FlextInfraProtocolsGit(
     FlextInfraProtocolsGitIdentity,
-    FlextInfraProtocolsGitWorktreeFacts,
     FlextInfraProtocolsGitWorktreeState,
 ):
     """Own the structural contracts declared by its model source."""
@@ -169,15 +167,6 @@ class FlextInfraProtocolsGit(
         @property
         def text(self) -> str:
             """Captured stdout text."""
-            ...
-
-    @runtime_checkable
-    class GitBytesReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def payload(self) -> bytes:
-            """Captured stdout bytes."""
             ...
 
     @runtime_checkable
@@ -540,25 +529,6 @@ class FlextInfraProtocolsGit(
         @property
         def summary(self) -> str:
             """One line that shows the balance of this receipt."""
-            ...
-
-    @runtime_checkable
-    class GitFingerprintInputsReport(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def paths_z(self) -> bytes:
-            """NUL-delimited ls-files path list."""
-            ...
-
-        @property
-        def index_z(self) -> bytes:
-            """NUL-delimited ls-files --stage list."""
-            ...
-
-        @property
-        def head(self) -> bytes:
-            """HEAD oid bytes or UNBORN."""
             ...
 
     @runtime_checkable
