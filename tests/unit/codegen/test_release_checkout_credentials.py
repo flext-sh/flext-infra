@@ -129,7 +129,9 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             eq=(
                 "github.event_name == 'workflow_dispatch' || "
                 "(github.event_name == 'push' && "
-                "needs.identity.outputs.proven != 'true')"
+                "needs.identity.outputs.proven != 'true' && "
+                "(github.ref_type == 'branch' || "
+                "needs.identity.outputs.release_commit == 'true'))"
             ),
         )
         tm.that(candidate["uses"], eq="./.github/workflows/ci.yml")
