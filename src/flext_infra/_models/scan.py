@@ -88,9 +88,9 @@ class FlextInfraModelsScan:
             m.Field(description="Captured inputs another actor changed on disk"),
         ] = ()
         quarantined: Annotated[
-            FlextInfraModelsScan.ModModuleQuarantine | None,
-            m.Field(description="Module whose attributed failure voided the plan"),
-        ] = None
+            tuple[FlextInfraModelsScan.ModModuleQuarantine, ...],
+            m.Field(description="Modules whose attributed failures voided the plan"),
+        ] = ()
         pending: Annotated[
             tuple[Path, ...],
             m.Field(description="Sources an unpublished candidate would write"),

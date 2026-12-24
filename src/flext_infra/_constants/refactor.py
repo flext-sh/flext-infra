@@ -42,6 +42,11 @@ class FlextInfraConstantsRefactor:
         "``error_data`` key a mod planner sets to attribute its failure to one"
         " source module; the loop quarantines that module and continues."
     )
+    MOD_FAILURE_CAUSES_KEY: ClassVar[str] = "module_causes"
+    (
+        "``error_data`` key a mod planner sets to attribute one failure to"
+        " several source modules, each mapped to its own cause."
+    )
     MOD_WRITTEN_FILES_KEY: ClassVar[str] = "written_files"
     (
         "``error_data`` key the shared publisher sets when its failure follows"

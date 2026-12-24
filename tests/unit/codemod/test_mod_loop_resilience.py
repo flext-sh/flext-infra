@@ -150,6 +150,60 @@ class _OneModuleFailsPhase:
         return r[bool].ok(value=False)
 
 
+class _ModulesFailPhase:
+    """Refuses its modules in one failure, and counts how often it does."""
+
+    name = "modules-fail"
+
+    def __init__(self, *bad: Path) -> None:
+        """Bind the modules this phase cannot plan."""
+        self.bad = bad
+        self.refusals = 0
+
+    def plan(
+        self,
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        *,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Refuse every bad module in scope at once.
+
+        Returns:
+            The failure mapping each module to its cause, or no change.
+
+        """
+        del root, rope_workspace
+        result = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        causes: dict[str, t.JsonValue] = {
+            str(path): f"cannot plan {path.name}"
+            for path in self.bad
+            if path in sources
+        }
+        if not causes:
+            return result.ok(())
+        self.refusals += 1
+        failure = e.ValidationError(
+            "; ".join(map(str, causes.values())),
+            context={c.Infra.MOD_FAILURE_CAUSES_KEY: causes},
+        )
+        return result.fail(str(failure), exception=failure)
+
+    @staticmethod
+    def apply(
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> p.Result[bool]:
+        """Publish nothing standalone.
+
+        Returns:
+            ``False``: the phase owns no standalone effect.
+
+        """
+        del root, rope_workspace
+        return r[bool].ok(value=False)
+
+
 class _IndependentFixPhase:
     """Loop phase repairing one module unrelated to the quarantined one."""
 
@@ -337,6 +391,24 @@ class TestsFlextInfraModLoopResilience:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_modules_refused_together_are_quarantined_in_one_iteration(
+        tmp_path: Path,
+    ) -> None:
+        """One pass excludes every module it refuses, then publishes the rest."""
+        project, alpha, beta, gamma = _fixture(tmp_path)
+        desired = gamma.read_text(encoding="utf-8").replace("return 1", "return 3")
+        phase = _ModulesFailPhase(alpha, beta)
+
+        result, _progress = _run(project, phase, _IndependentFixPhase(gamma, desired))
+
+        tm.fail(result, has="2 quarantined module(s)")
+        for path in (alpha, beta):
+            tm.fail(result, has=f"{path}: cannot plan {path.name}")
+        tm.that(phase.refusals, eq=1)
+        tm.that(gamma.read_text(encoding="utf-8"), eq=desired)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_names_the_module_that_voided_its_plan(tmp_path: Path) -> None:
         """A plan voided by one module is a failure, never "nothing pending"."""
         project, alpha, beta, gamma = _fixture(tmp_path)
@@ -350,10 +422,23 @@ class TestsFlextInfraModLoopResilience:
             check=True,
         )
 
-        tm.fail(result, has=f"{alpha} failed its own planning")
+        tm.fail(result, has=f"{alpha} failed its own planning: ")
         tm.fail(result, has="cannot plan alpha.py")
         for path, content in before.items():
             tm.that(path.read_bytes(), eq=content)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_check_names_every_module_refused_together(tmp_path: Path) -> None:
+        """An inspection reports all the modules one pass refuses."""
+        project, alpha, beta, _gamma = _fixture(tmp_path)
+
+        result, _progress = _run(project, _ModulesFailPhase(alpha, beta), check=True)
+
+        for path in (alpha, beta):
+            tm.fail(
+                result, has=f"{path} failed its own planning: cannot plan {path.name}"
+            )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
