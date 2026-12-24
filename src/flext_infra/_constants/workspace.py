@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, ClassVar, Literal
 from flext_infra._constants import (
     FlextInfraConstantsCodegenLazy,
     FlextInfraConstantsCodegenProject,
-    FlextInfraConstantsSharedInfra,
     FlextInfraConstantsSourceCode,
 )
 
@@ -27,9 +26,6 @@ class FlextInfraConstantsWorkspace:
     """Workspace infrastructure constants."""
 
     WORKSPACE_MANIFEST_VERSION: ClassVar[int] = 3
-
-    # CPython Include/object.h: Py_TPFLAGS_IMMUTABLETYPE.
-    CPYTHON_IMMUTABLE_TYPE_FLAG: ClassVar[int] = 1 << 8
 
     @unique
     class OpCode(StrEnum):
@@ -49,16 +45,6 @@ class FlextInfraConstantsWorkspace:
         SWAP = "SWAP"
 
     @unique
-    class BeadIssueStatus(StrEnum):
-        """Beads issue status values."""
-
-        OPEN = "open"
-        IN_PROGRESS = "in_progress"
-        BLOCKED = "blocked"
-        DEFERRED = "deferred"
-        CLOSED = "closed"
-
-    @unique
     class WorktreeOperation(StrEnum):
         """Private Git worktree primitives composed by the worktree service."""
 
@@ -66,9 +52,6 @@ class FlextInfraConstantsWorkspace:
         ADD = "add"
         UPDATE = "update"
         REMOVE = "remove"
-
-    PERSISTENT_STATE_ARTIFACT_NAMES: ClassVar[frozenset[str]] = frozenset({".serena"})
-    "Persistent-state artifact basenames owned by the local repository."
 
     # NOTE: the .gitignore body is derived from the artifact SSOT
     # (config/codegen.yaml artifacts -> CodegenConfigSpec.gitignore_sections)
@@ -157,7 +140,6 @@ class FlextInfraConstantsWorkspace:
     ENVRC_FILENAME: ClassVar[str] = ".envrc"
     ENVRC_LOCAL_RELPATH: ClassVar[str] = ".envrc.local"
     MISE_TOML_FILENAME: ClassVar[str] = ".mise.toml"
-    WORKSPACE_ENV_FILES: ClassVar[Sequence[str]] = (ENVRC_FILENAME,)
     # Local overrides carry operator customization only. Beads activation is a
     # generated property of `.envrc`; any of these tokens here is a second
     # activation owner whose drift already diverged (historical jq conditions
@@ -176,12 +158,8 @@ class FlextInfraConstantsWorkspace:
     "Interpreter metadata identifying a provisioned virtual environment."
     DISTRIBUTION_DIRECT_URL_FILE: ClassVar[str] = "direct_url.json"
     "PEP 610 installer receipt recording a distribution's direct-reference origin."
-    DISTRIBUTION_RECORD_ROW_FIELDS: ClassVar[int] = 3
-    "Native RECORD CSV rows contain path, hash and size columns."
     DIST_INFO_SUFFIX: ClassVar[str] = ".dist-info"
     "PEP 427 suffix of an installed distribution's metadata directory."
-    WHEEL_EXTRA_METADATA_DIR: ClassVar[str] = "extra_metadata"
-    "Hatch wheel ``extra-metadata`` directory inside ``<dist>.dist-info``."
     UV_PROJECT_CACHE_KEY_FILES: ClassVar[tuple[str, ...]] = (
         "pyproject.toml",
         "setup.py",
@@ -250,11 +228,6 @@ print(json.dumps({
 """
     "Standard-library probe for complete PEP 508 marker facts and environment identity."
 
-    SCRATCH_IDENTITY_SEGMENT_ALIASES: ClassVar[tuple[tuple[str, str], ...]] = (
-        (FlextInfraConstantsSharedInfra.GIT_DIR, "_git"),
-    )
-    "Checkout path segments renamed when mirrored into the scratch identity."
-
     PROPAGATION_BRANCH: ClassVar[str] = "propagation/flext-infra"
     "One lane per member carries the workspace's flext-infra projections."
     PROPAGATION_COMMIT_SUBJECT: ClassVar[str] = (
@@ -265,9 +238,6 @@ print(json.dumps({
 
     FLEET_GAPS_ROUTE_NAME: ClassVar[str] = "fleet-gaps"
     "Canonical workspace CLI verb that reports per-repository fleet gaps."
-
-    VERB_SYNC_WORKSPACE: ClassVar[str] = "sync"
-    "Workspace CLI verb for synchronizing all repositories to integration tip."
 
     WORKSPACE_OPERATION_REPORT_DIRECTORY: ClassVar[Path] = (
         Path(FlextInfraConstantsSourceCode.REPORTS_DIR_NAME) / "setup-operations"

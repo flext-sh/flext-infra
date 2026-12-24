@@ -117,9 +117,6 @@ if TYPE_CHECKING:
     from flext_infra._utilities._semantic_cutover.own_mro import (
         FlextInfraUtilitiesSemanticCutoverOwnMro,
     )
-    from flext_infra._utilities._semantic_cutover.private_import_cst import (
-        FlextInfraUtilitiesSemanticCutoverPrivateImportCst,
-    )
     from flext_infra._utilities._semantic_cutover.test_helpers import (
         FlextInfraUtilitiesSemanticTestHelpers,
     )
@@ -149,7 +146,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesSemanticCutoverNestingOwner": ".nesting_owner",
     "FlextInfraUtilitiesSemanticCutoverNestingReferences": ".nesting_references",
     "FlextInfraUtilitiesSemanticCutoverOwnMro": ".own_mro",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImportCst": ".private_import_cst",
     "FlextInfraUtilitiesSemanticDeclarationRelocation": ".declaration_relocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement": ".declaration_retirement",
     "FlextInfraUtilitiesSemanticDelegations": ".delegations",
@@ -188,7 +184,6 @@ __all__ = (
     "FlextInfraUtilitiesSemanticCutoverNestingOwner",
     "FlextInfraUtilitiesSemanticCutoverNestingReferences",
     "FlextInfraUtilitiesSemanticCutoverOwnMro",
-    "FlextInfraUtilitiesSemanticCutoverPrivateImportCst",
     "FlextInfraUtilitiesSemanticDeclarationRelocation",
     "FlextInfraUtilitiesSemanticDeclarationRetirement",
     "FlextInfraUtilitiesSemanticDelegations",

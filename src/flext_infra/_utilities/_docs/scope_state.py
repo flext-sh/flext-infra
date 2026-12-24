@@ -187,20 +187,6 @@ class FlextInfraUtilitiesDocsScopeState(FlextInfraUtilitiesDocsScopePaths):
         )
 
     @staticmethod
-    def project_payload(
-        project_root: Path,
-    ) -> t.JsonMapping:
-        """Return a project's ``pyproject.toml`` payload as a plain mapping.
-
-        Returns:
-            A project's ``pyproject.toml`` payload as a plain mapping.
-
-        """
-        return FlextInfraUtilitiesDocsScopeState.project_state(
-            project_root,
-        ).payload
-
-    @staticmethod
     def is_curated_docs_scope(scope: p.Infra.DocScope) -> bool:
         """Identify an explicitly selected site without project metadata.
 
