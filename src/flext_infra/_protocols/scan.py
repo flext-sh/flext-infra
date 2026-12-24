@@ -101,8 +101,10 @@ class FlextInfraProtocolsScan:
         drifted: tuple[Path, ...]
 
         @property
-        def quarantined(self) -> FlextInfraProtocolsScan.ModModuleQuarantine | None:
-            """Module whose attributed failure voided the plan."""
+        def quarantined(
+            self,
+        ) -> tuple[FlextInfraProtocolsScan.ModModuleQuarantine, ...]:
+            """Modules whose attributed failures voided the plan."""
             ...
 
         pending: tuple[Path, ...]
