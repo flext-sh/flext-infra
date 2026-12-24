@@ -138,22 +138,21 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         repository carries, so the decision needs no path list beside it.
 
         Returns:
-            Whether the base's version carries the ``full`` policy.
+            Whether the base's version is a regular file that generation
+            reproduces whole.
 
         """
+        regular = {c.Infra.GIT_MODE_FILE, c.Infra.GIT_MODE_EXECUTABLE}
         try:
             item = cls._repo(root).index.entries.get((path, 3))
-            if item is None or item.mode != c.Infra.GIT_MODE_FILE:
+            if item is None or item.mode not in regular:
                 return r[bool].ok(value=False)
-            header = c.Infra.GENERATED_HEADER_RE.match(
+            declared = c.Infra.GENERATED_FULL_RE.match(
                 cls._state_blob_payload(root, item.hexsha)
             )
         except (GitCommandError, OSError, TypeError, ValueError, AssertionError) as exc:
             return r[bool].fail_op("read the incoming side of a conflict", exc)
-        return r[bool].ok(
-            value=header is not None
-            and header["policy"] == c.Infra.MANAGED_FILE_POLICY_FULL.encode()
-        )
+        return r[bool].ok(value=declared is not None)
 
     @classmethod
     def git_capture_index_file(

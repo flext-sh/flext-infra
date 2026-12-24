@@ -178,9 +178,9 @@ class FlextInfraUtilitiesGitSemanticLane:
     ) -> p.Result[frozenset[str]]:
         """Select the conflicted paths the merged sources reproduce whole.
 
-        A full projection declares itself in its own header; a format without
-        comments is listed in ``.gitattributes`` as ``-merge
-        linguist-generated``.
+        A full projection declares itself in its own header, and a generated
+        initializer in its first line; a format without comments is listed in
+        ``.gitattributes`` as ``-merge linguist-generated``.
 
         Returns:
             The paths declared as full projections.

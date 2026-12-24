@@ -32,6 +32,7 @@ class TestsFlextInfraReleasePublicationLane:
 
     LANE = "lane/propagation"
     SUBJECT = "chore(deps): propagate the integrated infrastructure"
+    _FULL = f"{c.Infra.GENERATED_KEY} full"
 
     @contextmanager
     def _lane(
@@ -314,25 +315,35 @@ class TestsFlextInfraReleasePublicationLane:
         u.Tests.commit_git_changes(repo, "advance the base")
 
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        ("policy", "published"), [("full", True), ("merge", False), ("", False)]
+        ("name", "header", "mode", "published"),
+        [
+            ("page.md", f"# Title\n\n<!-- {_FULL} -->\n\n", 0o644, True),
+            ("hook.sh", f"#!/bin/sh\n# {_FULL}\n", 0o755, True),
+            ("data.json", f'{{\n  "description": "{_FULL}",\n', 0o644, True),
+            ("__init__.py", f"{c.Infra.AUTOGEN_HEADER}\n", 0o644, True),
+            ("page.md", f"<!-- {c.Infra.GENERATED_KEY} merge -->\n", 0o644, False),
+            ("page.md", "", 0o644, False),
+            ("page.md", f"# Files marked `{_FULL}`\n\n", 0o644, False),
+            ("page.md", f"# Title\n\n```yaml\n# {_FULL}\n```\n", 0o644, False),
+        ],
     )
     def test_a_conflict_follows_the_policy_the_base_file_declares(
-        self, tmp_path: Path, policy: str, *, published: bool
+        self, tmp_path: Path, name: str, header: str, mode: int, *, published: bool
     ) -> None:
-        """A page the base declares ``full`` is regenerated without attributes.
+        """A file the base declares ``full`` is regenerated without attributes.
 
         Only flext-infra lists its projections in ``.gitattributes``; every
-        other repository declares them in the header of the file itself.
+        other repository declares them in the file itself. Text that only
+        quotes the declaration stays authored.
         """
-        name = "projection.md"
-        header = f"# Title\n\n<!-- {c.Infra.GENERATED_KEY} {policy} -->\n\n"
         with self._lane(tmp_path) as (repo, request, _):
             page = repo / name
             page.write_text("# Title\n\nseed\n", encoding="utf-8")
+            page.chmod(mode)
             u.Tests.commit_git_changes(repo, "add the page")
             tm.ok(u.Infra.git_publish_lane(request, self._produce(page, "lane\n")))
             u.Tests.git_run(repo, "switch", request.base)
-            page.write_text(f"{header if policy else ''}base\n", encoding="utf-8")
+            page.write_text(f"{header}base\n", encoding="utf-8")
             u.Tests.commit_git_changes(repo, "advance the base")
 
             result = u.Infra.git_publish_lane(

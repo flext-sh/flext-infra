@@ -146,11 +146,18 @@ declared integration branch and continues that branch when it already exists
 locally or on the remote.
 
 Continuing the lane merges the base in with `git merge --no-ff`. A full generated
-projection declares itself with the `@flext-generated: full` header; a format without
-comments is listed in `.gitattributes` as `-merge linguist-generated`. When the base's
-version of every conflicted path carries one of the two declarations, the merge
-concludes with the base's rendering and the producing step regenerates it from the
-merged sources.
+projection declares itself with the `@flext-generated: full` header, which opens its
+comment or JSON value; prose or a code fence that quotes the header declares nothing.
+A generated `__init__.py` declares itself with its `AUTO-GENERATED FILE` first line. A
+format without comments is listed in `.gitattributes` as `-merge linguist-generated`.
+When the base's version of every conflicted path is a regular file, executable or not,
+with one of these declarations, the merge concludes with the base's rendering.
+
+The producing step then regenerates what it owns. Propagation regenerates every
+projection from the merged sources. The release producer writes only the version stamp,
+the documentation bundle, `pyproject.toml` and the relock; every other projection stays
+as the base has it. Only the producer commits to a lane, so a change to a generation
+source goes to the integration branch, never to `release/next`.
 
 The release producer can also replay its root version stamp on `uv.lock`.
 Before changing any conflicted path, the publisher requires three regular
