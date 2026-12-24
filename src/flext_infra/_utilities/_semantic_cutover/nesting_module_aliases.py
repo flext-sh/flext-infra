@@ -51,8 +51,15 @@ class FlextInfraUtilitiesSemanticCutoverNestingModuleAliases:
         provider, origin = modules
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = provider.get_name()
-        private = FlextInfraUtilitiesPrivateImportFacades.private_owner(module)
-        cross_private = private is not None and consumer.partition(".")[0] != private
+        distribution = FlextInfraUtilitiesPrivateImportFacades.private_owner(module)
+        cross_private = (
+            distribution is not None
+            and consumer.partition(".")[0] != distribution
+            and any(
+                part.startswith("_") and not part.startswith("__")
+                for part in module.split(".")
+            )
+        )
         if provider is origin and not cross_private:
             return module, owner
         original_owner = origin.get_attributes().get(owner)

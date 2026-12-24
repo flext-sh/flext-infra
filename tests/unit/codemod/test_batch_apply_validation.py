@@ -113,7 +113,6 @@ class TestsFlextInfraCodemodBatchApplyValidation:
                     "mod",
                     "--repository-root",
                     str(root),
-                    "--apply",
                 ]),
                 eq=0,
             )

@@ -199,7 +199,7 @@ class TestsFlextInfraModelAliasRetirement:
         """A method makes a utility owner legitimate, even beside model aliases."""
         root, original = TestsFlextInfraModelAliasRetirement._workspace(
             tmp_path,
-            "VALUE = RedundantRelay\n",
+            "VALUE = (RedundantRelay,)\n",
         )
         sources = dict(original)
         path = next(path for path in sources if path.name == "relay.py")

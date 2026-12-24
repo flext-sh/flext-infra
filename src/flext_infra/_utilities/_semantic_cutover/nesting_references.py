@@ -150,6 +150,26 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                 selected,
             )
 
+        @staticmethod
+        def _names_moved_binding(
+            identity: p.Infra.RopePyName, actual: p.Infra.RopePyName | None
+        ) -> bool:
+            """Match a moved declaration, not another name of the same builtin.
+
+            Rope compares names of builtins by their object, so ``LIMIT = len``
+            would claim every ``len``; the declaration site tells them apart.
+
+            Returns:
+                Whether ``actual`` resolves to the moved declaration.
+
+            """
+            return (
+                actual is not None
+                and FlextInfraUtilitiesRopeRuntimeModules.same_name(identity, actual)
+                and identity.get_definition_location()
+                == actual.get_definition_location()
+            )
+
         def _replacement(
             self,
             scope: p.Infra.RopeScope,
@@ -162,7 +182,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             matches = [
                 (origin, bound)
                 for identity, origin, bound in self.identities
-                if runtime.same_name(identity, actual)
+                if self._names_moved_binding(identity, actual)
             ]
             root_binding = runtime.expression_name(scope, root)
             if not matches and not isinstance(root_binding, p.Infra.RopeAssignedName):
@@ -216,7 +236,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                         imported.get_scope(), expression
                     )
                     if any(
-                        runtime.same_name(identity, candidate)
+                        self._names_moved_binding(identity, candidate)
                         for identity, _origin, _bound in self.identities
                     ):
                         msg = (
@@ -385,7 +405,7 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
             matches = [
                 (origin, bound)
                 for identity, origin, bound in self.identities
-                if runtime.same_name(identity, actual)
+                if self._names_moved_binding(identity, actual)
             ]
             if not matches:
                 return None
@@ -520,11 +540,15 @@ class FlextInfraUtilitiesSemanticCutoverNestingReferences(
                     current.name.value, in_annotation=in_annotation
                 )
             if isinstance(current, nodes.Module):
-                # A moved module binding executes in the owner body.
-                return (
-                    isinstance(child, nodes.BaseStatement)
-                    and self.member_name(child) in self.definitions
+                # A moved module binding executes in the owner body, unless its
+                # destination isolates it in a namespace nested in the owner.
+                member = (
+                    self.member_name(child)
+                    if isinstance(child, nodes.BaseStatement)
+                    else None
                 )
+                destination = self.definitions.get(member) if member else None
+                return destination is not None and "." not in destination
             return None
 
         def _class_body_keeps_bare_name(

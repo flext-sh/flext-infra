@@ -145,16 +145,17 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "reuse_config", [False, True]
     )
-    def test_generated_source_tree_is_outside_the_scan_targets(
+    def test_generated_source_tree_shares_the_scan_and_semantic_inventory(
         tmp_path: Path,
         *,
         reuse_config: bool,
     ) -> None:
-        """`make mod` targets only the inventory its semantic phases index.
+        """`make mod` targets exactly the modules its semantic phases index.
 
         Premise (flext-gknfx): the scan reached a generated protoc module the
-        Rope inventory ignores, and the private-import phase then failed with
-        "private import source missing from inventory".
+        Rope inventory ignored, and the private-import phase then failed with
+        "private import source missing from inventory". Generation ownership
+        never hides an owned executable module, so both readers include it.
         """
         names = config.Infra.codegen.generated_sources
         tm.that(names, empty=False)
@@ -178,7 +179,9 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         )
 
         tm.that(targets, has=live.relative_to(project).as_posix())
-        tm.that(targets, lacks=generated.relative_to(project).as_posix())
+        tm.that(targets, has=generated.relative_to(project).as_posix())
+        _, modules = u.Infra.project_import_graph(project)
+        tm.that(modules[generated.resolve()], eq=f"demo.{names[0]}.{generated.stem}")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

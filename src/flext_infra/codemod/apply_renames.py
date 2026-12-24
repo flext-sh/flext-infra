@@ -550,7 +550,9 @@ class FlextInfraApplyRenames:
             cls._with_facades(concrete.value, plans, projected),
             repository_root=publication_root,
             options=m.Infra.SemanticPublicationOptions(
-                plan_validator=verify, projection_roots=projected
+                inputs=(driver, *catalogue_inputs),
+                plan_validator=verify,
+                projection_roots=projected,
             ),
         )
         if publication.failure:
@@ -590,7 +592,12 @@ class FlextInfraApplyRenames:
             driver.content.decode(c.DEFAULT_ENCODING),
         )
         changed: Sequence[Path] = ()
-        with u.Infra.workspace_snapshot(Path(commonpath(roots)), roots) as snapshot:
+        root = Path(commonpath(roots))
+        # Planning and the acceptance re-scan elect the same declared roots.
+        with (
+            u.Infra.workspace_overlay_project(root, roots) as engine,
+            u.Infra.workspace_snapshot(root, roots, source_project=engine) as snapshot,
+        ):
             plans, pending, scanned = cls._plan(
                 params, pairs, (snapshot, snapshot.engine), {}
             )

@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import flext_infra
 from flext_infra import infra
@@ -14,9 +14,6 @@ from flext_infra.refactor import FlextInfraRefactorCensus
 from tests import c, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class TestsFlextInfraConstantsCensusOwnership:

@@ -77,7 +77,16 @@ class TestsFlextInfraPromotedHeaderMigration:
             tm.that(u.Infra.promoted_command_headers(path.parent)[path], eq=command)
             migrated[path] = path.read_bytes()
 
-        tm.that(cls._run(mod_workspace, "--rule-ids", cls.RULE), eq=0)
+        # The repeat window refuses the same selection right after a success; its
+        # declared pre-push exemption lets the rerun reach the rule itself.
+        with u.Tests.env_vars_context(
+            env_vars={
+                c.Infra.GATE_REPEAT_HOOK_STAGE_ENV: (
+                    c.Infra.GATE_REPEAT_EXEMPT_HOOK_STAGE
+                )
+            }
+        ):
+            tm.that(cls._run(mod_workspace, "--rule-ids", cls.RULE), eq=0)
         tm.that(cls._run(mod_workspace, "--check", "--rule-ids", cls.RULE), eq=0)
         tm.that({path: path.read_bytes() for path in commands}, eq=migrated)
 

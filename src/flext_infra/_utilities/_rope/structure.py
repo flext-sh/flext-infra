@@ -7,6 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
+import builtins
 from collections.abc import Mapping, MutableSequence, Sequence
 from pathlib import Path
 
@@ -324,10 +325,12 @@ class FlextInfraUtilitiesRopeStructure:
         binding = cls._chain_base_binding(
             frame, expression, offset, sources, visited=visited
         )
-        if binding is None:
-            return False
+        if binding is not None and cls._undeclared_builtin(
+            module, scope, expression, binding
+        ):
+            return True
         chain = cls._chain_module_text(module, sources)
-        if chain is None:
+        if binding is None or chain is None:
             return False
         path, text = chain
         routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_module_aliases(
@@ -345,6 +348,29 @@ class FlextInfraUtilitiesRopeStructure:
             )
         return cls._chain_declaration_stable(
             project, binding, expression, sources, visited=visited
+        )
+
+    @classmethod
+    def _undeclared_builtin(
+        cls,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+        expression: str,
+        binding: p.Infra.RopePyName,
+    ) -> bool:
+        """Report whether the expression ends the chain at a Python builtin.
+
+        A builtin has no source declaration to prove, so the chain is stable
+        exactly when nothing in the frame declares the same name.
+
+        Returns:
+            Whether the binding is the interpreter's own, unshadowed name.
+
+        """
+        return (
+            expression in vars(builtins)
+            and binding.get_definition_location() == (None, None)
+            and not cls.single_reaching_declarations(module, scope, expression)
         )
 
     @classmethod
@@ -868,6 +894,11 @@ class FlextInfraUtilitiesRopeStructure:
         )
         if found_scope is not scope and (
             found_scope.get_kind() != c.Infra.RopeScopeKind.MODULE
+            or (
+                # A function's own binding shadows the module for its whole body.
+                scope.get_kind() == c.Infra.RopeScopeKind.FUNCTION
+                and expression.partition(".")[0] in scope.get_names()
+            )
         ):
             return False
         imported = cls._occurrence_is_imported(module, row, expression)
