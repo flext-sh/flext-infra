@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(mod): report every refused module in one pass (flext-qn3gv) (#3472)
 - fix(imports): remove the three import cycles the package object hid (flext-3o89v)
   (#3465)
 - fix(mod): find literal returns without inferring types (flext-qq72t) (#3471)
