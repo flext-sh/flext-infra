@@ -8,6 +8,7 @@
 - [Users and use cases](#users-and-use-cases)
 - [Requirements](#requirements)
 - [Proposed design](#proposed-design)
+  - [MRO chain the generator must produce](#mro-chain-the-generator-must-produce)
 - [Migration](#migration)
 - [Acceptance criteria](#acceptance-criteria)
 - [Assumptions and risks](#assumptions-and-risks)

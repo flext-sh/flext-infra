@@ -17,10 +17,9 @@ from typing import Final
 
 import pytest
 
-import flext_infra
-from tests import c, t, tm
+from tests import FlextInfraTestRunner, c, t, tm
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 @dataclasses.dataclass(frozen=True)
@@ -194,7 +193,7 @@ raise SystemExit(
             stderr_read=stderr_read,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_streams_stdout_and_stderr_before_child_completion(
         self,
         tmp_path: Path,
@@ -236,7 +235,7 @@ raise SystemExit(
                 os.kill(probe.pid, signal.SIGKILL)
                 os.waitpid(probe.pid, 0)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_returns_exact_nonzero_exit_status(self, tmp_path: Path) -> None:
         """Return the child's raw nonzero code without normalization.
 
@@ -251,7 +250,7 @@ raise SystemExit(
         if exit_code != self.NONZERO_EXIT:
             pytest.fail(f"expected {self.NONZERO_EXIT}, got {exit_code}")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_run_sigint_terminates_child_without_residual_process(
         self,
         tmp_path: Path,
@@ -285,7 +284,7 @@ raise SystemExit(
             os.killpg(pid, signal.SIGINT)
             if self._wait_status(pid) == 0:
                 pytest.fail("SIGINT was normalized to success")
-            with flext_infra.FlextInfraTestRunner.nodes.raises(ProcessLookupError):
+            with FlextInfraTestRunner.nodes.raises(ProcessLookupError):
                 os.kill(child, 0)
             reaped = True
         finally:

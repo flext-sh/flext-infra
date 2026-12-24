@@ -12,10 +12,17 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-import flext_infra
-from flext_infra import config, infra
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    infra,
+    m,
+    p,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraCodegenRuntimeProfiles:
@@ -183,20 +190,20 @@ class TestsFlextInfraCodegenRuntimeProfiles:
         )
         return rendered
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "upstream",
         tuple(
             base.module for base in config.Infra.codegen.scaffold.project.config_bases
         ),
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("composed", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("composed", [False, True])
     # Two complete governed pyproject renders per case (tooling context,
     # template, overlay, conform, taplo) over a real git fixture: measured
     # 3.3-4.9s per render under a four-worker phase, so each case exceeds the
     # bounded-phase item budget. Integration-scale, so it runs in the slow
     # phase under its per-item bound (rules/workflow/gate-budget.md), never a
     # raised limit.
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_target_requirements_survive_runtime_rendering(
         self,
         tmp_path: Path,
@@ -248,7 +255,7 @@ class TestsFlextInfraCodegenRuntimeProfiles:
             tm.that(path.read_bytes(), eq=content)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_custom_policy_can_be_explicitly_disabled() -> None:
         """An empty preservation policy still elects only the rendered requirements."""
         rendered = '[project]\nname = "sample"\ndependencies = ["owned>=2"]\n'
@@ -262,8 +269,8 @@ class TestsFlextInfraCodegenRuntimeProfiles:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "invalid", ['["external>=1", 42]', '"external>=1"']
     )
     def test_invalid_custom_requirements_are_not_discarded(invalid: str) -> None:

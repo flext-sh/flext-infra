@@ -11,8 +11,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from flext_infra.validate import FlextInfraManualCommandValidator
-from tests import tm
+from tests import FlextInfraManualCommandValidator, tm
 
 _V = FlextInfraManualCommandValidator
 

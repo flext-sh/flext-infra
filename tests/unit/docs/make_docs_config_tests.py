@@ -6,9 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 def _spec_payload(**overrides: t.JsonValue) -> t.MutableJsonMapping:
@@ -55,7 +53,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
     @staticmethod
     def test_unknown_action_is_rejected() -> None:
         """Test unknown action is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="not a registered CLI action"
         ):
             u.Cli.config_decode(
@@ -66,7 +64,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
     @staticmethod
     def test_duplicate_action_is_rejected() -> None:
         """Test duplicate action is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="must be unique"
         ):
             u.Cli.config_decode(
@@ -77,7 +75,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
     @staticmethod
     def test_mutable_action_outside_lifecycle_is_rejected() -> None:
         """Test mutable action outside lifecycle is rejected."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="not part of the docs lifecycle"
         ):
             u.Cli.config_decode(
@@ -87,7 +85,7 @@ class TestsFlextInfraMakeDocsActionsConfig:
     @staticmethod
     def test_warning_posture_is_not_a_docs_option() -> None:
         """Test warning posture is not a docs option."""
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             c.ValidationError, match="warning_actions"
         ):
             u.Cli.config_decode(
