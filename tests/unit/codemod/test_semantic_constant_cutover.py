@@ -411,6 +411,8 @@ class TestsFlextInfraSemanticConstantCutover:
             ("class A(Chosen):\n TOKEN = 'a'\n", "Chosen.TOKEN", None),
             ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen).TOKEN", None),
             ("class A(Chosen):\n TOKEN = 'a'\n", "(Chosen  # note\n .TOKEN)", None),
+            ("class A(Chosen):\n pass\n", "cast('Chosen.TOKEN', 1)", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "cast('Chosen.TOKEN', 1)", None),
             (
                 "class A(Chosen):\n TOKEN = 'a'\nclass B(A):\n pass\n",
                 "Chosen.TOKEN",
@@ -450,7 +452,8 @@ class TestsFlextInfraSemanticConstantCutover:
                 + "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
             ),
             consumer: (
-                f"from {package.name}._constants.base import Chosen\nvalue = {read}\n"
+                f"from {package.name}._constants.base import Chosen\n"
+                f"from typing import cast\nvalue = {read}\n"
             ),
         }
         for path, source in sources.items():

@@ -1072,9 +1072,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         Raises:
             ValueError: The consumer module has no source resource.
-            e.ValidationError: The canonical facade binding is shadowed, or the
-                elected owner declares another member; its context names the
-                module.
+            e.ValidationError: The canonical facade binding is shadowed, the
+                elected owner declares another member, or a read has no syntax
+                node; its context names the module.
 
         """
         name, binding = imported
@@ -1094,7 +1094,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        chains = cls._constant_member_chains(module, name)
+        chains = cls._constant_member_chains(module.source_code, module.get_ast(), name)
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
             scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
@@ -1110,7 +1110,13 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
                 )
             start, end = occurrence.get_word_range()
-            members = chains[start]
+            members = chains.get(start)
+            if members is None:
+                message = f"unproven read of {name} in {resource.real_path}"
+                raise e.ValidationError(
+                    message,
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                )
             if members and not cls._constant_member_preserved(
                 paths[reference], binding, members
             ):

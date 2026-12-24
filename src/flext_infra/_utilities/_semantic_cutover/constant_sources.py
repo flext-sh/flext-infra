@@ -629,20 +629,38 @@ class FlextInfraUtilitiesSemanticConstantSources:
                 continue
             yield f"{prefix}.{name}", binding, value
 
-    @staticmethod
+    @classmethod
     def _constant_member_chains(
-        module: p.Infra.RopePyModule, name: str
+        cls, source: str, tree: ast.AST, name: str
     ) -> Mapping[int, t.StrTuple]:
         """Collect the members each read of ``name`` consumes, however it is laid out.
+
+        A quoted expression is read in its own tree, at its place in the source.
 
         Returns:
             The attribute chain of every read, by the read's source offset.
 
         """
-        tree = module.get_ast()
         parents = FlextInfraUtilitiesRopeAnalysis.ast_parent_map(tree)
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         chains: dict[int, t.StrTuple] = {}
         for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and name in node.value
+            ):
+                literal = ast.get_source_segment(source, node) or ""
+                inside = literal.find(node.value)
+                if inside < 0:
+                    continue
+                try:
+                    quoted = ast.parse(node.value, mode="eval")
+                except SyntaxError:
+                    continue
+                begin = runtime.source_offset(source, node) + inside
+                nested = cls._constant_member_chains(node.value, quoted, name)
+                chains.update({begin + at: read for at, read in nested.items()})
             if not isinstance(node, ast.Name) or node.id != name:
                 continue
             members: list[str] = []
@@ -650,10 +668,7 @@ class FlextInfraUtilitiesSemanticConstantSources:
             while isinstance(parent, ast.Attribute):
                 members.append(parent.attr)
                 parent = parents.get(id(parent))
-            offset = FlextInfraUtilitiesRopeRuntimeModules.source_offset(
-                module.source_code, node
-            )
-            chains[offset] = tuple(members)
+            chains[runtime.source_offset(source, node)] = tuple(members)
         return chains
 
     @staticmethod
