@@ -12,6 +12,7 @@ from collections.abc import MutableMapping
 from typing import TYPE_CHECKING
 
 import pytest
+from flext_core import FlextUtilities
 
 import flext_infra
 from flext_infra import infra
@@ -34,6 +35,7 @@ class TestsFlextInfraSemanticPhaseContract:
         """Utility-owned factories preserve model defaults and JSON round-trips."""
         consumer = tmp_path / "declaration_factory_consumer.py"
         consumer.write_text(
+            "from collections.abc import MutableSequence\n"
             "from flext_core import m, p, t, u\n"
             "from typing_extensions import TypeForm\n"
             "type Bag[T] = MutableSequence[T]\n"
@@ -71,7 +73,9 @@ class TestsFlextInfraSemanticPhaseContract:
     ) -> None:
         """Equal contextual import names in separate projects remain independent."""
         root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
-        sources: MutableMapping[Path, str] = {}
+        sources = TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+            root / c.Infra.DEFAULT_SRC_DIR
+        )
         consumers: list[Path] = []
         for name in ("first_member", "second_member"):
             member = u.Tests.mk_project(
@@ -136,7 +140,7 @@ class TestsFlextInfraSemanticPhaseContract:
     def test_local_utility_binding_preserves_global_cli_runtime(tmp_path: Path) -> None:
         """Reusing a sufficient local core import must not replace global CLI u."""
         tm.that(tm.ok(u.Cli.env_read("FIELD", {"FIELD": "value"})), eq="value")
-        tm.fail(hasattr(u, "Cli"))
+        tm.that(hasattr(FlextUtilities, "Cli"), eq=False)
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         path = package / "consumer.py"
         unaffected = (
@@ -149,12 +153,19 @@ class TestsFlextInfraSemanticPhaseContract:
             '    return t.scalar_mapping_adapter().validate_python({"name": "value"})\n'
             + unaffected
         )
-        path.write_text(source, encoding="utf-8")
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
         phase = c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION
         with infra.rope_workspace(root) as rope:
             planned = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: source}
+                    phase, rope_workspace=rope, sources=sources
                 )
             )
             tm.that(len(planned), eq=1)
@@ -166,7 +177,7 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(updated.count("from flext_core import"), eq=1)
             remaining = tm.ok(
                 u.Infra.plan_semantic_cutover(
-                    phase, rope_workspace=rope, sources={path: updated}
+                    phase, rope_workspace=rope, sources={**sources, path: updated}
                 )
             )
         tm.that(remaining, empty=True)
@@ -274,6 +285,9 @@ class TestsFlextInfraSemanticPhaseContract:
         provider = TestsFlextInfraSemanticPhaseContract._reviewed_behavior_provider(
             package, "orphan"
         )
+        adapters = TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+            package.parent
+        )
         cases = {
             "unresolved competitor": (
                 "if condition:\n    from flext_core import t\n"
@@ -283,14 +297,14 @@ class TestsFlextInfraSemanticPhaseContract:
             "pending imports": (
                 "from flext_core import t as core_t\n"
                 "from flext_cli import t as cli_t\n"
-                "def first():\n    return t.scalar_mapping_adapter()\n"
-                "def second():\n    return t.json_dict_adapter()\n"
+                "def first():\n    return core_t.scalar_mapping_adapter()\n"
+                "def second():\n    return cli_t.json_dict_adapter()\n"
             ),
             "pending module imports": (
                 "from flext_core import t as core_t\n"
                 "from flext_cli import t as cli_t\n"
-                "first = t.scalar_mapping_adapter()\n"
-                "second = t.json_dict_adapter()\n"
+                "first = core_t.scalar_mapping_adapter()\n"
+                "second = cli_t.json_dict_adapter()\n"
             ),
             "unreachable owner": (
                 "from flext_reviewed import t\nvalue = t.scalar_mapping_adapter()\n"
@@ -298,9 +312,9 @@ class TestsFlextInfraSemanticPhaseContract:
         }
         accepted: list[str] = []
         for case, source in cases.items():
-            sources = {**provider, path: source}
+            sources = {**adapters, **provider, path: source}
             for source_path, content in sources.items():
-                source_path.write_text(content, encoding="utf-8")
+                tm.ok(u.Cli.atomic_write_text_file(source_path, content))
             with infra.rope_workspace(root) as rope:
                 planned = u.Infra.plan_semantic_cutover(
                     c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
@@ -357,7 +371,7 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(tuple(edit.file_path for edit in planned), eq=(path,))
             updated = planned[0].updated_source
             if variant == "static-internal":
-                tm.that(updated, has="from flext_reviewed_utilities import")
+                tm.that(updated, has="from flext_reviewed._utilities.derived import")
                 tm.that(
                     updated, has="value = FlextReviewedDerived.scalar_mapping_adapter()"
                 )
@@ -800,3 +814,99 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
         )
         tm.that(result.stdout.strip(), eq=f"ALIGNED UNCHANGED {typing_owner}")
+
+    @staticmethod
+    def test_consumer_outside_every_governed_project_is_refused(
+        tmp_path: Path,
+    ) -> None:
+        """A consumer no governed repository contains is refused by its path."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        consumer = tmp_path / "elsewhere" / "consumer.py"
+        consumer.parent.mkdir()
+        source = f"from {package.name} import u\nVALUE = u.render('input')\n"
+        consumer.write_text(source, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            refused = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources={consumer: source},
+            )
+        tm.fail(
+            refused,
+            has=f"behavior consumer project owner is unresolved: {consumer}",
+        )
+        tm.that(
+            tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+            eq=str(consumer),
+        )
+        tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
+
+    @staticmethod
+    @pytest.mark.parametrize(
+        ("source", "cause"),
+        [
+            (
+                (
+                    "from flext_up import m, u\nfrom flext_other import m as other\n"
+                    "VALUE = u.make()\nPAIR = m.make() + other.make()\n"
+                ),
+                "ambiguous lower declaration receiver: flext_up.u.make",
+            ),
+            (
+                "from flext_test_project import u\nVALUE = u.missing()\n",
+                "model utility has no declared binding: flext_test_project.u.missing",
+            ),
+        ],
+        ids=["ambiguous-lower-owner", "undeclared-model-helper"],
+    )
+    def test_unresolved_consumer_reference_names_its_module(
+        tmp_path: Path, source: str, cause: str
+    ) -> None:
+        """A model consumer with no unique helper owner is refused by its path."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        upstream = package.parent / "flext_up"
+        other = package.parent / "flext_other"
+        consumer = package / "_models" / "consumer.py"
+        sources = {
+            upstream / c.Infra.INIT_PY: (
+                "from .models import m\nfrom .utilities import u\n"
+                "__all__ = ['m', 'u']\n"
+            ),
+            upstream / "shared.py": (
+                "class Shared:\n    @staticmethod\n"
+                "    def make() -> str:\n        return 'made'\n"
+            ),
+            upstream / "models.py": (
+                "from .shared import Shared\nclass UpModels(Shared):\n    pass\n"
+                "m = UpModels\n"
+            ),
+            upstream / c.Infra.UTILITIES_PY: (
+                "from .shared import Shared\nclass UpUtilities(Shared):\n    pass\n"
+                "u = UpUtilities\n"
+            ),
+            other / c.Infra.INIT_PY: "from .models import m\n__all__ = ['m']\n",
+            other / "models.py": (
+                "from flext_up.shared import Shared\n"
+                "class OtherModels(Shared):\n    pass\nm = OtherModels\n"
+            ),
+            package / c.Infra.INIT_PY: "from .utilities import u\n__all__ = ['u']\n",
+            package / c.Infra.UTILITIES_PY: (
+                "class Utilities:\n    pass\nu = Utilities\n"
+            ),
+            consumer.parent / c.Infra.INIT_PY: "",
+            consumer: source,
+        }
+        for path, text in sources.items():
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with infra.rope_workspace(root) as rope:
+            refused = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(refused, has=cause)
+        tm.that(
+            tm.not_none(refused.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
+            eq=str(consumer),
+        )

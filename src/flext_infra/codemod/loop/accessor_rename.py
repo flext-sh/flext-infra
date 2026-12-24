@@ -53,11 +53,11 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
         root: Path,
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         sources: Mapping[Path, str],
-    ) -> tuple[p.Infra.SemanticMigrationEdit, ...]:
+    ) -> p.Result[tuple[p.Infra.SemanticMigrationEdit, ...]]:
         """Plan origin-owned accessors within the authenticated working view.
 
         Returns:
-            The planned migration edits.
+            The planned migration edits, or every name collision of the view.
 
         """
         with u.Infra.workspace_planned_source_view(
@@ -91,7 +91,7 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
                         ),
                     ),
                 )
-            return tuple(edits)
+            return resolver.require_free_names().map(lambda _: tuple(edits))
 
     def plan(
         self,
@@ -103,11 +103,14 @@ class FlextInfraCodemodLoopPhaseAccessorRename(
         """Plan accessor effects as final file plans.
 
         Returns:
-            The accessor file plans, or the first destination read failure.
+            The accessor file plans, the name collisions, or the first
+            destination read failure.
 
         """
-        return FlextInfraTransformersSemanticPublication.edit_file_plans(
-            root, self.plan_edits(root, rope_workspace, sources), owner=self.name
+        return self.plan_edits(root, rope_workspace, sources).flat_map(
+            lambda edits: FlextInfraTransformersSemanticPublication.edit_file_plans(
+                root, edits, owner=self.name
+            )
         )
 
 

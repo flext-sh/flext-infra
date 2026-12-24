@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from importlib.metadata import EntryPoint
 from pathlib import Path
 
-import flext_infra
 from flext_infra import c, config, settings, u, validate
 from flext_infra._pytest import FlextInfraPytestClock
 
@@ -20,7 +20,9 @@ class FlextInfraCprofileEntry:
 
     @staticmethod
     def infra_main(args: Sequence[str] | None = None) -> int:
-        """Admit optional capture before resolving the public CLI facade.
+        """Admit optional capture, then load and run the CLI.
+
+        Loading the CLI inside the capture measures its import as well.
 
         Returns:
             The native CLI status.
@@ -31,7 +33,7 @@ class FlextInfraCprofileEntry:
         """
 
         def dispatch() -> int:
-            return flext_infra.FlextInfraCli().main(args)
+            return int(EntryPoint(**c.Infra.PROFILED_COMMAND).load()(args))
 
         if not settings.Infra.profile:
             return dispatch()

@@ -146,7 +146,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 standalone=target.make_profile is c.Infra.MakeProfile.STANDALONE,
             ),
             uv_resolution=m.Infra.UvResolutionSpec.model_validate({
-                "link_mode": (cls.link_mode(target.repository, toolchain)),
+                "link_mode": (u.Infra.link_mode(target.repository, toolchain)),
                 "cooldown_days": toolchain.dependency_cooldown_days,
                 "cooldown_exceptions": tuple(
                     sorted(toolchain.dependency_cooldown_exceptions)
@@ -304,7 +304,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "infra_cli": (config.Infra.name),
                 "examples_module": (repository.examples_module),
                 "python_version": (codegen.toolchain.python_version),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "ruff_delegated_rules": (delegated_rules),
                 "make_profile": (profile),
                 "workspace_cli_group": (c.Infra.CLI_GROUP_WORKSPACE),
@@ -646,7 +646,7 @@ class FlextInfraCodegenConformContextRender(FlextInfraCodegenConformPyprojectPol
                 "docs_audit": (workspace.docs_audit),
                 "dist": (repository.distribution),
                 "make_profile": (profile),
-                "uv_link_mode": (self.link_mode(repository, codegen.toolchain)),
+                "uv_link_mode": (u.Infra.link_mode(repository, codegen.toolchain)),
                 "tooling_runtime": (tooling_runtime),
                 "scaffold": (codegen.scaffold),
                 "gitignore_sections": (

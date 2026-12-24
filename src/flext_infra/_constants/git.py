@@ -47,8 +47,6 @@ class FlextInfraConstantsGit:
     )
     "A ref naming a commit, abbreviated or full, rather than an integration line."
 
-    GIT_UNBORN_HEAD_MARKER: ClassVar[str] = "UNBORN"
-    "Fingerprint input standing for HEAD when the current branch has no commit."
     GIT_REF_MISSING_EXIT_CODE: ClassVar[int] = 2
     "The documented git show-ref --exists result for an absent reference."
 
@@ -125,10 +123,6 @@ class FlextInfraConstantsGit:
     "Environment variable that selects the git directory explicitly."
     GIT_BARE_MARKERS: ClassVar[t.StrTuple] = ("HEAD", "objects", "refs")
     "Entries that together mark the root of a bare repository."
-    GIT_STDIN_OPTION: ClassVar[str] = "--stdin"
-    "hash-object option reading the object bytes from standard input."
-    GIT_WRITE_OPTION: ClassVar[str] = "-w"
-    "hash-object option storing the object in the object database."
     GIT_STATUS_SUBMODULE_PREFIX: ClassVar[str] = "S"
     "Porcelain v2 submodule field prefix of a gitlink entry."
 
@@ -138,8 +132,6 @@ class FlextInfraConstantsGit:
     "Normal tracked file index mode."
     GIT_MODE_EXECUTABLE: ClassVar[int] = 0o100755
     "Executable tracked file index mode."
-    GIT_MODE_SYMLINK: ClassVar[int] = 0o120000
-    "Symbolic link index mode."
     GIT_MODE_GITLINK: ClassVar[int] = 0o160000
     "Submodule gitlink index mode (used by BaseIndexEntry)."
     GIT_GITLINK_MODE_TEXT: ClassVar[str] = f"{GIT_MODE_GITLINK:o}"
@@ -155,8 +147,6 @@ class FlextInfraConstantsGit:
 
     GIT_OID_HEX_LENGTH_SHA1: ClassVar[int] = 40
     "Hex length of a SHA-1 Git object id."
-    GIT_OID_HEX_LENGTH_SHA256: ClassVar[int] = 64
-    "Hex length of a SHA-256 Git object id."
 
     # --- Remote defaults ---
 

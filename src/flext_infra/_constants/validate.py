@@ -7,8 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from enum import IntEnum, StrEnum, unique
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_core import c
@@ -58,10 +60,6 @@ class FlextInfraConstantsSharedInfra:
         USAGE = 2
         INFRA = 3
 
-    FACADE_MODULE_DEPTH: ClassVar[int] = 3
-    "Relative path part count for root facade modules (src/<pkg>/<file>.py)."
-    FACADE_MINIMUM_BASES: ClassVar[int] = 2
-    "Minimum explicit bases required by a canonical nested project facade."
     ALIAS_NAMES: ClassVar[frozenset[str]] = frozenset({
         "c",
         "t",
@@ -76,10 +74,14 @@ class FlextInfraConstantsSharedInfra:
         "x",
         "tc",
     })
-    CLASSVAR_ANNOTATION_NAMES: ClassVar[frozenset[str]] = frozenset({"ClassVar"})
-    "Names treated as class-variable constant annotations."
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
     BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
+    PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
+        "name": "command",
+        "value": "flext_infra.cli:FlextInfraCli.infra_main",
+        "group": "flext_infra.profile",
+    })
+    "The CLI the profiling launcher loads inside an admitted capture."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -166,7 +168,6 @@ class FlextInfraConstantsSharedInfra:
     DUNDER_VERSION: ClassVar[str] = "__version__"
     VERSION_MODULE: ClassVar[str] = "version"
     "Per-package module that owns ``__version__``; plain name, never the dunder."
-    DUNDER_INIT: ClassVar[str] = "__init__"
     DUNDER_PYCACHE: ClassVar[str] = "__pycache__"
 
     # --- File extensions (was: class Extensions) ---
@@ -192,11 +193,8 @@ class FlextInfraConstantsSharedInfra:
     # --- Timeout values in seconds (was: class Timeouts) ---
     TIMEOUT_DEFAULT: ClassVar[int] = 300
     TIMEOUT_SHORT: ClassVar[int] = 60
-    TIMEOUT_SHORT_POLL: ClassVar[int] = 2
-    "Bounded wait proving a child is still blocked on a held owner lock."
     TIMEOUT_MEDIUM: ClassVar[int] = 120
     TIMEOUT_LONG: ClassVar[int] = 600
-    TIMEOUT_CI: ClassVar[int] = 900
 
     # --- Path constants (was: class Paths) ---
     DEFAULT_SRC_DIR: ClassVar[str] = "src"

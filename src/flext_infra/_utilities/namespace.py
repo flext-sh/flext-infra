@@ -1251,49 +1251,5 @@ class FlextInfraUtilitiesCodegenNamespace:
         inserted.extend(after)
         return "\n".join(inserted) + ("\n" if source.endswith("\n") else "")
 
-    @staticmethod
-    def _read_source_lines(project_path: Path, module: str) -> Sequence[str]:
-        """Read source lines.
-
-        Returns:
-            The resulting ``Sequence[str]``.
-
-        """
-        module_path = project_path / module
-        if not module_path.is_file():
-            return ()
-        return module_path.read_text(encoding=c.DEFAULT_ENCODING).splitlines()
-
-    @classmethod
-    def _build_violation_key(
-        cls,
-        *,
-        violation: p.Infra.CensusViolation,
-        project_path: Path,
-        source_cache: MutableMapping[str, Sequence[str]],
-    ) -> p.Infra.ViolationKey:
-        """Build violation key.
-
-        Returns:
-            The resulting ``m.Infra.ViolationKey``.
-
-        """
-        if violation.module not in source_cache:
-            source_cache[violation.module] = cls._read_source_lines(
-                project_path,
-                violation.module,
-            )
-        source_lines = source_cache[violation.module]
-        context = "\n".join(
-            source_lines[
-                max(0, violation.line - 2) : min(len(source_lines), violation.line + 3)
-            ],
-        )
-        return m.Infra.ViolationKey(
-            module=violation.module,
-            rule=violation.rule,
-            content_hash=u.Cli.sha256_content(context),
-        )
-
 
 __all__: list[str] = ["FlextInfraUtilitiesCodegenNamespace"]

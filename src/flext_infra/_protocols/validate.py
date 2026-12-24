@@ -271,30 +271,6 @@ class FlextInfraProtocolsValidate:
             ...
 
     @runtime_checkable
-    class PytestInvocation(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def manifest_path(self) -> Path | None:
-            """Collection manifest enforcing a nonempty selection."""
-            ...
-
-        @property
-        def serialize(self) -> bool:
-            """Run serially without xdist workers."""
-            ...
-
-        @property
-        def whole_target(self) -> bool:
-            """Selection covers the complete test target."""
-            ...
-
-        @property
-        def execution_mode(self) -> c.Infra.PytestExecutionMode:
-            """Canonical execution mode for this invocation."""
-            ...
-
-    @runtime_checkable
     class PytestRunContext(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -566,15 +542,6 @@ class FlextInfraProtocolsValidate:
 
         total_scripts: t.NonNegativeInt
         reports_written: MutableSequence[str]
-
-    @runtime_checkable
-    class NamespaceValidateCommand(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def repository_root(self) -> Path:
-            """Repository root whose namespace contract is validated."""
-            ...
 
 
 __all__: list[str] = [

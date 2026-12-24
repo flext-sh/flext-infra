@@ -792,7 +792,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         )
         return rendered.flat_map(
             lambda text: cls._facade_rendered_order(
-                project, (path, directory), owner, (text, owner_name is not None)
+                project, path, owner, (text, owner_name is not None)
             )
         )
 
@@ -803,10 +803,13 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         """Plan the facade source edits that precede composition.
 
         Returns:
-            The upstream facade-base import edits, else the retired foreign
-            publications, else no edit.
+            The awaited family barrel, else the upstream facade-base import
+            edits, else the retired foreign publications, else no edit.
 
         """
+        awaited = cls._facade_awaited_barrel(project, path, directory)
+        if awaited is not None:
+            return r[Mapping[Path, str]].ok({directory / c.Infra.INIT_PY: awaited})
         headers = (
             FlextInfraUtilitiesSemanticCutoverFacadeBases.facade_import_base_edits(
                 Path(project.root.real_path),
@@ -837,15 +840,81 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         return r[Mapping[Path, str]].ok({} if nested is None else {path: nested})
 
     @classmethod
+    def _facade_awaited_barrel(
+        cls, project: p.Infra.RopeProject, path: Path, directory: Path
+    ) -> str | None:
+        """Bind the family names a facade awaits from its generated barrel.
+
+        A facade may read a declared family name from a barrel that the same
+        generation still has to publish. The initializer ownership rule elects
+        that barrel: an existing one that is empty or carries the generated
+        marker. Planning then sees the binding the published barrel provides,
+        so every projection equals the next one whether or not the barrel was
+        published between them (ADR-028 Decision 8). A name no family module
+        declares stays unbound. The text only feeds the planning view; the
+        lazy generator remains the barrel's sole publisher.
+
+        Returns:
+            The barrel source with each awaited name bound to its declaring
+            module, or ``None`` when the facade awaits none.
+
+        """
+        barrel = directory / c.Infra.INIT_PY
+        if not project.source_query(
+            barrel, "isfile"
+        ) or FlextInfraUtilitiesCodegenFilePlan.codegen_initializer_is_authored(
+            project.source_text(barrel).encode(c.DEFAULT_ENCODING)
+        ):
+            return None
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module = types.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            )
+        )
+        awaited = {
+            binding.imported_name
+            for binding in module.get_scope().get_names().values()
+            if types.imported_name(binding)
+            and binding.get_definition_location()[0] is None
+            and (
+                provider := r[Path].create_from_callable(
+                    partial(
+                        FlextInfraUtilitiesRopeRuntimeModules.imported_module_path,
+                        project,
+                        binding,
+                    )
+                )
+            ).success
+            and provider.value in {directory.resolve(), barrel.resolve()}
+        }
+        bindings = [
+            f"from {owner} import {declaration.get_name()}\n"
+            for _origin, declaration in cls.facade_component_declarations(
+                project, directory
+            )
+            if declaration.get_name() in awaited
+            for owner in (
+                FlextInfraUtilitiesProjectDiscovery.module_name_for_provider(
+                    declaration.get_module(), source_project=project
+                ),
+            )
+        ]
+        if not bindings:
+            return None
+        source = project.source_text(barrel) or f"{c.Infra.AUTOGEN_HEADER}\n"
+        return "".join((source, *bindings))
+
+    @classmethod
     def _facade_foreign_publications(
         cls,
         project: p.Infra.RopeProject,
         resource: p.Infra.RopeFile,
         directory: Path,
     ) -> str | None:
-        """Retire generated re-exports of own classes declared outside the family.
+        """Retire facade re-exports of own classes declared outside the family.
 
-        A generated family facade publishes its owner, its letter and the parts
+        A family facade publishes its owner, its letter and the parts
         of its family package. An own-package class it only imports from
         another package (one moved out of the family, for example) already has
         that package as its single publisher; re-exporting it from the facade
@@ -885,7 +954,12 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         directory: Path,
         target: p.Infra.RopePyObject,
     ) -> bool:
-        """Whether a generated family facade names an own class from outside it.
+        """Whether a family facade names an own class from outside its family.
+
+        The rule reads the facade before its first projection as it reads a
+        generated one: every projection carries the generated marker, so a
+        first render that kept the class would lose it on the next (ADR-028
+        Decision 8, fixed point).
 
         Its family package, the facade module itself, every other distribution
         and every class named with the family suffix (a family part kept in a
@@ -895,13 +969,12 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         the family.
 
         Returns:
-            Whether ``target`` is such a class of the generated facade ``module``.
+            Whether ``target`` is such a class of the facade ``module``.
 
         """
         resource = module.get_resource()
         if not (
-            module.source_code.startswith(c.Infra.AUTOGEN_MARKER)
-            and resource is not None
+            resource is not None
             and Path(resource.real_path).parent == directory.parent
             and FlextInfraUtilitiesRopeRuntimeTypes.py_class(target)
         ):
@@ -924,6 +997,132 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             and origin not in {own, family}
             and not origin.startswith(f"{family}.")
         )
+
+    @staticmethod
+    def _facade_receiver(
+        scope: p.Infra.RopeScope,
+        receiver: ast.expr,
+        namespace: p.Infra.RopeSourceClass,
+    ) -> bool | None:
+        """Classify how one attribute receiver reaches the namespace class.
+
+        The first parameter of a namespace method is a receiver whatever its
+        name, also from a class or function nested in that method; a static
+        method has none, and a nested class owns its own. Every other
+        expression counts only when Rope binds it to the namespace.
+
+        Returns:
+            True through ``super()``, False through the namespace itself or its
+            instance, or None for any other object.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        method, nested = scope, False
+        while method.parent is not None and method.parent.pyobject is not namespace:
+            method = method.parent
+            nested = nested or method.get_kind() == "Class"
+        function = method.pyobject
+        first = (
+            next(iter(function.get_param_names()), None)
+            if method.parent is not None
+            and types.py_function(function)
+            and function.get_kind() != "staticmethod"
+            else None
+        )
+        if first and isinstance(receiver, ast.Name) and receiver.id == first:
+            return False if scope.lookup(first) is method.lookup(first) else None
+        inherited = (
+            isinstance(receiver, ast.Call)
+            and isinstance(receiver.func, ast.Name)
+            and receiver.func.id == "super"
+        )
+        if isinstance(receiver, ast.Call):
+            if not inherited:
+                return None
+            if not receiver.args:
+                return None if first is None or nested else True
+            receiver = receiver.args[0]
+        binding = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, receiver)
+        if binding is None or binding.get_object() is not namespace:
+            return None
+        return inherited
+
+    @classmethod
+    def _facade_foreign_member_uses(
+        cls,
+        path: Path,
+        namespace: p.Infra.RopeSourceClass,
+        authored: Sequence[tuple[str, p.Infra.RopePyObject]],
+        foreign: Sequence[tuple[str, p.Infra.RopePyObject]],
+        retained: Sequence[tuple[str, p.Infra.RopePyObject]],
+    ) -> p.Result[bool]:
+        """Refuse to retire a foreign base whose member the namespace body reads.
+
+        Composition drops a foreign base (``_facade_foreign_class``). A body
+        that reaches one of its members (``_facade_receiver``) would then fail
+        when it runs, or silently reach another definition. The read is settled
+        when a ``retained`` base supplies the member and the ``authored`` order,
+        followed as Python resolves it, either reached another base first or
+        reached that same definition.
+        ``super()`` skips the namespace's own members, and a member every object
+        has is no use of the base.
+
+        Not detected: a use from the enclosing owner class or another module,
+        and a receiver reached through a value, such as ``type(self).make()``,
+        ``self.__class__.make()`` or ``args[0].make()``. A lambda or
+        comprehension that rebinds the receiver's name is refused as a use.
+
+        Returns:
+            True, or the first foreign base with the members the body reads.
+
+        """
+        lines = namespace.get_module().get_scope()
+        own = namespace.get_scope().get_defined_names()
+        read = {
+            node.attr
+            for node in (ast.walk(namespace.get_ast()) if foreign else ())
+            if isinstance(node, ast.Attribute)
+            for inherited in (
+                cls._facade_receiver(
+                    lines.get_inner_scope_for_line(node.lineno), node.value, namespace
+                ),
+            )
+            if inherited is not None and (inherited or node.attr not in own)
+        }
+
+        def definition(
+            bases: Sequence[tuple[str, p.Infra.RopePyObject]], name: str
+        ) -> tuple[p.Infra.RopeParsedModule | None, int | None] | None:
+            order = pyobjects.linearize(
+                namespace, [base for _, base in bases], strict=False
+            )
+            for ancestor in (order or ())[1:]:
+                member = ancestor.get_attributes().get(name)
+                if member is None or any(
+                    member is parent.get_attributes().get(name)
+                    for parent in ancestor.get_mro()[1:]
+                ):
+                    continue
+                location = member.get_definition_location()
+                if location[0] is not None or not hasattr(object, name):
+                    return location
+            return None
+
+        for expression, base in foreign:
+            used = [
+                name
+                for name in sorted(read)
+                if (lost := definition(((expression, base),), name)) is not None
+                and (kept := definition(retained, name)) != lost
+                and (kept is None or definition(authored, name) == lost)
+            ]
+            if used:
+                return r[bool].fail(
+                    f"Foreign facade base is still in use: {path}:{expression}: "
+                    f"{namespace.get_name()} reads {used}; move the base into the "
+                    "family package or call its owner directly"
+                )
+        return r[bool].ok(value=True)
 
     @staticmethod
     def _facade_settled_initializers(
@@ -956,7 +1155,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
     def _facade_rendered_order(
         cls,
         project: p.Infra.RopeProject,
-        location: tuple[Path, Path],
+        path: Path,
         owner: p.Infra.RopeSourceClass,
         rendering: tuple[str, bool],
     ) -> p.Result[str]:
@@ -977,7 +1176,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             The rendered text, or the owner's linearization failure.
 
         """
-        path, directory = location
         text, recomposed = rendering
         if (
             not recomposed
@@ -1004,7 +1202,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 )
             ordered = cls._facade_class_bases(
                 project,
-                (path, directory, module, rendered),
+                (path, module, rendered),
                 FlextInfraUtilitiesRopeSourceBasesRuntime.source_member_resolver_factory(
                     project,
                     sources={
@@ -1186,11 +1384,16 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             and provider.get_attributes()[namespace.get_name()].get_object()
             in namespace.get_mro()[1:]
         )
+        foreign = [
+            (expression, base)
+            for expression, base in bases
+            if cls._facade_foreign_class(project, module, directory, base)
+        ]
         bases = [
             (expression, base)
             for expression, base in bases
             if base not in wrappers
-            and not cls._facade_foreign_class(project, module, directory, base)
+            and (expression, base) not in foreign
             and not any(
                 cls._same_facade_target(base, provider)
                 and cls._facade_alias_reaches(
@@ -1249,9 +1452,18 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 else (),
             ),
         ).flat_map(
-            lambda retained: cls._facade_member_collisions(
-                project, retained[0], namespace
-            ).map(lambda _settled: retained)
+            lambda retained: (
+                cls
+                ._facade_foreign_member_uses(
+                    path, namespace, framed.value[1], foreign, retained[0]
+                )
+                .flat_map(
+                    lambda _unused: cls._facade_member_collisions(
+                        project, retained[0], namespace
+                    )
+                )
+                .map(lambda _settled: retained)
+            )
         )
         if composed.failure:
             return r[
@@ -1442,7 +1654,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         )
         proven = cls._facade_class_bases(
             project,
-            (path, directory, module, owner),
+            (path, module, owner),
             resolver_factory,
         )
         if proven.failure:
@@ -1545,36 +1757,29 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
     def _facade_class_bases(
         cls,
         project: p.Infra.RopeProject,
-        facade: tuple[Path, Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
+        facade: tuple[Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
         resolver_factory: t.Infra.RopeSourceMemberResolverFactory,
     ) -> p.Result[tuple[t.StrTuple, ...]]:
         """Prove every facade class base before any source is rendered.
 
-        A base whose import names no source binding is admitted only when its
-        provider is this family's generated barrel (the facade is re-rendered
-        from the family declarations in the same generation: a declared name is
-        republished, a name no family module declares is a retired domain) or
-        when it is an upstream module outside the project. Every other class
-        is linearized by the source-bases owner, which rejects unresolved,
-        module, ambiguous and inconsistent bases.
+        A base whose import names no source binding is admitted only in a
+        generated facade (its base list is re-rendered from the family
+        declarations, so a name no family module declares is a retired domain)
+        or when its provider is an upstream module outside the project. An
+        authored facade reads each declared name it imports from its generated
+        barrel with ``from <family package> import Name``
+        (``_facade_awaited_barrel``). A star import or the family package object
+        awaits nothing, so a base the published barrel does not bind is refused.
+        Every other class is linearized by the source-bases owner, which
+        rejects unresolved, module, ambiguous and inconsistent bases.
 
         Returns:
             The source C3 order of every proven class, or the first base the
             facade cannot compose.
 
         """
-        path, directory, module, owner = facade
+        path, module, owner = facade
         result_type = r[tuple[t.StrTuple, ...]]
-        barrel = directory / c.Infra.INIT_PY
-        generated = project.source_query(barrel, "isfile") and project.source_text(
-            barrel
-        ).startswith(c.Infra.AUTOGEN_MARKER)
-        admitted = (
-            frozenset({directory.resolve(), barrel.resolve()})
-            if generated
-            else frozenset[Path](),
-            Path(project.root.real_path).resolve(),
-        )
         # A generated facade's own base list is the previous projection, which
         # this run re-derives from the family declarations: a base it no longer
         # resolves awaits that re-render instead of blocking it. A facade the
@@ -1602,7 +1807,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 deferred_holders.add(reference.attributes)
                 continue
             deferred = cls._facade_class_deferred(
-                project, (path, module, holder), admitted, rendered=rendered
+                project, (path, module, holder), rendered=rendered
             )
             if deferred.failure:
                 return result_type.from_failure(deferred)
@@ -1624,24 +1829,21 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
     def _facade_class_deferred(
         project: p.Infra.RopeProject,
         facade: tuple[Path, p.Infra.RopeSourceModule, p.Infra.RopeSourceClass],
-        admitted: tuple[frozenset[Path], Path],
         *,
         rendered: bool,
     ) -> p.Result[bool]:
         """Classify one facade class by the provenance of its unresolved bases.
 
-        ``admitted`` holds the generated family barrel identities (empty when
-        the barrel is authored) and the project root. In a ``rendered``
-        (generated) facade an unresolved base belongs to the stale projection
-        the run re-derives, so it defers instead of failing.
+        In a ``rendered`` (generated) facade an unresolved base belongs to the
+        stale projection the run re-derives, so it defers instead of failing.
 
         Returns:
-            Whether a base awaits its generated barrel republication, or the
-            first base whose import names no admissible owner.
+            Whether a base awaits that re-render, or the first base whose
+            import names no admissible owner.
 
         """
         path, module, holder = facade
-        family, root = admitted
+        root = Path(project.root.real_path).resolve()
         types = FlextInfraUtilitiesRopeRuntimeTypes
         deferred = False
         layout = module.get_source_binding_index().class_layout(holder.get_scope())
@@ -1671,12 +1873,11 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     f"Unresolved facade base: {path}:{expression}: {provider.error}",
                     exception=provider.exception,
                 )
-            if provider.value in family or (
-                rendered and provider.value.is_relative_to(root)
-            ):
-                deferred = True
-            elif provider.value.is_relative_to(root):
+            if not provider.value.is_relative_to(root):
+                continue
+            if not rendered:
                 return r[bool].fail(f"Unresolved facade base: {path}:{expression}")
+            deferred = True
         return r[bool].ok(value=deferred)
 
     @staticmethod

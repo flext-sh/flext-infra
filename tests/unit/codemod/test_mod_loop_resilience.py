@@ -150,6 +150,60 @@ class _OneModuleFailsPhase:
         return r[bool].ok(value=False)
 
 
+class _ModulesFailPhase:
+    """Refuses its modules in one failure, and counts how often it does."""
+
+    name = "modules-fail"
+
+    def __init__(self, *bad: Path) -> None:
+        """Bind the modules this phase cannot plan."""
+        self.bad = bad
+        self.refusals = 0
+
+    def plan(
+        self,
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+        *,
+        sources: Mapping[Path, str],
+    ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
+        """Refuse every bad module in scope at once.
+
+        Returns:
+            The failure mapping each module to its cause, or no change.
+
+        """
+        del root, rope_workspace
+        result = r[tuple[p.Infra.CodegenFilePlan, ...]]
+        causes: dict[str, t.JsonValue] = {
+            str(path): f"cannot plan {path.name}"
+            for path in self.bad
+            if path in sources
+        }
+        if not causes:
+            return result.ok(())
+        self.refusals += 1
+        failure = e.ValidationError(
+            "; ".join(map(str, causes.values())),
+            context={c.Infra.MOD_FAILURE_CAUSES_KEY: causes},
+        )
+        return result.fail(str(failure), exception=failure)
+
+    @staticmethod
+    def apply(
+        root: Path,
+        rope_workspace: p.Infra.RopeWorkspaceDsl,
+    ) -> p.Result[bool]:
+        """Publish nothing standalone.
+
+        Returns:
+            ``False``: the phase owns no standalone effect.
+
+        """
+        del root, rope_workspace
+        return r[bool].ok(value=False)
+
+
 class _IndependentFixPhase:
     """Loop phase repairing one module unrelated to the quarantined one."""
 
@@ -274,6 +328,74 @@ class TestsFlextInfraModLoopResilience:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("focused", [False, True])
+    def test_ambiguous_literal_is_warned_and_reported(
+        tmp_path: Path, *, focused: bool
+    ) -> None:
+        """Batch and semantic owner name each kept literal on screen and in a report."""
+        project, alpha, _beta, _gamma = _fixture(tmp_path)
+        declared = project / c.CONFIG_DIR_NAME / "infra.yaml"
+        _ = declared.write_text(
+            "Infra:\n  refactor_csv_campaigns:\n    owners:\n"
+            "      - id: semantic:cutover\n        kind: semantic\n",
+            encoding="utf-8",
+        )
+        _ = (alpha.parent / c.Infra.CONSTANTS_PY).write_text(
+            '"""Constants."""\n\nfrom __future__ import annotations\n\n'
+            "from typing import ClassVar\n\n\n"
+            'class SamplePkgConstants:\n    """Constants."""\n\n'
+            '    TOKEN: ClassVar[str] = "wire-value"\n'
+            '    OTHER: ClassVar[str] = "wire-value"\n\n\n'
+            "c = SamplePkgConstants\n\n"
+            '__all__: list[str] = ["SamplePkgConstants", "c"]\n',
+            encoding="utf-8",
+        )
+        source = alpha.read_text(encoding="utf-8")
+        _ = alpha.write_text(
+            source.replace("-> int", "-> str").replace(
+                "return 1", 'return "wire-value"'
+            ),
+            encoding="utf-8",
+        )
+
+        def inspect() -> tuple[list[str], list[Path]]:
+            """Run the route without writing sources, then read what it reported.
+
+            Returns:
+                The warnings shown and the modules the report lists.
+
+            """
+            progress = _RecordingProgress()
+            if focused:
+                _ = infra.mod(
+                    m.Infra.ModCommand(
+                        repository_root=project, rule_id="semantic:cutover", check=True
+                    ),
+                    progress,
+                )
+            else:
+                _result, progress = _run(project, check=True)
+            report = m.Infra.AmbiguousLiteralReport.model_validate_json(
+                (project / c.Infra.AMBIGUOUS_LITERALS_REPORT_RELATIVE_PATH).read_text(
+                    encoding="utf-8"
+                )
+            )
+            return (
+                [line for line in progress.messages if line.startswith("WARNING")],
+                [kept.path for kept in report.literals],
+            )
+
+        warned, reported = inspect()
+
+        tm.that(warned, length=1)
+        tm.that(warned[0], has=[str(alpha), '"wire-value"', "c.TOKEN", "c.OTHER"])
+        tm.that(reported, eq=[alpha])
+        if focused:
+            _ = alpha.write_text(source, encoding="utf-8")
+            tm.that(inspect(), eq=([], []))
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_external_drift_discards_iteration_and_adopts_disk(
         tmp_path: Path,
     ) -> None:
@@ -337,6 +459,24 @@ class TestsFlextInfraModLoopResilience:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_modules_refused_together_are_quarantined_in_one_iteration(
+        tmp_path: Path,
+    ) -> None:
+        """One pass excludes every module it refuses, then publishes the rest."""
+        project, alpha, beta, gamma = _fixture(tmp_path)
+        desired = gamma.read_text(encoding="utf-8").replace("return 1", "return 3")
+        phase = _ModulesFailPhase(alpha, beta)
+
+        result, _progress = _run(project, phase, _IndependentFixPhase(gamma, desired))
+
+        tm.fail(result, has="2 quarantined module(s)")
+        for path in (alpha, beta):
+            tm.fail(result, has=f"{path}: cannot plan {path.name}")
+        tm.that(phase.refusals, eq=1)
+        tm.that(gamma.read_text(encoding="utf-8"), eq=desired)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     def test_check_names_the_module_that_voided_its_plan(tmp_path: Path) -> None:
         """A plan voided by one module is a failure, never "nothing pending"."""
         project, alpha, beta, gamma = _fixture(tmp_path)
@@ -350,10 +490,23 @@ class TestsFlextInfraModLoopResilience:
             check=True,
         )
 
-        tm.fail(result, has=f"{alpha} failed its own planning")
+        tm.fail(result, has=f"{alpha} failed its own planning: ")
         tm.fail(result, has="cannot plan alpha.py")
         for path, content in before.items():
             tm.that(path.read_bytes(), eq=content)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_check_names_every_module_refused_together(tmp_path: Path) -> None:
+        """An inspection reports all the modules one pass refuses."""
+        project, alpha, beta, _gamma = _fixture(tmp_path)
+
+        result, _progress = _run(project, _ModulesFailPhase(alpha, beta), check=True)
+
+        for path in (alpha, beta):
+            tm.fail(
+                result, has=f"{path} failed its own planning: cannot plan {path.name}"
+            )
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
