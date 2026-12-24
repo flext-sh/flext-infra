@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(git): list both sides of a rename an open merge brings (flext-x3vak) (#3460)
 - test(admission): make the gate admission cases prove their rule (flext-n2c8v) (#3458)
 - wip(codegen): save the unfinished tracker ignore generation (#3447)
 - fix(rope): a module move rewires only its consumers and steps through a free name
