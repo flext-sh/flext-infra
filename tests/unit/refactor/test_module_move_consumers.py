@@ -66,13 +66,21 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
             "import {route}\nNAME = {route}.__name__\n",
             "import {route}\n# DeclaredOwner lives elsewhere.\n",
             "import {root}\nfrom {route} import DeclaredOwner\nOwner = DeclaredOwner\n",
+            "import {root}\nfrom {root} import other\nOwner = other.DeclaredOwner\n",
+            "from {root} import other\nname = f'{{other.DeclaredOwner.__name__}}'\n",
         ],
     )
     def test_module_move_admits_a_package_import_that_never_reads_the_export(
         tmp_path: Path, unrelated: str
     ) -> None:
-        """Importing the package alone leaves the move free."""
+        """Holding the package, or reading another one, leaves the move free."""
         root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
+        other = package / "other"
+        other.mkdir()
+        (other / c.Infra.INIT_PY).write_text(
+            f"from {package.name}._pieces import DeclaredOwner\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
         (package / "runtime.py").write_text(
             unrelated.format(root=package.name, route=f"{package.name}._pieces"),
             encoding=c.DEFAULT_ENCODING,
@@ -95,6 +103,9 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
             "import {route}\nOwner = getattr({route}, 'DeclaredOwner')\n",
             "import {root}\nOwner = {root}._pieces.DeclaredOwner\n",
             "import {route}\nholder = {route}\nOwner = holder.DeclaredOwner\n",
+            "import {route}\nOwner = ({route}).DeclaredOwner\n",
+            "import {route}\nname = f'{{{route}.DeclaredOwner.__name__}}:'\n",
+            "import {route}\ndef f(held):\n    return held.DeclaredOwner\n",
             "import {route}\ndef f(x: 'list[{route}.DeclaredOwner]') -> None: ...\n",
             "def f() -> None:\n    import {route} as held\n    held.DeclaredOwner\n",
             "from {root} import _pieces\nOwner = _pieces.DeclaredOwner\n",
