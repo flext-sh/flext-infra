@@ -128,35 +128,6 @@ class FlextInfraUtilitiesRopeCoreResources:
         )
 
     @staticmethod
-    def python_file_paths(rope_project: t.Infra.RopeProject) -> Sequence[Path]:
-        """Return stable Python file paths for one Rope project.
-
-        Returns:
-            Stable Python file paths for one Rope project.
-
-        """
-        resources = FlextInfraUtilitiesRopeCoreResources.python_resources(
-            rope_project,
-        )
-        return tuple(
-            sorted(
-                (
-                    file_path
-                    for resource in resources
-                    if (
-                        file_path
-                        := FlextInfraUtilitiesRopeCoreResources.resource_file_path(
-                            rope_project,
-                            resource,
-                        )
-                    )
-                    is not None
-                ),
-                key=Path.as_posix,
-            ),
-        )
-
-    @staticmethod
     def resource_file_path(
         rope_project: t.Infra.RopeProject,
         resource: t.Infra.RopeResource,

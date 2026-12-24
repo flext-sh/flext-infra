@@ -10,7 +10,6 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from flext_infra._constants import (
@@ -42,21 +41,6 @@ class FlextInfraConstantsCodegen(
     ATOMIC_SOURCE_DRIFT_PREFIX: ClassVar[str] = "atomic source changed: "
     "Producer-owned prefix of the file utility concurrent-write refusal."
 
-    IMPORT_NORMALIZATION_DEGRADED_MESSAGE: ClassVar[str] = (
-        "import normalization degraded sources count={count}; recorded in "
-        "runtime diagnostics, violations owned by the check gates"
-    )
-    "Aggregate degradation row for one normalization cohort."
-
-    IMPORT_NORMALIZATION_DEGRADED_SOURCE: ClassVar[str] = "degraded {entry}"
-    "Per-source degradation row rendered under the aggregate row."
-
-    NAMESPACE_ROLE_DEGRADED_MESSAGE: ClassVar[str] = (
-        "facade component excluded for an undeclared namespace role "
-        "target={target} base={base}; check gates own the violation"
-    )
-    "Degradation row for one facade component with unadmissible storage."
-
     SELF_SCOPE_SURFACES: ClassVar[
         frozenset[FlextInfraConstantsConfig.CodegenConformSurface]
     ] = frozenset((
@@ -86,15 +70,6 @@ class FlextInfraConstantsCodegen(
     GENERATION_RULE_IDS: ClassVar[tuple[str, ...]] = ("callback:import-normalization",)
     "Concrete codemod owners a complete generation applies first (ADR-037 item 1)."
 
-    PARTIAL_PLAN_SURFACES: ClassVar[
-        frozenset[FlextInfraConstantsConfig.CodegenConformSurface]
-    ] = ALLOW_UNPROVISIONED_SURFACES | frozenset((
-        FlextInfraConstantsConfig.CodegenConformSurface.WORKFLOWS,
-    ))
-    "Partial rendering also includes provisioned workflow bindings."
-
-    MISE_ARTIFACTS_STATE_DIRECTORY: ClassVar[Path] = Path(".state") / "mise-artifacts"
-
     MISE_BOOTSTRAP_STORAGE_ROOT_VARIABLE: ClassVar[str] = "MISE_DATA_DIR"
     """Env key routing the packaged mise bootstrap to its storage root."""
 
@@ -104,15 +79,6 @@ class FlextInfraConstantsCodegen(
     )
 
     JOURNAL_NAME: ClassVar[str] = "flext-infra-codegen-transaction-journal.json"
-
-    JOURNAL_MODE: ClassVar[int] = 0o600
-
-    TRANSACTION_DIR_PREFIX: ClassVar[str] = "transaction-"
-
-    TRANSACTION_ID_LENGTH: ClassVar[int] = 32
-
-    FACADE_MODULE_PARTS: ClassVar[int] = 2
-    """Dotted parts of the ``package.module`` a type facade destination names."""
 
     SRC_MODULES: ClassVar[tuple[tuple[str, str, str, str], ...]] = (
         ("constants.py", "Constants", "FlextConstants", "Constants"),
@@ -140,21 +106,11 @@ class FlextInfraConstantsCodegen(
         ("_settings.py", "Settings", "FlextSettings", "Runtime settings"),
     )
     "Runtime singleton modules for src/: (filename, class_suffix, base_class, doc)."
-    PROTOCOL_GENERATED_STEM: ClassVar[str] = "generated_models"
-    """Module stem of a generated protocol mirror (``<stem>_<route token>``)."""
     VIOLATION_PATTERN: ClassVar[t.RegexPattern] = re.compile(
         r"\[(?P<rule>[A-Za-z0-9][A-Za-z0-9_.:,\-]*)\]\s+"
         r"(?P<module>[^:]+):(?P<line>\d+)\s+\u2014\s+(?P<message>.+)",
     )
     "Regex to parse violation strings: [rule-id] path:line — message."
-    PROTOCOL_MODEL_MINIMAL_BODY_LINES: ClassVar[int] = 3
-    "Header lines of a generated protocol class; at or below it the body is empty."
-    MISE_RELEASE_COMPONENT_COUNT: ClassVar[int] = 3
-    "Number of numeric components in a generated Mise release version."
-    MISE_RELEASE_PATTERN: ClassVar[str] = (
-        rf"[0-9]+(\.[0-9]+){{{MISE_RELEASE_COMPONENT_COUNT - 1}}}"
-    )
-    "Resolved-release grammar consumed by Python and generated shell boundaries."
     LOCK_FILE_SUFFIX: ClassVar[str] = ".lock"
     "Suffix of every lease file, which a disposable-target sweep never removes."
 

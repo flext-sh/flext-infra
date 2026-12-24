@@ -9,36 +9,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import c, t
+from flext_infra import c
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
 
 class FlextInfraUtilitiesRefactorNamespaceCommon:
     """Shared text and path helpers for namespace refactor utilities."""
-
-    @staticmethod
-    def _parse_simple_from_import_line(line: str) -> t.Infra.TransformResult | None:
-        """Parse simple from import line.
-
-        Returns:
-            The resulting ``t.Infra.TransformResult | None``.
-
-        """
-        stripped = line.strip()
-        if (
-            not stripped.startswith("from ")
-            or "(" in stripped
-            or ")" in stripped
-            or " as " in stripped
-        ):
-            return None
-        module_name, separator, imported_names = stripped.removeprefix(
-            "from ",
-        ).partition(" import ")
-        if not separator or not module_name or not imported_names:
-            return None
-        names = [name.strip() for name in imported_names.split(",") if name.strip()]
-        return (module_name, names)
 
     @staticmethod
     def insert_import_lines(

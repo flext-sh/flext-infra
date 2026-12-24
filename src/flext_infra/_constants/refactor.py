@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from enum import StrEnum, unique
 from pathlib import Path
 from types import MappingProxyType
@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, ClassVar
 from flext_core import c
 
 from flext_infra._constants import (
-    FlextInfraConstantsBase,
     FlextInfraConstantsCensus,
     FlextInfraConstantsSourceCode,
 )
@@ -27,15 +26,6 @@ if TYPE_CHECKING:
 
 class FlextInfraConstantsRefactor:
     """Shared constants for refactor modules."""
-
-    @unique
-    class NativeRuleSeverity(StrEnum):
-        """Severity values in the native scanner diagnostic wire protocol."""
-
-        ERROR = "error"
-        WARNING = "warning"
-        INFO = "info"
-        HINT = "hint"
 
     MOD_FAILURE_MODULE_KEY: ClassVar[str] = "module_path"
     (
@@ -66,17 +56,10 @@ class FlextInfraConstantsRefactor:
         / "ambiguous-literals.json"
     )
     "Literals the latest mod run kept because no rule proves their constant."
-    LINT_REPORT_COUNT_LINE: ClassVar[t.RegexPattern] = re.compile(
-        r"^- lint: (?:PASS|FAIL) \((\d+) issues\)$",
-        re.MULTILINE,
-    )
-    """The check report's generated lint line; its count is the repo's lint column."""
     IMPORT_NORMALIZATION_MAX_PASSES: ClassVar[int] = 24
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
-    IMPORT_LAW_BASE_LAYER: ClassVar[str] = "base"
-    "Import-layer slot every runtime alias that names no layer stands for."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
@@ -106,13 +89,6 @@ class FlextInfraConstantsRefactor:
         "Its current place: a reverse runtime use or a foreign binding."
 
     @unique
-    class ModScanCommand(StrEnum):
-        """Public mod scan modes recorded in structured evidence."""
-
-        SCAN = "scan"
-        APPLY = "apply"
-
-    @unique
     class FamilyFlattenOperation(StrEnum):
         """Closed semantic operations admitted by installed family rules."""
 
@@ -124,54 +100,11 @@ class FlextInfraConstantsRefactor:
 
         PREFIX_WRAPPER = "prefix-wrapper"
 
-    @unique
-    class ModScanFindingClass(StrEnum):
-        """Mutability class derived from one rule contract."""
-
-        ACTIONABLE = "actionable"
-        DETECTION_ONLY = "detection_only"
-        NON_ACTIONABLE_WITH_FIX = "non_actionable_with_fix"
-        DEFERRED_SOURCE_DRIFT = "deferred_source_drift"
-
     """Sole authority mapping one finding class to its report count field.
 
     Every count writer and validator derives from this map; adding a class
     member extends this map once, never a second hand-written list.
     """
-
-    @unique
-    class CodemodRelocation(StrEnum):
-        """Rope relocation a detection-only rule names in its metadata.
-
-        The engine's own capability set: a rule declares which relocation
-        repairs its findings, and the namespace phase runs that relocation
-        over what the rule captured:
-
-        - ``family-declaration``: move the declaration ``$NAME`` (a typing
-          alias, a Protocol or any other class, a function, or a static or
-          class method) to the module of facade family ``$FAMILY`` that
-          carries the declaring module's domain, rewiring every consumer;
-        - ``future-annotations``: add the future import to the file;
-        - ``module-import``: hoist the matched import statement to the
-          module import block;
-        - ``package-root-import``: rebind ``$NAME`` from ``$MODULE`` to that
-          module's top-level package;
-        - ``own-package-import``: rebind ``$NAME`` from ``$MODULE`` to the
-          project's own package.
-        """
-
-        FAMILY_DECLARATION = "family-declaration"
-        FUTURE_ANNOTATIONS = "future-annotations"
-        MODULE_IMPORT = "module-import"
-        PACKAGE_ROOT_IMPORT = "package-root-import"
-        OWN_PACKAGE_IMPORT = "own-package-import"
-
-    @unique
-    class RopeFunctionKind(StrEnum):
-        """Native Rope kinds of a method a family relocation transfers whole."""
-
-        STATICMETHOD = "staticmethod"
-        CLASSMETHOD = "classmethod"
 
     PRIMITIVE_OWNER_OPERAND_COUNT: ClassVar[int] = 2
     "Exact operand count of a primitive owner: its module and public expression."
@@ -220,15 +153,6 @@ class FlextInfraConstantsRefactor:
     FACADE_MEMBER_NAME_VAR: ClassVar[str] = "NAME"
     "Metavariable binding a declared member name in retirement rules."
 
-    FAMILY_COMPOSE_MODULES: ClassVar[Sequence[str]] = (
-        "constants",
-        "models",
-        "protocols",
-        "typings",
-        "utilities",
-    )
-    "Public family compose module leaves the family-shape amendment sanctions."
-
     @unique
     class RopeContractOperation(StrEnum):
         """Closed operations admitted by the native contract catalog."""
@@ -253,16 +177,6 @@ class FlextInfraConstantsRefactor:
         FACADE_BASE = "facade-base"
         MODEL_FIELDS = "model-fields"
 
-    RK_FORBIDDEN_IMPORTS: ClassVar[str] = "forbidden_imports"
-    RK_REDUNDANT_TYPE_TARGETS: ClassVar[str] = "redundant_type_targets"
-    RK_TARGET_MODULES: ClassVar[str] = "target_modules"
-    RK_MODULE_RENAMES: ClassVar[str] = "module_renames"
-    RK_IMPORT_SYMBOL_RENAMES: ClassVar[str] = "import_symbol_renames"
-    RK_SIGNATURE_MIGRATIONS: ClassVar[str] = "signature_migrations"
-    RK_METHOD_ORDER: ClassVar[str] = "method_order"
-    RK_ORDER: ClassVar[str] = "order"
-    RK_ALLOW_ALIASES: ClassVar[str] = "allow_aliases"
-    RK_ALLOW_TARGET_SUFFIXES: ClassVar[str] = "allow_target_suffixes"
     # Native native engine language of every generated utility rule.
     CODEMOD_PYTHON_LANGUAGE: ClassVar[str] = "Python"
     # Rust-regex pattern that matches no text: a generated utility whose
@@ -281,15 +195,6 @@ class FlextInfraConstantsRefactor:
     CODEMOD_COMPAT_MESSAGE_PATTERN: ClassVar[str] = (
         r"^compat: (?P<old>[A-Za-z_][\w.]*) -> (?P<new>[A-Za-z_][\w.]*); fix: .+$"
     )
-    # Role the import-law classifier gives a layer-zero module.
-    IMPORT_LAW_LAYER_ZERO_ROLE: ClassVar[str] = "layer0"
-    # Generated shape of the facade boundary: a library import outside the
-    # c/t/p/m/u families (ADR-028, ENFORCE-070/093).
-    CODEMOD_EXTERNAL_IMPORT_SHAPE: ClassVar[str] = (
-        "ban-external-import-outside-facade-family"
-    )
-    # Role the import-law classifier gives a facade-family module.
-    IMPORT_LAW_FAMILY_ROLE: ClassVar[str] = "family"
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
@@ -355,17 +260,10 @@ class FlextInfraConstantsRefactor:
     )
     CLI_RUNTIME_MIGRATION_RULE_PREFIX: ClassVar[str] = "infra-cli-runtime-migration"
     "Rule-id prefix of the retired u.Cli runtime shapes the loop migrates."
-    # Static enforcement catalog: one row per enforcement law and its owners.
-    # Rope restructure argument that binds a capture to one qualified identity.
-    ROPE_NAME_CONSTRAINT_PREFIX: ClassVar[str] = "name="
     # Rope restructure argument that types a capture by one builtin class:
     # Rope evaluates builtins through its ``__builtins__`` namespace.
     ROPE_BUILTIN_TYPE_CONSTRAINT_PREFIX: ClassVar[str] = "type=__builtins__."
     "Catalog directory of fixture values for the stable generated utilities."
-    CODEMOD_TEST_CONFIGS_KEY: ClassVar[str] = "testConfigs"
-    CODEMOD_TEST_DIR_KEY: ClassVar[str] = "testDir"
-    CODEMOD_SCOPE_KEY: ClassVar[str] = "scope"
-    CODEMOD_SCOPE_UNIVERSAL: ClassVar[str] = "universal"
     # Declarative sed-by-list rules: one list entry drives one regex rewrite
     # across the governed scan surface with an exact expected-count receipt.
     # The sed-by-list catalogue has one declared owner per governed repository:
@@ -402,30 +300,7 @@ class FlextInfraConstantsRefactor:
         "MULTILINE": re.MULTILINE,
         "DOTALL": re.DOTALL,
     })
-    TYPING_DEFINITION_FILES: ClassVar[frozenset[str]] = frozenset({
-        "constants.py",
-        "_constants",
-        "typings.py",
-        "_typings",
-        "protocols.py",
-        "_protocols",
-    })
-    """Declaration layers where a runtime ``t`` dependency would invert layering."""
-    TYPING_INLINE_UNION_CANONICAL_MAP: ClassVar[Mapping[frozenset[str], str]] = (
-        MappingProxyType({
-            frozenset({"str", "int", "float", "bool"}): "t.Primitives",
-            frozenset({"int", "float"}): "t.Numeric",
-            frozenset({"str", "int", "float", "bool", "datetime"}): "t.Scalar",
-        })
-    )
 
-    RULE_TABLE_HEADERS: ClassVar[Sequence[str]] = (
-        FlextInfraConstantsBase.RK_ID,
-        FlextInfraConstantsBase.NAME,
-        FlextInfraConstantsBase.RK_DESCRIPTION,
-        FlextInfraConstantsBase.RK_ENABLED,
-        FlextInfraConstantsBase.RK_SEVERITY,
-    )
     # NOTE: DOMAIN_PACKAGES/PLATFORM_PACKAGES were removed: member layers
     # derive from the declared per-member `flext-layer` attribute in
     # .gitmodules through u.Infra.workspace_member_layer_names (standalone
@@ -445,24 +320,7 @@ class FlextInfraConstantsRefactor:
         re.MULTILINE,
     )
     "Matches TypeVar/ParamSpec/TypeVarTuple/NewType assignments."
-    MIN_METHODS_FOR_REORDER: ClassVar[int] = 2
-    "Minimum method count before class method reordering is attempted."
 
-    # --- Method category StrEnum (was: plain class MethodCategory) ---
-    @unique
-    class MethodCategory(StrEnum):
-        """Canonical method category identifiers for FLEXT reordering."""
-
-        MAGIC = "magic"
-        PROPERTY = "property"
-        STATIC = "static"
-        CLASS = "class"
-        PUBLIC = "public"
-        PROTECTED = "protected"
-        PRIVATE = "private"
-
-    NAMESPACE_PRIVATE_BASE_MODULE: ClassVar[str] = "_base.py"
-    "Private base module name allowed to host private FLEXT base contracts."
     NAMESPACE_PYTEST_MODULE_PREFIX: ClassVar[str] = "test_"
     "Pytest module prefix exempt from production loose-object structure checks."
     NAMESPACE_PYTEST_MODULE_SUFFIXES: ClassVar[frozenset[str]] = frozenset({
@@ -472,13 +330,6 @@ class FlextInfraConstantsRefactor:
     "Pytest module suffixes exempt from production loose-object structure checks."
     NAMESPACE_PYTEST_CONFTEST_MODULE: ClassVar[str] = "conftest.py"
     "Pytest plugin module whose public names are hooks and fixtures."
-
-    ACCESSOR_WARNING_PREFIXES: ClassVar[frozenset[str]] = frozenset({
-        "get_",
-        "set_",
-        "is_",
-    })
-    "Public accessor prefixes to rename (drop the prefix or use a canonical name)."
 
     # --- Symbol/identifier patterns ---
     IDENTIFIER_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\b[A-Za-z_]\w*\b")

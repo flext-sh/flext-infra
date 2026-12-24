@@ -326,40 +326,6 @@ class FlextInfraCodegenConformPlan(FlextInfraCodegenConformScaffoldPlan):
                     "selected facade destination must declare one supported family",
                 )
 
-    @staticmethod
-    def _render_facade(
-        destination: Path,
-        family: Literal["c", "t", "u", "p", "m"],
-        sources: Mapping[Path, str],
-        *,
-        project: p.Infra.RopeProject,
-    ) -> p.Result[str]:
-        """Reuse the canonical renderer without selecting a different destination.
-
-        Returns:
-            Rendered source for exactly the requested declaring module.
-
-        """
-        if family == "t":
-            return u.Infra.render_type_facade(
-                destination.parent, destination, sources, project=project
-            )
-        elected = u.Infra.facade_module_path(
-            destination.parent, family, project=project, sources=sources
-        )
-        if elected is None:
-            return r[str].fail("selected facade has no declaring module")
-        if elected.failure:
-            return r[str].from_failure(elected)
-        if elected.value != destination:
-            return r[str].fail("selected facade differs from its declaring module")
-        rendered = u.Infra.render_utility_facade(
-            destination.parent, family=family, project=project, sources=sources
-        )
-        if rendered is None:
-            return r[str].fail(f"selected facade has no private {family} owners")
-        return rendered
-
     def _planned_workspace_lazy_init(
         self,
         snapshot: p.Infra.WorkspaceSnapshot,

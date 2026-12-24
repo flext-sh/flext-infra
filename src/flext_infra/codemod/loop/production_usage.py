@@ -390,24 +390,6 @@ class _ProductionUsageAnalysis:
                     for line in range(node.lineno, node.end_lineno + 1):
                         self._cases[path, line] = (first, node.end_lineno, name)
 
-    def _is_fixture_module(self, path: Path, module: ast.Module) -> bool:
-        """Tell whether one test module holds only complete fixture declarations.
-
-        Returns:
-            Whether the module is a fixtures package member to register whole.
-
-        """
-        if (
-            path.parent.name != "fixtures"
-            or path.stem.startswith(("test", "__"))
-            or path.stem == "conftest"
-            or path in self._entrypoints
-        ):
-            return False
-        return any(
-            isinstance(node, ast.TypeAlias) for node in ast.walk(module)
-        ) and all(self._fixture_declaration(node) for node in module.body)
-
     def _derived_members(
         self, module: p.Infra.RopeSourceModule, owner: ast.ClassDef
     ) -> bool:

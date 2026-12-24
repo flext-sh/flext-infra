@@ -60,10 +60,6 @@ class FlextInfraConstantsSharedInfra:
         USAGE = 2
         INFRA = 3
 
-    FACADE_MODULE_DEPTH: ClassVar[int] = 3
-    "Relative path part count for root facade modules (src/<pkg>/<file>.py)."
-    FACADE_MINIMUM_BASES: ClassVar[int] = 2
-    "Minimum explicit bases required by a canonical nested project facade."
     ALIAS_NAMES: ClassVar[frozenset[str]] = frozenset({
         "c",
         "t",
@@ -78,8 +74,6 @@ class FlextInfraConstantsSharedInfra:
         "x",
         "tc",
     })
-    CLASSVAR_ANNOTATION_NAMES: ClassVar[frozenset[str]] = frozenset({"ClassVar"})
-    "Names treated as class-variable constant annotations."
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
     BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
     PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
@@ -174,7 +168,6 @@ class FlextInfraConstantsSharedInfra:
     DUNDER_VERSION: ClassVar[str] = "__version__"
     VERSION_MODULE: ClassVar[str] = "version"
     "Per-package module that owns ``__version__``; plain name, never the dunder."
-    DUNDER_INIT: ClassVar[str] = "__init__"
     DUNDER_PYCACHE: ClassVar[str] = "__pycache__"
 
     # --- File extensions (was: class Extensions) ---
@@ -200,11 +193,8 @@ class FlextInfraConstantsSharedInfra:
     # --- Timeout values in seconds (was: class Timeouts) ---
     TIMEOUT_DEFAULT: ClassVar[int] = 300
     TIMEOUT_SHORT: ClassVar[int] = 60
-    TIMEOUT_SHORT_POLL: ClassVar[int] = 2
-    "Bounded wait proving a child is still blocked on a held owner lock."
     TIMEOUT_MEDIUM: ClassVar[int] = 120
     TIMEOUT_LONG: ClassVar[int] = 600
-    TIMEOUT_CI: ClassVar[int] = 900
 
     # --- Path constants (was: class Paths) ---
     DEFAULT_SRC_DIR: ClassVar[str] = "src"

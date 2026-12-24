@@ -11,11 +11,9 @@ from pathlib import Path
 from typing import override
 
 from flext_infra import c, config, m, p, r, s, settings, u
-from flext_infra.workspace import FlextInfraWorkspaceGovernance
 
 
 class FlextInfraWorkspaceDetector(
-    FlextInfraWorkspaceGovernance,
     s[c.Infra.MakeProfile],
 ):
     """Classify a repository only from files and Git facts inside that checkout."""

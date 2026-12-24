@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast as _ast
 import pathlib
-from collections.abc import Callable, Mapping, MutableMapping, MutableSet, Sequence
+from collections.abc import Callable, Mapping, MutableSet, Sequence
 from datetime import date, datetime
 from dis import Instruction
 from types import (
@@ -27,10 +27,6 @@ from types import (
 from typing import Annotated, Literal
 
 from flext_cli import m, p, t
-from jinja2.environment import (
-    Environment as _JinjaEnvironment,
-    Template as _JinjaTemplate,
-)
 
 from flext_infra import c
 
@@ -194,10 +190,6 @@ class FlextInfraTypesBase:
     "Compiled regex pattern for string matching."
     type RegexMatch = t.RegexMatch
     "Regex match object for string patterns."
-    type JinjaEnvironment = _JinjaEnvironment
-    "Jinja2 template rendering environment."
-    type JinjaTemplate = _JinjaTemplate
-    "Jinja2 template object."
     type NativeCode = CodeType
     "Exact interpreter code identity accepted by disassembly and native encoding."
     type NativeFunction = FunctionType
@@ -229,19 +221,8 @@ class FlextInfraTypesBase:
     "Canonical infrastructure payload contract from flext-cli JSON typing."
     type FacadeFamily = str
     "Facade family identifier for FLEXT chain resolution."
-    type ExpectedBase = type | str
-    "Expected FLEXT base: a class or its qualified name."
-    type MetricValue = t.Scalar | Path | None
-    "Output metric value: scalar (str/int/float/bool/datetime), path, or null."
     type ChangeCallback = Callable[[str], None] | None
     "Optional callback invoked on transformer changes."
-    type PipelineHandler = Callable[
-        [p.Cli.PipelineStageContext],
-        p.Result[p.Cli.PipelineStageResult],
-    ]
-    "Stage handler contract for the flext-infra check/codegen DAG pipelines."
-    type PipelineHandlerMap = Mapping[str, PipelineHandler]
-    "Stage-id to handler mapping used to build DAG pipeline stage specs."
     type ModOperation = Callable[[], p.Result[t.Cli.ResultValue]]
     "One bound mod operation after the owning catalogue has been selected."
     type ModPreparation[RequestT] = tuple[
@@ -252,50 +233,12 @@ class FlextInfraTypesBase:
     "The validated request, its physical root, and its ordered repository selections."
     type StrSet = set[str]
     "Mutable string set (supports .update/.intersection/etc)."
-    type CanonicalValue = t.Scalar | Sequence[str]
-    "Canonical governance value: scalar payload or string sequence."
     "Scalar types admitted by declarative tooling settings."
 
-    type CensusRecord = t.HeaderMapping
-    "Single census record: string keys with str|int values (name, type, usages)."
-
-    type InfraMapping = t.JsonMapping
-    "Read-only validated infra payload mapping."
-    type MutableInfraMapping = MutableMapping[str, InfraValue]
-    "Mutable validated infra payload mapping."
-    type InfraSequence = t.JsonList
-    "Read-only validated infra payload sequence."
-    type RuleSelection[KindT] = tuple[KindT, t.JsonMapping]
-    "One matched rule kind paired with its validated declarative payload."
-    type DomainResult = m.BaseModel | InfraValue
-    "Typed service result payload: model or validated JSON value."
-    type DomainResultSequence = Sequence[DomainResult]
-    "Read-only sequence of typed service result payloads."
     # ── Transformer / edit result types ──────────────────────────────
 
     type TransformResult = t.StrSequencePair
     "Canonical (new_source, change_descriptions) from any source transformer."
-    type PrivateImportSpec = tuple[str, str, str, str, str]
-    "(private module, symbol, qualified name, owner package, target reference)."
-    type PrivateImportReferences = tuple[
-        Mapping[Path, Sequence[PrivateImportSpec]],
-        Mapping[Path, Mapping[str, tuple[str, str]]],
-        Mapping[str, tuple[tuple[_ast.Module, str, str, str], ...]],
-    ]
-    "Resolved private-import specs, declared re-export targets, and facade owners."
-    type ConstantFacadeIndex = tuple[
-        Mapping[str, tuple[tuple[_ast.Module, str, str, str], ...]],
-        Mapping[str, set[str]],
-        Mapping[str, tuple[str, ...]],
-    ]
-    "Live constants facades, export identities, and declared class ancestry."
-    type ConstantConsumerContext = tuple[
-        _ast.Module,
-        str,
-        ConstantFacadeIndex,
-        MutableMapping[tuple[str, str], str | None],
-    ]
-    "One module's constants facade selection and shared identity cache."
     type EditResult = tuple[bool, Sequence[str]]
     "Validated edit outcome: (success, report_lines)."
     type EditResultWithDescs = tuple[bool, Sequence[str], Sequence[str]]
@@ -341,8 +284,6 @@ class FlextInfraTypesBase:
     an owner repeats.
     """
 
-    type DocsPhase = Literal["audit", "build", "fix", "generate", "validate"]
-    "Closed string set selecting which docs orchestrator phase to execute."
     type LayoutRule = Literal["move", "retire", "prune", "gitignore", "review"]
     "Closed layout decision kinds produced by the layout engine."
     type LayoutStatus = Literal["planned", "applied", "skipped", "noop"]
@@ -366,12 +307,6 @@ class FlextInfraTypesBase:
     "Lowercase Git SHA-1 or SHA-256 commit object identifier."
     # ── Git type aliases ────────────────────────────────────────────
 
-    type GitOid = str
-    "Canonical hex Git object identifier."
-    type GitRef = str
-    "Fully-qualified or short Git ref name."
-    type GitPathSpec = str
-    "Git pathspec string (e.g. ``:(exclude)dir``)."
     type PydanticClassFacts = Mapping[str, tuple[str, int]]
     "Class name to declared base name and logical line."
     type PydanticLiteralFact = tuple[str, t.StrTuple, c.Infra.PydanticLiteralKind, int]

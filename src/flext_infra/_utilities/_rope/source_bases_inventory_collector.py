@@ -1183,14 +1183,6 @@ class FlextInfraUtilitiesRopeSourceBindingCollector:
             and test.value.id in {"typing", "typing_extensions"}
         )
 
-    @staticmethod
-    def _subscript_root_name(target: ast.Subscript) -> str:
-        """Return the root name of a subscript target's value expression."""
-        value = target.value
-        if isinstance(value, ast.Attribute):
-            value = value.value
-        return value.id if isinstance(value, ast.Name) else ""
-
     @classmethod
     def _base_reference(
         cls,

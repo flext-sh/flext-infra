@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections.abc import MutableSequence, MutableSet, Sequence
-from typing import Annotated, Literal
+from typing import Annotated
 
 from flext_cli import m, u
 from typing_extensions import TypeForm
@@ -49,42 +49,6 @@ class FlextInfraModelsCodegenFix:
             default_factory=tuple,
             description="Modified file paths",
         )
-
-    class ConsolidatorFileResult(m.ContractModel):
-        """Per-file result emitted by the constants consolidator."""
-
-        file: Annotated[
-            t.NonEmptyStr,
-            m.Field(description="Workspace-relative file path"),
-        ]
-        status: Annotated[
-            Literal["applied", "reverted"],
-            m.Field(description="File processing status"),
-        ]
-        changes: Annotated[
-            Sequence[str],
-            m.Field(description="Applied replacements"),
-        ] = m.Field(default_factory=tuple)
-
-    class ConsolidatorReport(m.ContractModel):
-        """JSON report emitted by the constants consolidator."""
-
-        total_found: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Total replacements found"),
-        ] = 0
-        total_applied: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Total replacements applied"),
-        ] = 0
-        total_failed: Annotated[
-            t.NonNegativeInt,
-            m.Field(description="Total files reverted"),
-        ] = 0
-        files: Annotated[
-            Sequence[FlextInfraModelsCodegenFix.ConsolidatorFileResult],
-            m.Field(description="Per-file processing results"),
-        ] = m.Field(default_factory=tuple)
 
     class FacadeFamily(m.ContractModel):
         """One facade family the core package declares (c, t, p, m, u)."""
@@ -254,25 +218,6 @@ class FlextInfraModelsCodegenFix:
                     fixable=True,
                 ),
             )
-
-    class ViolationKey(m.ContractModel):
-        """Content-stable violation identifier — resilient to line shifts."""
-
-        module: Annotated[str, m.Field(description="Module containing the violation")]
-        rule: Annotated[str, m.Field(description="Rule that was violated")]
-        content_hash: Annotated[
-            str,
-            m.Field(description="SHA256 of surrounding context lines"),
-        ]
-
-        def __hash__(self) -> int:
-            """Hash by stable business identity so keys work in sets and frozensets.
-
-            Returns:
-                The resulting ``int``.
-
-            """
-            return hash((self.module, self.rule, self.content_hash))
 
 
 __all__: list[str] = ["FlextInfraModelsCodegenFix"]
