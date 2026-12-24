@@ -52,6 +52,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesQualifiedNames,
     FlextInfraUtilitiesQualityLedger,
     FlextInfraUtilitiesRefactorCensus,
+    FlextInfraUtilitiesRefactorNamespaceCommon,
     FlextInfraUtilitiesRefactorNamespaceMoves,
     FlextInfraUtilitiesRelease,
     FlextInfraUtilitiesReleaseForge,
@@ -128,6 +129,7 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraWorktreeProvisioning,
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
+        FlextInfraUtilitiesRefactorNamespaceCommon,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 
