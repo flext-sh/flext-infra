@@ -56,17 +56,23 @@ class FlextInfraConstantsRelease:
         r"^Merge [0-9a-f]+ into [0-9a-f]+$",
     )
     "The synthetic merge CI checks out for a pull request; it lands nothing."
-    TAG_FORMAT: ClassVar[str] = "v{version}"
+    TAG_PREFIX: ClassVar[str] = "v"
+    "Literal prefix of every version tag; ``TAG_FORMAT`` appends the version."
+    TAG_FORMAT: ClassVar[str] = f"{TAG_PREFIX}{{version}}"
     RELEASE_BRANCH: ClassVar[str] = "release/next"
     "One bot-owned lane per repository; the open release pull request lives here."
-    RELEASE_COMMIT_SUBJECT: ClassVar[str] = "chore(release): v{version}"
+    RELEASE_COMMIT_SUBJECT_PREFIX: ClassVar[str] = f"chore(release): {TAG_PREFIX}"
+    "Literal prefix of every release commit subject; the version follows it."
+    RELEASE_COMMIT_SUBJECT: ClassVar[str] = (
+        f"{RELEASE_COMMIT_SUBJECT_PREFIX}{{version}}"
+    )
     PULL_REQUEST_SUFFIX_PATTERN: ClassVar[str] = r" \(#\d+\)"
     "GitHub's pull-request number at the end of a merged title."
     PULL_REQUEST_SUFFIX_RE: ClassVar[t.RegexPattern] = re.compile(
         rf"{PULL_REQUEST_SUFFIX_PATTERN}$",
     )
     RELEASE_COMMIT_SUBJECT_RE: ClassVar[t.RegexPattern] = re.compile(
-        rf"^chore\(release\): v(?P<version>\S+?)(?:{PULL_REQUEST_SUFFIX_PATTERN})?$",
+        rf"^{re.escape(RELEASE_COMMIT_SUBJECT_PREFIX)}(?P<version>\S+?)(?:{PULL_REQUEST_SUFFIX_PATTERN})?$",
     )
     "The release commit as Git carries it: GitHub appends ` (#N)` when merging."
     RELEASE_PLAN_FILENAME: ClassVar[str] = "plan.json"
