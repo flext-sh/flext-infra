@@ -324,29 +324,6 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod
-    def git_checkout_restore(
-        cls,
-        request: p.Infra.GitRepoRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Restore tracked paths via ``git checkout -- .``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.git.checkout("--", ".")
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"git checkout restore failed: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
     def git_mv_path(
         cls,
         request: p.Infra.GitPathPairRequest,
@@ -364,49 +341,6 @@ class FlextInfraUtilitiesGitSemanticPaths(FlextInfraUtilitiesGitStateFiles):
             return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
         except (OSError, ValueError) as exc:
             return r[p.Infra.GitBoolReport].fail(f"git mv failed: {exc}", exception=exc)
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def git_rm_cached(
-        cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Untrack a path with ``git rm --cached``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.index.remove([request.relative_path], cached=True, r=True, f=True)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(
-                f"git rm --cached failed: {exc}",
-                exception=exc,
-            )
-        return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
-
-    @classmethod
-    def git_rm_path(
-        cls,
-        request: p.Infra.GitRelativePathRequest,
-    ) -> p.Result[p.Infra.GitBoolReport]:
-        """Remove a tracked path with ``git rm``.
-
-        Returns:
-            The resulting ``p.Result[p.Infra.GitBoolReport]``.
-
-        """
-        try:
-            repo = cls._repo(request.repo_root)
-            repo.index.remove([request.relative_path], cached=False, r=True, f=True)
-        except GitCommandError as exc:
-            return r[p.Infra.GitBoolReport].fail(str(exc), exception=exc)
-        except (OSError, ValueError) as exc:
-            return r[p.Infra.GitBoolReport].fail(f"git rm failed: {exc}", exception=exc)
         return r[p.Infra.GitBoolReport].ok(m.Infra.GitBoolReport(value=True))
 
     @classmethod

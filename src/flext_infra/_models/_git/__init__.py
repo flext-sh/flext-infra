@@ -13,18 +13,15 @@ from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
     from flext_infra._models._git.identity import FlextInfraModelsGitIdentity
-    from flext_infra._models._git.worktree_facts import FlextInfraModelsGitWorktreeFacts
     from flext_infra._models._git.worktree_state import FlextInfraModelsGitWorktreeState
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraModelsGitIdentity": ".identity",
-    "FlextInfraModelsGitWorktreeFacts": ".worktree_facts",
     "FlextInfraModelsGitWorktreeState": ".worktree_state",
 }
 __all__ = (
     "FlextInfraModelsGitIdentity",
-    "FlextInfraModelsGitWorktreeFacts",
     "FlextInfraModelsGitWorktreeState",
 )
 

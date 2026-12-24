@@ -160,11 +160,6 @@ class FlextInfraProtocolsDepsToolConfig:
             ...
 
         @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
-            ...
-
-        @property
         def slow_suite_stop_reserve_seconds(self) -> int:
             """Derive the slow-phase reserve bounded by the slow ceiling."""
             ...

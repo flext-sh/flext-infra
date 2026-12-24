@@ -10,9 +10,9 @@
 
 <!-- AIHUB-AGENTS-SCOPE-LOCAL-BEGIN -->
 
-<!-- Revision 2026-12-08.4; supersedes 2026-12-08.3; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
+<!-- Revision 2026-12-24.1; supersedes 2026-12-08.4; Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos. -->
 
-**Package:** `flext_infra` · ~82k src LOC · deps: `flext-cli`, `flext-core`
+**Package:** `flext_infra` · ~207k src code lines (2026-12-24) · deps: `flext-cli`, `flext-core`
 
 ## Overview
 
