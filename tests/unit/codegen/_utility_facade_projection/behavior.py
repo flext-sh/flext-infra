@@ -743,6 +743,54 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
         for path, content in sources.items():
             tm.that(path.read_text(encoding="utf-8"), eq=content)
 
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_consumers_of_two_projects_are_refused_together(
+        self, tmp_path: Path
+    ) -> None:
+        """A refused consumer of one project never hides another project's."""
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        directory = u.Infra.facade_family_declared_by(c.Infra.UTILITIES_PY).directory
+        sources: dict[Path, str] = {}
+        consumers: list[Path] = []
+        members = ("first-member", "second-member")
+        for name in members:
+            member, package = u.Tests.create_lazy_init_workspace(
+                root, project_name=name, package_name=name.replace("-", "_")
+            )
+            consumers.append(member / "consumer.py")
+            sources[package / "__init__.py"] = (
+                "class Types:\n    pass\nt = Types\n__all__ = ['Types', 't']\n"
+            )
+            sources[consumers[-1]] = (
+                f"from {package.name} import t\nvalue = t.value_adapter()\n"
+            )
+            for owner in ("First", "Second"):
+                sources[package / directory / f"{owner.lower()}.py"] = (
+                    f"class {owner}:\n"
+                    "    @staticmethod\n"
+                    "    def value_adapter() -> int:\n        return 7\n"
+                    f"__all__ = ['{owner}']\n"
+                )
+        self._write(
+            root / ".gitmodules",
+            "".join(
+                f'[submodule "{name}"]\npath = {name}\n'
+                f"url = https://example.org/{name}.git\n"
+                for name in members
+            ),
+        )
+        for path, content in sources.items():
+            self._write(path, content)
+        with infra.rope_workspace(root) as rope:
+            planned = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                rope_workspace=rope,
+                sources=sources,
+            )
+        tm.fail(planned, has="relocated behavior is not reachable")
+        causes = tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_CAUSES_KEY]
+        tm.that(causes, has=[str(path) for path in consumers])
+
     def _authored_family(
         self, workspace: Path, sources: dict[str, str]
     ) -> tuple[Path, Path]:
