@@ -104,7 +104,6 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     "Make variable the workspace orchestrator passes to attached members."
     VERB_CLEAN: ClassVar[str] = "clean"
     VERB_VALIDATE: ClassVar[str] = "validate"
-    VERB_PUBLISH: ClassVar[str] = "publish"
     VERB_RUN: ClassVar[str] = "run"
     VERB_CHECKS: ClassVar[str] = "checks"
     VERB_SONARCLOUD_SYNC: ClassVar[str] = "sonarcloud-sync"
@@ -130,9 +129,7 @@ class FlextInfraConstantsMake(FlextInfraConstantsConfig):
     CLI_GROUP_MAINTENANCE: ClassVar[str] = "maintenance"
     CLI_GROUP_REFACTOR: ClassVar[str] = "refactor"
     CLI_GROUP_RELEASE: ClassVar[str] = "release"
-    CLI_ROUTE_RELEASE: ClassVar[str] = "release run"
     CLI_GROUP_VALIDATE: ClassVar[str] = "validate"
-    CLI_ROUTE_MAINTENANCE: ClassVar[str] = "maintenance run"
     CLI_GROUP_WORKSPACE: ClassVar[str] = "workspace"
 
     # Host-wide heavy-gate admission (FLEXT ADR-032).

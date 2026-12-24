@@ -323,11 +323,6 @@ class FlextInfraModelsDepsToolConfig(
             ),
         )
 
-        @property
-        def external_gate_deselection(self) -> str:
-            """Pytest ``-m`` expression that skips external gates."""
-            return f"not ({' or '.join(self.external_gate_markers)})"
-
         ci_excluded_markers: t.DocumentInput[
             Annotated[tuple[str, ...], m.Field(strict=True)]
         ] = m.Field(

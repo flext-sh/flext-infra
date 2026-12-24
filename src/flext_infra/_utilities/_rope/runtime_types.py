@@ -87,19 +87,6 @@ class FlextInfraUtilitiesRopeRuntimeTypes(FlextInfraUtilitiesRopeRuntimeScopes):
         return value
 
     @classmethod
-    def folder_resource(cls, value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeRoot]:
-        """Return whether ``value`` is a Rope folder resource.
-
-        Returns:
-            Whether the resource is a native Rope folder (child lookup root).
-
-        """
-        return isinstance(
-            value,
-            cls.runtime_type("rope.base.resources", "Folder"),
-        )
-
-    @classmethod
     def pymodule(cls, value: p.AttributeProbe) -> TypeIs[t.Infra.RopeParsedModule]:
         """Accept every rope module-like object: modules and packages.
 

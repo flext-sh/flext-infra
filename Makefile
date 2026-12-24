@@ -61,7 +61,7 @@ override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(filter chec
 override ADMISSION_VERBS := $(foreach verb,$(ADMISSION_VERBS),$(if $(and $(filter check-full,$(verb)),$(filter C,$(CI))),check,$(verb)))
 override ADMISSION_VERB := $(if $(word 2,$(ADMISSION_VERBS)),,$(ADMISSION_VERBS))
 override ADMISSION_MAX_PROCESSES := 1
-override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/ai-hub/host-pressure.json
+override ADMISSION_PRESSURE_FILE := $(FLEXT_STATE_HOME)/flext/host-pressure.json
 ifneq ($(wildcard $(ADMISSION_PRESSURE_FILE)),)
 export FLEXT_GATE_ADMISSION_PRESSURE_FILE := $(ADMISSION_PRESSURE_FILE)
 endif

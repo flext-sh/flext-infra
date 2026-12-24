@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, Self, runtime_checkable
 
@@ -90,68 +90,6 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class RopeContractCapturePolicy(Protocol):
-        """Read-only capture and replacement constraints for a native rule."""
-
-        @property
-        def id(self) -> str: ...
-
-        @property
-        def phase(self) -> c.Infra.SemanticCutoverPhase: ...
-
-        @property
-        def annotation_only(self) -> bool: ...
-
-        @property
-        def pattern(self) -> str: ...
-
-        @property
-        def goal(self) -> str: ...
-
-        @property
-        def arguments(self) -> Mapping[str, str | Sequence[str]]: ...
-
-        @property
-        def imports(self) -> Mapping[str, str]: ...
-
-        @property
-        def bindings(self) -> Mapping[str, str]: ...
-
-        @property
-        def model_bases(self) -> Sequence[str]: ...
-
-        @property
-        def unshadowed_builtins(self) -> Sequence[str]: ...
-
-        @property
-        def repeats(self) -> str | None: ...
-
-        @property
-        def readonly_contract(self) -> str | None: ...
-
-        @property
-        def deferred_contract(self) -> str | None: ...
-
-        @property
-        def readonly_origins(self) -> Sequence[str]: ...
-
-        @property
-        def drops(self) -> Sequence[str]: ...
-
-    @runtime_checkable
-    class SemanticSourceState(Protocol):
-        """Read-only original native file receipt carried to publication."""
-
-        @property
-        def path(self) -> Path: ...
-
-        @property
-        def content(self) -> bytes | None: ...
-
-        @property
-        def mode(self) -> int | None: ...
-
-    @runtime_checkable
     class PrimitiveOwnerCondition(Protocol):
         """The qualified primitive operands used by native owner discovery."""
 
@@ -201,14 +139,6 @@ class FlextInfraProtocolsRope:
         def project_roots(self) -> tuple[Path, ...]:
             """Non-empty ordered project roots to scan."""
             ...
-
-    @runtime_checkable
-    class ChangeTracker(Protocol):
-        """Transformer contract for in-memory source rewrites with change tracking."""
-
-        changes: MutableSequence[str]
-
-        def apply_to_source(self, source: str) -> t.StrSequencePair: ...
 
     @runtime_checkable
     class RopeScopeDsl(Protocol):
@@ -434,44 +364,6 @@ class FlextInfraProtocolsRope:
         ) -> Sequence[str]: ...
 
     @runtime_checkable
-    class RopeAnalysisMethods(Protocol):
-        """Class contract shared by the Rope analysis mixins."""
-
-        @staticmethod
-        def resolve_module_classes(
-            rope_project: FlextInfraProtocolsRopeRuntime.RopeProject,
-            resource: FlextInfraProtocolsRopeRuntime.RopeResource,
-        ) -> Sequence[str]: ...
-
-        @staticmethod
-        def resolve_class_methods(
-            rope_project: FlextInfraProtocolsRopeRuntime.RopeProject,
-            resource: FlextInfraProtocolsRopeRuntime.RopeResource,
-            class_name: str,
-            *,
-            include_private: bool = False,
-        ) -> Mapping[str, str]: ...
-
-        @staticmethod
-        def project_root(file_path: Path) -> Path | None: ...
-
-        @staticmethod
-        def init_rope_project(
-            repository_root: Path,
-        ) -> FlextInfraProtocolsRopeRuntime.RopeProject: ...
-
-        @staticmethod
-        def init_rope_workspace(
-            repository_root: Path,
-        ) -> FlextInfraProtocolsRopeRuntime.RopeProject: ...
-
-        @staticmethod
-        def resolve_resource_from_path(
-            rope_project: FlextInfraProtocolsRopeRuntime.RopeProject,
-            file_path: Path,
-        ) -> FlextInfraProtocolsRopeRuntime.RopeResource | None: ...
-
-    @runtime_checkable
     class RopeRestructureRequest(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -505,40 +397,6 @@ class FlextInfraProtocolsRope:
         @property
         def match_filter(self) -> t.Infra.RopeMatchFilter | None:
             """Domain proof admitting each native source occurrence."""
-            ...
-
-    @runtime_checkable
-    class RopeSourceImport(FlextInfraProtocolsBase.FrozenArbitrary, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def import_info(self) -> FlextInfraProtocolsRopeRuntime.RopeFromImport:
-            """Native Rope from-import identity."""
-            ...
-
-        @property
-        def start_line(self) -> int:
-            """Original one-based declaration line."""
-            ...
-
-        @property
-        def start_offset(self) -> int:
-            """Original inclusive source character offset."""
-            ...
-
-        @property
-        def end_offset(self) -> int:
-            """Original exclusive source character offset."""
-            ...
-
-        @property
-        def source(self) -> str:
-            """Complete Rope logical import statement."""
-            ...
-
-        @property
-        def type_checking_guarded(self) -> bool:
-            """Import belongs to a TYPE_CHECKING suite."""
             ...
 
     @runtime_checkable
@@ -809,25 +667,6 @@ class FlextInfraProtocolsRope:
             ...
 
     @runtime_checkable
-    class ScopeDefinition(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> str:
-            """Definition name."""
-            ...
-
-        @property
-        def kind(self) -> c.Infra.RopeScopeKind:
-            """Rope scope kind (Module/Function/Class/Unknown)."""
-            ...
-
-        @property
-        def is_module_level(self) -> bool:
-            """Whether the scope is a direct child of the module."""
-            ...
-
-    @runtime_checkable
     class LogicalStatement(FlextInfraProtocolsMixins.PositiveLineMixin, Protocol):
         """Structural data contract projected from the owning model."""
 
@@ -903,29 +742,6 @@ class FlextInfraProtocolsRope:
         @property
         def names(self) -> Mapping[str, str]:
             """Wrapper member names mapped to promoted names."""
-            ...
-
-    @runtime_checkable
-    class ConstantInfo(
-        FlextInfraProtocolsMixins.NonNegativeLineMixin,
-        FlextInfraProtocolsMixins.NestedClassPathMixin,
-        Protocol,
-    ):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def name(self) -> str:
-            """Constant name."""
-            ...
-
-        @property
-        def annotation(self) -> str:
-            """Type annotation text."""
-            ...
-
-        @property
-        def value(self) -> str:
-            """Value representation."""
             ...
 
     @runtime_checkable
