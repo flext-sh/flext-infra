@@ -18,7 +18,7 @@ from flext_infra.workspace import (
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
 )
-from tests import c, m, p, t, tm, u
+from tests import c, m, p, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
@@ -390,28 +390,6 @@ class TestsFlextInfraWorkspaceEnvironmentProvenance(_LockedProvenanceFixture):
             )
         if reidentified is not None:
             tm.that(identities[0] != identities[1], eq=reidentified)
-
-    @staticmethod
-    def pytest_generate_tests(metafunc: t.Tests.Metafunc) -> None:
-        """Derive independent runtime probes from the real typed topology."""
-        if "live_repository" not in metafunc.fixturenames:
-            return
-        runtime = tm.ok(
-            u.Infra.git_repository_root(
-                m.Infra.GitRepoRequest(repo_root=Path(__file__).parent),
-            ),
-        ).repository_root
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(runtime))
-        repositories = tuple(
-            repository
-            for repository in (workspace.repository, *workspace.subprojects)
-            if repository.package and repository.editable
-        )
-        metafunc.parametrize(
-            "live_repository",
-            repositories,
-            ids=tuple(repository.distribution for repository in repositories),
-        )
 
     @flext_infra.FlextInfraTestRunner.nodes.fixture
     @staticmethod

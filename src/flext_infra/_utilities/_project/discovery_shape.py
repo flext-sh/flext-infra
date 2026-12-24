@@ -37,7 +37,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             ordinary internal governance when neither fact is present.
 
         """
-        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_dependency_leaves(
             repository_root / c.PYPROJECT_FILENAME, source_project=source_project
         )
         dependency_owner = FlextInfraUtilitiesDependencies
