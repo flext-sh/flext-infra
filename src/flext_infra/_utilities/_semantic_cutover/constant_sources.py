@@ -513,8 +513,9 @@ class FlextInfraUtilitiesSemanticConstantSources:
             raise ValueError(message)
         return references[0]
 
-    @staticmethod
+    @classmethod
     def _constant_declaring_references(
+        cls,
         paths: Mapping[str, p.Infra.RopePyName],
         references: t.StrTuple,
     ) -> t.StrTuple:
@@ -526,30 +527,45 @@ class FlextInfraUtilitiesSemanticConstantSources:
         namespaces stay candidates, so a genuine ambiguity still fails.
 
         Returns:
-            The references whose namespace no other candidate's namespace
-            precedes in native class ancestry.
+            The references that inherit nothing from another candidate.
 
         """
-        namespaces = {
-            reference: paths[reference.rpartition(".")[0]].get_object()
-            for reference in references
-            if reference.rpartition(".")[0] in paths
-        }
         return tuple(
             reference
             for reference in references
             if not any(
-                other != reference
-                and other in namespaces
-                and reference in namespaces
-                and namespaces[other] is not namespaces[reference]
-                and namespaces[other]
-                in FlextInfraUtilitiesDeclarationPayload.class_ancestry(
-                    namespaces[reference]
-                )
+                cls._constant_reference_inherited(paths, reference, other)
                 for other in references
             )
         )
+
+    @staticmethod
+    def _constant_reference_inherited(
+        paths: Mapping[str, p.Infra.RopePyName], reference: str, other: str
+    ) -> bool:
+        """Compare the innermost distinct classes on the paths of two references.
+
+        A member of a nested class reaches both through the same class, so the
+        namespaces that differ are further out.
+
+        Returns:
+            Whether ``reference`` is reached by extending the owner of ``other``.
+
+        """
+        while reference in paths and other in paths:
+            inheriting = paths[reference].get_object()
+            declaring = paths[other].get_object()
+            if (
+                inheriting is not declaring
+                and FlextInfraUtilitiesRopeRuntimeTypes.abstract_class(inheriting)
+            ):
+                ancestry = FlextInfraUtilitiesDeclarationPayload.class_ancestry(
+                    inheriting
+                )
+                return declaring in ancestry
+            reference = reference.rpartition(".")[0]
+            other = other.rpartition(".")[0]
+        return False
 
     @classmethod
     def _constant_public_paths(

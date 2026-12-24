@@ -7,17 +7,20 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import sys
+from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import flext_infra
 from flext_infra import infra
 from flext_infra.codemod import FlextInfraCodemodSemanticApply
+from flext_infra.services import FlextInfraModHandlers
 from tests import c, m, tm, u
 
 pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from tests import p
 
 
 class TestsFlextInfraSemanticConstantCutover:
@@ -44,7 +47,7 @@ class TestsFlextInfraSemanticConstantCutover:
         family = u.Infra.facade_family_declared_by(c.Infra.CONSTANTS_PY)
         owner = f"{u.derive_class_stem(root.name)}{family.suffix}"
         path = package / "consumer.py"
-        shadowed = "def local(core_c):\n    return c.PRIMITIVES_TYPES\n"
+        shadowed = "def local(core_c):\n    return core_c.PRIMITIVES_TYPES\n"
         sources = {
             package / c.Infra.CONSTANTS_PY: (
                 "from flext_cli import c\n"
@@ -56,7 +59,7 @@ class TestsFlextInfraSemanticConstantCutover:
             path: (
                 f"{upstream_import}\n"
                 f"from {package.name} import c\n"
-                "upstream = c.PRIMITIVES_TYPES\n"
+                "upstream = core_c.PRIMITIVES_TYPES\n"
                 "downstream = c.PRIMITIVES_TYPES\n\n"
                 f"{shadowed}"
             ),
@@ -129,7 +132,7 @@ class TestsFlextInfraSemanticConstantCutover:
             package / "consumer.py": (
                 "from flext_upstream import c as core_c\n"
                 f"from {package.name} import c\n"
-                "value = c.PRIMITIVES_TYPES\n"
+                "value = core_c.PRIMITIVES_TYPES\n"
             ),
             upstream / c.Infra.INIT_PY: (
                 "from .left import Left as c\nfrom .right import Right as c\n"
@@ -371,25 +374,32 @@ class TestsFlextInfraSemanticConstantCutover:
             tm.ok(u.Cli.atomic_read_binary_file_state(path, required=True))
             for path in sources
         )
-        with (
-            infra.rope_workspace(root) as rope,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
-                ValueError, match="ambiguous public owners"
-            ),
-        ):
-            u.Infra.plan_semantic_cutover(
+        with infra.rope_workspace(root) as rope:
+            plan = partial(
+                u.Infra.plan_semantic_cutover,
                 c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
                 rope_workspace=rope,
                 sources=sources,
             )
+            if case == "identity-depth":
+                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                    ValueError, match="ambiguous public owners"
+                ):
+                    plan()
+            else:
+                tm.fail(plan(), has="ambiguous public owners")
         tm.ok(u.Cli.atomic_verify_binary_file_states(originals))
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", ["", "Kind."])
     def test_inherited_namespace_publication_elects_the_declaring_owner(
-        tmp_path: Path,
+        tmp_path: Path, nested: str
     ) -> None:
-        """A namespace extending another re-exposes its members; it never owns them."""
+        """A namespace extending another re-exposes its members; it never owns them.
+
+        A member of a class nested in it is inherited through the same namespace.
+        """
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="signal-hub", package_name="signal_hub"
         )
@@ -397,7 +407,10 @@ class TestsFlextInfraSemanticConstantCutover:
         family.mkdir()
         consumer = package / "consumer.py"
         sources = {
-            family / "base.py": "class Chosen:\n    TOKEN = 'domain-value'\n",
+            family / "base.py": (
+                "class Chosen:\n    TOKEN = 'domain-value'\n"
+                "    class Kind:\n        TOKEN = 'nested-value'\n"
+            ),
             package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
             package / c.Infra.CONSTANTS_PY: (
                 f"from {package.name}._constants.base import Chosen\n"
@@ -410,7 +423,7 @@ class TestsFlextInfraSemanticConstantCutover:
             ),
             consumer: (
                 f"from {package.name}._constants.base import Chosen\n"
-                "value = Chosen.TOKEN\n"
+                f"value = Chosen.{nested}TOKEN\n"
             ),
         }
         for path, source in sources.items():
@@ -424,8 +437,7 @@ class TestsFlextInfraSemanticConstantCutover:
                 )
             )
         rewritten = {edit.file_path: edit.updated_source for edit in edits}
-        tm.that(rewritten, has=consumer)
-        tm.that(rewritten[consumer], has="c.SignalHub.TOKEN")
+        tm.that(rewritten[consumer], has=f"c.SignalHub.{nested}TOKEN")
         tm.that(rewritten[consumer], lacks="c.Tests")
 
     @staticmethod
@@ -445,27 +457,44 @@ class TestsFlextInfraSemanticConstantCutover:
             extra_class_names=(f"{owner}Member",),
         )
         tm.ok(u.Tests.provision_python_project_environment(root))
-        source = path.read_text(encoding="utf-8").replace(
-            "from __future__ import annotations\n",
-            "",
+        # The candidate passes the real lint gate, which requires two blank lines.
+        source = (
+            path
+            .read_text(encoding="utf-8")
+            .replace("from __future__ import annotations\n", "")
+            .replace("\nclass ", "\n\nclass ")
+            .replace("\nc = ", "\n\nc = ")
         )
         path.write_text(source, encoding="utf-8")
-        with infra.rope_workspace(root) as rope:
+
+        def checked_workspace(
+            view: Path, structural_root: Path | None = None
+        ) -> p.Infra.RopeWorkspaceDsl:
+            workspace = infra.rope_workspace(view, structural_root)
+            workspace.model_envelope_checker = partial(
+                FlextInfraModHandlers.model_envelope_diagnostics,
+                view,
+                runtime_root=Path(sys.prefix).parent,
+                storage_root=root,
+            )
+            return workspace
+
+        with checked_workspace(root) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     rope,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=checked_workspace,
                 )
             )
         published = path.read_text(encoding="utf-8")
         tm.that(published, has=f"    class {owner}Member")
-        with infra.rope_workspace(root) as rope:
+        with checked_workspace(root) as rope:
             tm.ok(
                 FlextInfraCodemodSemanticApply.apply(
                     root,
                     rope,
-                    workspace_factory=infra.rope_workspace,
+                    workspace_factory=checked_workspace,
                 )
             )
         tm.that(path.read_text(encoding="utf-8"), eq=published)
