@@ -1109,13 +1109,11 @@ class FlextInfraUtilitiesImportLawNormalization(
             if providers.failure:
                 return r[str].from_failure(providers)
             if providers.value:
-                bound_from_provider = cls._import_law_binds_from(
-                    state, bound, next(iter(providers.value))
-                ) or cls._import_law_bound_from_ancestor_publisher(
-                    state, bound, tuple(providers.value)
-                )
-                if not bound_from_provider:
-                    upstream[bound] = next(iter(providers.value))
+                provider = next(iter(providers.value))
+                if not cls._import_law_bound_from_upstream(
+                    state, (bound, name), provider
+                ):
+                    upstream[bound] = provider
         cls._import_law_own_family_annotations(state.tree, scope.file_path)
         with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
             Path(state.source_project.root.real_path),
@@ -1383,47 +1381,42 @@ class FlextInfraUtilitiesImportLawNormalization(
         raise ValueError(message)
 
     @classmethod
-    def _import_law_bound_from_ancestor_publisher(
-        cls, state: p.Infra.ImportLawPass, bound: str, providers: tuple[str, ...]
+    def _import_law_bound_from_upstream(
+        cls, state: p.Infra.ImportLawPass, binding: tuple[str, str], provider: str
     ) -> bool:
-        """Return whether an ancestor package import already binds the name.
+        """Return whether an import already binds the name to what serves it.
 
-        A package initializer that lazy-exports a name (``"X": "._utilities"``)
-        publishes it, so ``from <ancestor> import X`` is canonical: demoting it
-        to the declaring module would oscillate against the routing category
-        that hoists published names to their nearest initializer.
+        Three imports do: the provider itself; an ancestor package that
+        lazy-exports the name, whose demotion would oscillate against the
+        routing that hoists published names; and another upstream whose letter
+        composes the provider's by MRO, a used letter that stays (ADR-028
+        Decision 10).
 
         Returns:
-            Whether an ancestor-provider import already binds ``bound``.
+            Whether one existing absolute import serves ``bound``.
 
         """
+        bound, letter = binding
         return any(
             isinstance(node, ast.ImportFrom)
             and not node.level
             and node.module is not None
             and any((alias.asname or alias.name) == bound for alias in node.names)
-            and any(
-                provider == node.module or provider.startswith(f"{node.module}.")
-                for provider in providers
+            and (
+                provider == node.module
+                or provider.startswith(f"{node.module}.")
+                or (
+                    node.module != state.scope.namespace
+                    and any(
+                        alias.name == letter and (alias.asname or alias.name) == bound
+                        for alias in node.names
+                    )
+                    and cls._import_law_most_derived_provider(
+                        state, {node.module, provider}, letter
+                    )
+                    == node.module
+                )
             )
-            for node in cls._import_law_iter_imports(state.tree)
-        )
-
-    @classmethod
-    def _import_law_binds_from(
-        cls, state: p.Infra.ImportLawPass, bound: str, provider: str
-    ) -> bool:
-        """Return whether the module already binds a name from one provider.
-
-        Returns:
-            Whether an absolute ``from provider import`` binds ``bound``.
-
-        """
-        return any(
-            isinstance(node, ast.ImportFrom)
-            and not node.level
-            and node.module == provider
-            and any((alias.asname or alias.name) == bound for alias in node.names)
             for node in cls._import_law_iter_imports(state.tree)
         )
 

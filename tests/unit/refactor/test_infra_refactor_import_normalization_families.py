@@ -910,6 +910,60 @@ class TestsFlextInfraRefactorImportNormalizationFamilies(
 
     @classmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_own_letter_repair_keeps_the_composing_upstream_letter(
+        cls, tmp_path: Path
+    ) -> None:
+        """A used upstream letter that composes the member's owner stays bound.
+
+        ``p.Result`` is declared by flext-core, and the ``p`` of flext-cli
+        composes it: repairing the own letter adds no second provider.
+        """
+        project, package = cls._project(tmp_path)
+        family = u.Infra.facade_families()["p"]
+        directory = package / family.directory
+        cls._lazy_init(
+            directory,
+            {"DemoProtocolsClient": ".client", "DemoProtocolsResults": ".results"},
+        )
+        (directory / "results.py").write_text(
+            "from typing import Protocol\n\n\n"
+            "class DemoProtocolsResults:\n"
+            "    class Record(Protocol):\n"
+            "        name: str\n\n\n"
+            "__all__: list[str] = ['DemoProtocolsResults']\n",
+            encoding="utf-8",
+        )
+        (package / f"{family.module}.py").write_text(
+            "from flext_cli import FlextCliProtocols\n\n"
+            f"from demo_pkg.{family.directory} import DemoProtocolsResults\n\n\n"
+            "class DemoProtocols(FlextCliProtocols, DemoProtocolsResults):\n"
+            "    pass\n\n\n"
+            "p = DemoProtocols\n"
+            "__all__: list[str] = ['DemoProtocols', 'p']\n",
+            encoding="utf-8",
+        )
+        cls._lazy_init(package, {"p": f".{family.module}"})
+        source = (
+            "from __future__ import annotations\n\n"
+            "from typing import TYPE_CHECKING, Protocol\n\n"
+            "from flext_cli import p\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from demo_pkg import p\n\n\n"
+            "class DemoProtocolsClient:\n"
+            "    class Pipeline(p.Service[str], Protocol):\n"
+            "        def run(self) -> p.Result[p.Record]: ...\n\n\n"
+            "__all__: list[str] = ['DemoProtocolsClient']\n"
+        )
+
+        repaired = cls._normalize(project, directory / "client.py", source)
+
+        tm.that(repaired, has="from flext_cli import p")
+        tm.that(repaired, has="p.Result[DemoProtocolsResults.Record]")
+        tm.that(repaired, lacks="from demo_pkg import p")
+        tm.that(repaired, lacks="from flext_core import p")
+
+    @classmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
         "letter", sorted(u.Infra.facade_families())
     )
