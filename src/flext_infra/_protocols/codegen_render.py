@@ -151,6 +151,11 @@ class FlextInfraProtocolsCodegenRender:
             ...
 
         @property
+        def release_tag_prefix(self) -> t.NonEmptyStr:
+            """Prefix of the version tags that publish a release."""
+            ...
+
+        @property
         def dist(self) -> t.NonEmptyStr:
             """Distribution name."""
             ...
@@ -324,6 +329,11 @@ class FlextInfraProtocolsCodegenRender:
         @property
         def infra_maintenance(self) -> bool:
             """Enable the declared native CI maintenance jobs."""
+            ...
+
+        @property
+        def docs_only_globs(self) -> tuple[t.NonEmptyStr, ...]:
+            """Git glob pathspecs naming documentation-only paths."""
             ...
 
         @property

@@ -933,29 +933,6 @@ class _ProductionUsageAnalysis:
         ]
         self._changes[path].append(m.Infra.SourceRewrite(start=start, end=end, text=""))
 
-    def _prune_imports(
-        self, path: Path, resource: p.Infra.RopeResource, desired: str
-    ) -> str:
-        """Remove only imports whose last reference disappeared.
-
-        Returns:
-            Rope's rewritten module, preserving previously unused imports.
-
-        """
-        runtime = _rope.FlextInfraUtilitiesRopeRuntimeModules
-        project = self._workspace.rope_project
-        original = self._module(path)
-        updated = runtime.build_string_module(project, desired, resource=resource)
-        before = runtime.module_imports_for_pymodule(project, original)
-        after = runtime.module_imports_for_pymodule(project, updated)
-        retired = (
-            before.get_used_names(original) | self._retired_imports[path]
-        ) - after.get_used_names(updated)
-        if retired:
-            after.filter_names(lambda name: name not in retired)
-            desired = after.get_changed_source()
-        return desired
-
     def _publish(self, path: Path) -> p.Infra.CodegenFilePlan:
         """Compose native changes and preserve empty class suites.
 
@@ -1024,7 +1001,9 @@ class _ProductionUsageAnalysis:
             resource, self._sources[path], edits
         ).new_contents
         if removed or path in self._retired_imports:
-            desired = self._prune_imports(path, resource, desired)
+            desired = _rope.FlextInfraUtilitiesRopeModulePatch.prune_released_imports(
+                self._module(path), desired, retired=self._retired_imports[path]
+            )
         compile(desired, str(path), "exec", dont_inherit=True)
         item = self._workspace.snapshot.sources[path]
         return m.Infra.CodegenFilePlan(

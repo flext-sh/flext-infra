@@ -1,5 +1,7 @@
 # flext-infra
 
+<!-- @flext-generated: full -->
+
 <!-- TOC START -->
 
 - [Purpose](#purpose)
@@ -11,8 +13,6 @@
 - [Governance Pointer](#governance-pointer)
 
 <!-- TOC END -->
-
-<!-- AUTO-GENERATED — DO NOT EDIT MANUALLY -->
 
 **Version**: `0.12.20` | **Python**: see `pyproject.toml` `requires-python` | **Project
 class**: `infra`

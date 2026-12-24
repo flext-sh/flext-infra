@@ -400,6 +400,11 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
+        def quality_ledger_path(self) -> t.Infra.DocumentPath:
+            """Repository-relative quality metrics trend ledger."""
+            ...
+
+        @property
         def generation_profile_path(self) -> t.Infra.DocumentPath:
             """Repository-relative canonical generation profile."""
             ...
@@ -529,6 +534,11 @@ class FlextInfraProtocolsConfigMake:
             ADR-0044 pressure snapshot path under $XDG_STATE_HOME (default
             ~/.local/state).
             """
+            ...
+
+        @property
+        def light_test_verb(self) -> str:
+            """Test verb whose explicit selections run without a ticket."""
             ...
 
         @property

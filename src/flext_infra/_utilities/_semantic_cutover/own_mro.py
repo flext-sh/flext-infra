@@ -62,6 +62,7 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
                     path[0],
                     owner,
                     imports[path[0]],
+                    target=target,
                     local=target == local_module,
                 ),
             )
@@ -147,9 +148,12 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
 
     @staticmethod
     def _family_admission(
-        root: str, owner: str, provider: str, *, local: bool
+        root: str, owner: str, provider: str, *, target: str, local: bool
     ) -> t.Infra.RopeMatchFilter:
         """Bind a family route once for native lexical admission.
+
+        An ``owner`` already imported from ``target`` is the routed binding
+        itself, not a capture.
 
         Returns:
             The matcher whose route cannot change during planning.
@@ -177,10 +181,21 @@ class FlextInfraUtilitiesSemanticCutoverOwnMro:
             ):
                 return False
             captured = scope.lookup(owner)
-            if captured is not None and (
-                not local or isinstance(captured, p.Infra.RopeImportedName)
-            ):
-                msg = "Own-family repair would capture a binding"
+            imported = isinstance(captured, p.Infra.RopeImportedName)
+            routed = (
+                imported
+                and captured.imported_name == owner
+                and captured.imported_module.module_name == target
+                and not captured.imported_module.level
+            )
+            if captured is not None and not routed and (not local or imported):
+                resource = native.get_resource()
+                path = resource.path if resource is not None else "<memory>"
+                line = native.source_code.count("\n", 0, match.get_region()[0]) + 1
+                msg = (
+                    "Own-family repair would capture a binding: "
+                    f"{path}:{line} {root} -> {owner}"
+                )
                 raise ValueError(msg)
             return True
 

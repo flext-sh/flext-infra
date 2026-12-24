@@ -52,7 +52,10 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
             for path in sorted(sources)
             if "_protocols" in path.parts
             for item in rope_workspace.objects(
-                path, include_local_scopes=True, include_references=True
+                path,
+                include_local_scopes=False,
+                include_references=True,
+                reference_kinds=frozenset({"class"}),
             )
         )
         census = u.Infra.protocol_contract_census(
@@ -108,7 +111,15 @@ class FlextInfraCodemodLoopPhaseFacadeComponents:
                     declared_files=tuple(files),
                 )
             )
-        return result_type.ok(tuple(files))
+        return result_type.ok(
+            tuple(
+                plan
+                for plan in u.Infra.codegen_compose_file_plans(
+                    tuple(files), ordered=True
+                )
+                if u.Infra.codegen_file_requires_effect(plan)
+            )
+        )
 
     @classmethod
     def apply(

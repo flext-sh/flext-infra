@@ -15,6 +15,7 @@ from flext_cli import u
 
 from flext_infra import FlextInfraConfig, c, m, p, r
 from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenFilePlan,
     FlextInfraUtilitiesDiscovery,
     FlextInfraUtilitiesProjectManagedArtifacts,
 )
@@ -159,7 +160,11 @@ class FlextInfraUtilitiesGitignore:
                 )
             )
         })
-        rendered = u.Cli.template_render(templates_root / entry.source, context)
+        rendered = u.Cli.template_render(templates_root / entry.source, context).map(
+            lambda text: FlextInfraUtilitiesCodegenFilePlan.stamp_governed(
+                codegen, c.Infra.GITIGNORE, text
+            )
+        )
         if rendered.failure or project_dir is None:
             return rendered
         suffix = FlextInfraUtilitiesGitignore.gitignore_runtime_suffix(codegen)

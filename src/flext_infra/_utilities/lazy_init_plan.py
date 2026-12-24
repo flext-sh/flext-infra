@@ -129,25 +129,10 @@ class FlextInfraUtilitiesLazyInitPlan:
 
         """
         result_type = r[tuple[FlextInfraModelsCodegenLazyInit.LazyInitPlan, ...]]
-        entries = tuple(
-            run.index.packages_by_dir[str(package_dir)]
-            for package_dir in run.index.package_dirs
-            if package_dir.is_relative_to(run.root)
-            and not frozenset(package_dir.relative_to(run.root).parts)
-            & c.Infra.OBSOLETE_ROOT_SUPPORT_NAMES
-        )
-        if run.scoped:
-            unowned = next(
-                (entry.package_dir for entry in entries if entry.project_root is None),
-                None,
-            )
-            if unowned is not None:
-                return result_type.fail(
-                    f"lazy-init package has no repository owner: {unowned}"
-                )
-            entries = tuple(
-                entry for entry in entries if entry.project_root == run.root
-            )
+        owned = cls._lazy_init_entries(run)
+        if owned.failure:
+            return result_type.from_failure(owned)
+        entries = owned.value
         # Deepest first: a root inherits letters from its planned facade parents.
         package_dirs = sorted(
             (entry.package_dir for entry in entries),
@@ -158,7 +143,10 @@ class FlextInfraUtilitiesLazyInitPlan:
             return result_type.fail(
                 f"lazy-init target belongs to retired support: {target}"
             )
-        namespaces, excluded = cls._lazy_init_scope(run, entries)
+        scope = cls._lazy_init_scope(run, entries)
+        if scope.failure:
+            return result_type.from_failure(scope)
+        namespaces, excluded = scope.value
         eligible = [
             directory for directory in package_dirs if directory not in excluded
         ]
@@ -198,19 +186,52 @@ class FlextInfraUtilitiesLazyInitPlan:
         ))
 
     @staticmethod
+    def _lazy_init_entries(
+        run: m.Infra.LazyInitRun,
+    ) -> p.Result[Sequence[FlextInfraProtocolsCodegenLazyInit.RopePackageIndexEntry]]:
+        """Return the live packages below the root, owned by it when scoped.
+
+        Returns:
+            The package entries, or the package no repository owns.
+
+        """
+        result_type = r[
+            Sequence[FlextInfraProtocolsCodegenLazyInit.RopePackageIndexEntry]
+        ]
+        entries = tuple(
+            run.index.packages_by_dir[str(package_dir)]
+            for package_dir in run.index.package_dirs
+            if package_dir.is_relative_to(run.root)
+            and not frozenset(package_dir.relative_to(run.root).parts)
+            & c.Infra.OBSOLETE_ROOT_SUPPORT_NAMES
+        )
+        if not run.scoped:
+            return result_type.ok(entries)
+        for entry in entries:
+            if entry.project_root is None:
+                return result_type.fail(
+                    f"lazy-init package has no repository owner: {entry.package_dir}"
+                )
+        return result_type.ok(
+            tuple(entry for entry in entries if entry.project_root == run.root)
+        )
+
+    @staticmethod
     def _lazy_init_scope(
         run: m.Infra.LazyInitRun,
         entries: Sequence[FlextInfraProtocolsCodegenLazyInit.RopePackageIndexEntry],
-    ) -> tuple[frozenset[Path], frozenset[Path]]:
+    ) -> p.Result[tuple[frozenset[Path], frozenset[Path]]]:
         """Keep repository data in Rope without publishing it as Python packages.
 
         A declared repository namespace (PEP 420) ships without an initializer;
         a top-level folder the declaration does not admit is repository data.
 
         Returns:
-            Implicit namespace directories and out-of-scope package directories.
+            Implicit namespace directories and out-of-scope package directories,
+            or the first invalid repository declaration.
 
         """
+        result_type = r[tuple[frozenset[Path], frozenset[Path]]]
         view = run.model.source_project
         declared = FlextInfraUtilitiesProjectDiscovery.repository_namespace_packages
         tops: dict[Path, set[str]] = {}
@@ -218,25 +239,30 @@ class FlextInfraUtilitiesLazyInitPlan:
             if entry.project_root is not None:
                 parts = entry.package_dir.relative_to(entry.project_root).parts
                 tops.setdefault(entry.project_root, set()).update(parts[:1])
-        admitted = {
-            project: FlextInfraUtilitiesNamespaceConfig.declared_namespace_roots(
+        admitted: dict[Path, frozenset[str]] = {}
+        for project, names in tops.items():
+            roots = FlextInfraUtilitiesNamespaceConfig.declared_namespace_roots(
                 project, names, source_project=view
             )
-            for project, names in tops.items()
-        }
+            if roots.failure:
+                return result_type.from_failure(roots)
+            admitted[project] = roots.value
         namespaces = frozenset(
             project / name
             for project in tops
             for name in declared(project, source_project=view)
         )
-        return namespaces, frozenset(
-            entry.package_dir
-            for entry in entries
-            if entry.project_root in admitted
-            and entry.package_dir != entry.project_root
-            and entry.package_dir.relative_to(entry.project_root).parts[0]
-            not in admitted[entry.project_root]
-        )
+        return result_type.ok((
+            namespaces,
+            frozenset(
+                entry.package_dir
+                for entry in entries
+                if entry.project_root in admitted
+                and entry.package_dir != entry.project_root
+                and entry.package_dir.relative_to(entry.project_root).parts[0]
+                not in admitted[entry.project_root]
+            ),
+        ))
 
     @staticmethod
     def _lazy_init_plan_order(
@@ -647,12 +673,8 @@ class FlextInfraUtilitiesLazyInitPlan:
                 # stale. Skip it — the fixed-point rerun plans the moved
                 # module under its destination name.
                 continue
-            names = (
-                python.python_model_exports(
-                    python.python_model_module_at(run.model, path, module_name)
-                )
-                or ()
-            )
+            facts = python.python_model_module_at(run.model, path, module_name)
+            names = python.python_model_exports(facts) or ()
             shadow = run.index.packages_by_dir.get(str(path.with_suffix("")))
             if names and shadow is not None and shadow.package_name:
                 msg = (
@@ -661,7 +683,12 @@ class FlextInfraUtilitiesLazyInitPlan:
                 )
                 raise ValueError(msg)
             for name in names:
-                cls._lazy_init_add(run, lazy_map, name, (module_name, name))
+                cls._lazy_init_add(
+                    run,
+                    lazy_map,
+                    name,
+                    cls._lazy_init_declaring_target(context, facts, module_name, name),
+                )
         version_path = context.pkg_dir / f"{c.Infra.VERSION_MODULE}.py"
         if run.model.source_project.source_query(version_path, "isfile"):
             version_module = f"{context.current_pkg}.{c.Infra.VERSION_MODULE}"
@@ -675,6 +702,33 @@ class FlextInfraUtilitiesLazyInitPlan:
                 or ()
             )
         return lazy_map
+
+    @staticmethod
+    def _lazy_init_declaring_target(
+        context: m.Infra.LazyInitPackageContext,
+        facts: p.Infra.PythonModuleFacts,
+        module_name: str,
+        name: str,
+    ) -> tuple[str, str]:
+        """Route a part a family facade only lists to its family package.
+
+        A family facade composes its parts on use, so a part it lists is not a
+        binding of the facade module; reading it there would load the facade.
+        Any other module keeps the names it publishes, private owner included.
+
+        Returns:
+            The family package route, else the publishing module.
+
+        """
+        if not FlextInfraUtilitiesPythonModel.python_model_defines(facts, name):
+            owner, _, attribute = facts.imports.get(name, "").rpartition(".")
+            families = FlextInfraUtilitiesCodegenNamespace.facade_families()
+            if owner in {
+                f"{context.current_pkg}.{family.directory}"
+                for family in families.values()
+            }:
+                return (owner, attribute)
+        return (module_name, name)
 
     @classmethod
     def _lazy_init_child_packages(

@@ -64,8 +64,8 @@ Infra:
     load_per_cpu_ceiling: 2.0
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
-  # Heavy gates (check, tests, tests-full, mod and ai-hub's
-  # post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+  # Heavy gates (check, tests without an explicit selection, tests-full, mod and
+  # ai-hub's post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
   # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
   # and interactive (`interactive.capacity`, only the commit hook's
@@ -94,6 +94,10 @@ Infra:
       capacity: 1
     heartbeat_seconds: 10
     poll_seconds: 2
+    # A waiter backs off while nothing changes (bounded), so dozens of queued
+    # processes stop re-reading the queue every two seconds; any state change
+    # resets the interval to poll_seconds.
+    poll_seconds_max: 30
     # Each route arms its budget only after it is admitted. Generation keeps a
     # 30 s reserve so its profile checkpoint survives a budget kill; check
     # derives its budget from the gates it runs, tests from tools.pytest. The
@@ -163,5 +167,12 @@ Infra:
   # reaches all consumers. A campaign is declared only once every `new` name
   # already exists in the released definer.
   refactor_csv_campaigns:
+    owners:
+      - id: callback:import-normalization
+        kind: callback
+        callback: import-normalization
+      - id: callback:facade-components
+        kind: callback
+        callback: facade-components
     rewire_directory: config/rewires
     campaigns: []

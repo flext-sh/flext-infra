@@ -841,6 +841,9 @@ class FlextInfraUtilitiesModelsProtocol(
             # Every module a model declaration still maps to stays owned, even
             # when no public Protocol owner is elected for it in this run.
             retired = self._source_retired_projections(package_dir, grouped)
+            self.retired_projections = frozenset(
+                relative for relative, source in retired.items() if source is None
+            )
             grouped = self._source_owned_model_protocols(grouped)
             declared = FlextInfraUtilitiesWorkspaceSnapshot.workspace_declared_sources(
                 self.repository_root,
@@ -857,9 +860,6 @@ class FlextInfraUtilitiesModelsProtocol(
                 rendered = self._source_rendered_model_sources(
                     package_dir, package_name, grouped
                 )
-            self.retired_projections = frozenset(
-                relative for relative, source in retired.items() if source is None
-            )
             return result_type.ok({
                 **{
                     relative: source
@@ -1048,13 +1048,19 @@ class FlextInfraUtilitiesModelsProtocol(
             self._source_apply_protocol_rewrites(package_dir, rendered)
             # Displaced authored Protocols retire in the candidate that composes
             # their projected owners, so no public route is ever unbound.
+            # A module this run retires whole already leaves with its contracts.
+            root = self.repository_root.resolve()
             for (
                 relative,
                 source,
             ) in FlextInfraUtilitiesModelsProtocolRetirement.retired_sources(
                 self.project,
                 self.repository_root,
-                self.source_protocol_retirements,
+                {
+                    path: entries
+                    for path, entries in self.source_protocol_retirements.items()
+                    if path.relative_to(root) not in self.retired_projections
+                },
                 rendered,
             ).items():
                 rendered[relative] = (

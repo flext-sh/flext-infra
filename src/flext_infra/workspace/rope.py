@@ -250,7 +250,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed one same-depth cohort, refresh exports, then render its domains."""
+        """Seed one same-depth cohort, refresh exports, then render its domains.
+
+        Forwarders retire once the exports resolve every imported part.
+        """
         directory = cohort[0][1]
         seeded = r.traverse(cohort, self._projection_seed)
         if seeded.failure:
@@ -258,6 +261,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         self._projection_exports(
             directory, initializer=initializer, selection=selection
         )
+        for domain, target, name in seeded.value:
+            while True:
+                forwarded = u.Infra.facade_forwarder_sources(
+                    self.rope_project, target, domain, name
+                )
+                if forwarded.failure:
+                    u.Infra.codegen_raise_failure(domain, forwarded)
+                if not forwarded.value:
+                    break
+                self._projection_sources(forwarded.value)
         for domain, target, name in seeded.value:
             rendered = u.Infra.facade_component_source(
                 self.rope_project,
@@ -268,7 +281,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
             if rendered.failure:
                 u.Infra.codegen_raise_failure(domain, rendered)
-            self._projection_source(target, rendered.value)
+            self._projection_sources({target: rendered.value})
 
     def _projection_finish(
         self,
@@ -286,7 +299,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)
-        self._projection_source(destination, rendered.value)
+        self._projection_sources({destination: rendered.value})
 
     def _projection_exports(
         self,
@@ -314,16 +327,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             )
         )
 
-    def _projection_source(self, path: Path, text: str) -> None:
-        """Compose a source through the existing authenticated plan owner."""
+    def _projection_sources(self, sources: Mapping[Path, str]) -> None:
+        """Compose sources through the existing authenticated plan owner."""
         project = self.rope_project
         plans = u.Infra.workspace_declared_sources(
             Path(project.root.real_path),
             (),
-            {path: text},
+            sources,
             source_project=project,
         )
-        self._projection_stage(tuple(plan for plan in plans if plan.path == path))
+        self._projection_stage(tuple(plan for plan in plans if plan.path in sources))
 
     def _projection_seed(
         self,
@@ -473,7 +486,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         )
         if rendered.failure:
             return r[str].from_failure(rendered)
-        self._projection_source(target, rendered.value)
+        self._projection_sources({target: rendered.value})
         return r[str].ok(name)
 
     rope_repository_root_override: Annotated[
@@ -501,7 +514,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         m.PrivateAttr(default_factory=dict)
     )
     _module_object_cache: MutableMapping[
-        tuple[str, bool, bool],
+        tuple[str, bool, frozenset[str] | None],
         tuple[p.Infra.Object, ...],
     ] = m.PrivateAttr(default_factory=dict)
 
@@ -808,7 +821,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         for key in tuple(self._module_object_cache):
             # Reference counts/sites are workspace-wide facts: a changed use
             # affects a provider even when its own declaration is unchanged.
-            if key[0] in affected_names or key[2]:
+            if key[0] in affected_names or key[2] != frozenset():
                 del self._module_object_cache[key]
         for key in tuple(self._module_policy_cache):
             if key[0] in affected_names:
@@ -1145,6 +1158,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         *,
         include_local_scopes: bool = True,
         include_references: bool = True,
+        reference_kinds: frozenset[str] | None = None,
     ) -> Sequence[p.Infra.Object]:
         """Return Rope-only discovered objects for one module path.
 
@@ -1153,7 +1167,11 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
 
         """
         resolved_file = self._source_path(file_path)
-        cache_key = (str(resolved_file), include_local_scopes, include_references)
+        cache_key = (
+            str(resolved_file),
+            include_local_scopes,
+            reference_kinds if include_references else frozenset[str](),
+        )
         if cache_key in self._module_object_cache:
             return self._module_object_cache[cache_key]
         objects = u.Infra.objects(
@@ -1161,6 +1179,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             resolved_file,
             include_local_scopes=include_local_scopes,
             include_references=include_references,
+            reference_kinds=reference_kinds,
         )
         self._module_object_cache[cache_key] = objects
         return objects

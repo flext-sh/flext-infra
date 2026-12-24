@@ -618,6 +618,10 @@ class FlextInfraModelsConfigMake(
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative immutable execution receipts"),
         ] = Path(".reports/gates")
+        quality_ledger_path: Annotated[
+            t.Infra.DocumentPath,
+            m.Field(description="Repository-relative quality metrics trend ledger"),
+        ] = Path(".reports/quality/ledger.jsonl")
         generation_profile_path: Annotated[
             t.Infra.DocumentPath,
             m.Field(description="Repository-relative canonical generation profile"),
@@ -724,6 +728,13 @@ class FlextInfraModelsConfigMake(
                     "ADR-0044 pressure snapshot path under $XDG_STATE_HOME "
                     "(default ~/.local/state)"
                 ),
+            ),
+        ]
+        light_test_verb: Annotated[
+            str,
+            m.Field(
+                pattern=rf"^{c.Infra.VERB_TEST}$",
+                description="Test verb whose explicit selections run without a ticket",
             ),
         ]
         hook_admission: Annotated[
