@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- fix(mod): find literal returns without inferring types (flext-qq72t) (#3471)
 - fix(gen): keep a foreign facade base that the namespace still reads (flext-nhorg)
   (#3470)
 - wip(codemod): domain modules move into private domains, tests still f… (#3444)
