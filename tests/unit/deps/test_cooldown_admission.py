@@ -51,7 +51,7 @@ class TestsFlextInfraDepsCooldownAdmission:
         tm.that(pyproject.read_text(encoding="utf-8"), eq=written)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_upg_binds_stale_override_pins_to_the_declared_fork(
         tmp_path: Path,
     ) -> None:
