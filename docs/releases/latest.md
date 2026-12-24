@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- wip(codemod): domain modules move into private domains, tests still f… (#3444)
 - fix(mod): keep the semantic phases fast on large projects (flext-qq72t) (#3469)
 - fix(mod): elect the declaring namespace for members of nested classes (flext-0pcki)
   (#3468)
