@@ -1,0 +1,82 @@
+"""Rope revision guard: the installed Rope must be the one flext-infra declares.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from importlib import metadata
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests import infra, t, u
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+_DECLARED = "a" * 40
+_REQUIREMENT = f"rope @ git+https://example.invalid/rope.git@{_DECLARED}"
+
+
+class _Distribution:
+    def __init__(self, provenance: str | None) -> None:
+        self._provenance = provenance
+
+    def read_text(self, _name: str) -> str | None:
+        return self._provenance
+
+
+class TestsFlextInfraRopeDeclaredRevision:
+    """A stale Rope override fails with a typed, actionable error."""
+
+    @staticmethod
+    def _guard(tmp_path: Path) -> type:
+        root, _package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.initialize_git_repo(root)
+        with infra.rope_workspace(root) as workspace:
+            return type(workspace.rope_project)
+
+    @staticmethod
+    def _patch(monkeypatch: t.Tests.MonkeyPatch, provenance: str | None) -> None:
+        def requires(_name: str) -> list[str]:
+            return [_REQUIREMENT]
+
+        def distribution(_name: str) -> _Distribution:
+            return _Distribution(provenance)
+
+        monkeypatch.setattr(metadata, "requires", requires)
+        monkeypatch.setattr(metadata, "distribution", distribution)
+
+    def test_stale_revision_names_the_bootstrap(
+        self, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+    ) -> None:
+        """A revision other than the declared one names the bootstrap."""
+        guard = self._guard(tmp_path)
+        self._patch(monkeypatch, '{"vcs_info": {"commit_id": "' + "b" * 40 + '"}}')
+        guard.require_declared_rope.cache_clear()
+        try:
+            with pytest.raises(RuntimeError, match="uv pip install"):
+                guard.require_declared_rope()
+        finally:
+            guard.require_declared_rope.cache_clear()
+
+    @pytest.mark.parametrize(
+        "provenance",
+        [f'{{"vcs_info": {{"commit_id": "{_DECLARED}"}}}}', None, '{"url": "x"}'],
+    )
+    def test_declared_or_unversioned_rope_is_accepted(
+        self,
+        tmp_path: Path,
+        monkeypatch: t.Tests.MonkeyPatch,
+        provenance: str | None,
+    ) -> None:
+        """The declared revision, or a Rope without VCS provenance, passes."""
+        guard = self._guard(tmp_path)
+        self._patch(monkeypatch, provenance)
+        guard.require_declared_rope.cache_clear()
+        try:
+            guard.require_declared_rope()
+        finally:
+            guard.require_declared_rope.cache_clear()

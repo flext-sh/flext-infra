@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     )
     from flext_infra.codemod import (
         FlextInfraApplyRenames,
+        FlextInfraCodemodAmbiguousLiterals,
         FlextInfraCodemodBatchApply,
         FlextInfraCodemodDuplicateApply,
         FlextInfraCodemodExtract,
@@ -258,6 +259,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraCodegenRoutes": "flext_infra.services",
     "FlextInfraCodegenScaffolder": "flext_infra.codegen",
     "FlextInfraCodegenVersionFile": "flext_infra.codegen",
+    "FlextInfraCodemodAmbiguousLiterals": "flext_infra.codemod",
     "FlextInfraCodemodBatchApply": "flext_infra.codemod",
     "FlextInfraCodemodDuplicateApply": "flext_infra.codemod",
     "FlextInfraCodemodExtract": "flext_infra.codemod",
@@ -453,6 +455,7 @@ __all__ = (
     "FlextInfraCodegenRoutes",
     "FlextInfraCodegenScaffolder",
     "FlextInfraCodegenVersionFile",
+    "FlextInfraCodemodAmbiguousLiterals",
     "FlextInfraCodemodBatchApply",
     "FlextInfraCodemodDuplicateApply",
     "FlextInfraCodemodExtract",

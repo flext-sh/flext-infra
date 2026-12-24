@@ -104,39 +104,164 @@ class TestsFlextInfraConstantsLiteral:
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
     @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "case", ["shadowed", "ambiguous"]
+        ("body", "elected"),
+        [
+            ("def value():\n    return {0}\n", None),
+            ("def is_not_token():\n    return {0}\n", None),
+            ("def token():\n    return {0}\n", "c.TOKEN"),
+            (
+                "def token(x):\n    if x:\n        return c.OTHER\n    return {0}\n",
+                None,
+            ),
+            (
+                (
+                    "def token(x):\n"
+                    "    if x:\n"
+                    "        return c.OTHER\n"
+                    "    if x is None:\n"
+                    "        return c.STR\n"
+                    "    return {0}\n"
+                ),
+                None,
+            ),
+            ("class Consumer:\n    def __str__(self):\n        return {0}\n", None),
+            (
+                "def value(x):\n    if x:\n        return c.OTHER\n    return {0}\n",
+                "c.OTHER",
+            ),
+            (
+                (
+                    "def value(x):\n"
+                    "    def inner():\n"
+                    "        return c.OTHER\n"
+                    "    return {0}\n"
+                ),
+                None,
+            ),
+        ],
+        ids=[
+            "no-proof",
+            "partial-name",
+            "name",
+            "contradiction",
+            "two-returns",
+            "special-method",
+            "sibling-return",
+            "nested-return",
+        ],
     )
-    def test_unproven_literal_owner_fails_before_publication(
+    def test_literal_equal_to_several_constants_needs_a_proof(
         constants_workspace: tuple[Path, Path],
-        case: str,
+        body: str,
+        elected: str | None,
     ) -> None:
-        """Lexical facade collisions and competing string owners fail closed."""
+        """Only the surrounding code elects a constant; otherwise it is reported."""
         root, package = constants_workspace
-        owner = package / c.Infra.CONSTANTS_PY
         consumer = package / "consumer.py"
-        extra = (
-            "    OTHER: ClassVar[str] = 'wire-value'\n" if case == "ambiguous" else ""
-        )
-        source = (
-            "def value(c):\n    return 'wire-value'\n"
-            if case == "shadowed"
-            else "def value():\n    return 'wire-value'\n"
-        )
+        header = f"from {package.name} import c\n"
         sources = {
-            owner: (
+            package / c.Infra.CONSTANTS_PY: (
                 "from typing import ClassVar\n"
                 "class Values:\n"
                 "    TOKEN: ClassVar[str] = 'wire-value'\n"
-                f"{extra}"
+                "    OTHER: ClassVar[str] = 'wire-value'\n"
+                "    STR: ClassVar[str] = 'wire-value'\n"
+                "c = Values\n"
+                "__all__ = ['c']\n"
+            ),
+            package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
+            consumer: header + body.format("'wire-value'"),
+        }
+        for path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        kept: list[p.Infra.AmbiguousLiteral] = []
+        with infra.rope_workspace(root) as workspace:
+            workspace.ambiguous_literal_recorder = kept.extend
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                    rope_workspace=workspace,
+                    sources=sources,
+                )
+            )
+        rewritten = {
+            edit.file_path: edit.updated_source
+            for edit in edits
+            if edit.updated_source != sources[edit.file_path]
+        }
+        if elected is not None:
+            tm.that(rewritten, eq={consumer: header + body.format(elected)})
+            tm.that(kept, eq=[])
+            return
+        tm.that(rewritten, eq={})
+        tm.that(
+            [(item.path, item.line, item.literal) for item in kept],
+            eq=[(consumer, sources[consumer].count("\n"), "'wire-value'")],
+        )
+        tm.that(set(kept[0].candidates), eq={"c.TOKEN", "c.OTHER", "c.STR"})
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_returned_constant_never_elects_a_predicate(
+        constants_workspace: tuple[Path, Path],
+    ) -> None:
+        """What a function returns says nothing about the set it tests."""
+        root, package = constants_workspace
+        consumer = package / "consumer.py"
+        sources = {
+            package / c.Infra.CONSTANTS_PY: (
+                "from typing import ClassVar\n"
+                "class Values:\n"
+                "    STATES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
+                "    MODES: ClassVar[frozenset[str]] = frozenset({'on'})\n"
+                "c = Values\n"
+                "__all__ = ['c']\n"
+            ),
+            package / c.Infra.INIT_PY: "from .constants import c\n__all__ = ['c']\n",
+            consumer: (
+                f"from {package.name} import c\n"
+                "def pick(x):\n"
+                "    if x in frozenset({'on'}):\n"
+                "        return c.MODES\n"
+                "    return None\n"
+                "def states(x):\n"
+                "    return x in frozenset({'on'})\n"
+            ),
+        }
+        for path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(path, content))
+        kept: list[p.Infra.AmbiguousLiteral] = []
+        with infra.rope_workspace(root) as workspace:
+            workspace.ambiguous_literal_recorder = kept.extend
+            edits = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                    rope_workspace=workspace,
+                    sources=sources,
+                )
+            )
+        updated = {edit.file_path: edit.updated_source for edit in edits}[consumer]
+        tm.that(updated, has="    if x in frozenset({'on'}):\n")
+        tm.that(updated, has="    return x in c.STATES\n")
+        tm.that([(item.path, item.line) for item in kept], eq=[(consumer, 3)])
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_shadowed_facade_fails_before_publication(
+        constants_workspace: tuple[Path, Path],
+    ) -> None:
+        """A lexical collision with the constants facade fails closed."""
+        root, package = constants_workspace
+        consumer = package / "consumer.py"
+        sources = {
+            package / c.Infra.CONSTANTS_PY: (
+                "from typing import ClassVar\n"
+                "class Values:\n"
+                "    TOKEN: ClassVar[str] = 'wire-value'\n"
                 "c = Values\n"
             ),
-            consumer: source,
+            consumer: "def value(c):\n    return 'wire-value'\n",
         }
-        message = (
-            "literal constant facade c is shadowed"
-            if case == "shadowed"
-            else "literal return has ambiguous public constant owners"
-        )
         for path, content in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, content))
         before = {path: path.read_bytes() for path in sources}
@@ -146,14 +271,11 @@ class TestsFlextInfraConstantsLiteral:
                 rope_workspace=workspace,
                 sources=sources,
             )
-        tm.fail(planned, has=f"{message} in {consumer}")
+        tm.fail(planned, has=f"literal constant facade c is shadowed in {consumer}")
         tm.that(
             tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_MODULE_KEY],
             eq=str(consumer),
         )
-        if case == "ambiguous":
-            tm.that(planned.error, has="c.TOKEN")
-            tm.that(planned.error, has="c.OTHER")
         tm.that({path: path.read_bytes() for path in sources}, eq=before)
 
     @staticmethod
@@ -161,27 +283,33 @@ class TestsFlextInfraConstantsLiteral:
     def test_every_refused_module_is_reported_in_one_pass(
         constants_workspace: tuple[Path, Path],
     ) -> None:
-        """One module without a proven owner never hides the refusal of another."""
+        """A refused module hides neither other refusals nor kept literals."""
         root, package = constants_workspace
         consumers = (package / "first.py", package / "second.py")
+        ambiguous = package / "third.py"
         sources = {
             package / c.Infra.CONSTANTS_PY: (
                 "from typing import ClassVar\n"
                 "class Values:\n"
                 "    TOKEN: ClassVar[str] = 'wire-value'\n"
-                "    OTHER: ClassVar[str] = 'wire-value'\n"
+                "    ONE: ClassVar[str] = 'shared'\n"
+                "    TWO: ClassVar[str] = 'shared'\n"
                 "c = Values\n"
             ),
-            **dict.fromkeys(consumers, "def value():\n    return 'wire-value'\n"),
+            **dict.fromkeys(consumers, "def value(c):\n    return 'wire-value'\n"),
+            ambiguous: "def value():\n    return 'shared'\n",
         }
         for path, content in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, content))
+        kept: list[p.Infra.AmbiguousLiteral] = []
         with infra.rope_workspace(root) as workspace:
+            workspace.ambiguous_literal_recorder = kept.extend
             planned = u.Infra.plan_semantic_cutover(
                 c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
                 rope_workspace=workspace,
                 sources=sources,
             )
-        tm.fail(planned, has="ambiguous public constant owners")
+        tm.fail(planned, has="literal constant facade c is shadowed")
         causes = tm.not_none(planned.error_data)[c.Infra.MOD_FAILURE_CAUSES_KEY]
         tm.that(causes, has=[str(path) for path in consumers])
+        tm.that([item.path for item in kept], eq=[ambiguous])
