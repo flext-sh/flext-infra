@@ -432,7 +432,8 @@ Infra:
     # Other repositories declare themselves in their own config/codegen.yaml.
     ci_infra_maintenance: [flext-infra, agents-governance]
     # A pull request changing only these paths (git glob pathspecs) skips the
-    # make steps of the generated ci job, which still reports its result.
+    # make steps of the generated ci job, which still reports its result. The
+    # generated commit hook skips its skip_docs_only rows for the same paths.
     docs_only_globs: ["docs/**", "**/*.md", "mkdocs.yml"]
     # Distributions whose docs must stay private: the generated Docs workflow
     # builds and checks the site but never uploads or deploys it to Pages.
@@ -779,9 +780,12 @@ Infra:
       # A project that opts into the pre-push stage runs them there too.
       # The commit hook runs them on the index tree and records their receipt
       # (ADR-038 decision 7, attestation amendment 2026-12-04).
+      # A commit that changes only docs_only_globs paths runs no tests in the hook
+      # (ADR-032 amendment 2026-12-12); the CI job reads the same globs.
       - identity: tests-primary
         verb: tests
         contexts: [ local, ci, pre_commit, pre_push ]
+        skip_docs_only: true
         requires:
         - { step: check-primary, contexts: [ local, ci, pre_commit, pre_push ] }
       - identity: check-complete

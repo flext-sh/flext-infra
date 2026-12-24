@@ -74,6 +74,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=config.Infra.codegen.make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -132,6 +133,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -167,6 +169,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="fixture-project",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -272,6 +275,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -306,15 +310,18 @@ class TestsFlextInfraCodegenHookConformance:
         tm.that(entry, lacks=['"$FLEXT"', ".venv/bin", "rumdl"])
 
     @staticmethod
-    def test_empty_workflow_renders_a_valid_empty_hook_list(
+    def test_no_enabled_hook_stage_renders_a_valid_empty_hook_list(
         tmp_path: Path,
     ) -> None:
-        """An empty workflow renders ``hooks: []``, never a null hook list.
+        """A contract without hook rows renders ``hooks: []``, never a null list.
 
         pre-commit rejects a null ``hooks`` value, which blocked every consumer
-        commit when no workflow step targeted the enabled stage.
+        commit when no workflow step targeted an enabled stage. The Make contract
+        rejects an empty workflow, so both hook stages off is its empty case.
         """
-        make = config.Infra.codegen.make.model_copy(update={"workflow": ()})
+        make = config.Infra.codegen.make.model_copy(
+            update={"pre_commit": False, "pre_push": False},
+        )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
         tm.ok(
             u.Cli.atomic_write_text_file(
@@ -325,6 +332,7 @@ class TestsFlextInfraCodegenHookConformance:
                         m.Infra.MakeWorkflowRenderSpec(
                             dist="flext-demo",
                             make=make,
+                            docs_only_globs=config.Infra.codegen.docs_only_globs,
                         ),
                     ),
                 ),
@@ -352,7 +360,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -380,7 +392,8 @@ class TestsFlextInfraCodegenHookConformance:
                 tm.that("always_run" in hook, eq=False)
             else:
                 tm.that("files" in hook, eq=False)
-                tm.that(hook["always_run"], eq=True)
+                tm.that("always_run" in hook, eq=not step.skip_docs_only)
+                tm.that("exclude" in hook, eq=step.skip_docs_only)
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -418,7 +431,11 @@ class TestsFlextInfraCodegenHookConformance:
         rendered = tm.ok(
             u.Cli.template_render(
                 _HOOK_TEMPLATE,
-                m.Infra.MakeWorkflowRenderSpec(dist="flext-demo", make=make),
+                m.Infra.MakeWorkflowRenderSpec(
+                    dist="flext-demo",
+                    make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
+                ),
             ),
         )
         hook_config = tmp_path / c.Infra.PRE_COMMIT_CONFIG_FILENAME
@@ -452,6 +469,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make,
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -470,6 +488,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": False, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -499,6 +518,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_push": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -523,6 +543,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=config.Infra.codegen.make.model_copy(
                         update={"pre_commit": True},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -543,6 +564,7 @@ class TestsFlextInfraCodegenHookConformance:
                 m.Infra.MakeWorkflowRenderSpec(
                     dist="flext-demo",
                     make=make.model_copy(update={"pre_commit": True, "pre_push": True}),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
@@ -562,6 +584,7 @@ class TestsFlextInfraCodegenHookConformance:
                     make=make.model_copy(
                         update={"pre_commit": True, "pre_push": False},
                     ),
+                    docs_only_globs=config.Infra.codegen.docs_only_globs,
                 ),
             ),
         )
