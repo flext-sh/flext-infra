@@ -65,7 +65,7 @@ Infra:
     # File whose first field is the 1-minute load average (kernel default).
     load_source: /proc/loadavg
   # Heavy gates (check, tests without an explicit selection, tests-full, mod and
-  # ai-hub's post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
+  # any consumer's post-edit pyrefly/pytest) share one per-host queue (ADR-032) with two
   # admission classes, each with its own capacity and FIFO (amendment
   # 2026-12-11 item 3): batch (`capacity`, every route but the commit hook's)
   # and interactive (`interactive.capacity`, only the commit hook's
