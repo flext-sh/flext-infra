@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from functools import partial
 from pathlib import Path
+from textwrap import indent
 from typing import TYPE_CHECKING
 
 import flext_infra
@@ -392,13 +393,29 @@ class TestsFlextInfraSemanticConstantCutover:
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("nested", ["", "Kind."])
-    def test_inherited_namespace_publication_elects_the_declaring_owner(
-        tmp_path: Path, nested: str
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("namespaces", "member", "elected"),
+        [
+            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "TOKEN", "c.A"),
+            ("class A(Chosen):\n pass\nclass B(A):\n pass\n", "Kind.TOKEN", "c.A"),
+            ("class A(Chosen):\n pass\nclass B(A):\n TOKEN = 'b'\n", "TOKEN", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "Kind.TOKEN", "c.A"),
+            ("class A(Chosen):\n TOKEN = 'a'\n", "TOKEN", None),
+            ("class A(Chosen):\n TOKEN = 'a'\nclass B(A):\n pass\n", "TOKEN", None),
+            (
+                "class A(Chosen):\n class Kind(Chosen.Kind):\n  TOKEN = 'a'\n",
+                "Kind.TOKEN",
+                None,
+            ),
+        ],
+    )
+    def test_inherited_publication_is_elected_only_for_the_same_member(
+        tmp_path: Path, namespaces: str, member: str, elected: str | None
     ) -> None:
-        """A namespace extending another re-exposes its members; it never owns them.
+        """The elected owner declares the consumed member, or the plan is refused.
 
-        A member of a class nested in it is inherited through the same namespace.
+        A namespace extending another only re-exposes its members, also those of
+        a nested class. One that redefines the member would change its value.
         """
         root, package = u.Tests.create_lazy_init_workspace(
             tmp_path, project_name="signal-hub", package_name="signal_hub"
@@ -415,30 +432,27 @@ class TestsFlextInfraSemanticConstantCutover:
             package / c.Infra.CONSTANTS_PY: (
                 f"from {package.name}._constants.base import Chosen\n"
                 "class SignalHubConstants:\n"
-                "    class SignalHub(Chosen):\n"
-                "        pass\n"
-                "    class Tests(SignalHub):\n"
-                "        pass\n"
-                "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
+                + indent(namespaces, "    ")
+                + "c = SignalHubConstants\n__all__ = ['SignalHubConstants', 'c']\n"
             ),
             consumer: (
                 f"from {package.name}._constants.base import Chosen\n"
-                f"value = Chosen.{nested}TOKEN\n"
+                f"value = Chosen.{member}\n"
             ),
         }
         for path, source in sources.items():
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
         with infra.rope_workspace(root) as rope:
-            edits = tm.ok(
-                u.Infra.plan_semantic_cutover(
-                    c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
-                    rope_workspace=rope,
-                    sources=sources,
-                )
+            plan = u.Infra.plan_semantic_cutover(
+                c.Infra.SemanticCutoverPhase.CONSTANT_CONSUMERS,
+                rope_workspace=rope,
+                sources=sources,
             )
-        rewritten = {edit.file_path: edit.updated_source for edit in edits}
-        tm.that(rewritten[consumer], has=f"c.SignalHub.{nested}TOKEN")
-        tm.that(rewritten[consumer], lacks="c.Tests")
+        if elected is None:
+            tm.fail(plan, has="another declaration")
+            return
+        rewritten = {edit.file_path: edit.updated_source for edit in tm.ok(plan)}
+        tm.that(rewritten[consumer], has=f"value = {elected}.{member}\n")
 
     @staticmethod
     @flext_infra.FlextInfraTestRunner.nodes.mark.slow

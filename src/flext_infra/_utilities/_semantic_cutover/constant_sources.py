@@ -629,6 +629,32 @@ class FlextInfraUtilitiesSemanticConstantSources:
             yield f"{prefix}.{name}", binding, value
 
     @staticmethod
+    def _constant_member_preserved(
+        owner: p.Infra.RopePyName, binding: p.Infra.RopePyName, chain: str
+    ) -> bool:
+        """Compare the declaration one ``.member`` chain reaches from two classes.
+
+        An owner proven by ancestry may redefine what it inherits. What follows
+        a constant is read from its value, so the comparison ends there.
+
+        Returns:
+            Whether the chain reaches one declaration from both.
+
+        """
+        for member in map(str.strip, chain.split(".")[1:]):
+            declared, elected = binding.get_object(), owner.get_object()
+            if not isinstance(declared, p.Infra.RopeClassObject):
+                break
+            if not isinstance(elected, p.Infra.RopeClassObject):
+                return False
+            source = declared.get_attributes().get(member)
+            target = elected.get_attributes().get(member)
+            if source is None or target is None:
+                return declared is elected
+            binding, owner = source, target
+        return FlextInfraUtilitiesRopeRuntimeModules.same_name(owner, binding)
+
+    @staticmethod
     def _constant_owner_binding(
         candidate: p.Infra.RopePyName, binding: p.Infra.RopePyName
     ) -> bool:
