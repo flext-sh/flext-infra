@@ -12,6 +12,7 @@
 
 ## Pull requests since last release
 
+- chore(agents): retire per-repo agent governance projections (#3439)
 - feat(codegen): the generator names itself in every governed file, never the template
   (#3435)
 - fix(codegen): accept only the bound closure's tools and split the lazy-init entry
