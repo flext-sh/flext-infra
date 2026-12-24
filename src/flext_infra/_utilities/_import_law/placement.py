@@ -14,6 +14,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from flext_infra import c, p, r
 from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
 
 class FlextInfraUtilitiesImportLawPlacement(
@@ -499,7 +500,12 @@ class FlextInfraUtilitiesImportLawPlacement(
         """
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
-        if reverse and cls._import_law_runtime_uses(state, bound):
+        # A ``type`` alias resolves its value when ``__value__`` is read: hiding
+        # its import under ``TYPE_CHECKING`` would break that read.
+        if reverse and (
+            cls._import_law_runtime_uses(state, bound)
+            or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(state.tree)
+        ):
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
             return c.Infra.ImportPlacement.STAY
