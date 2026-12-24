@@ -65,14 +65,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         ) -> None: ...
 
     @runtime_checkable
-    class RopeResourceObserver(Protocol):
-        """Native observer registration without claiming a semantic payload read."""
-
-        def add_resource(
-            self, resource: FlextInfraProtocolsRopeRuntime.RopeResource
-        ) -> None: ...
-
-    @runtime_checkable
     class RopeProjectInitializer(Protocol):
         """Native initialization with its documented nullable state folder."""
 
@@ -809,8 +801,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def find_function_offset(self, offset: int) -> int: ...
 
-        def get_function_and_args_in_header(self, offset: int) -> str: ...
-
     @runtime_checkable
     class RopeInlineVariable(Protocol):
         """Native assigned-name inlining without publishing its changes."""
@@ -937,8 +927,6 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def remove_duplicates(self) -> None: ...
 
         def filter_names(self, can_select: Callable[[str], bool]) -> None: ...
-
-        def remove_unused_imports(self) -> None: ...
 
         def sort_imports(self) -> None: ...
 

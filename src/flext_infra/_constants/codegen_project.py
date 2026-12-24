@@ -38,8 +38,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     """Operator-owned Make include rendered beside the generated Makefile."""
     CODEGEN_CONFIG_DIR: ClassVar[str] = "config"
     """Directory name for flext-infra config files relative to the package root."""
-    CODEGEN_LOCAL_OVERRIDES_FILENAME: ClassVar[str] = "codegen-overrides.local.yaml"
-    """Local operator override file name, excluded from the tracked baseline."""
     # These enums define the
     # one public conform contract shared by new and existing repositories. The
     # declarative values live in config/codegen.yaml; constants only type the
@@ -63,46 +61,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
 
         CHECK = "check"
         APPLY = "apply"
-
-    @unique
-    class CodegenStagedFilePhase(StrEnum):
-        """Generation phase that owns one codegen staged publication.
-
-        The closed vocabulary the journal models and the stager accept in
-        ``phase``: every publication and staging site names its owner
-        through this enum instead of a string literal, so the phase
-        contract is code-owned in one declaration.
-        """
-
-        CANDIDATE_BOOTSTRAP = "candidate-bootstrap"
-        CONFORM = "conform"
-        CONFORM_BOOTSTRAP = "conform-bootstrap"
-        DOCS = "docs"
-        DOCS_COLLECTION = "docs-collection"
-        LAZY_INIT = "lazy-init"
-        LAYOUT = "layout"
-        MISE = "mise"
-        MOD_TEXT = "mod-text"
-        RECOVERY = "recovery"
-        SCAFFOLD = "scaffold"
-        SEMANTIC = "semantic"
-        TRANSACTION = "transaction"
-        VERSION_FILE = "version-file"
-
-    @unique
-    class MiseResolutionMode(StrEnum):
-        """How an apply-mode ``codegen conform`` resolves the Mise toolchain.
-
-        ``AUTO`` probes the declared release endpoint once in preflight and
-        becomes ``ONLINE`` (the newest Mise release and every moving tool
-        selector are resolved and published) or ``OFFLINE`` (the published
-        launchers and lock are kept byte-identical). The explicit values pin
-        one path; none of them is a fallback taken after a failed effect.
-        """
-
-        AUTO = "auto"
-        ONLINE = "online"
-        OFFLINE = "offline"
 
     @unique
     class CheckoutKind(StrEnum):
@@ -166,18 +124,12 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     UPG_PIN_OPERATOR: ClassVar[str] = "=="
     MISE_LOCK_JOURNAL_FILENAME: ClassVar[str] = "transaction.json"
     "Staged journal the mise.lock publisher commits before the lock rename."
-    MISE_LOCK_NEW_FILENAME: ClassVar[str] = "new.lock"
-    "Staged replacement lock published only after its sidecars match."
-    MISE_LOCK_OLD_FILENAME: ClassVar[str] = "old.lock"
-    "Previous lock retained until the staged replacement is published."
     MAKEFILE_BOOTSTRAP_DESTINATIONS: ClassVar[frozenset[str]] = frozenset({
         FlextInfraConstantsSharedInfra.MAKEFILE_FILENAME,
     })
     "Makefile surface roots; the artifact catalog owns their dependency closure."
     BOOTSTRAP_GENERATION_PASSES_MAX: ClassVar[int] = 4
     "Generation passes a new project's bootstrap may take to reach its fixed point."
-    MISE_LOCK_ANNOTATION: ClassVar[str] = "~"
-    "Lockfile cache-key fragment (``<version>~<hash>``); never a selector."
     MISE_MOVING_SELECTOR: ClassVar[str] = "latest"
     "Selector resolved only by ``make upg`` into the committed ``mise.lock``."
     MISE_VERSION_PLACEHOLDER: ClassVar[str] = "{version}"
@@ -198,10 +150,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     """
     MISE_LOCK_PLATFORM_KEY: ClassVar[str] = "platforms.{platform}"
     "mise.lock per-platform table key of one locked tool version."
-    MISE_LOCK_VERSION_KEY: ClassVar[str] = "lockfile_version"
-    "mise.lock format version key."
-    MISE_LOCK_MIGRATION_SOURCE_VERSION: ClassVar[int] = 3
-    "Existing explicit format whose migration is owned by make upg."
     MISE_PLATFORM_BY_HOST: ClassVar[Mapping[tuple[str, str], str]] = MappingProxyType({
         ("Linux", "x86_64"): "linux-x64",
         ("Linux", "aarch64"): "linux-arm64",
@@ -228,7 +176,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     A ``failure()`` diagnostic only fires after the step it diagnoses, so it
     belongs here, never in the pre-approval file.
     """
-    CUSTOM_HANDLER_PREFIX: ClassVar[str] = "_custom_"
     TEMPLATE_MODULE_SKELETON: ClassVar[str] = "module_skeleton.py.j2"
     "Scaffold module-skeleton template (replaces the legacy f-string)."
     TEMPLATE_TEST_MODULE_SKELETON: ClassVar[str] = "test_module_skeleton.py.j2"
@@ -265,9 +212,6 @@ class FlextInfraConstantsCodegenProject(FlextInfraConstantsConfig):
     "Protocol module template consumed by the existing source projector."
     CODEGEN_CONFIG_FILENAME: ClassVar[str] = "codegen.yaml"
     INFRA_CONFIG_FILENAME: ClassVar[str] = "infra.yaml"
-    CODEGEN_GEN_FILENAME: ClassVar[str] = "codegen.gen.yaml"
-    CODEGEN_GEN_SUFFIX: ClassVar[str] = ".gen.yaml"
-    "File suffix for generation requirements contract files managed by conform."
 
     # One base catalog serves both profiles;
     # workspace topology is read only from each repository's own .gitmodules.

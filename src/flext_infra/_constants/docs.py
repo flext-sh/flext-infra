@@ -470,8 +470,6 @@ class FlextInfraConstantsDocs:
     """File mode every rendered documentation artifact is published with."""
     DOCS_OWNED_HEADER_LINES: ClassVar[int] = 2
     """Lines an owned member guide carries before its body: marker + source."""
-    DOCS_BARE_NOTEST_TOKENS: ClassVar[int] = 2
-    """Token count of a bare ``<lang> notest`` fence info string."""
     DOCS_NOTEST_ATTR_INFO_FORMAT: ClassVar[str] = "{{.{} .notest}}"
     """``attr_list`` fence info that superfences renders and the code gates skip."""
     DOCS_INLINE_COMMAND_DIRECTIVE_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -479,10 +477,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Recognize an instruction preceding a shell command in inline code."""
-    STRING_LITERAL_RE: ClassVar[t.RegexPattern] = re.compile(
-        r"""["']([a-zA-Z0-9_\.]+)["']""",
-    )
-    """Match quoted string literals, capturing the content."""
 
     DOCS_MAKE_COMMAND_RE: ClassVar[t.RegexPattern] = re.compile(
         r"^\s*(?:\$\s*)?make\s+(?P<verb>[a-z][a-z0-9_-]*)(?P<args>.*)$",
@@ -520,8 +514,6 @@ class FlextInfraConstantsDocs:
         re.IGNORECASE,
     )
     """Match tool and script commands that bypass the root Make dispatcher."""
-    ISO_DATE_STRING_LENGTH: ClassVar[int] = 10
-    """Length of an ISO date string ``YYYY-MM-DD``."""
     DOCS_TEST_DOUBLE_CODE_RE: ClassVar[t.RegexPattern] = re.compile(
         r"(?:from\s+unittest(?:\.mock)?\s+import|import\s+unittest\.mock|"
         r"(?:^|\W)(?:MagicMock|Mock|patch)\s*\(|mock\.patch\s*\(|"

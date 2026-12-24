@@ -195,30 +195,6 @@ class FlextInfraProtocolsGitWorktreeState:
             ...
 
     @runtime_checkable
-    class GitWorktreeObservedContent(FlextCliProtocols.BaseModel, Protocol):
-        """Structural data contract projected from the owning model."""
-
-        @property
-        def path(self) -> Path:
-            """Repository-relative working path."""
-            ...
-
-        @property
-        def content(self) -> bytes | None:
-            """Observed working bytes; absent means no file."""
-            ...
-
-        @property
-        def mode(self) -> str:
-            """Git mode the observed bytes classify as."""
-            ...
-
-        @property
-        def permissions(self) -> int:
-            """Exact filesystem permission bits of the observation."""
-            ...
-
-    @runtime_checkable
     class GitWorktreeStateSnapshot(FlextCliProtocols.BaseModel, Protocol):
         """Structural data contract projected from the owning model."""
 
