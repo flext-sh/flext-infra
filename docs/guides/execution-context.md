@@ -4385,7 +4385,8 @@ checkpoint, not another architecture SSOT:
 1. Elect one domain/namespace/location owner from live declarations. Preserve
    `c → t → p → m → u`, layer-0 config/settings and pure declaration layers.
 2. Consume facade exports through MRO; use typed Pydantic ingress/egress and `t`/`p`
-   contracts. Inject dependencies explicitly at the sole `api.py` composition root.
+   contracts. The owning service composes its ports; `api.py` selects no implementation
+   (ADR-019 Decision 2).
 3. Reuse the existing correct-domain helpers under SSOT/YAGNI/DRY/SOLID/DI/CA.
    Rewire every producer/export/consumer and remove superseded routes together,
    without losing functionality or weakening runtime contracts.
@@ -6576,8 +6577,8 @@ existing declarations. Consumers without a bound facade and calls within the
 owning private family require the separate semantic receiver cutover; textual
 class-name replacement does not authorize those rewrites.
 
-The API composition root binds the component and import planners through
-`p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
+`FlextInfraConformWiring.codegen_conform_collaborators` binds the component planner
+through `p.Infra.CodegenConformPorts`, using the public utility facade. The orchestrator
 passes the same typed candidate and snapshot to those injected capabilities.
 The component planner receives the existing initializer planner by reference;
 it does not construct a second lazy-export implementation.
