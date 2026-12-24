@@ -7,7 +7,14 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence, Set as AbstractSet
+from collections.abc import (
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set as AbstractSet,
+    Sized,
+)
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, runtime_checkable
 
 from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
@@ -571,6 +578,8 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
         def import_dependencies(
             self, package: str
         ) -> tuple[frozenset[str], frozenset[str]]: ...
+
+        def quoted_annotation_references(self, name: str) -> Sized: ...
 
         def import_layouts(
             self, *, scope: FlextInfraProtocolsRopeRuntime.RopeScope | None = None

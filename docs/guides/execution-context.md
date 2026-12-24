@@ -1178,6 +1178,9 @@ Results for their declared failures, and any other exception escapes raw with
 its traceback to the CLI. The only conversion is a `mod` phase boundary's typed
 module failure (`u.Infra.MOD_MODULE_FAILURE_TYPES`), whose
 `c.Infra.MOD_FAILURE_MODULE_KEY` lets the batch apply quarantine that module.
+`--check` and `--dry-run` do not quarantine: a module failure, or a planned source
+that changed meanwhile, fails the inspection and names the file. An interrupted
+inspection never reports "no pending" effects.
 
 Incremental workspace indexing accepts its prior typed index and changed paths
 as one refresh request. Module evolution and package assembly remain in the
@@ -6069,6 +6072,14 @@ Import aliases keep their lexical binding. Unknown origins, conflicting owners
 and incompatible member paths fail before publication; a matching letter or
 directory name never proves identity.
 
+A name another module passes on is declared by a class, a function, a `type`
+statement or an assignment. A bare annotation, and an assignment whose value starts
+at a name the provider never binds, declare nothing and are refused.
+
+A source tree declared by `generated_source` in `codegen.yaml` is read and checked
+like any other, but only its generator writes it. Normalization reports each region
+that differs from the law by file and line and leaves the bytes unchanged.
+
 Annotation-member migration validates its declared destination before planning.
 An absent protocol never selects an `m` typing destination. Canonical protocol
 and native SDK typing destinations still require their actual source and target
@@ -6078,6 +6089,10 @@ Before boundary validation, normalization may repair an own-family facade import
 only when its published provider belongs to that namespace's family. A root
 publication that forwards an upstream facade retains the upstream identity;
 sharing the same facade letter does not make it an own-family dependency.
+A member declared upstream keeps the letter the module already imports when that
+letter's native MRO composes the declaring package's and publishes every consumed
+member unchanged; no second provider is added. A letter that redefines a consumed
+member is refused.
 Native member identity must also prove every consumed reference's declaring
 owner and its nearest published export through the same captured member resolver.
 Its source project supplies the physical root for a derived source view; a member

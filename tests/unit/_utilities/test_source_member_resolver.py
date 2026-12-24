@@ -505,6 +505,39 @@ class TestsFlextInfraSourceMemberResolver:
             )
 
     @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+        ("base", "deferred"), [("NamedTuple", True), ("TypedDict", False)]
+    )
+    def test_named_tuple_fields_stay_deferred(
+        tmp_path: Path, base: str, *, deferred: bool
+    ) -> None:
+        """Building a named tuple never evaluates its deferred annotations."""
+        module = tmp_path / "demo.py"
+        text = (
+            '"""Demo ports."""\n\nfrom __future__ import annotations\n\n'
+            f"from typing import {base}\n\n\n"
+            f"class DemoPorts({base}):\n"
+            '    """Ports one reduction shares."""\n\n'
+            "    value: str\n"
+        )
+        module.write_text(text, encoding=c.DEFAULT_ENCODING)
+        with (
+            closing(u.Infra.init_rope_project(tmp_path)) as original,
+            closing(u.Infra.snapshot_project(original, {module: text})) as project,
+        ):
+            resolver = u.Infra.source_member_resolver(
+                project, sources={"demo": (module, text)}
+            )
+            tm.that(
+                resolver.class_defers_annotations(
+                    m.Infra.SourceClassReference(
+                        target="demo", attributes=("DemoPorts",)
+                    )
+                ),
+                eq=deferred,
+            )
+
+    @staticmethod
     def test_initializer_lazy_export_resolves_a_family_base(tmp_path: Path) -> None:
         """A base the family initializer exports lazily resolves as declared."""
         package = tmp_path / "demo"

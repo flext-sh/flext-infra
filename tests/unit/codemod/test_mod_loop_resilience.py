@@ -208,8 +208,11 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
         pkg_name="sample_pkg",
         files={
             f"{name}.py": (
-                f'"""Module {name}."""\n\nfrom __future__ import annotations\n\n'
-                f"{name.upper()}_VALUE = 1\n"
+                f'"""Module {name}."""\n\nfrom __future__ import annotations\n\n\n'
+                f'class SamplePkg{name.title()}:\n    """Module {name}."""\n\n'
+                "    @staticmethod\n    def value() -> int:\n"
+                '        """Return the value."""\n        return 1\n\n\n'
+                f'__all__: list[str] = ["SamplePkg{name.title()}"]\n'
             )
             for name in names
         },
@@ -240,6 +243,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
 def _run(
     project: Path,
     *phases: p.Infra.ModLoopPhase,
+    check: bool = False,
 ) -> tuple[p.Result[t.Cli.ResultValue], _RecordingProgress]:
     """Drive the public batch apply with injected loop phases.
 
@@ -253,8 +257,8 @@ def _run(
             workspace_factory=infra.rope_workspace,
             source_preview=infra.source_preview(project),
             repository_root=project,
-            apply_changes=True,
-            check_only=False,
+            apply_changes=not check,
+            check_only=check,
             dry_run=False,
             rename_runner=FlextInfraApplyRenames(),
             progress=progress,
@@ -275,7 +279,7 @@ class TestsFlextInfraModLoopResilience:
     ) -> None:
         """A source rewritten mid-iteration is re-captured, never an abort."""
         project, alpha, _beta, _gamma = _fixture(tmp_path)
-        adopted = alpha.read_text(encoding="utf-8").replace("= 1", "= 2")
+        adopted = alpha.read_text(encoding="utf-8").replace("return 1", "return 2")
         phase = _ExternalWriterPhase(alpha, adopted)
 
         result, progress = _run(project, phase)
@@ -300,7 +304,7 @@ class TestsFlextInfraModLoopResilience:
         """Unrelated fixes publish; a change spanning the module drops whole."""
         project, alpha, beta, gamma = _fixture(tmp_path)
         before = {path: path.read_bytes() for path in (alpha, beta)}
-        desired = gamma.read_text(encoding="utf-8").replace("= 1", "= 3")
+        desired = gamma.read_text(encoding="utf-8").replace("return 1", "return 3")
 
         result, progress = _run(
             project,
@@ -330,3 +334,42 @@ class TestsFlextInfraModLoopResilience:
             ],
             empty=False,
         )
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_check_names_the_module_that_voided_its_plan(tmp_path: Path) -> None:
+        """A plan voided by one module is a failure, never "nothing pending"."""
+        project, alpha, beta, gamma = _fixture(tmp_path)
+        before = {path: path.read_bytes() for path in (alpha, beta, gamma)}
+        desired = gamma.read_text(encoding="utf-8").replace("return 1", "return 3")
+
+        result, _progress = _run(
+            project,
+            _OneModuleFailsPhase(alpha, beta),
+            _IndependentFixPhase(gamma, desired),
+            check=True,
+        )
+
+        tm.fail(result, has=f"{alpha} failed its own planning")
+        tm.fail(result, has="cannot plan alpha.py")
+        for path, content in before.items():
+            tm.that(path.read_bytes(), eq=content)
+
+    @staticmethod
+    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    def test_check_reports_a_source_changed_while_it_planned(tmp_path: Path) -> None:
+        """A plan voided by an external change is a failure naming the source."""
+        project, _alpha, _beta, gamma = _fixture(tmp_path)
+        original = gamma.read_text(encoding="utf-8")
+        adopted = original.replace("return 1", "return 2")
+
+        result, _progress = _run(
+            project,
+            _ExternalWriterPhase(gamma, adopted),
+            _IndependentFixPhase(gamma, original.replace("return 1", "return 3")),
+            check=True,
+        )
+
+        tm.fail(result, has=str(gamma))
+        tm.fail(result, has="changed while")
+        tm.that(gamma.read_text(encoding="utf-8"), eq=adopted)

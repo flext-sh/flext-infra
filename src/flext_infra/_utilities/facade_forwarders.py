@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence, Set as AbstractSet
+from copy import deepcopy
 from itertools import groupby
 from pathlib import Path
 
@@ -107,7 +108,7 @@ class FlextInfraUtilitiesFacadeForwarders:
             if isinstance(item, ast.FunctionDef)
             and len(item.decorator_list) == 1
             and declared.count(item.name) == 1
-            and (forwarded := cls._forwarded(owner, item)) is not None
+            and (forwarded := cls._forwarded(project, owner, item)) is not None
             and cls._inherited(forwarded, item.name, parts, domain)
         }
         reads = {name: cls._class_reads(*item) or () for name, item in found.items()}
@@ -137,7 +138,10 @@ class FlextInfraUtilitiesFacadeForwarders:
 
     @classmethod
     def _forwarded(
-        cls, owner: p.Infra.RopeSourceClass, statement: ast.FunctionDef
+        cls,
+        project: p.Infra.RopeProject,
+        owner: p.Infra.RopeSourceClass,
+        statement: ast.FunctionDef,
     ) -> tuple[p.Infra.RopeSourceClass, str] | None:
         """Resolve the part operation a facade method repeats unchanged.
 
@@ -179,7 +183,7 @@ class FlextInfraUtilitiesFacadeForwarders:
         if (
             "method" in {function.get_kind(), target.get_kind()}
             or cls._parameters(function) != cls._parameters(target)
-            or not cls._same_contract(function, target)
+            or not cls._same_contract(project, function, target)
             or not cls._repeats(call, cls._parameters(function))
         ):
             return None
@@ -322,9 +326,9 @@ class FlextInfraUtilitiesFacadeForwarders:
         """
         return function.get_parameter_layout()[function.get_kind() == "classmethod" :]
 
-    @staticmethod
+    @classmethod
     def _contract(
-        function: p.Infra.RopeSourceFunction,
+        cls, project: p.Infra.RopeProject, function: p.Infra.RopeSourceFunction
     ) -> Mapping[str, tuple[str, tuple[p.Infra.RopePyName | None, ...]]]:
         """Read each default and the result type with the names they reach.
 
@@ -334,41 +338,166 @@ class FlextInfraUtilitiesFacadeForwarders:
 
         """
         scope = function.get_scope().parent
+        if scope is None:
+            return {}
+        reads: dict[str, tuple[ast.AST, ...]] = {
+            name: (value,)
+            for name, value in function.get_parameter_defaults().items()
+            if isinstance(value, ast.expr)
+        }
         node = function.get_ast()
-        returns = node.returns if isinstance(node, ast.FunctionDef) else None
+        own: AbstractSet[str] = frozenset()
+        if isinstance(node, ast.FunctionDef) and node.returns is not None:
+            own = {
+                parameter.name
+                for parameter in node.type_params
+                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
+            }
+            reads["return"] = cls._result_syntax(project, scope, node, own)
         return {
             name: (
-                ast.dump(value),
+                "".join(ast.dump(item) for item in items),
                 tuple(
-                    FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, item)
-                    for item in ast.walk(value)
-                    if isinstance(item, ast.Name)
+                    FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, read)
+                    for item in items
+                    for read in ast.walk(item)
+                    if isinstance(read, ast.Name)
+                    and not (name == "return" and read.id in own)
                 ),
             )
-            for name, value in {
-                **function.get_parameter_defaults(),
-                "return": returns,
-            }.items()
-            if scope is not None and isinstance(value, ast.expr)
+            for name, items in reads.items()
         }
 
     @classmethod
+    def _result_syntax(
+        cls,
+        project: p.Infra.RopeProject,
+        scope: p.Infra.RopeScope,
+        node: ast.FunctionDef,
+        own: AbstractSet[str],
+    ) -> tuple[ast.AST, ...]:
+        """Read the declared result with whatever decides its type parameters.
+
+        Returns:
+            The result type; when it uses a type parameter of the function, the
+            parameter declarations and the arguments that bind them follow.
+
+        """
+        result, *others = (
+            cls._type_syntax(project, scope, deepcopy(item))
+            for item in (
+                node.returns,
+                *node.type_params,
+                *(
+                    argument
+                    for argument in ast.walk(node.args)
+                    if isinstance(argument, ast.arg) and argument.annotation is not None
+                ),
+            )
+            if item is not None
+        )
+
+        def uses_own(item: ast.AST) -> bool:
+            return any(
+                isinstance(read, ast.Name) and read.id in own for read in ast.walk(item)
+            )
+
+        if not uses_own(result):
+            return (result,)
+        return (
+            result,
+            *(
+                item
+                for item in others
+                if not isinstance(item, ast.arg) or uses_own(item)
+            ),
+        )
+
+    @classmethod
+    def _type_syntax(
+        cls, project: p.Infra.RopeProject, scope: p.Infra.RopeScope, node: ast.AST
+    ) -> ast.AST:
+        """Unquote the types of an owned type expression.
+
+        ``Literal`` members and ``Annotated`` metadata are values: their strings
+        stay strings.
+
+        Returns:
+            The same expression with each quoted type read as its own syntax.
+
+        """
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return cls._type_syntax(
+                project, scope, ast.parse(node.value, mode="eval").body
+            )
+        if isinstance(node, ast.Subscript):
+            origin = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
+                scope, node.value
+            )
+            if cls._typing_form(project, origin, "Literal"):
+                return node
+            if isinstance(node.slice, ast.Tuple) and cls._typing_form(
+                project, origin, "Annotated"
+            ):
+                node.slice.elts[:1] = [
+                    item
+                    for value in node.slice.elts[:1]
+                    if isinstance(
+                        item := cls._type_syntax(project, scope, value), ast.expr
+                    )
+                ]
+                return node
+        for name, value in ast.iter_fields(node):
+            if isinstance(value, ast.AST):
+                setattr(node, name, cls._type_syntax(project, scope, value))
+            elif isinstance(value, list):
+                value[:] = [
+                    cls._type_syntax(project, scope, item)
+                    if isinstance(item, ast.AST)
+                    else item
+                    for item in value
+                ]
+        return node
+
+    @staticmethod
+    def _typing_form(
+        project: p.Infra.RopeProject, origin: p.Infra.RopePyName | None, form: str
+    ) -> bool:
+        """Whether a resolved name is one special form of ``typing``.
+
+        Returns:
+            True for the form itself, imported from ``typing`` or its backport.
+
+        """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        return origin is not None and any(
+            runtime.same_name(
+                runtime.qualified_name(project, f"{module}.{form}"), origin
+            )
+            for module in ("typing", "typing_extensions")
+        )
+
+    @classmethod
     def _same_contract(
-        cls, function: p.Infra.RopeSourceFunction, target: p.Infra.RopeSourceFunction
+        cls,
+        project: p.Infra.RopeProject,
+        function: p.Infra.RopeSourceFunction,
+        target: p.Infra.RopeSourceFunction,
     ) -> bool:
         """Whether both functions share every default and declare one result.
 
         Equal text is not enough: each name must reach the same definition from
-        the class that declares its function. A parameter annotation may differ:
-        the part already receives whatever the facade accepts, and the call
-        checks neither. The result type is what callers of the facade rely on,
-        so another one keeps the method.
+        the class that declares its function. A parameter annotation may differ,
+        unless it binds a type parameter the result uses: the part already
+        receives whatever the facade accepts, and the call checks neither. The
+        result type is what callers of the facade rely on, so another one keeps
+        the method.
 
         Returns:
             True when no omitted argument and no declared result changes.
 
         """
-        own, other = cls._contract(function), cls._contract(target)
+        own, other = cls._contract(project, function), cls._contract(project, target)
         return own.keys() == other.keys() and all(
             text == other[name][0]
             and all(

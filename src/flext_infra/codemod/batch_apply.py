@@ -115,7 +115,7 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             ),
             text_precondition_pending=True,
             publish=False,
-        )
+        ).flat_map(self._completed_preview)
         if preview.failure:
             return r[t.Cli.ResultValue].from_failure(preview)
         candidate = preview.value.pending
@@ -144,6 +144,32 @@ class FlextInfraCodemodBatchApply(s[t.Cli.ResultValue]):
             )
         self.progress.emit("mod: no pending semantic, sed-by-list or rename fixes")
         return r[t.Cli.ResultValue].ok(value=True)
+
+    @staticmethod
+    def _completed_preview(
+        advance: p.Infra.ModPhaseAdvance,
+    ) -> p.Result[p.Infra.ModPhaseAdvance]:
+        """Refuse a voided iteration: its empty candidate proves nothing.
+
+        Apply plans a voided iteration again; an inspection reports its cause.
+
+        Returns:
+            The completed iteration, or the module or the sources that voided it.
+
+        """
+        outcome = r[p.Infra.ModPhaseAdvance]
+        if advance.quarantined is not None:
+            return outcome.fail(
+                f"mod: {advance.quarantined.path} failed its own planning, so "
+                f"nothing else was inspected: {advance.quarantined.cause}",
+                error_code=advance.quarantined.error_code,
+            )
+        if advance.drifted:
+            return outcome.fail(
+                f"mod: {', '.join(map(str, advance.drifted))} changed while the "
+                "inspection planned; run it again"
+            )
+        return outcome.ok(advance)
 
     def _execute_apply(self) -> p.Result[t.Cli.ResultValue]:
         """Converge semantic, callback and text phases over one source state.
