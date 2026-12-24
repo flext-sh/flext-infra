@@ -12,6 +12,10 @@
 
 ## Pull requests since last release
 
+- wip(codegen): save the unfinished tracker ignore generation (#3447)
+- fix(rope): a module move rewires only its consumers and steps through a free name
+  (flext-eqmjs) (#3436)
+- fix(cli): remove the pre-generated help text and its generator (#3451)
 - fix(codemod): a facade method keeps its own result type (flext-wrdz5) (#3446)
 - wip(gitignore): teste das pastas de plugins (#3456)
 - fix(admission): generate light\_test\_verb protocol (flext-svgq7) (#3440)
