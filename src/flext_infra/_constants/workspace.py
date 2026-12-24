@@ -103,6 +103,19 @@ class FlextInfraConstantsWorkspace:
     this one pattern over bytes, so the plan model and the utilities decide
     alike without importing each other.
     """
+    GENERATED_FULL_RE: ClassVar[re.Pattern[bytes]] = re.compile(
+        (
+            rf"\A(?:{re.escape(FlextInfraConstantsCodegenLazy.AUTOGEN_MARKER)}"
+            rf"|(?:(?!```|~~~)[^\n]*\n){{0,{GENERATED_HEADER_LINES - 1}}}?[ \t]*"
+            r"(?:(?:#|//|<!--)[ \t]*|\"[^\"\n]+\"[ \t]*:[ \t]*\")"
+            rf"{re.escape(FlextInfraConstantsSourceCode.GENERATED_KEY)}[ \t]*full\b)"
+        ).encode()
+    )
+    """The declaration of a file that generation reproduces whole.
+
+    It opens its comment or JSON value, so prose and code fences that quote it
+    declare nothing. A generated initializer declares itself by its first line.
+    """
     GENERATED_HEADER_FORMATS: ClassVar[Mapping[str, tuple[t.RegexPattern, str]]] = {
         "": (re.compile(r"\A(?:#!.*\n|# syntax=.*\n)?"), "# {}\n"),
         ".json": (re.compile(r"\A\{\n"), '  "description": "{}",\n'),

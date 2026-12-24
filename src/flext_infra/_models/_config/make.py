@@ -705,7 +705,7 @@ class FlextInfraModelsConfigMake(
         load. Heavy routes wait in the per-host FIFO gate queue
         (``Infra.gate_admission``), whose capacity follows the ADR-0044 host
         pressure snapshot; the verb only points the queue at that snapshot
-        (``pressure_file``, published by ai-hub's host budget owner) through
+        (``pressure_file``, published by the host budget owner) through
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` when the snapshot exists; the
         queue resolves the same ``pressure_file`` under the state home without
         it, and a missing snapshot logs one WARNING and admits. The
