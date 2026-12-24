@@ -347,7 +347,7 @@ class FlextInfraUtilitiesPythonModel:
         return cls._python_model_literal(exports)
 
     @classmethod
-    def _python_model_runtime_import_nodes(
+    def python_model_runtime_import_nodes(
         cls, body: Sequence[ast.stmt]
     ) -> Iterator[ast.Import | ast.ImportFrom]:
         """Yield the import statements a scope executes at module import.
@@ -365,11 +365,11 @@ class FlextInfraUtilitiesPythonModel:
                 case ast.Import() | ast.ImportFrom():
                     yield statement
                 case ast.If() if guard(statement.test):
-                    yield from cls._python_model_runtime_import_nodes(statement.orelse)
+                    yield from cls.python_model_runtime_import_nodes(statement.orelse)
                 case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
                     pass
                 case _:
-                    yield from cls._python_model_runtime_import_nodes(
+                    yield from cls.python_model_runtime_import_nodes(
                         cls._python_model_nested_statements(statement)
                     )
 
@@ -382,7 +382,7 @@ class FlextInfraUtilitiesPythonModel:
 
         """
         roots: set[str] = set()
-        for statement in cls._python_model_runtime_import_nodes(body):
+        for statement in cls.python_model_runtime_import_nodes(body):
             if isinstance(statement, ast.Import):
                 roots.update(alias.name.split(".")[0] for alias in statement.names)
             elif statement.level == 0 and statement.module:
@@ -399,7 +399,7 @@ class FlextInfraUtilitiesPythonModel:
         """
         return frozenset(
             alias.asname or alias.name
-            for statement in cls._python_model_runtime_import_nodes(body)
+            for statement in cls.python_model_runtime_import_nodes(body)
             if isinstance(statement, ast.ImportFrom)
             for alias in statement.names
             if alias.name != "*"

@@ -405,6 +405,13 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
             self, offset: int
         ) -> FlextInfraProtocolsRopeRuntime.RopePyName | None: ...
 
+        def get_primary_and_pyname_at(
+            self, offset: int
+        ) -> tuple[
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+            FlextInfraProtocolsRopeRuntime.RopePyName | None,
+        ]: ...
+
     @runtime_checkable
     class RopeSourceFragment(Protocol):
         """Native cached source region, without exposing syntax nodes."""
