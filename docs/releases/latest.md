@@ -12,6 +12,8 @@
 
 ## Pull requests since last release
 
+- fix(imports): remove the three import cycles the package object hid (flext-3o89v)
+  (#3465)
 - fix(mod): find literal returns without inferring types (flext-qq72t) (#3471)
 - fix(gen): keep a foreign facade base that the namespace still reads (flext-nhorg)
   (#3470)
