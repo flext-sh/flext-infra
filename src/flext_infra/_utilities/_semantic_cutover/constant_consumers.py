@@ -1048,7 +1048,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                 if reference is None:
                     continue
                 changes = cls._constant_binding_edits(
-                    project, module, (name, binding), reference, paths["c"]
+                    project, module, (name, binding), reference, paths
                 )
                 if not changes:
                     continue
@@ -1063,7 +1063,7 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         module: p.Infra.RopePyModule,
         imported: tuple[str, p.Infra.RopePyName],
         reference: str,
-        facade: p.Infra.RopePyName,
+        paths: Mapping[str, p.Infra.RopePyName],
     ) -> tuple[p.Infra.SourceRewrite, ...]:
         """Rewrite native imported occurrences without crossing local rebindings.
 
@@ -1072,8 +1072,9 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
 
         Raises:
             ValueError: The consumer module has no source resource.
-            e.ValidationError: The canonical facade binding is shadowed; its
-                context names the module.
+            e.ValidationError: The canonical facade binding is shadowed, the
+                elected owner declares another member, or a read has no syntax
+                node; its context names the module.
 
         """
         name, binding = imported
@@ -1093,13 +1094,15 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
         occurrences = tuple(finder.find_occurrences(resource=resource))
         if any(item.is_defined() for item in occurrences):
             return ()
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
+        chains = cls._constant_member_chains(module.source_code, module.get_ast(), name)
         rewrites: list[p.Infra.SourceRewrite] = []
         for occurrence in occurrences:
-            scope = runtime.scope_at(module, occurrence.offset)
+            scope = FlextInfraUtilitiesRopeRuntimeModules.scope_at(
+                module, occurrence.offset
+            )
             existing = scope.lookup("c")
             if existing is not None and not cls._constant_owner_binding(
-                facade, existing
+                paths["c"], existing
             ):
                 message = f"constant facade c is shadowed in {resource.real_path}"
                 raise e.ValidationError(
@@ -1107,6 +1110,25 @@ class FlextInfraUtilitiesSemanticConstantConsumers(
                     context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
                 )
             start, end = occurrence.get_word_range()
+            members = chains.get(start)
+            if members is None:
+                message = f"unproven read of {name} in {resource.real_path}"
+                raise e.ValidationError(
+                    message,
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                )
+            if members and not cls._constant_member_preserved(
+                paths[reference], binding, members
+            ):
+                consumed = ".".join(members)
+                message = (
+                    f"{reference}.{consumed} is another declaration than "
+                    f"{name}.{consumed} in {resource.real_path}"
+                )
+                raise e.ValidationError(
+                    message,
+                    context={c.Infra.MOD_FAILURE_MODULE_KEY: resource.real_path},
+                )
             rewrites.append(m.Infra.SourceRewrite(start=start, end=end, text=reference))
         return tuple(rewrites)
 
