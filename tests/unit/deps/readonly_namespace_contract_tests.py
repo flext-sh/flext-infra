@@ -132,6 +132,8 @@ class TestsFlextInfraReadonlyNamespaceContract:
         )
         tm.that(checked.result.passed, eq=False)
         tm.that(
-            sum(issue.code == "invalid-function-name" for issue in checked.issues),
+            sum(
+                issue.code == "non-lowercase-function-name" for issue in checked.issues
+            ),
             eq=2,
         )

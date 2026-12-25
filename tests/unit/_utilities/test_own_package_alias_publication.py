@@ -8,61 +8,60 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests import infra, p, tm, u
+from tests import c, infra, p, tm, u
 
 
 class TestsFlextInfraOwnPackageAliasPublication:
     """Unaliasing never renames a name that ``__all__`` publishes."""
 
-    @staticmethod
-    def _unalias(tmp_path: Path, source: str) -> p.Result[str]:
-        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                package / "core.py", "class Original:\n    pass\n"
-            )
+    PACKAGE = "alias_probe"
+
+    @classmethod
+    def _unalias(cls, tmp_path: Path, source: str) -> p.Result[str]:
+        root, package = u.Tests.create_lazy_init_workspace(
+            tmp_path, package_name=cls.PACKAGE
+        )
+        (package / "core.py").write_text(
+            "class Original:\n    pass\n", encoding=c.DEFAULT_ENCODING
         )
         consumer = package / "consumer.py"
-        tm.ok(u.Cli.atomic_write_text_file(consumer, source))
+        consumer.write_text(source, encoding=c.DEFAULT_ENCODING)
         with infra.rope_workspace(root) as rope:
             project = rope.rope_project
             module = u.Infra.resolve_pymodule(
                 project, u.Infra.file_resource_at(project, consumer)
             )
             return u.Infra.unalias_own_package_imports(
-                module, package=package.name, source=source
+                module, package=cls.PACKAGE, source=source
             )
 
     def test_a_published_alias_refuses_the_unalias(self, tmp_path: Path) -> None:
         """The published alias is the public name: the rename is refused loudly."""
-        package = u.Tests.create_lazy_init_workspace(tmp_path / "probe")[1].name
         source = (
-            f"from {package}.core import Original as Publico\n"
+            f"from {self.PACKAGE}.core import Original as Publico\n"
             '__all__ = ("Publico",)\n'
             "VALUE = Publico\n"
         )
-        result = self._unalias(tmp_path / "work", source)
+        result = self._unalias(tmp_path, source)
         tm.fail(result, has="Publico")
         tm.fail(result, has="__all__")
 
     def test_a_computed_export_list_refuses_the_unalias(self, tmp_path: Path) -> None:
         """Without a literal ``__all__`` the public names are unproven: refuse."""
-        package = u.Tests.create_lazy_init_workspace(tmp_path / "probe")[1].name
         source = (
-            f"from {package}.core import Original as Publico\n"
+            f"from {self.PACKAGE}.core import Original as Publico\n"
             '__all__ = ["Pub" + "lico"]\n'
             "VALUE = Publico\n"
         )
-        result = self._unalias(tmp_path / "work", source)
+        result = self._unalias(tmp_path, source)
         tm.fail(result, has="needs a literal __all__")
 
     def test_an_unpublished_alias_still_unaliases(self, tmp_path: Path) -> None:
         """A private alias keeps the native rename to the original binding."""
-        package = u.Tests.create_lazy_init_workspace(tmp_path / "probe")[1].name
-        source = f"from {package}.core import Original as Local\nVALUE = Local\n"
-        result = self._unalias(tmp_path / "work", source)
+        source = f"from {self.PACKAGE}.core import Original as Local\nVALUE = Local\n"
+        result = self._unalias(tmp_path, source)
         tm.ok(result)
         tm.that(
             result.value,
-            eq=f"from {package}.core import Original\nVALUE = Original\n",
+            eq=f"from {self.PACKAGE}.core import Original\nVALUE = Original\n",
         )
