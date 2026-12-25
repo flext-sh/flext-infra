@@ -2822,8 +2822,11 @@ The root public Make interface
 owns generation; the retired `make gen-editor` spelling is not an execution route.
 Its `${workspaceFolder}` environment tokens remain
 portable in workspace members, independent checkouts and linked worktrees.
-The declared generation-time environment token resolves through the runtime
-topology owner to a relative path anchored at `${workspaceFolder}` by default.
+The declared generation-time environment token binds the repository's own
+`.venv`, anchored at `${workspaceFolder}`: the committed projection must serve
+the repository cloned alone, where that environment lives inside it. An attached
+workspace shares one runtime locally, but that convenience never rewrites a
+member's committed editor settings (operator decision 2026-12-21).
 `relative_runtime_keys` declares consumers that require a raw relative path
 instead. The standalone Pyrefly extension's `pyrefly.lspPath` uses that form:
 [its native resolver](https://github.com/pyrefly-org/pyrefly/blob/1.5.0/lsp/src/lsp-path.ts)
@@ -2831,8 +2834,7 @@ expands home-relative paths and resolves workspace-relative paths against the
 first opened folder, without interpolating `${workspaceFolder}`. Tests consume the emitted
 path unchanged and verify the complete executable destination. Other declared
 settings and project overrides retain their existing variable binding.
-Opening an attached member alone still selects the workspace environment;
-opening an independent project selects that project's environment. A nearby
+An independent project selects that project's environment; a nearby
 `.venv` is never ownership evidence. Setup does not rewrite or untrack editor files.
 The workspace uses one analyzer program and its opened interpreter. Its generated
 `[tool.pyrefly]` table lists every declared Python root in `project-includes`;

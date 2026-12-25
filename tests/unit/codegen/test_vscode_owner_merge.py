@@ -464,15 +464,20 @@ class TestsFlextInfraVscodeOwnerMergePublication:
 
     @staticmethod
     def _bound_declaration(root: Path, value: t.JsonValue) -> t.JsonValue:
-        """Bind the declared runtime token to the checkout's runtime environment.
+        """Bind the declared runtime token to the repository's own environment.
+
+        The committed projection serves the repository cloned alone, so the
+        binding is its own ``.venv`` even when the checkout is attached to a
+        workspace with a shared runtime (operator decision 2026-12-21).
 
         Returns:
             The declared value as the checkout's editor projection carries it.
 
         """
-        environment = u.Infra.runtime_environment_dir(root).relative_to(
-            root.resolve(), walk_up=True
-        )
+        environment = u.Infra.runtime_environment_dir(
+            root,
+            runtime_root=root,
+        ).relative_to(root.resolve(), walk_up=True)
         token = tm.not_none(config.Infra.codegen.vscode.runtime_environment_token)
         text = tm.ok(u.Cli.json_dumps(value)).replace(
             token, f"${{workspaceFolder}}/{environment.as_posix()}"
@@ -890,13 +895,14 @@ class TestsFlextInfraVscodeOwnerMergePublication:
             if key in config.Infra.codegen.vscode.stripped_keys:
                 continue
             if key == "pyrefly.lspPath":
-                expected_interpreter = u.Infra.runtime_python(parent)
+                # The raw relative path targets the member's own environment,
+                # the one that exists when the repository is cloned alone.
+                interpreter = u.Infra.runtime_python(parent)
                 tm.that(
-                    Path(
-                        member, u.type_adapter(str).validate_python(doc[key])
-                    ).resolve(),
-                    eq=expected_interpreter.with_name(
-                        f"{c.Infra.PYREFLY}{expected_interpreter.suffix}"
+                    u.type_adapter(str).validate_python(doc[key]),
+                    eq=(
+                        f"{c.Infra.ENVIRONMENT_DIRECTORY}/bin/"
+                        f"{c.Infra.PYREFLY}{interpreter.suffix}"
                     ),
                 )
             else:
