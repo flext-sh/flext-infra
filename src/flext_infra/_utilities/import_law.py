@@ -69,6 +69,22 @@ class _FlextInfraUtilitiesImportLawGraph:
         return part.import_cycle_statements(project, cycles, modules)
 
     @staticmethod
+    def import_law_reaches(
+        project: p.Infra.RopeProject,
+        module: str,
+        forbidden: frozenset[str],
+    ) -> bool:
+        """Return whether opening ``module`` loads a forbidden top-level library.
+
+        The part documents the rest.
+
+        """
+        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawGraph
+
+        part = FlextInfraUtilitiesImportLawGraph
+        return part.import_law_reaches(project, module, forbidden)
+
+    @staticmethod
     def project_import_cycles(
         graph: Mapping[str, frozenset[str]],
     ) -> Mapping[str, frozenset[str]]:
