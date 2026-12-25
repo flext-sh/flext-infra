@@ -3444,11 +3444,11 @@ reported. `u` never loads Pydantic, and only `flext_tests` and a pytest plugin l
 pytest. By the same decision, four refusals only warn until the codemod converts the
 library chain: Pydantic in `u`, pytest in `u` and `s`, pytest in an entry module, and a
 `d` that names the class of a part. Each one fails again when its row leaves the
-pending constants. Only then do the
-check owners load — their `from flext_core import c, p, r, t, u` resolves Core's
-letters, which binds names on `flext_core` — followed by the origin gate and the
-export resolution. A package whose own import binds a declared export still fails;
-the check's own Core import never counts against `flext_core`.
+pending constants. Only then do the check owners load — their
+`from flext_core import c, p, r, t, u` resolves Core's letters, which binds names on
+`flext_core` — followed by the origin gate and the export resolution. A package whose
+own import binds a declared export still fails; the check's own Core import never
+counts against `flext_core`.
 
 Fresh-import admission reports each declared probe's start and outcome without
 changing probe coverage, isolation, ordering or timeout. When native profiling is
@@ -3609,10 +3609,10 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
-  queue can admit one eligible batch waiter if the host publishes a current
-  normal pressure reading. The queue checks all classes for holders under its
-  lock. FIFO order, class capacity and workspace conflicts still apply.
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, the queue
+  can admit one eligible batch waiter if no batch run is admitted and the host
+  publishes a current normal pressure reading. A commit-hook run does not hold it.
+  FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
   ceiling. High or critical pressure always holds batch work.
   The snapshot path resolves from `make.admission.pressure_file` under
