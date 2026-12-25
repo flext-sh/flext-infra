@@ -173,11 +173,11 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_generated_source_tree_shares_the_scan_inventory(tmp_path: Path) -> None:
-        """A generated executable module stays in the scan and in the inventory.
+    def test_generated_source_tree_is_outside_the_scan_targets(tmp_path: Path) -> None:
+        """`make mod` targets only the inventory its semantic phases index.
 
         A scan that reached a protoc module missing from the Rope inventory
-        failed the private-import phase, so both must name the same files.
+        failed the private-import phase.
         """
         names = config.Infra.codegen.generated_sources
         tm.that(names, empty=False)
@@ -193,17 +193,10 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = {
-            project / target for target in u.Infra.governed_scan_targets(project)
-        }
-        discovered = set(
-            u.Infra.discover_python_files(
-                project, workspace_excluded_top_dirs=frozenset()
-            )
-        )
+        targets = u.Infra.governed_scan_targets(project)
 
-        tm.that(targets, eq=discovered)
-        tm.that(targets >= {live, generated}, eq=True)
+        tm.that(targets, has=live.relative_to(project).as_posix())
+        tm.that(targets, lacks=generated.relative_to(project).as_posix())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
