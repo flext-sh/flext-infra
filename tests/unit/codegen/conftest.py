@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import FlextInfraTestRunner
-from tests import c, u
+from tests import FlextInfraTestRunner, c, u
 from tests.unit.codegen import TestsFlextInfraConformSupport
 
 
