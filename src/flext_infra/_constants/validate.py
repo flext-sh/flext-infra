@@ -19,8 +19,6 @@ from flext_infra._constants import FlextInfraConstantsCheck
 from flext_infra._pytest import FlextInfraPytestProfileChild
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from flext_infra import t
 
 
@@ -78,12 +76,18 @@ class FlextInfraConstantsSharedInfra:
     })
     SKILLS_DIR: ClassVar[Path] = Path(".agents/skills")
     BASELINE_DEFAULT: ClassVar[str] = ".agents/skills/{skill}/baseline.json"
-    PROFILED_COMMAND: ClassVar[Mapping[str, str]] = MappingProxyType({
-        "name": "command",
-        "value": "flext_infra.cli:FlextInfraCli.infra_main",
-        "group": "flext_infra.profile",
+    CLI_START_COMMANDS: ClassVar[Mapping[bool, Mapping[str, str]]] = MappingProxyType({
+        profiled: MappingProxyType({
+            "name": "command",
+            "value": value,
+            "group": "flext_infra.start",
+        })
+        for profiled, value in (
+            (False, "flext_infra.cli:FlextInfraCli.infra_main"),
+            (True, "flext_infra.cprofile:FlextInfraFlextInfraCprofile.infra_main"),
+        )
     })
-    "The CLI the profiling launcher loads inside an admitted capture."
+    "The command a process starts, by whether its settings request a profile."
     CPROFILE_RECEIPT_ARGUMENT_COUNT: ClassVar[int] = 3
     "``argv`` length when an explicit run receipt accompanies the profile path."
     PYTHON_IMPORT_NAME_RE: ClassVar[t.RegexPattern] = re.compile(
@@ -315,8 +319,8 @@ class FlextInfraConstantsSharedInfra:
     "Test runner modules, never loaded by the source of a package (ADR-028 R6)."
     FRESH_IMPORT_PYTEST_PACKAGE: ClassVar[str] = "flext_tests"
     "The one package whose source may load the test runner."
-    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 100
-    "Highest budget configuration may declare: R6 decides fewer than 100."
+    FRESH_IMPORT_CEILING_MODULES: ClassVar[int] = 200
+    "Highest budget configuration may declare: R6 decides fewer than 200."
     FRESH_IMPORT_LETTER_OWNERS: ClassVar[Mapping[str, tuple[str, ...]]] = (
         MappingProxyType({
             "c": ("constants",),

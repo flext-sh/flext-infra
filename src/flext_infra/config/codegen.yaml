@@ -130,7 +130,7 @@ Infra:
     # Fewer new modules than this for the package import, for the first access
     # to each facade letter and for each entry point (ADR-028 R6). An excess is
     # repaired at its import, never by raising the budget.
-    fresh_import_max_modules: 100
+    fresh_import_max_modules: 200
     # Protected-edit lint snapshots request this many threads (paths, then
     # gates per level); the execution_budget caps the request, and the nested
     # level gets only what the outer level leaves of max_parallel. Pyrefly

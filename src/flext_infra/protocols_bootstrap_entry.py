@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Sequence
+from importlib.metadata import EntryPoint
 from pathlib import Path
 
-from flext_infra import FlextInfraFlextInfraCprofile
+from flext_infra import c, settings
 from flext_infra._utilities import FlextInfraUtilitiesProtocolPublication
 from flext_infra.protocols_bootstrap import (
     declared_protocol_package,
@@ -55,7 +56,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     command = arguments[2:] if arguments[1] == "--" else arguments[1:]
     sys.path.insert(0, str(root / "src"))
-    return FlextInfraFlextInfraCprofile.infra_main(command)
+    start = c.Infra.CLI_START_COMMANDS[settings.Infra.profile]
+    return int(EntryPoint(**start).load()(command))
 
 
 if __name__ == "__main__":
