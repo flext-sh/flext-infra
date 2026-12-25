@@ -13,10 +13,7 @@ from pathlib import Path
 from flext_infra import c, config, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformContextRender
 from flext_infra.deps import FlextInfraExtraPathsManager, FlextInfraPyprojectModernizer
-from flext_infra.deps.phases import (
-    FlextInfraEnsurePyreflyConfigPhase,
-    FlextInfraToolTablesPhase,
-)
+from flext_infra.deps.phases import FlextInfraEnsurePyreflyConfigPhase
 
 
 class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRender):
@@ -199,7 +196,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
             source_project=source_project,
         )
         first_party: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.first_party_namespaces(
+            u.Infra.first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 source_project=source_project,
@@ -210,7 +207,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
         project = render_inputs.target.project
         production: list[t.JsonValue] = list(
-            FlextInfraToolTablesPhase.deptry_first_party_namespaces(
+            u.Infra.deptry_first_party_namespaces(
                 path=root,
                 planned_sources=tuple(sources),
                 repository_namespace_packages=(

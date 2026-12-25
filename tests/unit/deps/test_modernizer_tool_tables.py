@@ -324,7 +324,7 @@ class TestsFlextInfraDepsModernizerToolTables:
             encoding="utf-8",
         )
         u.Tests.initialize_git_repo(project_dir)
-        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
         tm.that(namespaces, has="demo_app", lacks="demo_distribution")
 
     @staticmethod
@@ -368,7 +368,7 @@ class TestsFlextInfraDepsModernizerToolTables:
         )
         u.Tests.initialize_git_repo(project_dir)
 
-        namespaces = FlextInfraToolTablesPhase.first_party_namespaces(path=project_dir)
+        namespaces = u.Infra.first_party_namespaces(path=project_dir)
 
         tm.that(set(namespaces), eq={"demo_app", *expected})
 
