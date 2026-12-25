@@ -93,15 +93,13 @@ class TestsFlextInfraInfraMain:
             tm.that(out, has=group)
 
     @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("args", "printed"),
         [
             FlextInfraTestRunner.nodes.param(["--help"], "Groups", id="help"),
             FlextInfraTestRunner.nodes.param(
-                ["run", "--", "echo", "child output"],
-                "child output",
-                id="run",
-                marks=FlextInfraTestRunner.nodes.mark.slow,
+                ["run", "--", "echo", "child output"], "child output", id="run"
             ),
         ],
     )
