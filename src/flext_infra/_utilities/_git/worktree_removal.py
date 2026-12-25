@@ -369,8 +369,8 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         refuse retirement. Nested dirty repositories, private
         ignored bytes and unretained commits still refuse retirement. This
         inspection grants no discard authority. For retained copies, pass
-        ``True`` for the primary or a tuple of exact local roots. Removal always
-        repeats the complete clean-state checks.
+        ``True`` for the source repository of the request or a tuple of exact
+        local roots. Removal always repeats the complete clean-state checks.
 
         Returns:
             The balanced ignored-path receipts or the original refusal.
@@ -410,9 +410,10 @@ class FlextInfraUtilitiesGitWorktreeRemoval(FlextInfraUtilitiesGitRepo):
         Git refuses to remove a worktree that contains submodules unless
         forced; the preflight has already proven it and every nested
         submodule clean, so only such a superproject worktree is forced.
-        With the primary (``True``) or explicit retention roots (tuple),
-        identical copies and links with surviving targets are
-        counted in the same read-only preflight as sources, caches and reports.
+        With the source repository of the request (``True``) or explicit
+        retention roots (tuple), identical copies and links with surviving
+        targets are counted in the same read-only preflight as sources, caches
+        and reports.
         The optional declared policy accepts ignored paths only in the root
         checkout and cannot authorize removing an independent repository.
 
