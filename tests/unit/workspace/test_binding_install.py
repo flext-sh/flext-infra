@@ -60,15 +60,17 @@ class TestsFlextInfraBindingInstall:
 
             from flext_cli import FlextCliConfig
             from flext_core import m as core_models
-            from flext_infra import c, config, m, u, workspace
+            from flext_infra import c, config, m, u
+            from flext_infra.workspace import (
+                FlextInfraWorkspaceEnvironmentProvenance,
+                FlextInfraWorkspaceNativeReference,
+            )
 
             cli_config = FlextCliConfig.fetch_global()
             cli_roundtrip = FlextCliConfig.model_validate(cli_config.model_dump())
             assert cli_roundtrip.Cli == cli_config.Cli
             root = Path(argv[1])
-            workspace_spec = workspace.FlextInfraWorkspaceDetector.load_workspace_spec(
-                root
-            ).unwrap()
+            workspace_spec = u.Infra.load_workspace_spec(root).unwrap()
             declared_sources = {}
             for repository in (workspace_spec.repository, *workspace_spec.subprojects):
                 if repository.package:
@@ -145,7 +147,7 @@ class TestsFlextInfraBindingInstall:
             builder = core_models.Identity(state=state)
             assert builder.build() == state
             print("native generated", repr(builder), hash(builder), flush=True)
-            native = workspace.FlextInfraWorkspaceNativeReference
+            native = FlextInfraWorkspaceNativeReference
             module = sys.modules[builder_type.__module__]
             recipient_name = builder_type.__qualname__.split(".")[0]
             selection = tuple(
@@ -172,7 +174,7 @@ class TestsFlextInfraBindingInstall:
                 print("transplanted compiler definition", recipient,
                       builder_type.__hash__.__qualname__, flush=True)
             # Installed bindings stay valid; the native reference owns callables.
-            workspace.FlextInfraWorkspaceEnvironmentProvenance.validate(root).unwrap()
+            FlextInfraWorkspaceEnvironmentProvenance.validate(root).unwrap()
             compared = native.compare(native.capture(selection).unwrap(), reference)
             if origin_case == "valid":
                 compared.unwrap()

@@ -120,6 +120,85 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("own_member", "read", "served"),
+        [
+            ("def __init__(self) -> None:\n        self.renderer = 0", "(3)", False),
+            ("LIMIT = 1", "(3)", False),
+            ("LIMIT = 1", ".create", True),
+            (
+                "def __init__(self) -> None:\n        self.renderer = 0",
+                ".create",
+                False,
+            ),
+            ("LIMIT = 1", ".__name__", False),
+            ("def run(self) -> int:\n        return 1", ".run", False),
+            ("def __init__(self) -> None:\n        self.renderer = 0", ".run", True),
+            ("class Tools(Runner.Tools):\n        LIMIT = 1", ".Tools.STEP", True),
+            ("class Tools(Runner.Tools):\n        STEP = 1", ".Tools.STEP", False),
+            ("def run(self) -> int:\n        return 1", ".run and Runner", False),
+        ],
+        ids=[
+            "own-constructor",
+            "class-itself",
+            "class-method",
+            "class-method-of-own-constructor",
+            "class-name",
+            "own-member",
+            "same-member",
+            "extended-nested-class",
+            "own-nested-member",
+            "own-member-and-class",
+        ],
+    )
+    def test_root_facade_serves_only_a_read_it_leaves_unchanged(
+        cls, tmp_path: Path, own_member: str, read: str, *, served: bool
+    ) -> None:
+        """A facade that replaces what the test reads never stands for the class."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {"DemoFacade": ".api"})
+        cls._lazy_init(package / "tools", {"Runner": ".runner"})
+        # A generated initializer also declares its names for static readers.
+        with (package / "tools" / "__init__.py").open("a", encoding="utf-8") as init:
+            init.write(
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
+                "    from demo_pkg.tools.runner import Runner\n"
+            )
+        (package / "tools" / "runner.py").write_text(
+            "from __future__ import annotations\n\n\nclass Runner:\n"
+            "    class Tools:\n        STEP = 2\n\n"
+            "    def __init__(self, renderer: int) -> None:\n"
+            "        self.renderer = renderer\n\n"
+            "    @classmethod\n    def create(cls) -> Runner:\n"
+            "        return cls(3)\n\n"
+            "    def run(self) -> int:\n        return self.renderer\n\n\n"
+            "__all__: list[str] = ['Runner']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        (package / "api.py").write_text(
+            "from demo_pkg.tools import Runner\n\n\n"
+            f"class DemoFacade(Runner):\n    {own_member}\n\n\n"
+            "__all__: list[str] = ['DemoFacade']\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        cls._lazy_init(project / "tests", {})
+
+        normalized = cls._normalize(
+            project,
+            project / "tests" / "test_demo.py",
+            "from __future__ import annotations\n\n"
+            "from demo_pkg.tools.runner import Runner\n\n\n"
+            f"def test_demo() -> None:\n    assert Runner{read}\n",
+        )
+
+        package_name, name = (
+            ("demo_pkg", "DemoFacade") if served else ("demo_pkg.tools", "Runner")
+        )
+        tm.that(normalized, has=f"from {package_name} import {name}\n")
+        tm.that(normalized, has=f"    assert {name}{read.replace('Runner', name)}\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("statement", "read"),
         [
             ("from demo_pkg import tools", "tools.Runner"),
@@ -154,6 +233,41 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
         tm.that(normalized, has=f"    {call}()\n")
         tm.that(normalized, lacks="tools\n")
         tm.that(normalized, lacks="import tools")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_reader_outside_the_owner_has_only_the_root_route(
+        cls, tmp_path: Path, monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch
+    ) -> None:
+        """A subpackage of another project names what its root must publish."""
+        project, package = cls._project(tmp_path)
+        cls._lazy_init(package, {})
+        supplier = tmp_path / "installed" / "supplier_pkg"
+        monkeypatch.syspath_prepend(supplier.parent)
+        cls._lazy_init(supplier, {"SupplierApi": ".api"})
+        cls._lazy_init(supplier / "tools", {"Runner": ".runner"})
+        for path, name in (("api.py", "SupplierApi"), ("tools/runner.py", "Runner")):
+            (supplier / path).write_text(
+                f"class {name}:\n    pass\n\n\n__all__: list[str] = ['{name}']\n",
+                encoding=c.DEFAULT_ENCODING,
+            )
+        consumer = package / "consumer.py"
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project,
+            file_path=consumer,
+            source=(
+                "from __future__ import annotations\n\n"
+                "from supplier_pkg.tools import Runner\n\n\n"
+                "class Consumer(Runner):\n    pass\n\n\n"
+                "__all__: list[str] = ['Consumer']\n"
+            ),
+        )
+
+        reason = "supplier_pkg does not publish supplier_pkg.tools.Runner"
+        tm.fail(refused, has=f"{consumer}:3: {reason}")
+        for form in c.Infra.PUBLICATION_FORMS:
+            tm.fail(refused, has=form)
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -368,3 +482,58 @@ class TestsFlextInfraRefactorImportNormalizationOwnerRoutes(
             consumer.read_text(encoding="utf-8"),
             has="from flext_core import FlextConstants",
         )
+
+    @classmethod
+    def test_a_repeated_import_is_one_provider(cls, tmp_path: Path) -> None:
+        """The same name of the same module never competes with itself.
+
+        The object behind it lives in a dependency the project does not hold, so
+        no native identity can be read; the import text alone settles it.
+        """
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        source = "from repeated_pkg import r\nfrom repeated_pkg import r\n\nvalue = r\n"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = cls._normalize(tmp_path, module, source)
+
+        tm.that(normalized.count("import r"), eq=1)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "source",
+        [
+            (
+                "import sys\n\nif sys.argv:\n    from repeated_pkg import r\n\n"
+                "from repeated_pkg import r\n\nvalue = r\n"
+            ),
+            (
+                "import sys\n\nif sys.argv:\n    from repeated_pkg import r\n"
+                "else:\n    from repeated_pkg import r\n\nvalue = r\n"
+            ),
+        ],
+        ids=["branch-then-module", "both-branches"],
+    )
+    def test_an_import_in_one_branch_never_replaces_another(
+        cls, tmp_path: Path, source: str
+    ) -> None:
+        """A name bound only on one path stays bound on the other one."""
+        package = u.Tests.src_package(
+            tmp_path,
+            "repeated_pkg",
+            pyproject="[project]\nname='repeated'\nversion='1.0.0'\n",
+        )
+        cls._lazy_init(package, {"r": "absent_dependency"})
+        module = package / "consumer.py"
+        module.write_text(source, encoding="utf-8")
+
+        normalized = u.Infra.normalize_import_source(
+            project_root=tmp_path, file_path=module, source=source
+        )
+
+        tm.that(tm.ok(normalized), eq=source)
