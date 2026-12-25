@@ -20,8 +20,9 @@ from rope.base.libutils import get_string_module
 from rope.base.project import NoProject, Project, get_no_project
 from rope.base.resources import File, Folder, Resource
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 from flext_infra._utilities import FlextInfraUtilitiesProjectDiscovery
+from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
 
 
 class FlextInfraRopeNativeProject(Project):
@@ -87,7 +88,7 @@ class FlextInfraRopeNativeProject(Project):
         self,
         resource: Resource | p.Infra.RopeResource,
         force_errors: bool = False,
-    ) -> t.Infra.RopeNativeParsedModule:
+    ) -> p.Infra.RopeParsedModule:
         """Resolve a native resource while preserving the SDK return classes.
 
         Candidate syntax failures propagate unchanged from the native lookup.
@@ -102,10 +103,8 @@ class FlextInfraRopeNativeProject(Project):
         if not isinstance(resource, Resource):
             message = "Rope module lookup requires a native resource"
             raise TypeError(message)
-        native = cast("p.Infra.RopeProject", super())
-        return native.get_pymodule(
-            cast("p.Infra.RopeResource", resource),
-            force_errors=force_errors,
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
+            super().get_pymodule(resource, force_errors)
         )
 
     @override
@@ -113,7 +112,7 @@ class FlextInfraRopeNativeProject(Project):
         self,
         name: str,
         folder: Folder | p.Infra.RopeRoot | p.Infra.RopeResource | None = None,
-    ) -> t.Infra.RopeNativeSemanticModule:
+    ) -> p.Infra.RopeSemanticModule:
         """Resolve the native semantic module elected by the SDK.
 
         Candidate syntax failures propagate unchanged from the native lookup.
@@ -122,7 +121,6 @@ class FlextInfraRopeNativeProject(Project):
             The original native builtin, package, or source module.
 
         """
-        native = cast("p.Infra.RopeProject", super())
         if self.find_module(name, folder) is None and (
             name.partition(".")[0] in sys.stdlib_module_names
         ):
@@ -135,7 +133,9 @@ class FlextInfraRopeNativeProject(Project):
                 spec.loader, importlib.machinery.ExtensionFileLoader
             ):
                 return BuiltinModule(name, self.pycore)
-        return native.get_module(name, self._native_folder(folder))
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_semantic_module(
+            super().get_module(name, self._native_folder(folder))
+        )
 
     @override
     def get_relative_module(
@@ -143,16 +143,17 @@ class FlextInfraRopeNativeProject(Project):
         name: str,
         folder: Folder | p.Infra.RopeRoot | None,
         level: int,
-    ) -> t.Infra.RopeNativeParsedModule:
+    ) -> p.Infra.RopeParsedModule:
         """Resolve a relative import from its native declaring resource.
 
         Returns:
             The original native package or source module.
 
         """
-        native = cast("p.Infra.RopeProject", super())
         origin = self._native_folder(folder) or self._native_folder(self.root)
-        return native.get_relative_module(name, origin, level)
+        return FlextInfraUtilitiesRopeRuntimeTypes.require_parsed_module(
+            super().get_relative_module(name, origin, level)
+        )
 
     @override
     def find_module(

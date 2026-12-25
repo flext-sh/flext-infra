@@ -396,7 +396,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return project
 
     @staticmethod
-    def project_core(project: p.Infra.RopeProject) -> t.Infra.RopeNativeCore:
+    def project_core(project: p.Infra.RopeProject) -> PyCore:
         """Admit the original untyped SDK result at the native boundary.
 
         Returns:

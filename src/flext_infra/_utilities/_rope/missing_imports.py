@@ -145,7 +145,7 @@ class FlextInfraUtilitiesRopeMissingImports:
             pymodule = project.get_module(module)
         except RopeModuleNotFoundError:
             pymodule = project.get_module(f"src.{module}")
-        defined = pymodule[name].get_object()
+        defined = pymodule.get_attribute(name).get_object()
         return module if isinstance(defined, (PyClass, PyFunction)) else None
 
     @staticmethod
