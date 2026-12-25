@@ -42,6 +42,7 @@ class TestsFlextInfraModelsRefactorInfraRefactorCliWorkflow:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_mod_cli_accepts_repeated_typed_consumer_roots_and_rejects_missing_scope(
         tmp_path: Path,
         capsys: t.Tests.CaptureFixture[str],

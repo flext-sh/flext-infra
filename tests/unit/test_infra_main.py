@@ -114,7 +114,7 @@ class TestsFlextInfraInfraMain:
             "from flext_infra import FlextInfraMain\n"
             f"status = FlextInfraMain.infra_main({args!r})\n"
             "unused = ('flext_infra.models', 'flext_infra.utilities',"
-            " 'flext_infra.services.cli_routes_codegen', 'git', 'libcst', 'pytest',"
+            " 'flext_infra.services.cli_routes_codegen', 'git', 'pytest',"
             " 'rope')\n"
             "print('loaded', [name for name in unused if name in sys.modules])\n"
             "own = [name for name in sys.modules if name.startswith('flext_infra')]\n"

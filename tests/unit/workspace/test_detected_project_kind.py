@@ -25,12 +25,17 @@ class TestsFlextInfraDetectedProjectKind:
         u.Tests.write_native_resolution_project(tmp_path, "ordinary-project")
         u.Tests.initialize_git_repo(tmp_path)
         before = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
-        tm.that(before.kind, eq=c.Infra.ProjectKind.INTERNAL)
+        tm.that(
+            u.Infra.detected_project_kind(tmp_path), eq=c.Infra.ProjectKind.INTERNAL
+        )
         u.Tests.write_native_resolution_project(
             tmp_path, "ordinary-project", dependencies=(c.Infra.PKG_CORE,)
         )
         after = tm.ok(u.Infra.load_codegen_inputs(tmp_path))
-        tm.that(after.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
+        tm.that(
+            u.Infra.detected_project_kind(tmp_path),
+            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+        )
         tm.that(after.sources, eq=before.sources)
 
     @staticmethod
@@ -46,46 +51,21 @@ class TestsFlextInfraDetectedProjectKind:
         source.with_name("CLAUDE.md").symlink_to("AGENTS.md")
         u.Tests.initialize_git_repo(tmp_path)
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
-            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
-        )
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_owned_probe_ignores_unparseable_module(tmp_path: Path) -> None:
-        """The imports-only probe treats a broken module as declaring nothing."""
-        u.Tests.write_native_resolution_project(tmp_path, "broken-probe")
-        package = tmp_path / "src" / "broken_probe"
-        (package / "__init__.py").write_text(
-            "from flext_core import m\n", encoding=c.DEFAULT_ENCODING
-        )
-        (package / "broken.py").write_text("def (:\n", encoding=c.DEFAULT_ENCODING)
-        u.Tests.initialize_git_repo(tmp_path)
-        tm.that(
             u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_shared_source_project_fails_loud_on_unparseable_candidate(
-        tmp_path: Path,
-    ) -> None:
-        """A broken planned candidate of a shared source project escapes."""
-        u.Tests.write_native_resolution_project(tmp_path, "broken-shared")
-        package = tmp_path / "src" / "broken_shared"
-        (package / "__init__.py").write_text("import os\n", encoding=c.DEFAULT_ENCODING)
+    def test_probe_ignores_unparseable_module(tmp_path: Path) -> None:
+        """The imports-only probe treats a broken module as declaring nothing."""
+        u.Tests.write_native_resolution_project(tmp_path, "broken-probe")
+        package = tmp_path / "src" / "broken_probe"
         (package / "broken.py").write_text("def (:\n", encoding=c.DEFAULT_ENCODING)
         u.Tests.initialize_git_repo(tmp_path)
-        with (
-            infra.rope_workspace(tmp_path) as workspace,
-            FlextInfraTestRunner.nodes.raises(
-                u.Infra.exception_type("rope.base.exceptions", "ModuleSyntaxError")
-            ),
-        ):
-            u.Infra.detected_project_kind(
-                tmp_path, source_project=workspace.rope_project
-            )
+        tm.that(
+            u.Infra.detected_project_kind(tmp_path), eq=c.Infra.ProjectKind.INTERNAL
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -103,7 +83,7 @@ class TestsFlextInfraDetectedProjectKind:
             encoding=c.DEFAULT_ENCODING,
         )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
 
@@ -119,7 +99,7 @@ class TestsFlextInfraDetectedProjectKind:
                 ("remote", "add", name, f"https://github.example/{owner}/project.git"),
             )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.THIRD_PARTY_FORK,
         )
 
@@ -180,12 +160,6 @@ class TestsFlextInfraDetectedProjectKind:
             ordinary = u.Infra.load_codegen_inputs(root)
             policy = u.Infra.load_codegen_policy(root)
             with infra.rope_workspace(root) as workspace:
-                tm.that(
-                    u.Infra.detected_project_kind(
-                        root, source_project=workspace.rope_project
-                    ),
-                    eq=kind,
-                )
                 captured = u.Infra.load_codegen_inputs(
                     root, source_project=workspace.rope_project
                 )
@@ -194,8 +168,7 @@ class TestsFlextInfraDetectedProjectKind:
                     tm.fail(captured, has=f"repository.{policy_key}")
                     tm.fail(policy, has=f"repository.{policy_key}")
                 else:
-                    tm.that(tm.ok(ordinary).kind, eq=kind)
-                    tm.that(tm.ok(captured).kind, eq=kind)
+                    tm.that(tm.ok(captured).spec, eq=tm.ok(ordinary).spec)
                     tm.that(tm.ok(policy), eq=tm.ok(ordinary).spec)
         if kind is c.Infra.ProjectKind.THIRD_PARTY_FORK:
             with FlextInfraTestRunner.nodes.raises(
@@ -266,7 +239,7 @@ class TestsFlextInfraDetectedProjectKind:
             },
         )
         tm.that(
-            tm.ok(u.Infra.load_codegen_inputs(tmp_path)).kind,
+            u.Infra.detected_project_kind(tmp_path),
             eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
         )
         before, content = path.stat(), path.read_bytes()

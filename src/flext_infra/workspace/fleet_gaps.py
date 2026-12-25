@@ -60,24 +60,36 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
         declared = (
             workspace.integration.branch if workspace.integration is not None else None
         )
-        rows: list[p.Infra.FleetRepoGaps] = [
-            self._repo_row(
-                root, name=workspace.name, declared=declared, quality=quality.value
-            ),
+        targets = (
+            (root, workspace.name, declared),
             *(
-                self._member_row(root, workspace, member, quality.value)
+                (root / member.path, member.name, declared)
                 for member in workspace.subprojects
             ),
-        ]
-        rows.extend(
-            self._external_consumer_row(consumer, quality.value)
-            for consumer in workspace.external_consumers
+            *(
+                (consumer.root, consumer.name, consumer.integration_branch)
+                for consumer in workspace.external_consumers
+            ),
         )
+        # ``traverse`` stops at the first failed probe and keeps its exception.
+        rows = r[p.Infra.FleetRepoGaps].traverse(
+            targets,
+            lambda target: r[p.Infra.FleetRepoGaps].ok(
+                self._repo_row(
+                    target[0],
+                    name=target[1],
+                    declared=target[2],
+                    quality=quality.value,
+                )
+            ),
+        )
+        if rows.failure:
+            return r[p.Infra.FleetGapsReport].from_failure(rows)
         report = m.Infra.FleetGapsReport.model_validate({
             "schema_version": (c.Infra.FLEET_GAPS_REPORT_SCHEMA_VERSION),
             "workspace_root": (root.resolve()),
             "workspace_name": (workspace.name),
-            "repos": (tuple(rows)),
+            "repos": (tuple(rows.value)),
         })
         published = u.Infra.publish_refactor_report_evidence(
             root,
@@ -128,47 +140,6 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
             )
         return r[p.Infra.FleetGapsReport].ok(report)
 
-    def _member_row(
-        self,
-        root: Path,
-        workspace: p.Infra.WorkspaceSpec,
-        member: p.Infra.RepositoryRef,
-        quality: Mapping[tuple[Path, str], int],
-    ) -> p.Infra.FleetRepoGaps:
-        """Probe one declared member at its composed path.
-
-        Returns:
-            The resulting ``m.Infra.FleetRepoGaps``.
-
-        """
-        member_root = root / member.path
-        return self._repo_row(
-            member_root,
-            name=member.name,
-            quality=quality,
-            declared=workspace.integration.branch
-            if workspace.integration is not None
-            else None,
-        )
-
-    def _external_consumer_row(
-        self,
-        consumer: p.Infra.ExternalConsumerSpec,
-        quality: Mapping[tuple[Path, str], int],
-    ) -> p.Infra.FleetRepoGaps:
-        """Probe one declared external consumer at its absolute root.
-
-        Returns:
-            The resulting ``m.Infra.FleetRepoGaps``.
-
-        """
-        return self._repo_row(
-            consumer.root,
-            name=consumer.name,
-            quality=quality,
-            declared=consumer.integration_branch,
-        )
-
     def _repo_row(
         self,
         repo_root: Path,
@@ -179,8 +150,8 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
     ) -> p.Infra.FleetRepoGaps:
         """Assemble one row from the checkout's own Git, provider, and report facts.
 
-        A missing checkout retains its presence fact. Unselected or unexecuted
-        quality gates remain unknown, independently of the other hygiene probes.
+        A probe that Git cannot answer fails the report instead of counting
+        zero. Unselected or unexecuted quality gates remain unknown.
 
         Returns:
             The resulting ``m.Infra.FleetRepoGaps``.
@@ -274,26 +245,35 @@ class FlextInfraWorkspaceFleetGaps(s[p.Infra.FleetGapsReport]):
         *,
         declared: str | None,
     ) -> int:
-        """Count local branches the integration line does not contain.
+        """Count local branches the published integration line does not contain.
+
+        A clone need not carry a local integration branch, so the published
+        remote-tracking line, or the pinned release tag, is the baseline.
 
         Returns:
-            The resulting ``int``.
+            The number of local branches outside the integration line.
+
+        Raises:
+            RuntimeError: Git could not list them; its error is kept.
 
         """
         base = u.Infra.resolve_integration_branch(
             repo_root,
             policy_branch=config.Infra.codegen.branch_policy.integration_branch,
             declared=declared,
-        )
-        if base.failure:
-            return 0
+        ).unwrap()
+        published = f"refs/remotes/{c.Infra.GIT_ORIGIN}/{base}"
+        carried = u.Infra.git_ref_exists(
+            m.Infra.GitRefRequest(repo_root=repo_root, reference=published)
+        ).unwrap()
+        baseline = published if carried.value else f"refs/tags/{base}"
         listed = u.Cli.run(
-            (c.Infra.GIT, "branch", "--no-merged", base.value),
+            (c.Infra.GIT, "branch", "--no-merged", baseline),
             m.Cli.RunRequest(check=False, cwd=repo_root, timeout=c.Infra.TIMEOUT_SHORT),
-        )
-        if listed.failure or listed.value.outcome.raw_return_code != 0:
-            return 0
-        return sum(1 for line in listed.value.stdout.splitlines() if line.strip())
+        ).unwrap()
+        if listed.outcome.raw_return_code != 0:
+            raise RuntimeError(listed.stderr.strip())
+        return sum(1 for line in listed.stdout.splitlines() if line.strip())
 
     @staticmethod
     def _stamp_distribution_version(stamp: t.JsonMapping | None) -> str:

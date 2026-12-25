@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-from contextlib import closing, nullcontext
+from contextlib import closing
 from pathlib import Path
 
 from flext_infra import c, config, m, p
@@ -24,12 +24,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
     """Project-shape predicates and manifest-owner lookup for project discovery."""
 
     @classmethod
-    def detected_project_kind(
-        cls,
-        repository_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> c.Infra.ProjectKind:
+    def detected_project_kind(cls, repository_root: Path) -> c.Infra.ProjectKind:
         """Derive governance from native dependencies and managed composition.
 
         Returns:
@@ -37,7 +32,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             ordinary internal governance when neither fact is present.
 
         """
-        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_dependency_leaves(
             repository_root / c.PYPROJECT_FILENAME, source_project=source_project
         )
         dependency_owner = FlextInfraUtilitiesDependencies
@@ -45,26 +40,18 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         if any(name.startswith(c.Infra.PKG_PREFIX_HYPHEN) for name in dependencies):
             return c.Infra.ProjectKind.INTERNAL_FLEXT
         declarations = FlextInfraUtilitiesGitWorktreeRoots.git_submodule_declarations(
-            repository_root, source_project=source_project
+            repository_root
         ).unwrap()
         if any(
             declaration.managed is True
             or (
                 declaration.managed is not False
-                and (
-                    (repository_root / declaration.path).is_dir()
-                    if source_project is None
-                    else source_project.source_query(
-                        repository_root / declaration.path, "isdir"
-                    )
-                )
-                and cls.detected_project_kind(
-                    repository_root / declaration.path, source_project=source_project
-                )
+                and (repository_root / declaration.path).is_dir()
+                and cls.detected_project_kind(repository_root / declaration.path)
                 is c.Infra.ProjectKind.INTERNAL_FLEXT
             )
             for declaration in declarations
-        ) or cls._uses_flext_imports(repository_root, source_project):
+        ) or cls._uses_flext_imports(repository_root):
             return c.Infra.ProjectKind.INTERNAL_FLEXT
         if (repository_root / c.GIT_DIR_NAME).exists():
             identity = FlextInfraUtilitiesGitSemanticIdentity.git_identity(
@@ -83,9 +70,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return c.Infra.ProjectKind.INTERNAL
 
     @staticmethod
-    def _uses_flext_imports(
-        root: Path, source_project: p.Infra.RopeProject | None
-    ) -> bool:
+    def _uses_flext_imports(root: Path) -> bool:
         """Read imports from the native source project's own inventory.
 
         Returns:
@@ -93,28 +78,20 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
 
         """
         native = FlextInfraUtilitiesRopeRuntime
-        context = (
-            nullcontext(source_project)
-            if source_project is not None
-            else closing(
-                native.new_project(
-                    str(root),
-                    save_objectdb=False,
-                    filter_lists=(config.Infra.codegen.source_scan_ignored, ("",)),
-                    # The probe reads import statements only; it never resolves
-                    # a compiled module, so no installed distribution is scanned.
-                    extension_modules=(),
-                )
+        with closing(
+            native.new_project(
+                str(root),
+                save_objectdb=False,
+                filter_lists=(config.Infra.codegen.source_scan_ignored, ("",)),
+                # The probe reads import statements only; it never resolves
+                # a compiled module, so no installed distribution is scanned.
+                extension_modules=(),
             )
-        )
-        with context as project:
-            if source_project is None:
-                # An imports-only probe: Rope's own option treats a module it
-                # cannot parse as declaring nothing, while the lint gate
-                # reports that syntax error as a finding of the checked tree.
-                # A shared source project is never relaxed: a broken planned
-                # candidate fails loudly.
-                project.get_prefs().set("ignore_syntax_errors", value=True)
+        ) as project:
+            # An imports-only probe: Rope's own option treats a module it
+            # cannot parse as declaring nothing, while the lint gate
+            # reports that syntax error as a finding of the checked tree.
+            project.get_prefs().set("ignore_syntax_errors", value=True)
             for resource in project.get_python_files():
                 if not Path(resource.real_path).is_relative_to(root):
                     continue
@@ -134,7 +111,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return False
 
     @classmethod
-    def _is_linked_worktree(cls, path: Path) -> bool:
+    def is_linked_worktree(cls, path: Path) -> bool:
         """Return whether a checkout is a linked worktree, never a project root.
 
         A linked worktree shares one repository's storage with its primary
@@ -156,7 +133,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return identity.is_worktree
 
     @classmethod
-    def _is_nonparticipant(
+    def is_nonparticipant(
         cls,
         candidate: Path,
         repository_root: Path,

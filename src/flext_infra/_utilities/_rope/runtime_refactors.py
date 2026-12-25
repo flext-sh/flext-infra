@@ -18,7 +18,6 @@ from typing import cast
 from flext_cli import u
 
 from flext_infra import c, m, p, r, t
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeMatching,
     FlextInfraUtilitiesRopeRuntimeModuleQueries,
@@ -635,7 +634,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
         prefix = lines.get_line(layout.header_start)
         prefix = prefix[: len(prefix) - len(prefix.lstrip())]
         edits = [
-            FlextInfraModelsTransformers.SourceRewrite(
+            m.Infra.SourceRewrite(
                 start=start,
                 end=end,
                 text="".join(
@@ -660,7 +659,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
                 msg = "Rope wrapper body has inconsistent indentation"
                 raise ValueError(msg)
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=offset,
                     end=offset + layout.indentation,
                     text="",
@@ -668,7 +667,7 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
             )
         if layout.docstring_span is not None:
             edits.append(
-                FlextInfraModelsTransformers.SourceRewrite(
+                m.Infra.SourceRewrite(
                     start=lines.get_line_start(layout.docstring_span[0]),
                     end=min(
                         lines.get_line_end(layout.docstring_span[1]) + 1,
@@ -1230,10 +1229,19 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
     @classmethod
     def create_move(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
-    ) -> t.Infra.RopeMoveGlobal:
+    ) -> p.Infra.RopeMoveGlobal:
+        """Open Rope's mover for the global declared at a source offset.
+
+        Returns:
+            The native mover.
+
+        Raises:
+            TypeError: If the native mover does not move a global.
+
+        """
         create = cls.runtime_callable("rope.refactor.move", "create_move")
         mover = create(rope_project, resource, offset)
         if not isinstance(mover, p.Infra.RopeMoveGlobal):
@@ -1354,13 +1362,22 @@ class FlextInfraUtilitiesRopeRuntimeRefactors(FlextInfraUtilitiesRopeRuntimeMatc
     @classmethod
     def rename_changes(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
         new_name: str,
         *,
         options: p.Infra.RopeRenameOptions,
-    ) -> t.Infra.RopeChangeSet:
+    ) -> p.Infra.RopeChangeSet:
+        """Plan the rename of the name at a source offset.
+
+        Returns:
+            The native unapplied changes.
+
+        Raises:
+            TypeError: If the native renamer lacks the declared contract.
+
+        """
         renamer_factory = cls.runtime_callable("rope.refactor.rename", "Rename")
         renamer = renamer_factory(rope_project, resource, offset)
         get_changes = getattr(renamer, "get_changes", None)

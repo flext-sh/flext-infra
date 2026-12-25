@@ -72,8 +72,8 @@ Marlon Costa <marlon.costa@datacosmos.com.br>; Datacosmos.
 
 ## Runtime is the authority
 
-For local agent commands, use `ai-hub run -- COMMAND [ARG...]`. The AI Hub
-forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
+Local agents run commands through the command wrapper their environment declares,
+which forwards the argument vector to `flext-infra run -- COMMAND [ARG...]`.
 FLEXT Infra owns platform detection and the configured execution budget.
 Linux reads CPU and memory ceilings from the current cgroup and its ancestors.
 A process already inside both ceilings stays in its group. Otherwise a probe
@@ -86,7 +86,7 @@ floor and tool parallelism limits. `u.Infra.capped_parallel_env(env)` returns
 the environment overrides without mutating the caller. The typed
 `config.Infra.execution_budget` owns both `nice_floor` and `max_parallel`.
 The Make admission queue still controls heavy gates. Keep bootstrap and
-internal recipes independent of the installed AI Hub.
+internal recipes independent of the installed host runner.
 
 Staged file materialization consumes the CLI pipeline worker setting from its
 declaring CLI settings owner. Infra settings declare only their own namespaced
@@ -433,9 +433,8 @@ direct subsystem and cold-bootstrap executions have succeeded. This stage is a h
 prerequisite, not a second installer or an exception to runtime-first acceptance.
 
 Before worker coding, align the affected authored documentation and local route
-with canonical `~/agents/rules/law.md`,
-`~/agents/rules/testing/observable-runtime.md` and the canonical `make-check` and
-`verification-loop` skill sources. Do not edit installed `~/.agents/` copies or
+with the canonical universal law, the observable-runtime testing rule and the
+canonical `make-check` and `verification-loop` skill sources. Do not edit installed `~/.agents/` copies or
 duplicate universal rule bodies. Establish the actual public runtime contract,
 repair its existing owner and prove the real consumer before changing tests;
 tests and gates confirm behavior rather than define it.
@@ -932,7 +931,7 @@ publishes only when its commit is a release commit and candidate CI, or an
 admitted same-tree proof, is green; the job builds through `make release-build`
 and attaches assets through `make release-publish`. Dispatch with an existing tag
 rebuilds and republishes. The project's orchestrator verb creates the tag
-(ai-hub: `ai-hub wip tag`, bead `aihub-vkb1j.59`); the workflow never pushes tags.
+(for example a host runner's tag verb); the workflow never pushes tags.
 
 ### Catalog, Templates, and Semantic Refactoring Boundaries
 
@@ -1922,8 +1921,8 @@ value declaration even when its factory has no inferred return object; generatio
 must not reject an ordinary model field or treat that field as a component alias.
 Unresolved or ambiguous annotation identities remain failures at the classifier.
 The query reuses the native module's syntax and lexical scope; no independent parser
-or source cache is introduced. AI Hub consumer qualification is tracked by
-`aihub-6sls5.1`, with producer evidence on `flext-6b3zg`.
+or source cache is introduced. Consumer qualification is tracked by the consumer,
+with producer evidence on `flext-6b3zg`.
 
 Generated protocol and model namespace assignments are derived output, not new
 contract declarations. When an assignment resolves to an exact inherited class,
@@ -2110,9 +2109,40 @@ Recursive private domains use the same composition owner for every declared
 canonical sibling module: `_utilities/rope.py` composes `_utilities/_rope/`,
 and `_rope/analysis.py` composes `_rope/_analysis/`. Existing public class
 identities survive module relocation. Native source ancestry elects meaningful
-providers; generated inheritance exposes their behavior without delegation
-wrappers or duplicated entities. Opposing base precedence and competing owners
-remain errors.
+providers. The families `c`, `t`, `p` and `m` expose them by generated
+inheritance, without delegation wrappers or duplicated entities. Opposing base
+precedence and competing owners remain errors.
+
+A direct module of `_utilities/` does not inherit the parts of its private
+domain (operator order 2026-12-25). It publishes generated calls: each static
+method imports its part inside the body, through the domain package, and passes
+its arguments on. Opening `u` therefore loads no part through these calls. The
+part resolves members in its own order, so generation refuses an operation that
+a call cannot answer for, and an heir whose override the part would never see.
+It also refuses to drop a name that the subfacade offered, or one that another
+module reads. A subfacade publishes only the parts it inherits or already calls;
+an author publishes one more part by inheriting it, and the next run converts it.
+A subfacade that holds nothing but generated calls starts with the generated header;
+the first statement or comment that an author writes there takes it off. A class of
+calls belongs to the generator: it refuses a statement, comment or decorator that an
+author adds there, and writes each signature and summary again from the part. To rename
+one operation, a campaign binds the part and its generated class of calls. A
+subfacade that writes its own operations keeps them, and never opens a part: only a
+generated call imports one inside its body, and the import law moves any other inline
+import to the top. Generation reports each part imported anywhere else, whatever way
+the import is spelled, and each private folder read as a module object; the code that
+uses the part moves to a part. An operation that uses the class itself, by passing it
+on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
+its source, or inherits its parts when nothing offered them, while the other domains
+convert. Generation sees one project: a class of another package that reads a private
+member of `u` is found only by searching the consumers, and a member read by a name
+that the code computes, or a cache cleared through another name of its operation, is
+never found. Once nothing else is
+pending, generation and `make mod` fail with the file, line and reason of every
+refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
+once, because its old calls would hide the change.
+The import law keeps an import inside a method only in such a generated call.
+Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
 initializers, all root family facades, and the final package exports in one
@@ -2469,7 +2499,7 @@ and sealed-source authentication.
 ### Shell activation published by setup (2026-12-19)
 
 Operator order 2026-12-19: "o make setup bootstrap tem que melhorar para o direnv
-seja instalado, ativado e deixar os paths todos ativados por padrão, o ai-hub
+seja instalado, ativado e deixar os paths todos ativados por padrão, [o host runner]
 complementa com os dele". Locally, `make setup` runs
 `flext-infra workspace publish-shell-activation`, which writes
 `${XDG_CONFIG_HOME:-$HOME/.config}/flext/shell/activation.bash` and one managed
@@ -3010,10 +3040,10 @@ release instead of the project release. The project-only registry selectors
 belong to that environment evaluation, not to the caller's resulting shell.
 After applying the native output, activation removes those selectors and puts
 the existing shared shim farm last in PATH. Project-pinned executable paths
-remain first; tools declared exclusively by the AI Hub host registry retain
+remain first; tools declared exclusively by the host tool registry retain
 their existing native shim and lock ownership. Make independently selects its
-isolated project registry for its own lifecycle. This follows AI Hub ADR-0037's
-host/project PATH composition without copying host tool declarations.
+isolated project registry for its own lifecycle. This follows the host runner's
+host/project PATH composition decision without copying host tool declarations.
 Activation does not install tools or
 write locks. The `.envrc` watches `.mise.toml` and `mise.lock` to reload after
 `make upg`. Audit reports a missing pin; only `make upg` may resolve and write it.
@@ -3038,15 +3068,15 @@ regenerating unrelated project files.
 
 flext-infra generates nothing for Beads or Gas City (operator order
 2026-12-17: "flext-infra nunca, nunca, pode gerar alguma coisa de gascity e
-beads, isso é papel de ai-hub somente"). Codegen declares no artifact under
+beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
 `.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
 no Gas City participation flag, and never creates, rewrites, retires or
 changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
-`config/beads.yaml` stay exactly as committed; ai-hub owns their projection.
-flext-infra also pins no `bd` or `gc` tool in `.mise.toml` and renders no
-Beads, Dolt or Gas City line in `.gitignore`: ai-hub enables both runtime
-components per environment and writes their ignore lines to the checkout's
-`.git/info/exclude` (ai-hub#2734). The only remaining knowledge is read-side:
+`config/beads.yaml` stay exactly as committed; the environment that enables Beads
+owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`
+and renders no Beads, Dolt or Gas City line in `.gitignore`: that environment
+enables both runtime components and writes their ignore lines to the checkout's
+`.git/info/exclude`. The only remaining knowledge is read-side:
 source scans skip a `.beads` directory.
 
 Project `.envrc` activation is storage-neutral: it does not export
@@ -3124,8 +3154,8 @@ lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
 CI refuses `make upg`; the generated Makefile admits only this mode, and only in
 the `version` job of the repository's own Release workflow.
-External consumer propagation runs its
-declared generation and repair verbs; dependency resolution requires a separate,
+External consumer propagation runs only
+the consumer's own `make check`; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
 
@@ -3612,7 +3642,11 @@ prefix for these verbs.
   publishes a current normal pressure reading. A commit-hook run does not hold it.
   FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
-  ceiling. High or critical pressure always holds batch work.
+  ceiling. High or critical pressure holds batch work, with one exception: the first
+  batch waiter, once it waited `overdue_seconds`, starts between two commits above
+  the ceiling and under high pressure, never under critical pressure or without a
+  current reading. While a commit runs, it reserves the next gap for itself, in every
+  other `overdue_seconds` period.
   The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
@@ -3661,6 +3695,12 @@ prefix for these verbs.
   under the marker fails loud. Workspace conflicts still read every holder.
   Projected commit hooks are exempt from the host-load and pressure-snapshot
   wait. Their FIFO, capacity and workspace conflict checks still apply.
+- One commit takes one turn. Its check and its tests are two processes of one hook
+  runner, so a passed check reserves the interactive slot for that runner, and the
+  tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
+  directory) ends when it is used, when its process ends, or after `turn_seconds`.
+  An owner that predates turns ignores the file: it can enter first, the tests then
+  wait for it, and the capacity still holds.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
@@ -4121,8 +4161,8 @@ bootstrap because it cannot select the excluded path providers in ADR-030.
 
 For the operator-directed causal repair of 2026-10-29, the original Make/gen/mod
 plan remains active. Rope and the declared FLEXT suppliers are loaded editable
-in the physical consumer environments at `~/ai-hub/.venv` and
-`~/devops-oud-iac/.venv`; those environments are not borrowed from the supplier.
+in the physical environments of two consumer checkouts, each with its own `.venv`;
+those environments are not borrowed from the supplier.
 Installation uses the existing package installer against each explicit Python
 environment, without changing production pins or locks. Reproduce the public
 consumer command immediately after an owner repair. Auxiliary SDK probes do not
@@ -4701,7 +4741,7 @@ same-effects consumer retains its existing election and source-folder preference
 The orchestrator injects this authority; it does not copy a source inventory or
 merge a parallel path/text map. Final candidate planning, source-publication
 verification and physical CAS remain required. This is the derivation acceptance
-contract for the OUD generation repair, not evidence that
+contract for a consumer's generation repair, not evidence that
 the current API or generation already satisfies it.
 
 ### cProfile Thread Isolation and Performance Diagnosis
@@ -4831,10 +4871,12 @@ checks, adding cross-authority caches or replacing runtime with a smaller worklo
 does not establish a performance correction.
 
 The packaged `Infra.codegen.toolchain.uv_override_dependencies` declaration owns
-the Rope revision consumed by generated project metadata. A supplier performance
-repair must be integrated and validated through that supplier's native lifecycle
-before this declaration advances. Generation projects the declaration, upgrade
-resolves its native lock and setup installs it; these operations remain separate.
+the Rope reference consumed by generated project metadata. It names the fork's
+`dc-use` branch, never a commit, so every `make upg` moves consumers to the
+newest Rope and `uv.lock` records the commit. A supplier repair reaches
+consumers once it is integrated on `dc-use` through that supplier's native
+lifecycle. Generation projects the declaration, upgrade resolves its native lock
+and setup installs it; these operations remain separate.
 Confirm the installed Git provenance before attributing a new generation profile
 to the supplier repair.
 
@@ -4971,7 +5013,7 @@ Conflicting observations still fail.
 
 Measured on a 4-vCPU host at load 4.8 to 7.9, in a superproject worktree whose
 flext-infra (f4955853a4) and flext-core (150a35cdc) were at their `0.12.0-dev` tips,
-and in an ai-hub worktree at `origin/dev` 16282de80 bound with
+and in a consumer application worktree at `origin/dev` bound with
 `make setup FLEXT=<worktree>`. Wall times at that load are indicative only; the
 process counts come from `strace -f -e trace=execve,chdir`, with one count per child
 PID and the failed `PATH` probes excluded, and do not depend on load.
@@ -4979,12 +5021,12 @@ PID and the failed `PATH` probes excluded, and do not depend on load.
 | Operation                                 | Wall   | Dominant cost                                                          |
 | ----------------------------------------- | ------ | ---------------------------------------------------------------------- |
 | superproject `make setup`, fresh worktree | 33.1 s | uv sync of 32 members, hook refresh per member                         |
-| ai-hub `make setup`                       | 43.1 s | uv sync and editable rebind                                            |
-| ai-hub `make setup FLEXT=<worktree>`      | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
-| `ai-hub --help`                           | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, ai-hub `m` 0.8 s, flext-cli 0.4 s |
-| `ai-hub wip status`                       | 9.8 s  | 424 Git/forge processes, import 3.4 s, `ai_hub.api` 1.4 s              |
+| consumer `make setup`                     | 43.1 s | uv sync and editable rebind                                            |
+| consumer `make setup FLEXT=<worktree>`    | 51.9 s | editable rebuild of 7 FLEXT distributions                              |
+| consumer CLI `--help`                     | 3.9 s  | import: flext-infra `c/t/m/u` 1.2 s, consumer `m` 0.8 s, flext-cli 0.4 s |
+| consumer status command                   | 9.8 s  | 424 Git/forge processes, import 3.4 s, consumer `api` 1.4 s            |
 
-Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
+Import findings (cProfile and `-X importtime` of the consumer CLI `--help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
 (`collect_model_fields` 1.5 s of profiled time). The generated
 `FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
@@ -5002,12 +5044,12 @@ directory again, `gitdir` backpointer, inside-work-tree). It now reads each fact
 once: one `rev-parse` for the caller's common and Git directories and one for the
 primary checkout's work-tree flag, top-level, Git and common directories. The
 backpointer and the optional `core.worktree` read depend on those answers and stay
-separate. `ai-hub wip status` over the 40-checkout FLEXT family drops from 424 to
+separate. The consumer status command over the 40-checkout FLEXT family drops from 424 to
 301 processes; repeated same-directory commands drop from 101 to 38. The remaining
 repeats are 30 `git status --porcelain=2` spawned internally by one
 `git submodule status --recursive`, and paginated forge queries.
 
-Submodule paths: `git_submodule_paths` (consumed by ai-hub `wip_ports.submodule_paths`
+Submodule paths: `git_submodule_paths` (consumed by a consumer application's lane ports
 and the workspace-discovery scanner) previously ran `git submodule status --recursive`
 only to read paths. On the 31-member superproject that spawned 32 `submodule--helper`
 processes plus a `git status`, `rev-parse` and `describe` per member: 85 processes

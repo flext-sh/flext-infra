@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsRopeRuntime
 
 
 class FlextInfraProtocolsWorkspaceSnapshot:
@@ -91,11 +92,19 @@ class FlextInfraProtocolsWorkspaceSnapshot:
         def write(self, contents: str) -> None: ...
 
     @runtime_checkable
+    class RopeImportPreferences(Protocol):
+        """Native import insertion style elected for one project."""
+
+        preferred_import_style: str
+
+    @runtime_checkable
     class RopePreferences(Protocol):
         """Native preference updates required by project source election."""
 
         @property
-        def imports(self) -> t.Infra.RopeNativeImportPrefs: ...
+        def imports(
+            self,
+        ) -> FlextInfraProtocolsWorkspaceSnapshot.RopeImportPreferences: ...
 
         def add(self, key: str, value: str) -> None: ...
 
@@ -215,11 +224,10 @@ class FlextInfraProtocolsWorkspaceSnapshot:
 
         def get_pymodule(
             self,
-            resource: t.Infra.RopeNativeResource
-            | FlextInfraProtocolsWorkspaceSnapshot.RopeResource,
+            resource: FlextInfraProtocolsWorkspaceSnapshot.RopeResource,
             *,
             force_errors: bool = False,
-        ) -> t.Infra.RopeNativeParsedModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeParsedModule: ...
 
         def get_pycore(self) -> p.AttributeProbe: ...
 
@@ -245,14 +253,14 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             folder: FlextInfraProtocolsWorkspaceSnapshot.RopeRoot
             | FlextInfraProtocolsWorkspaceSnapshot.RopeResource
             | None = None,
-        ) -> t.Infra.RopeNativeSemanticModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeSemanticModule: ...
 
         def get_relative_module(
             self,
             name: str,
             folder: FlextInfraProtocolsWorkspaceSnapshot.RopeRoot,
             level: int,
-        ) -> t.Infra.RopeNativeParsedModule: ...
+        ) -> FlextInfraProtocolsRopeRuntime.RopeParsedModule: ...
 
         def get_python_files(
             self,
@@ -319,7 +327,9 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def modules(self) -> tuple[t.Infra.RopeSourceModule, ...]:
+        def modules(
+            self,
+        ) -> tuple[FlextInfraProtocolsRopeRuntime.RopeSourceModule, ...]:
             """Native modules of the source epoch."""
             ...
 
@@ -358,7 +368,7 @@ class FlextInfraProtocolsWorkspaceSnapshot:
             ...
 
         @property
-        def engine(self) -> t.Infra.RopeProject:
+        def engine(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """The one source engine project; planned effects enter its overlay."""
             ...
 

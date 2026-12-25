@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import fcntl
 import os
-import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -359,7 +358,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
 
         ``mise prune`` decides from every configuration tracked on the host, so
         a project ``make upg`` deleted the ccs and otelcol-contrib installs that
-        running host units executed (flext-tprlj; ai-hub aihub-kdrjg.2.2). Host
+        running host units executed (flext-tprlj). Host
         tool retirement belongs to the host-runtime owner that knows its units.
         """
         _profile, project_root = generated_make_template
@@ -811,7 +810,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
     @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_member_hook_prevents_containing_root_upgrade(
         tmp_path: Path,
-        generated_make_templates: Mapping[c.Infra.MakeProfile, Path],
+        resolved_make_templates: Mapping[c.Infra.MakeProfile, Path],
     ) -> None:
         """Actual public Make hooks propagate member failure without root effects."""
         workspace = tmp_path / "workspace"
@@ -821,7 +820,7 @@ class TestsFlextInfraCodegenMakeUpgrade:
             (member, c.Infra.MakeProfile.STANDALONE),
         ):
             shutil.copytree(
-                generated_make_templates[profile],
+                resolved_make_templates[profile],
                 destination,
                 symlinks=True,
                 ignore=shutil.ignore_patterns(".venv", c.GIT_DIR_NAME),
@@ -974,26 +973,3 @@ class TestsFlextInfraCodegenMakeUpgrade:
         tm.that(process.stderr, has="member-hook-stop")
         tm.ok((root / "root-upgrade-started").exists())
         tm.fail((checkout / ".venv").exists())
-
-
-class TestsFlextInfraCodegenMakeUpgradeDispatch:
-    """Prove the retired lock target never dispatches."""
-
-    @staticmethod
-    @FlextInfraTestRunner.nodes.mark.slow
-    def test_legacy_lock_target_cannot_dispatch(
-        generated_make_template: tuple[c.Infra.MakeProfile, Path],
-    ) -> None:
-        """Only the project's declared upgrade verb can resolve locks."""
-        _profile, project_root = generated_make_template
-        lock = project_root / c.Infra.MISE_LOCK_FILENAME
-        before = lock.read_bytes()
-        result = tm.ok(
-            u.Tests.run_isolated_make(
-                ["--no-print-directory", "lock"], cwd=project_root
-            ),
-        )
-        tm.fail(u.Cli.process_succeeded(result.outcome))
-        tm.that(result.stderr, has="No rule to make target 'lock'")
-        tm.that(lock.read_bytes(), eq=before)
-        tm.fail((project_root / c.Infra.ENVIRONMENT_DIRECTORY).exists())

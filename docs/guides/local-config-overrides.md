@@ -65,7 +65,9 @@ chooses a winner and reports the conflict as a warning.
 Ruff rule selection and native conventions come from the typed tooling owner.
 Authorized `ruff.lint.per-file-ignores` are declared in `Infra.tooling.settings`;
 the renderer retains that complete native policy and removes stale project-table
-overrides. Project-local managed artifacts cannot introduce a second exemption
+overrides. The rules in `subfacade-rules` are lifted by exact path, only in a
+generated subfacade whose functions import nothing but its own subfolder; the
+renderer computes those rows from the published or planned sources. Project-local managed artifacts cannot introduce a second exemption
 catalog or informative-only rule map. The required
 `rule-owners` mapping declares rules enforced by another canonical checking gate.
 The existing gate registry rejects self-owned, unknown, missing, non-repairing, or
@@ -170,7 +172,8 @@ owns the cold sequence and generation-runtime prerequisites. That tool runtime i
 not the destination's product runtime; later generation consumes the destination's
 provisioned physical environment. Initialization and
 generation never install dependencies, write locks or borrow another checkout's
-environment. Beads and Gas City belong to ai-hub (operator order 2026-12-17);
+environment. Beads and Gas City belong to the environment that enables them
+(operator order 2026-12-17);
 the adapter neither reads nor writes any Beads identity or participation flag.
 
 Private child packages publish their own implementation owners. Their parent
