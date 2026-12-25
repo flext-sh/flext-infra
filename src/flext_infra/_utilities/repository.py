@@ -37,7 +37,7 @@ from flext_infra._utilities._git import (
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 
 
-class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
+class FlextInfraUtilitiesRepository:
     """Resolve detected identity and branch policy for one governed repository."""
 
     @staticmethod
@@ -89,7 +89,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         remote, reference_separator, reference = source.rpartition("@")
         if not reference_separator or reference != migration.source_ref:
             return r[str].ok(requirement)
-        declared = cls.declared_git_source(requirement)
+        declared = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
+            requirement
+        )
         if declared.failure:
             return r[str].from_failure(declared)
         if not declared.value[0].startswith(migration.url_prefix):
@@ -280,7 +282,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         if len(references) != 1:
             return r[Sequence[str]].fail(f"ambiguous explicit Git reference for {name}")
         reference_key = references[0]
-        declared = cls.declared_git_source(
+        declared = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
             f"{name} @ {c.Infra.GIT_URL_SCHEME_PREFIX}{remote}@{migration.source_ref}",
         )
         if declared.failure:
@@ -379,7 +381,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
                 return r[p.Infra.WorkspaceIntegrationSpec].fail(
                     "bootstrap provenance cannot replace existing project sources",
                 )
-            canonical = cls._canonical_https_url(bootstrap_source.url)
+            canonical = FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+                bootstrap_source.url
+            )
             if canonical.failure:
                 return r[p.Infra.WorkspaceIntegrationSpec].from_failure(canonical)
             detected = r[tuple[str, str]].ok((canonical.value, bootstrap_source.ref))
@@ -559,7 +563,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
         )
         if branch.failure:
             return r[tuple[str, str]].from_failure(branch)
-        return cls._canonical_https_url(origin.value.text.strip()).map(
+        return FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+            origin.value.text.strip()
+        ).map(
             lambda url: (url, branch.value),
         )
 
@@ -597,11 +603,14 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             )
             if not candidates:
                 return r[tuple[str, str]].ok(("", ""))
-            return cls._canonical_https_url(candidates[0].url).map(
+            return FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+                candidates[0].url
+            ).map(
                 lambda url: (url, policy_branch),
             )
-        parsed = cls.declared_git_source(project.flext_source)
-        if parsed.failure or not cls.ref_is_commit(parsed.value[1]):
+        sources = FlextInfraUtilitiesGitRequirementSource
+        parsed = sources.declared_git_source(project.flext_source)
+        if parsed.failure or not sources.ref_is_commit(parsed.value[1]):
             return parsed
         return r[tuple[str, str]].fail(
             "project.flext_source declares an integration line, never a commit "
@@ -621,7 +630,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             The canonical HTTPS form of one declared Git remote URL.
 
         """
-        return cls._canonical_https_url(url.strip())
+        return FlextInfraUtilitiesGitRequirementSource.canonical_https_url(url.strip())
 
     @classmethod
     def _declared_dependency_lines(
@@ -749,7 +758,7 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             source
             for (name, _), source in lines.value.items()
             if name == canonicalize_name(distribution)
-            and not cls.ref_is_commit(source[1])
+            and not FlextInfraUtilitiesGitRequirementSource.ref_is_commit(source[1])
         }
         if len(sources) > 1:
             return r[tuple[str, str]].fail(
@@ -806,7 +815,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             name = canonicalize_name(name)
         if name is None or not name.startswith(prefix):
             return r[tuple[str, str]].ok(("", ""))
-        parsed = cls.declared_git_source(requirement)
+        parsed = FlextInfraUtilitiesGitRequirementSource.declared_git_source(
+            requirement
+        )
         if parsed.failure:
             return parsed
         url = parsed.value[0]
@@ -866,7 +877,9 @@ class FlextInfraUtilitiesRepository(FlextInfraUtilitiesGitRequirementSource):
             if metadata.failure:
                 return result_type.from_failure(metadata)
             if metadata.value.project.name == distribution:
-                return cls._canonical_https_url(declaration.url)
+                return FlextInfraUtilitiesGitRequirementSource.canonical_https_url(
+                    declaration.url
+                )
         return result_type.ok("")
 
     @staticmethod

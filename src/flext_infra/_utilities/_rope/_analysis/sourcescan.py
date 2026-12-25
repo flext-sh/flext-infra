@@ -11,11 +11,12 @@ SPDX-License-Identifier: MIT.
 
 from __future__ import annotations
 
+import ast
 from collections.abc import MutableMapping, Sequence
 from functools import cache
 from typing import ClassVar
 
-from rope.base import ast
+from rope.base.ast import parse
 
 from flext_infra import c, p, t
 from flext_infra._utilities import FlextInfraUtilitiesPythonModel
@@ -103,7 +104,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 TypeError: If rope's untyped parser returns no expression tree.
 
             """
-            tree = ast.parse(source, mode="eval")
+            tree = parse(source, mode="eval")
             if not isinstance(tree, ast.Expression):  # untyped rope boundary
                 msg = "rope parser returned no expression tree"
                 raise TypeError(msg)
@@ -196,7 +197,7 @@ class FlextInfraUtilitiesRopeAnalysisSourceScan:
                 The parsed module.
 
             """
-            return ast.parse(source, filename=filename)
+            return parse(source, filename=filename)
 
     @staticmethod
     def module_class_base_names(

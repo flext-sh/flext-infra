@@ -195,6 +195,7 @@ class TestsFlextInfraWorkspaceChecker:
             with_src=True,
         )
         (project_dir / "src" / "test.py").write_text("value = 1\n", encoding="utf-8")
+        u.Tests.initialize_git_repo(tmp_path)
         reports_dir = tmp_path / "reports"
         result = checker.run_projects(
             ["p1"], ["lint"], u.Tests.gate_context(tmp_path, reports_dir)

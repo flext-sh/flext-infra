@@ -20,11 +20,9 @@ from flext_infra._utilities._git import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Sequence
 
-    from flext_infra import p
-
-    type _Replay = Mapping[str, Callable[[bytes], p.Result[bytes]]]
+    from flext_infra import p, t
 
 
 class FlextInfraUtilitiesGitSemanticLane:
@@ -67,7 +65,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         request: p.Infra.GitLaneRequest,
         produce: Callable[[], p.Result[bool]],
         *,
-        replay: _Replay | None = None,
+        replay: t.Infra.GitLaneReplay | None = None,
     ) -> p.Result[bool]:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 
@@ -127,7 +125,7 @@ class FlextInfraUtilitiesGitSemanticLane:
 
     @classmethod
     def _git_enter_lane(
-        cls, request: p.Infra.GitLaneRequest, replay: _Replay | None
+        cls, request: p.Infra.GitLaneRequest, replay: t.Infra.GitLaneReplay | None
     ) -> p.Result[bool]:
         """Continue the lane where it exists (local then remote), else start at HEAD.
 
@@ -227,7 +225,7 @@ class FlextInfraUtilitiesGitSemanticLane:
         cls,
         request: p.Infra.GitLaneRequest,
         merge_error: str,
-        replay: _Replay | None,
+        replay: t.Infra.GitLaneReplay | None,
     ) -> p.Result[bool]:
         """Conclude a merge only after every conflicted path is reproducible.
 

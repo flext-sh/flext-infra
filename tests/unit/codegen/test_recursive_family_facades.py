@@ -470,6 +470,34 @@ class TestsFlextInfraRecursiveFamilyFacades:
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=mutated)
         tm.fail(sentinel.exists())
 
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_renamed_component_import_still_reaches_its_facade(
+        cls, tmp_path: Path
+    ) -> None:
+        """Rewrite the call of a component imported under another name."""
+        root, package, sentinel = cls._workspace(tmp_path)
+        _name, supplier = cls._write_selected_composition(root, package)
+        consumer = package / "dispatch_consumer.py"
+        cls._write(
+            consumer,
+            f"from {package.name} import u\n"
+            f"from {package.name}._utilities._dispatch.runner import (\n"
+            f"    {supplier} as Runner,\n"
+            ")\n"
+            "def dispatch() -> str:\n"
+            "    return u.Domain.existing() + Runner.execute()\n",
+        )
+        planned = {
+            plan.path: tm.not_none(plan.desired_content).decode(c.DEFAULT_ENCODING)
+            for plan in tm.ok(
+                cls._plans(root, (package / "utilities.py", c.Infra.FacadeFamily.U))
+            )
+            if plan.path == consumer
+        }
+        tm.that("return u.Domain.existing() + u.Domain.execute()" in planned[consumer])
+        tm.fail(sentinel.exists())
+
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
     def test_planned_source_views_observe_changes_and_retirement(
