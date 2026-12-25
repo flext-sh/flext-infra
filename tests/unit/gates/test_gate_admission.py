@@ -173,7 +173,7 @@ class TestsFlextInfraGateAdmission:
             if process is not None and process.poll() is not None:
                 status = tm.ok(process.wait(timeout=_WAIT_SECONDS))
                 if not path.exists():
-                    pytest.fail(
+                    FlextInfraTestRunner.nodes.fail(
                         f"{path} never appeared (exit {status}): {process.stderr}"
                     )
             tm.that(time.monotonic() < deadline, eq=True, msg=f"never appeared: {path}")
@@ -194,7 +194,7 @@ class TestsFlextInfraGateAdmission:
                     tm.that(ticket.admitted_at is None, eq=True)
                     return
             time.sleep(0.05)
-        pytest.fail(f"Gate process {process.pid} did not queue")
+        FlextInfraTestRunner.nodes.fail(f"Gate process {process.pid} did not queue")
 
     @staticmethod
     def _tickets(tmp_path: Path) -> list[Path]:
@@ -215,11 +215,15 @@ class TestsFlextInfraGateAdmission:
             The ticket path written by ``process``.
 
         """
-        for path in cls._tickets(tmp_path):
-            record = m.Infra.GateTicket.model_validate_json(path.read_bytes())
-            if record.pid == process.pid:
-                return path
-        pytest.fail(f"process {process.pid} wrote no ticket")
+        owned = (
+            path
+            for path in cls._tickets(tmp_path)
+            if m.Infra.GateTicket.model_validate_json(path.read_bytes()).pid
+            == process.pid
+        )
+        return tm.not_none(
+            next(owned, None), msg=f"process {process.pid} wrote no ticket"
+        )
 
     @classmethod
     def _release(cls, tmp_path: Path, name: str, process: p.Cli.ManagedProcess) -> int:
@@ -229,7 +233,7 @@ class TestsFlextInfraGateAdmission:
     @staticmethod
     def test_a_lane_holds_one_queued_process_of_any_gate(
         tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
+        monkeypatch: FlextInfraTestRunner.nodes.MonkeyPatch,
     ) -> None:
         """Um ticket vivo do repositório recusa o segundo, de qualquer gate."""
         for key, value in TestsFlextInfraGateAdmission._environment(
@@ -666,7 +670,7 @@ class TestsFlextInfraGateAdmission:
         tmp_path: Path,
         environment: dict[str, str],
         snapshot: Path,
-        capfd: pytest.CaptureFixture[str],
+        capfd: FlextInfraTestRunner.nodes.CaptureFixture[str],
     ) -> None:
         """One holder samples the snapshot; a second process stays silent."""
         first = cls._gate(environment, "first")
@@ -913,7 +917,7 @@ class TestsFlextInfraGateAdmission:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         def test_expired_pressure_snapshot_admits_with_one_warning(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """An expired snapshot never blocks: it admits at the declared capacity."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "high")
@@ -933,7 +937,7 @@ class TestsFlextInfraGateAdmission:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         def test_missing_pressure_snapshot_admits_with_one_warning(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """A declared snapshot that does not exist never blocks either."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, "high")
@@ -946,7 +950,7 @@ class TestsFlextInfraGateAdmission:
         @staticmethod
         @FlextInfraTestRunner.nodes.mark.slow
         def test_undeclared_snapshot_resolves_from_the_typed_config(
-            tmp_path: Path, capfd: pytest.CaptureFixture[str]
+            tmp_path: Path, capfd: FlextInfraTestRunner.nodes.CaptureFixture[str]
         ) -> None:
             """Without the override variable the declared path is read, warned once."""
             environment = TestsFlextInfraGateAdmission._environment(tmp_path, None)

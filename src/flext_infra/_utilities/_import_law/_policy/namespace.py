@@ -73,7 +73,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
 
     @classmethod
     def _declared_binding(
-        cls, tree: ast.Module, name: str
+        cls, bindings: Mapping[str, ast.stmt], name: str
     ) -> tuple[str, ast.stmt | None]:
         """Follow module-level name aliases without executing the provider.
 
@@ -84,7 +84,6 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ValueError: When aliases form a cycle.
 
         """
-        bindings = cls._module_bindings(tree)
         seen: set[str] = set()
         while name not in seen:
             seen.add(name)
@@ -206,13 +205,16 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         ``u``); a module naming no layer sits in the ``other`` slot. Only
         private segments continue the search: the first public segment that
         names no layer ends it, so ``tests.unit._utilities`` is a test module,
-        not the ``u`` layer.
+        not the ``u`` layer. A process entry module runs last, so it ranks
+        with the last layer.
 
         Returns:
             The index of the module's layer in the declared order.
 
         """
         order = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        if module.endswith(".__main__"):
+            return len(order) - 1
         families = {
             **cls._layer_alias_modules(),
             **{
@@ -246,6 +248,36 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             if not part.startswith("_"):
                 break
         return order.index(c.Infra.IMPORT_LAW_OTHER_LAYER)
+
+    @classmethod
+    def import_package_open(cls, module: str, package: str) -> bool:
+        """Judge whether a module may import from one package of its project.
+
+        A public package is open to its whole project. A facade family is read
+        by its own modules, by its facade and by layer zero, which loads before
+        the facades exist (ADR-005). Any other private package is read by the
+        package that contains it.
+
+        Returns:
+            Whether the package is open to the module.
+
+        """
+        private = tuple(part.startswith("_") for part in package.split("."))
+        if not any(private):
+            return True
+        reader = module.replace("._", ".").split(".")
+        owner = package.replace("._", ".").split(".")
+        if private[0] or owner[1] not in {
+            family.module
+            for family in FlextInfraUtilitiesCodegenNamespace.facade_families().values()
+        }:
+            return reader[: private.index(True)] == owner[: private.index(True)]
+        layers = tuple(config.Infra.tooling.lazy_init.import_layer_order)
+        return (
+            reader[:2] == owner[:2]
+            or layers[cls.module_import_layer(module)]
+            in c.Infra.IMPORT_LAW_ROOT_SINGLETONS
+        )
 
     @staticmethod
     @cache
@@ -318,9 +350,6 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             ``None`` when the dotted name is a module, a missing path or,
             without ``source_project``, a package of another project.
 
-        Raises:
-            ValueError: If the package init declares its lazy map indirectly.
-
         """
         directory = cls.import_package_dir(
             project_root, package, sources=sources, source_project=source_project
@@ -335,14 +364,29 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
         if directory is None:
             return None
         init = directory / c.Infra.INIT_PY
+        return cls._lazy_export_routes(
+            package,
+            init,
+            source_project.source_text(init)
+            if source_project is not None
+            else sources[init]
+            if sources is not None
+            else init.read_text(encoding=c.DEFAULT_ENCODING),
+        )
+
+    @staticmethod
+    def _lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
+        """Map each name one package initializer publishes to its module.
+
+        Returns:
+            The published name to absolute defining module mapping.
+
+        Raises:
+            ValueError: If the initializer declares its lazy map indirectly.
+
+        """
         targets, references = (
-            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(
-                source_project.source_text(init)
-                if source_project is not None
-                else sources[init]
-                if sources is not None
-                else init.read_text(encoding=c.DEFAULT_ENCODING),
-            )
+            FlextInfraUtilitiesRopeAnalysis.lazy_import_mapping_source(source)
         )
         if references:
             msg = f"{init}: lazy map is declared through {', '.join(references)}"
@@ -536,7 +580,7 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
                 # identity tracking is impossible, so resolve the alias
                 # natively at this boundary instead of following further.
                 alias_name, _boundary_declaration = cls._declared_binding(
-                    ast.parse(source), alias_name
+                    cls._module_bindings(ast.parse(source)), alias_name
                 )
                 return provider.get_attributes().get(alias_name)
             routes = FlextInfraUtilitiesRopeSourceBasesAliases.lazy_export_bindings(
@@ -555,9 +599,11 @@ class FlextInfraUtilitiesImportLawPolicyNamespace:
             route = routes.get(alias_name)
             if route is None:
                 alias_name, _declaration = cls._declared_binding(
-                    FlextInfraUtilitiesRopeRuntime.require_parsed_module(
-                        project.get_module(module_name)
-                    ).get_ast(),
+                    cls._module_bindings(
+                        FlextInfraUtilitiesRopeRuntime.require_parsed_module(
+                            project.get_module(module_name)
+                        ).get_ast()
+                    ),
                     alias_name,
                 )
                 binding = provider.get_attributes().get(alias_name)
