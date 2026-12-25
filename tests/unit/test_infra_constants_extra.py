@@ -7,10 +7,10 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import hashlib
-import inspect
 import sys
 from pathlib import Path
 
+import flext_infra
 from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
@@ -22,7 +22,7 @@ class TestsFlextInfraConstantsInfraExtra:
     @staticmethod
     def test_projection_executes_actual_source_artifact(tmp_path: Path) -> None:
         """The real source artifact executes with its public contracts intact."""
-        package = Path(inspect.getfile(c)).parent
+        package = Path(flext_infra.__file__).parent
         staged = tmp_path / package.name
         projected = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="c"))
@@ -49,7 +49,8 @@ class TestsFlextInfraConstantsInfraExtra:
                         "assert {'c', 't', 'm', 'p', 'u'} <= "
                         "set(c.Infra.ALIAS_NAMES), sorted(c.Infra.ALIAS_NAMES)\n"
                         "assert c.Infra.PytestExecutionMode.FULL == 'full'\n"
-                        "assert c.Infra.MergeConflictControl.SEPARATOR == '======='\n"
+                        "assert dict(c.Infra.MERGE_CONFLICT_CONTROLS)"
+                        "[c.Infra.MergeConflictControl.SEPARATOR] == '======='\n"
                         "assert c.Infra.compile('contract').fullmatch('contract')\n"
                         "print(hashlib.sha256(artifact.read_bytes()).hexdigest())\n"
                     ),
@@ -78,7 +79,8 @@ class TestsFlextInfraConstantsInfraExtra:
                 "__all__ = ['Base', 'Shared', 'Make', 'Source']\n"
             ),
             package / directory / "shared.py": (
-                "class Shared:\n    marker = 'shared'\n"
+                f"from {package.name}.{directory}.source import Source\n"
+                "class Shared(Source):\n    marker = 'shared'\n"
                 "    @classmethod\n    def dispatch(cls):\n        return cls.marker\n"
                 "__all__ = ['Shared']\n"
             ),
@@ -105,44 +107,46 @@ class TestsFlextInfraConstantsInfraExtra:
         }
         for path, source in sources.items():
             tm.ok(u.Cli.atomic_write_text_file(path, source))
-        projected = tm.ok(
-            tm.not_none(u.Infra.render_utility_facade(package, family="c"))
-        )
-        tm.ok(u.Cli.atomic_write_text_file(package / "constants.py", projected))
-        tm.ok(
-            u.Cli.atomic_write_text_file(
-                package / directory / "base.py",
-                "class Base:\n    local = 'base'\n__all__ = ['Base']\n",
+        base_path = package / directory / "base.py"
+        # An outer composition omits the owners its base already provides, so a
+        # detached base makes the next projection compose them directly.
+        for base_source in (
+            sources[base_path],
+            "class Base:\n    local = 'base'\n__all__ = ['Base']\n",
+        ):
+            tm.ok(u.Cli.atomic_write_text_file(base_path, base_source))
+            projected = tm.ok(
+                tm.not_none(u.Infra.render_utility_facade(package, family="c"))
             )
-        )
-        output = tm.ok(
-            u.Cli.run(
-                (
-                    sys.executable,
-                    "-c",
+            tm.ok(u.Cli.atomic_write_text_file(package / "constants.py", projected))
+            output = tm.ok(
+                u.Cli.run(
                     (
-                        f"from {package.name} import c\n"
-                        f"from {package.name}.{directory}.source import Source\n"
-                        "assert c.Domain.dispatch() == 'shared'\n"
-                        "assert c.Domain.command == 'declared'\n"
-                        "assert c.Domain.local == 'base'\n"
-                        "assert c.Domain.Token is Source.Token\n"
-                        "assert [base.__name__ for base in c.Domain.__mro__]"
-                        ".count('Domain') == 1\n"
-                        "print(c.__module__)\n"
+                        sys.executable,
+                        "-c",
+                        (
+                            f"from {package.name} import c\n"
+                            f"from {package.name}.{directory}.source import Source\n"
+                            "assert c.Domain.dispatch() == 'shared'\n"
+                            "assert c.Domain.command == 'declared'\n"
+                            "assert c.Domain.local == 'base'\n"
+                            "assert c.Domain.Token is Source.Token\n"
+                            "assert [base.__name__ for base in c.Domain.__mro__]"
+                            ".count('Domain') == 1\n"
+                            "print(c.__module__)\n"
+                        ),
                     ),
-                ),
-                m.Cli.RunRequest(
-                    check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
-                ),
+                    m.Cli.RunRequest(
+                        check=False, cwd=root, env={"PYTHONPATH": str(package.parent)}
+                    ),
+                )
             )
-        )
-        tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
-        tm.that(output.stdout.strip(), eq=f"{package.name}.constants")
-        tm.that(
-            tm.ok(tm.not_none(u.Infra.render_utility_facade(package, family="c"))),
-            eq=projected,
-        )
+            tm.that(u.Cli.process_succeeded(output.outcome), eq=True, msg=output.stderr)
+            tm.that(output.stdout.strip(), eq=f"{package.name}.constants")
+            tm.that(
+                tm.ok(tm.not_none(u.Infra.render_utility_facade(package, family="c"))),
+                eq=projected,
+            )
 
     @staticmethod
     def test_github_constants_are_strings() -> None:

@@ -435,9 +435,11 @@ class TestsFlextInfraProjectGitignorePatterns:
         )
 
         tm.that("# This comment quotes" not in rendered, truth=True)
+        # The declared runtime policy stays last, after every external block.
         tm.that(
             rendered.endswith(
-                "# BEGIN external projection\n/owned\n# END external projection\n"
+                "# BEGIN external projection\n/owned\n# END external projection\n\n"
+                + tm.ok(u.Infra.gitignore_runtime_suffix(config.Infra.codegen))
             ),
             truth=True,
         )

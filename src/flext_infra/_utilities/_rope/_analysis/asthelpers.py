@@ -7,11 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
+from codecs import BOM_UTF8
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar
 
 from flext_cli import u
+from rope.base.codeanalyze import ASTLinesAdapter
 
 from flext_infra import c, p, settings
 from flext_infra._utilities._rope import (
@@ -215,30 +217,60 @@ class FlextInfraUtilitiesRopeAnalysisAstHelpers(FlextInfraUtilitiesRopeAst):
         return (lineno, col_offset, end_lineno, end_col_offset)
 
     @staticmethod
+    def source_spans(
+        source: str,
+    ) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+        """Read the lines of one source once and locate any of its nodes.
+
+        Rope's adapter splits the lines as the parser does and converts the UTF-8
+        columns. The parser drops a leading byte order mark, so the adapter reads
+        the text after it.
+
+        Returns:
+            A reader of the character offsets of a node; ``None`` without a span.
+
+        """
+        header = FlextInfraUtilitiesRopeAnalysisAstHelpers.text_start(source)
+        lines = ASTLinesAdapter(source[header:])
+
+        def span(node: p.AttributeProbe) -> tuple[int, int] | None:
+            """Locate one node.
+
+            Returns:
+                The start and end character offsets, or ``None`` without a span.
+
+            """
+            start, end = lines[node]
+            return (
+                None if start is None or end is None else (header + start, header + end)
+            )
+
+        return span
+
+    @staticmethod
     def node_span_offsets(
         source: str,
         node: p.AttributeProbe,
     ) -> tuple[int, int] | None:
         """Resolve one AST node's start and end character offsets in source.
 
+        A caller that locates several nodes of one source keeps ``source_spans``.
+
         Returns:
             The start and end character offsets, or ``None`` without a span.
 
         """
-        span = FlextInfraUtilitiesRopeAnalysisAstHelpers.line_col_range(node)
-        if span is None:
-            return None
-        start_line, start_column, end_line, end_column = span
-        lines = source.splitlines(keepends=True)
-        prefix = lines[start_line - 1].encode(c.DEFAULT_ENCODING)[:start_column]
-        suffix = lines[end_line - 1].encode(c.DEFAULT_ENCODING)[:end_column]
-        start = sum(len(line) for line in lines[: start_line - 1]) + len(
-            prefix.decode(c.DEFAULT_ENCODING)
-        )
-        end = sum(len(line) for line in lines[: end_line - 1]) + len(
-            suffix.decode(c.DEFAULT_ENCODING)
-        )
-        return start, end
+        return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(source)(node)
+
+    @staticmethod
+    def text_start(source: str) -> int:
+        """Locate the first character the parser reads.
+
+        Returns:
+            One after a leading byte order mark, otherwise zero.
+
+        """
+        return int(source.startswith(BOM_UTF8.decode(c.DEFAULT_ENCODING)))
 
     @staticmethod
     def assignment_target_names(node: p.AttributeProbe) -> Sequence[str]:

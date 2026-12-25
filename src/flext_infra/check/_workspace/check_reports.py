@@ -75,7 +75,7 @@ class FlextInfraCheckWorkspaceCheckReports:
                 "INCOMPLETE"
                 if not project_summary.complete
                 else "PASS"
-                if project is not None and project.passed
+                if project is not None and (project.passed or not project.gates)
                 else "FAIL"
             )
             findings = (
@@ -92,7 +92,11 @@ class FlextInfraCheckWorkspaceCheckReports:
             )
             lines.extend([f"### {target.name}", f"Root: `{target.path}`"])
             if not target.applicable_gates:
-                lines.append("- INCOMPLETE: no applicable gate inventory was recorded")
+                lines.append(
+                    "- PASS: no repair applies to this project"
+                    if summary.repair
+                    else "- INCOMPLETE: no applicable gate inventory was recorded"
+                )
             for gate in target.applicable_gates:
                 execution = project.gates.get(gate) if project is not None else None
                 if execution is None:
