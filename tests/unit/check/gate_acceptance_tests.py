@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
-
 from tests import (
     FlextInfraGateRegistry,
     FlextInfraGatesMarkdown,
@@ -348,7 +346,9 @@ class TestsFlextInfraGateAcceptance:
             receipt = execution.raw_receipt
             tm.ok(receipt is not None)
             if receipt is None:
-                pytest.fail("Every executed gate must retain its native receipt")
+                FlextInfraTestRunner.nodes.fail(
+                    "Every executed gate must retain its native receipt"
+                )
             tm.that(receipt.read_text(encoding="utf-8").strip(), empty=False)
 
     @staticmethod

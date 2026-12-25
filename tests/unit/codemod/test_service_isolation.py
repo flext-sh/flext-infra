@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, tm, u
+from flext_infra import FlextInfraTestRunner
+from tests import c, tm, u
 
 _MARK = FlextInfraTestRunner.nodes.mark
 
