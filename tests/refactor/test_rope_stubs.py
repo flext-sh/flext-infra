@@ -8,13 +8,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraRefactorRopeStubs:

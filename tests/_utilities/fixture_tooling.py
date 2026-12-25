@@ -18,9 +18,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
 from flext_infra import r, u
-from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, config, m, p, t, tm
+from tests import (
+    FlextInfraPytestRunner,
+    FlextInfraWorkspaceDetector,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+)
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,

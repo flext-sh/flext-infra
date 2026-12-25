@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, config, m, tm, u
+from tests import FlextInfraTestRunner, c, config, m, tm, u
 
 
 class TestsFlextInfraPytestRunnerCoverage:
@@ -28,7 +27,7 @@ class TestsFlextInfraPytestRunnerCoverage:
         (package / "__init__.py").write_bytes(source.read_bytes())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_coverage_verb_publishes_artifact_without_testmon(
         cached_runner_project: Path,
     ) -> None:
@@ -75,7 +74,7 @@ class TestsFlextInfraPytestRunnerCoverage:
         tm.fail(tm.not_none(runner.testmon_db).exists())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_branch_policy_stays_compatible_with_incremental_testmon(
         cached_runner_project: Path,
     ) -> None:
@@ -90,12 +89,12 @@ class TestsFlextInfraPytestRunnerCoverage:
         incremental = u.Tests.PytestRunner.runner_for(cached_runner_project)
         tm.that(
             tm.ok(incremental.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
         tm.ok(tm.not_none(incremental.testmon_db).is_file())
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_coverage_suite_preserves_original_failure_and_accounting(
         cached_runner_project: Path,
     ) -> None:

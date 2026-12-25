@@ -16,10 +16,9 @@ from pathlib import Path
 
 import pytest
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 _HIT = "protocol-projection: cache hit=1 miss=0\n"
 _MISS = "protocol-projection: cache hit=0 miss=1\n"
@@ -80,7 +79,7 @@ class TestsProtocolProjectionCache:
         captured = capfd.readouterr()
         return dict(sources), retired, captured.out + captured.err
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unchanged_inputs_are_served_identically(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
@@ -93,7 +92,7 @@ class TestsProtocolProjectionCache:
         tm.that(second[:2], eq=first[:2])
         tm.that("".join(first[0].values()), has="class Packet(")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_source_recomputes(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
@@ -115,7 +114,7 @@ class TestsProtocolProjectionCache:
         tm.that(changed[2], has=_MISS)
         tm.that("".join(changed[0].values()), has="hidden_total")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_changed_tool_configuration_recomputes(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
@@ -130,7 +129,7 @@ class TestsProtocolProjectionCache:
         )
         tm.that(self._project(root, capfd)[2], has=_MISS)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_corrupt_entry_recomputes_and_is_replaced(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:
@@ -151,7 +150,7 @@ class TestsProtocolProjectionCache:
         tm.that(recomputed[:2], eq=first[:2])
         tm.that(self._project(root, capfd)[2], has=_HIT)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hit_replays_recorded_warnings(
         self, tmp_path: Path, capfd: pytest.CaptureFixture[str]
     ) -> None:

@@ -11,15 +11,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from flext_infra import u
-from flext_infra.deps import FlextInfraConfigFixer
-from tests import c, infra, m, p, tm
+from tests import FlextInfraConfigFixer, c, infra, m, p, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesToolingFixture,
 )
 
 if TYPE_CHECKING:
-    from flext_infra.gates import FlextInfraGates
+    from tests import FlextInfraGates
 
 
 class TestsFlextInfraUtilitiesGates:

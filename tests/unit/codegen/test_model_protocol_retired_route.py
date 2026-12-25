@@ -8,17 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, tm, u
+from tests import FlextInfraTestRunner, c, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsModelProtocolRetiredRoute:
     """Route election when the projection retires a same-named authored port."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_retired_authored_protocol_never_owns_a_projected_annotation(
         tmp_path: Path,
     ) -> None:

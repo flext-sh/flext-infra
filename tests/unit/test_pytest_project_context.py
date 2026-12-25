@@ -10,11 +10,10 @@ from pathlib import Path
 
 from flext_tests import tm
 
-import flext_infra
 import tests
-from tests import c, conftest, t
+from tests import FlextInfraTestRunner, c, conftest, t
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsPytestProjectContext:

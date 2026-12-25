@@ -10,15 +10,20 @@ from pathlib import Path
 
 import pytest
 
-import flext_infra
-from flext_infra import config
-from flext_infra.workspace import (
+from tests import (
+    FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
     FlextInfraWorkspaceEnvironmentProvenance,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
 )
-from tests import c, m, p, t, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
@@ -47,8 +52,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["none", "filename", "annotation", "parameters"],
     )
@@ -100,8 +105,8 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path), defect)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "defect",
         ["none", "wrapped", "cached_wrapped", "partial_arguments"],
     )
@@ -152,7 +157,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path), defect)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_election_does_not_reuse_a_retired_loaded_origin(
         native_consumer: p.Tests.NativeConsumer,
         tmp_path: Path,
@@ -187,7 +192,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         native_consumer(consumer, str(tmp_path))
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_actual_cli_preserves_toml_occurrence_comments() -> None:
         """Exercise the real TOML supplier used by dependency overlay generation."""
         document = u.Cli.toml_parse_text(
@@ -204,7 +209,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_checkout_runtime_has_declared_provenance() -> None:
         """Authenticate actual PEP 610 and RECORD metadata for the full workspace."""
         tm.ok(
@@ -212,7 +217,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_real_checkout_runtime_uses_declared_source(
         live_repository: p.Infra.RepositoryRef,
     ) -> None:
@@ -243,7 +248,7 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
             )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_installed_bindings_do_not_admit_executable_declarations(
         installed_artifact_consumer: Path,
     ) -> None:

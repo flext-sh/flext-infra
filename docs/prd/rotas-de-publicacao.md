@@ -25,6 +25,8 @@
 - [Não objetivos](#nao-objetivos)
 - [Usuários](#usuarios)
 - [Requisitos](#requisitos)
+  - [Funcionais](#funcionais)
+  - [Não funcionais](#nao-funcionais)
 - [Arquitetura](#arquitetura)
 - [Migração e rollout](#migracao-e-rollout)
 - [Critérios de aceite](#criterios-de-aceite)
@@ -143,27 +145,27 @@ flowchart LR
 
 ## Critérios de aceite
 
-| ID    | Requisito  | Condição observável                                                                                                                                                       |
-| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AC-01 | I-01       | Numa fixture, `from pkg.sub import X` vira `from pkg import X` no `make mod` quando a raiz publica `X`                                                                    |
-| AC-02 | I-02       | Numa fixture sem rota, a falha do `make gen` cita o pacote dono, o nome e as três formas                                                                                  |
-| AC-03 | I-04, I-05 | `make check` do `flext-infra` passa, e `api.py` não contém `workspace.` nem `check.` como acesso a classe                                                                |
-| AC-04 | IN-01      | Uma execução de `make gen` elege cada rota uma vez (contagem no relatório de fase)                                                                                        |
+| ID    | Requisito  | Condição observável                                                                                                                                                                  |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC-01 | I-01       | Numa fixture, `from pkg.sub import X` vira `from pkg import X` no `make mod` quando a raiz publica `X`                                                                               |
+| AC-02 | I-02       | Numa fixture sem rota, a falha do `make gen` cita o pacote dono, o nome e as três formas                                                                                             |
+| AC-03 | I-04, I-05 | `make check` do `flext-infra` passa, e `api.py` não contém `workspace.` nem `check.` como acesso a classe                                                                            |
+| AC-04 | IN-01      | Uma execução de `make gen` elege cada rota uma vez (contagem no relatório de fase)                                                                                                   |
 | AC-05 | IN-02      | A busca por nomes de consumidores em `src`, `config` e `docs/guides` não encontra nada; `config/tooling.yaml` só muda com autorização do operador e as notas de versão são histórico |
 
 ## Riscos
 
-| Risco                                                                    | Resposta                                                          |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Mudar a mensagem de falha quebra testes que leem o texto inteiro         | Os testes passam a afirmar dono, nome e forma, não o texto        |
-| Mover a leitura de workspace muda chamadas internas da fachada           | I-04 e I-05 entram juntos, com os testes de comportamento atuais |
-| Consumidores fixam revisões diferentes do `flext-infra`                  | Correções chegam por `make upg`; o PRD pai ordena as fases        |
+| Risco                                                            | Resposta                                                         |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Mudar a mensagem de falha quebra testes que leem o texto inteiro | Os testes passam a afirmar dono, nome e forma, não o texto       |
+| Mover a leitura de workspace muda chamadas internas da fachada   | I-04 e I-05 entram juntos, com os testes de comportamento atuais |
+| Consumidores fixam revisões diferentes do `flext-infra`          | Correções chegam por `make upg`; o PRD pai ordena as fases       |
 
 ## Questões em aberto para o operador
 
 As questões 2 e 3 do PRD pai (ramo "pacote público mais próximo" e destino da leitura de
-workspace) decidem I-03 e I-04. Recomendação para a leitura de workspace: `u.Infra`, se a
-revisão do detector confirmar que os métodos não têm estado. Este PRD não tem questão
+workspace) decidem I-03 e I-04. Recomendação para a leitura de workspace: `u.Infra`, se
+a revisão do detector confirmar que os métodos não têm estado. Este PRD não tem questão
 própria.
 
 ## Referências

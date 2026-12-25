@@ -9,9 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from flext_infra import config
-from flext_infra.deps import FlextInfraExtraPathsManager
-from tests import c
+from tests import FlextInfraExtraPathsManager, c, config
 
 _TEST_REPOSITORY_ROOT = Path(__file__).resolve().parent
 

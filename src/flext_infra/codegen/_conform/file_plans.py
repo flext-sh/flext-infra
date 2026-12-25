@@ -12,7 +12,7 @@ from pathlib import Path
 
 from flext_infra import FlextInfraConfig, c, m, p, r, t, u
 from flext_infra.codegen._conform import FlextInfraCodegenConformBootstrap
-from flext_infra.deps import phases as dependency_phases
+from flext_infra.deps.phases import FlextInfraEnsurePackagingPhase
 
 
 class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
@@ -94,14 +94,12 @@ class FlextInfraCodegenConformFilePlans(FlextInfraCodegenConformBootstrap):
         state, delta, legacy = captured.value
         project = delta.project
         if project is not None and project.package_name is not None:
-            selected = (
-                dependency_phases.FlextInfraEnsurePackagingPhase.resolve_data_paths
-            )(
+            selected = (FlextInfraEnsurePackagingPhase.resolve_data_paths)(
                 root,
                 project.package_name,
                 project.packaged_data_paths,
             )
-            dependency_phases.FlextInfraEnsurePackagingPhase.resolve_data_excludes(
+            FlextInfraEnsurePackagingPhase.resolve_data_excludes(
                 root,
                 selected,
                 project.packaged_data_excludes,

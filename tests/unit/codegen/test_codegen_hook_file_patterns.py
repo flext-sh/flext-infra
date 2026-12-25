@@ -9,8 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import flext_infra
-from tests import config, m, tm, u
+from tests import FlextInfraTestRunner, config, m, tm, u
 
 
 class TestsFlextInfraCodegenHookFilePatterns:
@@ -21,7 +20,7 @@ class TestsFlextInfraCodegenHookFilePatterns:
         / "src/flext_infra/templates/project/base/.pre-commit-config.yaml.j2"
     )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("patterns", "matching_paths", "non_matching_paths"),
         [
             (

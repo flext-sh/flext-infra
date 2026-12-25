@@ -527,8 +527,9 @@ class FlextInfraModelsConfigArtifact(
             int,
             m.Field(
                 ge=1,
+                le=c.Infra.FRESH_IMPORT_CEILING_MODULES,
                 description=(
-                    "Module budget of one package import in the fresh-import probe"
+                    "Module budget of one package import, facade letter or entry point"
                 ),
             ),
         ]

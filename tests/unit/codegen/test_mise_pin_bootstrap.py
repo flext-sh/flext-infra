@@ -19,11 +19,17 @@ from urllib.parse import urlsplit
 
 from packaging.version import Version
 
-import flext_infra
-from flext_infra import config
-from tests import FlextInfraCodegenMiseToolchainProof, c, m, tm, u
+from tests import (
+    FlextInfraCodegenMiseToolchainProof,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraMisePinBootstrap:
@@ -172,7 +178,7 @@ class TestsFlextInfraMisePinBootstrap:
             ).map(lambda _: True),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def missing_mise_lock_project(self, tmp_path: Path, *, git_metadata: bool) -> Path:
         """Prepare the checkout and a warm acquisition binary without a lock.
 
@@ -186,10 +192,8 @@ class TestsFlextInfraMisePinBootstrap:
         shutil.copy2(tm.not_none(shutil.which("mise")), bootstrap / "mise")
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "git_metadata", [False, True]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("git_metadata", [False, True])
     def test_setup_preserves_a_missing_self_pin(
         self, missing_mise_lock_project: Path, *, git_metadata: bool
     ) -> None:
@@ -236,8 +240,8 @@ class TestsFlextInfraMisePinBootstrap:
             tm.ok(report.candidate_read_exit_code != 0)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("enabled", [False, True])
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("enabled", [False, True])
     def test_mise_settings_follow_typed_policy_without_global_locking(
         *, enabled: bool
     ) -> None:
@@ -277,7 +281,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.fail("tool_config" in document)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_http_source_options_survive_the_public_toml_consumer() -> None:
         """Typed backend inputs round-trip without table scope swallowing tools."""
         toolchain = config.Infra.codegen.toolchain
@@ -342,7 +346,7 @@ class TestsFlextInfraMisePinBootstrap:
             eq={"python", selected.mise_selector, *selected.tool_keys.values()},
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def installed_mise_with_excluded_tool(
         self,
         tmp_path: Path,
@@ -381,7 +385,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         return tmp_path
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_provisions_the_pinned_release_and_runs_it(
         self,
         installed_mise_with_excluded_tool: Path,
@@ -408,7 +412,7 @@ class TestsFlextInfraMisePinBootstrap:
             eq=pin,
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_setup_trusts_the_checkout_for_the_pinned_reader(
         self,
         installed_mise_with_excluded_tool: Path,
@@ -458,7 +462,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(shown.stdout, has=": trusted")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_fresh_setup_provisions_before_the_native_workspace_reader(
         self,
         tmp_path: Path,
@@ -495,8 +499,8 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(output, lacks="Cannot resolve the physical workspace")
         tm.that(output, has="failed: offline mode is enabled")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("pin", "acquires"),
         [("installed", False), ("2000.1.1", False), ("9999.1.1", True)],
     )
@@ -582,7 +586,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that("curl:" in output, eq=acquires, msg=output)
         tm.that((bin_dir / "mise").resolve(), eq=host_mise)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_rewrites_a_foreign_entry_to_the_declared_spec(
         self,
         tmp_path: Path,
@@ -637,7 +641,7 @@ class TestsFlextInfraMisePinBootstrap:
         for platform in checksummed:
             tm.that(u.Tests.toml_mapping(entry[platform]), has="checksum")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_fills_the_checksum_of_a_current_version(
         self,
         tmp_path: Path,
@@ -676,7 +680,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that(u.Tests.toml_mapping(entry[host_key]), has="checksum")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lock_stage_skips_tools_the_checkout_does_not_declare(
         self,
         tmp_path: Path,
@@ -835,7 +839,7 @@ class TestsFlextInfraMisePinBootstrap:
             ).map(lambda _: True),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_locked_setup_runs_without_host_mise_from_cold_and_warm_cache(
         self,
         tmp_path: Path,
@@ -884,7 +888,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(lock_path.read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
         tm.that((tmp_path / "recovered.txt").read_text(), eq="recovered")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_hosted_setup_publishes_the_installed_tool_directories(
         self,
         tmp_path: Path,
@@ -936,7 +940,7 @@ class TestsFlextInfraMisePinBootstrap:
             ),
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     def replaced_mise_release(
         self,
         tmp_path: Path,
@@ -1008,7 +1012,7 @@ class TestsFlextInfraMisePinBootstrap:
         tm.that(observed.split()[0], eq=older)
         return current, current_executable, current_bytes, pin
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_wrong_real_cached_release_is_replaced_before_lifecycle(
         self,
         replaced_mise_release: tuple[Path, Path, bytes, str],
@@ -1039,7 +1043,7 @@ class TestsFlextInfraMisePinBootstrap:
         )
         tm.that((current / "mise.lock").read_text(encoding=c.DEFAULT_ENCODING), eq=lock)
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture()
+    @FlextInfraTestRunner.nodes.fixture()
     @staticmethod
     def provisioned_git_mirrors(
         tmp_path: Path,
@@ -1057,7 +1061,7 @@ class TestsFlextInfraMisePinBootstrap:
         return sources
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_git_mirrors_use_native_uv_cache(
         tmp_path: Path,
         provisioned_git_mirrors: tuple[tuple[str, str, str], ...],
@@ -1090,8 +1094,8 @@ chmod +x "$MISE_INSTALL_PATH"
 INSTALLER
 """
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "home_name", ["home", "home with spaces"]
     )
     def test_acquisition_publishes_the_staged_binary(
@@ -1171,8 +1175,8 @@ INSTALLER
         tm.that(sorted(entry.name for entry in bin_dir.iterdir()), eq=["mise"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "data_name", ["data", "data with spaces"]
     )
     def test_install_tags_the_shims_parent_as_one_path(

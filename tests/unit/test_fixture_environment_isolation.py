@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, p, tm, u
+from tests import FlextInfraTestRunner, c, m, p, tm, u
 
 
 class TestsFlextInfraFixtureEnvironmentIsolation:
@@ -32,7 +31,7 @@ class TestsFlextInfraFixtureEnvironmentIsolation:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_case_changes_never_reach_another_fixture_environment(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -69,7 +68,7 @@ class TestsFlextInfraFixtureEnvironmentIsolation:
         tm.that(Path(owners[0]).is_file(), eq=True)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_only_the_bound_closure_provides_a_checkout_executable(
         tmp_path: Path,
         session_runtime: p.Tests.SessionRuntime,
@@ -87,7 +86,7 @@ class TestsFlextInfraFixtureEnvironmentIsolation:
         for target in (foreign / tool.parent.name / tool.name, Path("/bin/sh")):
             tool.unlink()
             tool.symlink_to(target)
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 FileExistsError, match="conflicts with provisioned executable"
             ):
                 u.Tests.provision_checkout(root)

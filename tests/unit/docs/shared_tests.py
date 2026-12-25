@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
 # Real docs-builder scope work dominates this module; measured 2.069 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +39,7 @@ class TestsFlextInfraDocsShared:
         report_dir = tmp_path / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(c.ValidationError):
+        with FlextInfraTestRunner.nodes.raises(c.ValidationError):
             m.Infra.DocScope(name="", path=tmp_path, report_dir=report_dir)
 
     @staticmethod
@@ -83,7 +82,7 @@ class TestsFlextInfraDocsShared:
         tm.that([scope.name for scope in result.value], eq=["workspace"])
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("policy", "scope_name"),
         [("", "acme-content"), ("\n[tool.flext.docs]\nenabled=false\n", "root")],
         ids=["own-root", "disabled-root-policy"],

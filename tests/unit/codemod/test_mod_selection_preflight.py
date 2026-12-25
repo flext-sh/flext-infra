@@ -8,11 +8,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraModTextGateEngine
-from flext_infra.services import FlextInfraCliModProgress
-from tests import c, m, p, r, t, tm, u
+from tests import (
+    FlextInfraCliModProgress,
+    FlextInfraModTextGateEngine,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    p,
+    r,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -31,7 +39,7 @@ class TestsFlextInfraModSelectionPreflight:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_unknown_rule_id_fails_before_any_run(
         authored_selection: tuple[Path, str],
     ) -> None:
@@ -44,7 +52,7 @@ class TestsFlextInfraModSelectionPreflight:
 
         tm.fail(result, has="unknown codemod rule IDs: no-such-rule-id")
 
-    @flext_infra.FlextInfraTestRunner.nodes.fixture
+    @FlextInfraTestRunner.nodes.fixture
     @staticmethod
     def authored_selection(tmp_path: Path) -> tuple[Path, str]:
         """Prepare a real repository and a declared text rule ID.
@@ -64,7 +72,7 @@ class TestsFlextInfraModSelectionPreflight:
         return root, "change-marker"
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_authored_rule_id_is_accepted(
         authored_selection: tuple[Path, str],
     ) -> None:
@@ -77,7 +85,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.ok(result)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_public_dry_run_executes_valid_prepared_projects_and_aggregates_failures(
         tmp_path: Path,
     ) -> None:
@@ -111,7 +119,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(inspected, eq=[valid])
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_prepared_text_write_requires_the_same_request(cls, tmp_path: Path) -> None:
         """A prepared write cannot run with another mode, root or project selection."""
         root = cls._project(tmp_path)
@@ -152,7 +160,7 @@ class TestsFlextInfraModSelectionPreflight:
         tm.that(guide.read_text(encoding=c.DEFAULT_ENCODING), eq="new-marker\n")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_bound_text_catalogue_never_plans_a_member(
         modernizer_workspace_with_projects: Path,
     ) -> None:
