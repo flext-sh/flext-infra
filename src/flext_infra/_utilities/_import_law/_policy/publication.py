@@ -77,6 +77,11 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             ],
         ]
     ] = {}
+    # One pass's module-level bindings per provider file. Many consumers follow
+    # the same provider; its text is retained so a changed file is a miss.
+    _scan_bindings: ClassVar[
+        MutableMapping[Path, tuple[str, Mapping[str, ast.stmt]]]
+    ] = {}
     # Binding kinds the publication lookup may elect as a provider.
     _PUBLISHED_DECLARATION_KINDS: ClassVar[frozenset[str]] = frozenset({
         "class",
@@ -117,6 +122,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         cls._scan_parsed.clear()
         cls._scan_listings.clear()
         cls._scan_index.clear()
+        cls._scan_bindings.clear()
 
     @classmethod
     def family_letter(cls, namespace_dir: Path, file_path: Path) -> str | None:
@@ -322,6 +328,27 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
         return frozen
 
     @classmethod
+    def _provider_bindings(
+        cls, path: Path, sources: Mapping[Path, str] | None
+    ) -> Mapping[str, ast.stmt]:
+        """Return the module-level bindings of one provider file.
+
+        Returns:
+            The last declaring statement for each module-level name.
+
+        """
+        source = (
+            path.read_text(encoding=c.DEFAULT_ENCODING)
+            if sources is None
+            else sources[path]
+        )
+        cached = cls._scan_bindings.get(path)
+        if cached is None or cached[0] != source:
+            cached = (source, cls._module_bindings(ast.parse(source)))
+            cls._scan_bindings[path] = cached
+        return cached[1]
+
+    @classmethod
     def _parsed_source(
         cls,
         source_project: p.Infra.RopeProject,
@@ -419,12 +446,8 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             )
             if path is None:
                 continue
-            tree = ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
-            )
-            declaration = cls._module_bindings(tree).get(symbol)
+            bindings = cls._provider_bindings(path, sources)
+            declaration = bindings.get(symbol)
             if not isinstance(declaration, ast.ClassDef):
                 continue
             for expression in declaration.bases:
@@ -438,7 +461,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
                 receiver = base.value if isinstance(base, ast.Attribute) else base
                 if not isinstance(receiver, ast.Name):
                     continue
-                bound, binding = cls._declared_binding(tree, receiver.id)
+                bound, binding = cls._declared_binding(bindings, receiver.id)
                 if isinstance(binding, ast.ImportFrom) and binding.module:
                     imported = next(
                         (
@@ -570,13 +593,7 @@ class FlextInfraUtilitiesImportLawPolicyPublication(
             msg = f"Missing declared public import: {identity}"
             raise ValueError(msg)
         in_package = path.name == c.Infra.INIT_PY
-        bindings = cls._module_bindings(
-            ast.parse(
-                path.read_text(encoding=c.DEFAULT_ENCODING)
-                if sources is None
-                else sources[path]
-            )
-        )
+        bindings = cls._provider_bindings(path, sources)
         binding = bindings.get(name)
         if isinstance(binding, ast.ImportFrom):
             target, imported = cls._imported_origin(
