@@ -181,7 +181,7 @@ class TestsFlextInfraRefactorImportNormalizationBindings(
             ),
             has=f"{generated}:1: generated source",
         )
-        tm.ok(u.Infra.import_violation_verdict())
+        tm.ok(u.Infra.import_violation_verdict(generated))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow

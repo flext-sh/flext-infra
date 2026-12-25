@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from tests import (
@@ -833,3 +833,65 @@ class TestsFlextInfraSemanticPublicationTransactions:
         )
         tm.ok(u.Cli.process_succeeded(consumer.outcome))
         tm.that(declaration.read_text(encoding="utf-8"), eq=source)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("folder", [".", "_protocols"])
+    def test_publication_refuses_a_new_import_cycle(
+        self, mod_workspace: Path, folder: str
+    ) -> None:
+        """A part that reads the facade composing it is refused before any write."""
+        u.Tests.run_native_callable(self._scenario_new_cycle, mod_workspace, folder)
+
+    @staticmethod
+    def _scenario_new_cycle(mod_workspace: Path, folder: str) -> None:
+        """The facade already inherits the part; the second round edits the part."""
+        source = mod_workspace / c.Infra.DEFAULT_SRC_DIR
+        layer = source / mod_workspace.name / folder
+        facade, part = layer / "plugin.py", layer / "_services" / "plugin.py"
+        package = ".".join(layer.relative_to(source).parts)
+
+        def publish(contents: Mapping[Path, str]) -> p.Result[tuple[Path, ...]]:
+            return FlextInfraTransformersSemantic.publish_semantic_artifact_plans(
+                tuple(
+                    m.Infra.CodegenFilePlan(
+                        project=mod_workspace,
+                        path=path,
+                        before=tm.ok(u.Cli.atomic_read_binary_file_state(path)),
+                        desired_content=text.encode(c.DEFAULT_ENCODING),
+                        desired_mode=0o644,
+                    )
+                    for path, text in contents.items()
+                ),
+                repository_root=mod_workspace,
+                options=m.Infra.SemanticPublicationOptions(
+                    projection_roots=(mod_workspace,)
+                ),
+            )
+
+        declared = (
+            'class PluginServices:\n    """Hold one part."""\n\n'
+            '    kind = "part"\n\n\n__all__ = ("PluginServices",)\n'
+        )
+        tm.ok(
+            publish({
+                facade: (
+                    f"from {package}._services import PluginServices\n\n\n"
+                    'class PluginFacade(PluginServices):\n    """Compose it."""\n\n\n'
+                    '__all__ = ("PluginFacade",)\n'
+                ),
+                part: declared,
+            })
+        )
+        written = part.read_bytes()
+
+        refusal = tm.fail(
+            publish({
+                part: f"from {package} import PluginFacade\n\n\n"
+                + declared.replace('"part"', "PluginFacade.__name__")
+            })
+        )
+
+        tm.that(refusal, has="new runtime import cycle")
+        tm.that(refusal, has=f"{package}.plugin")
+        tm.that(refusal, has=f"{package}._services.plugin")
+        tm.that(part.read_bytes(), eq=written)
