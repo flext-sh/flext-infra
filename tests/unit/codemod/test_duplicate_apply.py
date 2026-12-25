@@ -253,7 +253,7 @@ class TestsFlextInfraCodemodDuplicateApply:
             tm.that(source, has="from flext_demo.side import SHARED_LIMIT")
 
     @FlextInfraTestRunner.nodes.mark.slow
-    def test_phase_cures_once_then_converges(self, duplicate_project: Path) -> None:
+    def test_phase_cures_once_then_converges(self, tmp_path: Path) -> None:
         """The mod-loop callback changes sources once and reports the fixed point."""
         root, package = self._workspace(tmp_path)
         core = package / "core.py"
