@@ -4979,9 +4979,12 @@ PID and the failed `PATH` probes excluded, and do not depend on load.
 Import findings (cProfile and `-X importtime` of `ai-hub --help`): every process
 that touches a flext-infra letter builds about 2,300 Pydantic classes
 (`collect_model_fields` 1.5 s of profiled time). The generated
-`FlextInfraConstants.Infra` composes `FlextInfraConstantsPytest` into its eager
-MRO, so reading `c` imports pytest (0.06 s), despite the no-pre-discovery law.
-The syntax-tree library measured beside it is retired: Rope is the only engine. `FlextInfraUtilitiesPytestConfigDependencies` imports
+`FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
+`FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
+(0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
+no-pre-discovery law.
+LibCST was retired after this measurement (ADR-028 Decision 17).
+`FlextInfraUtilitiesPytestConfigDependencies` imports
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 

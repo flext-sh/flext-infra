@@ -62,7 +62,8 @@ only by `make mod`.
 ## Compatibility-Alias Cutovers (`plan_semantic_cutover`)
 
 > ADR-028 Decision 17: rope is the only accepted Python engine in FLEXT's own
-> code; these cutovers run as rope transforms over the single indexed project.
+> code. LibCST is removed from these cutovers; their alias analysis and residue
+> validation still read Python `ast` directly and must still move to rope.
 
 Compatibility-alias cutovers resolve module attribute reads through qualified
 import identities, not receiver spelling. Module aliases and dotted imports retain
