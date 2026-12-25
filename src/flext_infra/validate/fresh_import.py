@@ -64,17 +64,10 @@ class FlextInfraValidateFreshImport(s[bool]):
             return r[p.Infra.ValidationReport].from_failure(layouts_result)
         layouts = layouts_result.value
         origins = self._origins(layouts)
-        policy = u.Infra.load_codegen_inputs(self.repository_root)
-        if policy.failure:
-            return r[p.Infra.ValidationReport].from_failure(policy)
-        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
-        for allowed in policy.value.spec.fresh_import_budget_exceptions:
-            limits[allowed.surface][allowed.library] = allowed.max_modules
-            u.Cli.info(
-                f"fresh-import: {allowed.surface} may load fewer than "
-                f"{allowed.max_modules} modules of {allowed.library}: "
-                f"{allowed.authorization}"
-            )
+        declared = self._budget_exceptions(repository_roots)
+        if declared.failure:
+            return r[p.Infra.ValidationReport].from_failure(declared)
+        limits = declared.value
         probes: MutableSequence[p.Infra.FreshImportProbe] = []
         for layout in layouts:
             built = self._layout_probes(layout, origins, publications, limits)
@@ -93,7 +86,30 @@ class FlextInfraValidateFreshImport(s[bool]):
                     summary="0 fresh-import probe(s) passed",
                 ),
             )
-        return self._execute_probes(probes, layouts)
+        return self._execute_probes(probes, layouts, limits)
+
+    def _budget_exceptions(
+        self, repository_roots: Sequence[Path]
+    ) -> p.Result[Mapping[str, Mapping[str, int]]]:
+        """Collect the authorized limits that every validated repository declares.
+
+        Returns:
+            The limit of each library, by the surface that may load it.
+
+        """
+        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
+        for root in dict.fromkeys((self.repository_root, *repository_roots)):
+            policy = u.Infra.load_codegen_inputs(root)
+            if policy.failure:
+                return r[Mapping[str, Mapping[str, int]]].from_failure(policy)
+            for allowed in policy.value.spec.fresh_import_budget_exceptions:
+                limits[allowed.surface][allowed.library] = allowed.max_modules
+                u.Cli.info(
+                    f"fresh-import: {allowed.surface} may load fewer than "
+                    f"{allowed.max_modules} modules of {allowed.library}: "
+                    f"{allowed.authorization}"
+                )
+        return r[Mapping[str, Mapping[str, int]]].ok(limits)
 
     @staticmethod
     def _project_layouts(
@@ -228,9 +244,11 @@ class FlextInfraValidateFreshImport(s[bool]):
                     owners=owners,
                     families=families,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
+                    pending=letter in c.Infra.FRESH_IMPORT_PENDING_FACADES,
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
                 runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+                c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing),
             )
             for letter, owners in letter_owners.items()
         ]
@@ -253,25 +271,27 @@ class FlextInfraValidateFreshImport(s[bool]):
                     module=module, objects=sorted(objects)
                 ),
                 nothing if host else runner,
+                c.Infra.FRESH_IMPORT_PENDING_ENTRY_LIBRARIES,
             )
             for (module, host), objects in sorted(opened.items())
         )
         return tuple(
             m.Infra.FreshImportProbe(
-                subject=f"{subject} module budget",
+                subject=f"{subject}{c.Infra.FRESH_IMPORT_BUDGET_SUBJECT}",
                 code=c.Infra.FRESH_IMPORT_BUDGET_CODE.format(
                     host=host,
                     load=load,
                     package=package,
                     prefix=c.Infra.PKG_PREFIX_UNDERSCORE,
-                    forbidden=forbidden,
+                    forbidden=forbidden - pending,
+                    pending=forbidden & pending,
                     subject=subject,
                     max_modules=config.Infra.codegen.fresh_import_max_modules,
                     limits=limits.get(subject, {}),
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
             )
-            for subject, host, load, forbidden in surfaces
+            for subject, host, load, forbidden, pending in surfaces
         )
 
     @staticmethod
@@ -407,8 +427,12 @@ class FlextInfraValidateFreshImport(s[bool]):
         self,
         probes: Sequence[p.Infra.FreshImportProbe],
         layouts: Sequence[p.Infra.RopeProjectLayout],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[p.Infra.ValidationReport]:
         """Run every probe in the declared runtime and judge the outcomes.
+
+        A budget exception for a surface that no probe measures is refused first:
+        it would raise nothing, as a misspelled name does.
 
         The probes execute the target checkout's code, so they run in the
         declared runtime root's environment (the generated Makefile's
@@ -420,6 +444,22 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
+        measured = {
+            probe.subject.removesuffix(c.Infra.FRESH_IMPORT_BUDGET_SUBJECT)
+            for probe in probes
+        }
+        if layouts and (unknown := sorted(limits.keys() - measured)):
+            return r[p.Infra.ValidationReport].ok(
+                m.Infra.ValidationReport(
+                    passed=False,
+                    violations=tuple(
+                        f"fresh_import_budget_exceptions names {surface}, "
+                        "which no probe measures"
+                        for surface in unknown
+                    ),
+                    summary="fresh-import failed: unknown budget exception",
+                ),
+            )
         workers = u.Infra.pool_width(
             config.Infra.codegen.fresh_import_workers, items=len(probes)
         )
@@ -456,17 +496,22 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
-        warnings: MutableSequence[str] = []
+        # A probed module may leave its last line open, so a warning can start
+        # anywhere in a line.
+        warnings = tuple(
+            c.Infra.FRESH_IMPORT_WARNING + finding
+            for smoke in outcomes
+            if smoke.success
+            for line in smoke.value.stdout.splitlines()
+            for finding in line.split(c.Infra.FRESH_IMPORT_WARNING)[1:]
+        )
+        for warning in warnings:
+            u.Cli.warning(warning)
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
                 return r[p.Infra.ValidationReport].from_failure(smoke)
             output = smoke.value
             if u.Cli.process_succeeded(output.outcome):
-                warnings.extend(
-                    line
-                    for line in output.stdout.splitlines()
-                    if line.startswith(c.Infra.FRESH_IMPORT_WARNING)
-                )
                 continue
             outcome = m.Cli.ProcessOutcome.model_validate(
                 output.outcome,
@@ -480,11 +525,12 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.ValidationReport(
                     passed=False,
                     violations=(detail,),
-                    summary=f"fresh-import failed: {probe.subject}",
+                    summary="\n".join((
+                        f"fresh-import failed: {probe.subject}",
+                        *warnings,
+                    )),
                 ),
             )
-        for warning in warnings:
-            u.Cli.warning(warning)
         verdict = (
             f"{len(probes)} fresh-import probe(s) passed, "
             f"{len(warnings)} budget warning(s)"
@@ -518,6 +564,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         imports = "".join(
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
+                library=package.partition(".")[0],
                 max_modules=config.Infra.codegen.fresh_import_max_modules,
                 limits=limits.get(package, {}),
                 warning=c.Infra.FRESH_IMPORT_WARNING,

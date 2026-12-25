@@ -125,6 +125,34 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_graph_follows_each_proposed_text_of_one_module(tmp_path: Path) -> None:
+        """A graph read earlier in the run never answers for a rewritten module."""
+        project = u.Tests.mk_project(
+            tmp_path,
+            "demo",
+            pyproject='[project]\nname = "demo"\nversion = "0.1.0"\n',
+            with_src=True,
+        ).resolve()
+        package = project / "src" / "demo"
+        entry = package / "entry.py"
+        entry.write_text("import demo.first\n", encoding="utf-8")
+        for name in ("first", "second"):
+            (package / f"{name}.py").write_text("value = 1\n", encoding="utf-8")
+
+        def imported(text: str) -> frozenset[str]:
+            with u.Infra.open_project(project) as rope:
+                snapshot = u.Infra.snapshot_project(rope, {entry: text})
+                try:
+                    graph, _ = u.Infra.snapshot_import_graph(snapshot)
+                finally:
+                    snapshot.close()
+            return graph["demo.entry"]
+
+        for name in ("first", "second", "first"):
+            tm.that(imported(f"import demo.{name}\n"), eq={f"demo.{name}"})
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_legado_is_outside_the_scanned_import_graph(tmp_path: Path) -> None:
         """A source-scan-ignored legado module never becomes a graph node."""
         project = u.Tests.mk_project(

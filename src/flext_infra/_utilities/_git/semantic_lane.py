@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from flext_cli import u
 
 from flext_infra import c, m, r
+from flext_infra._utilities import FlextInfraUtilitiesGithubRest
 from flext_infra._utilities._git import (
     FlextInfraUtilitiesGitSemanticPaths,
     FlextInfraUtilitiesGitSemanticPublish,
@@ -71,12 +72,16 @@ class FlextInfraUtilitiesGitSemanticLane:
     ) -> p.Result[bool]:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 
-        The checkout must be clean on ``base``, so every path the status lists
-        after ``produce`` was produced by it; exactly those paths are committed
-        under ``subject``, the lane is pushed, and its pull request is opened or
-        updated. A rerun continues the open lane (local or remote), merges
-        ``base`` in, reproduces identical bytes and commits nothing. A lane
-        that carries nothing beyond ``base`` publishes nothing: the checkout
+        GitHub must answer for the lane's pull request before anything is
+        written, locally or remotely. That read proves authentication and
+        reachability, not permission to write: a refused write fails with its
+        cause and a rerun continues the lane. The checkout must be clean on
+        ``base``, so every path the status lists after ``produce`` was produced
+        by it; exactly those paths are committed under ``subject``, the lane is
+        pushed, and its pull request is opened or updated. A rerun continues the
+        open lane (local or remote), merges ``base`` in, reproduces identical
+        bytes and commits nothing. A lane that carries nothing beyond
+        ``base`` publishes nothing: the checkout
         returns to ``base``, the empty lane branch is removed, and the result
         is ``False``.
 
@@ -87,6 +92,9 @@ class FlextInfraUtilitiesGitSemanticLane:
         base = cls._verified_lane_base(request)
         if base.failure:
             return r[bool].from_failure(base)
+        admitted = cls._open_pull_request_numbers(request)
+        if admitted.failure:
+            return r[bool].from_failure(admitted)
         produced = (
             cls
             ._git_enter_lane(request, replay)
@@ -335,53 +343,62 @@ class FlextInfraUtilitiesGitSemanticLane:
                 f"pull request body {request.body_file} has {len(body.value)} "
                 f"characters; GitHub accepts {c.Infra.GH_PULL_REQUEST_BODY_MAX_CHARS}",
             )
+        # Resolved again next to the write: the one seen before the producing
+        # step can have merged meanwhile, and history is never edited.
+        numbers = cls._open_pull_request_numbers(request)
+        if numbers.failure:
+            return r[bool].from_failure(numbers)
         pushed = FlextInfraUtilitiesGitSemanticPublish.git_push_upstream(
             m.Infra.GitPushRequest(repo_root=root, branch=branch),
         )
         if pushed.failure:
             return r[bool].from_failure(pushed)
-        # Only an open pull request is the lane's: a merged or closed one on
-        # the same head (the previous release) is history and never edited.
-        listed = u.Cli.run(
-            [
-                c.Infra.GH,
-                "pr",
-                "list",
-                "--head",
-                branch,
-                "--base",
-                request.base,
-                "--state",
-                "open",
-                "--json",
-                "number",
-                "--jq",
-                ".[].number",
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        if listed.failure:
-            return r[bool].from_failure(listed)
-        numbers = listed.value.split()
-        if len(numbers) > 1:
-            return r[bool].fail(
-                f"lane {branch} has several open pull requests: {', '.join(numbers)}",
-            )
-        command = (
-            [c.Infra.GH, "pr", "edit", numbers[0]]
-            if numbers
-            else [c.Infra.GH, "pr", "create", "--base", request.base, "--head", branch]
+        pulls = f"{c.Infra.GH_REPOSITORY_ENDPOINT}/pulls"
+        content = (
+            "-f",
+            f"title={request.subject}",
+            "-F",
+            f"body=@{request.body_file}",
         )
-        return u.Cli.run(
-            [
-                *command,
-                "--title",
-                request.subject,
-                "--body-file",
-                str(request.body_file),
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda _: True)
+        if numbers.value:
+            return FlextInfraUtilitiesGithubRest.github_rest_write(
+                root, "PATCH", f"{pulls}/{numbers.value[0]}", *content
+            )
+        return FlextInfraUtilitiesGithubRest.github_rest_write(
+            root,
+            "POST",
+            pulls,
+            "-f",
+            f"base={request.base}",
+            "-f",
+            f"head={branch}",
+            *content,
+        )
+
+    @staticmethod
+    def _open_pull_request_numbers(
+        request: p.Infra.GitLaneRequest,
+    ) -> p.Result[tuple[str, ...]]:
+        """Read the lane's open pull request, which proves GitHub answers.
+
+        Only an open pull request is the lane's: a merged or closed one on
+        the same head (the previous release) is history and never edited.
+
+        Returns:
+            At most one pull request number, or the first failure.
+
+        """
+        listed = FlextInfraUtilitiesGithubRest.github_open_pull_requests(
+            request.repo_root, request.branch, ".[].number", base=request.base
+        )
+        if listed.failure:
+            return r[tuple[str, ...]].from_failure(listed)
+        if len(listed.value) > 1:
+            return r[tuple[str, ...]].fail(
+                f"lane {request.branch} has several open pull requests: "
+                f"{', '.join(listed.value)}",
+            )
+        return listed
 
 
 __all__: list[str] = ["FlextInfraUtilitiesGitSemanticLane"]
