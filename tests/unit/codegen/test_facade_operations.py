@@ -610,6 +610,31 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
                 match=rf"sheet\.py:{line} sheet_write: .* binds another digits",
             )
 
+    def test_a_default_reads_the_builtin_before_its_operation_takes_the_name(
+        self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
+    ) -> None:
+        """Python evaluates the default before it binds the operation."""
+        root, family = self._workspace(
+            tmp_path,
+            writer=_WRITER
+            .replace("sheet_write", "list")
+            .replace("(name: str)", "(name: str, kind: type = list)")
+            .replace("decimal.Decimal(name)", "kind(name)")
+            .replace("import decimal\n\n\n", "\n"),
+        )
+        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
+            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+        tm.that(
+            (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING),
+            has="part.list(name, kind)",
+        )
+        native_consumer(
+            f"sys.path.insert(0, {str(family.parent.parent)!r})\n"
+            "from flext_sample.utilities import FlextSampleUtilities as U\n"
+            "assert U.list('ab') == str(['a', 'b'])\n",
+            cwd=root,
+        )
+
     def test_a_decorator_stays_on_the_subfacade(
         self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
     ) -> None:
@@ -974,7 +999,12 @@ class TestsFlextInfraFacadeOperations(_SheetWorkspace):
             ),
             (
                 _WRITER.replace("sheet_write", "list").replace(
-                    "(name: str)", "(name: str, kind: type = list)"
+                    "Decimal(name))\n",
+                    "Decimal(name))\n\n"
+                    "    @staticmethod\n"
+                    "    def sheet_kind(kind: object = list) -> str:\n"
+                    '        """Name one kind."""\n'
+                    "        return str(kind)\n",
                 ),
                 r"reads \['list'\], which only its module binds",
             ),

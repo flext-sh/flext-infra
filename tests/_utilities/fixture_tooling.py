@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
     FlextInfraPytestRunner,
     FlextInfraWorkspaceDetector,
@@ -25,6 +25,7 @@ from tests import (
     config,
     m,
     p,
+    r,
     t,
     tm,
 )
@@ -900,6 +901,31 @@ class TestsFlextInfraUtilitiesToolingFixture:
         }
 
     @staticmethod
+    def isolated_mise_environment(root: Path) -> Mapping[str, str]:
+        """Confine native Mise configuration, installs, state and caches.
+
+        Returns:
+            The environment that keeps every native Mise path under ``root``.
+
+        """
+        return {
+            "HOME": str(root / "home"),
+            "XDG_CONFIG_HOME": str(root / "xdg-config"),
+            "XDG_DATA_HOME": str(root / "data"),
+            "XDG_STATE_HOME": str(root / "state"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+            "MISE_CONFIG_DIR": str(root / "xdg-config/mise"),
+            "MISE_DATA_DIR": str(root / "data/mise"),
+            "MISE_STATE_DIR": str(root / "state/mise"),
+            "MISE_CACHE_DIR": str(root / "cache/mise"),
+            "MISE_TMP_DIR": str(root / "tmp/mise"),
+            "MISE_INSTALLS_DIR": str(root / "data/mise/installs"),
+            "MISE_DOWNLOADS_DIR": str(root / "data/mise/downloads"),
+            "MISE_PLUGINS_DIR": str(root / "data/mise/plugins"),
+            "MISE_SHIMS_DIR": str(root / "data/mise/shims"),
+        }
+
+    @staticmethod
     def run_isolated_make(
         args: Sequence[str],
         *,
@@ -912,7 +938,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         An isolated CLI configuration and session bus keep the operator's
         stored credentials out of test subprocesses. Tests can explicitly
-        provide private values at the child-process boundary.
+        provide private values at the child-process boundary. The C locale keeps
+        native diagnostics independent of the operator's language.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.
@@ -924,6 +951,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 m.Cli.RunRequest(
                     cwd=cwd,
                     env={
+                        "LC_ALL": "C",
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
                         **(env or {}),

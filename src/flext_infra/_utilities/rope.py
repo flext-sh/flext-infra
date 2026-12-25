@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import TypeGuard, TypeIs
 
+    from rope.base.pycore import PyCore
+    from rope.base.sourcebindings import SourceBindingIndex
+
     from flext_infra import p, t
 
 
@@ -53,7 +56,7 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.line_col_range(node)
 
     @staticmethod
-    def local_name(pyname: t.Infra.RopePyName, resource: t.Infra.RopeResource) -> bool:
+    def local_name(pyname: p.Infra.RopePyName, resource: p.Infra.RopeResource) -> bool:
         """Return whether one Rope name is defined in ``resource``.
 
         The part documents the rest.
@@ -66,8 +69,8 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
 
     @staticmethod
     def module_level_node(
-        node: t.Infra.RopeAstNode,
-        parent_map: Mapping[int, t.Infra.RopeAstNode],
+        node: p.Infra.RopeAstNode,
+        parent_map: Mapping[int, p.Infra.RopeAstNode],
     ) -> bool:
         """Return True when ``node`` is a direct child of the module body.
 
@@ -108,7 +111,7 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.node_span_offsets(source, node)
 
     @staticmethod
-    def parse_string_module(source: str) -> t.Infra.RopeSourceModule:
+    def parse_string_module(source: str) -> p.Infra.RopeSourceModule:
         """Parse ``source`` to a rope ``PyModule`` via a shared parsing project.
 
         Returns:
@@ -137,7 +140,7 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.resource_cache_key(rope_project, resource)
 
     @staticmethod
-    def statement_target_names(statement: t.Infra.RopeAstNode) -> list[str]:
+    def statement_target_names(statement: p.Infra.RopeAstNode) -> list[str]:
         """Extract target names from an Assign/AnnAssign/PEP-695 TypeAlias.
 
         Returns:
@@ -150,7 +153,7 @@ class _FlextInfraUtilitiesRopeAnalysisAstHelpers:
         return part.statement_target_names(statement)
 
     @staticmethod
-    def walk_ast_nodes(root: t.Infra.RopeAstNode) -> Sequence[t.Infra.RopeAstNode]:
+    def walk_ast_nodes(root: p.Infra.RopeAstNode) -> Sequence[p.Infra.RopeAstNode]:
         """Return every AST node reachable from ``root``, ``root`` included.
 
         The part documents the rest.
@@ -182,7 +185,7 @@ class _FlextInfraUtilitiesRopeAnalysisExports:
 
     @staticmethod
     def main_guard_entry_names(
-        module: t.Infra.RopeNativeParsedModule,
+        module: p.Infra.RopeParsedModule,
     ) -> frozenset[str]:
         """Return every name called inside an ``if __name__ == "__main__"`` guard.
 
@@ -232,8 +235,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def declared_facade_owner(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> tuple[str, str] | None:
         """Resolve declared or missing local aliases through actual inheritance.
 
@@ -248,8 +251,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def find_definition_offset(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         symbol: str,
     ) -> int | None:
         """Return offset of symbol's definition via semantic analysis.
@@ -279,8 +282,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def inherited_facade_namespaces(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         *,
         class_name: str,
     ) -> Sequence[str]:
@@ -300,9 +303,9 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def module_semantic_state_from_pymodule(
         *,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-        pymodule: t.Infra.RopePyModule,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
+        pymodule: p.Infra.RopePyModule,
     ) -> p.Infra.ModuleSemanticState:
         """Build semantic state from one resolved Rope module.
 
@@ -320,7 +323,7 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
     @staticmethod
     def package_name_for_module(
         module_name: str,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
     ) -> str:
         """Return the dotted package prefix for one Rope module.
 
@@ -334,8 +337,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def published_facade_owner(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> tuple[str, str] | None:
         """Return only an existing class alias suitable for publication.
 
@@ -349,8 +352,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_bases(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         class_name: str,
     ) -> Sequence[str]:
         """Return base class names for a given class in a module.
@@ -365,8 +368,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_info(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Sequence[p.Infra.ClassInfo]:
         """Return ClassInfo (name, line, bases) for all classes in a module.
 
@@ -380,8 +383,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_class_methods(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         class_name: str,
         *,
         include_private: bool = False,
@@ -400,8 +403,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_declared_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Mapping[str, str]:
         """Return {local_name: declared import path} without resolving re-exports.
 
@@ -435,8 +438,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_module_classes(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Sequence[str]:
         """Return names of all classes defined in a module.
 
@@ -450,8 +453,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_module_semantic_state(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> p.Infra.ModuleSemanticState:
         """Return local classes plus declared and semantic imports in one pass.
 
@@ -465,8 +468,8 @@ class _FlextInfraUtilitiesRopeAnalysisImportState:
 
     @staticmethod
     def resolve_semantic_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
     ) -> Mapping[str, str]:
         """Return {local_name: fully_qualified_name} for all imports in a module.
 
@@ -496,8 +499,8 @@ class _FlextInfraUtilitiesRopeAnalysisIntrospection:
 
     @staticmethod
     def resolve_module_symbols(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Sequence[p.Infra.SymbolInfo]:
         """Return top-level symbols defined in one module through Rope metadata.
 
@@ -623,7 +626,7 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
         return part.literal_string_region(module, region)
 
     @staticmethod
-    def literal_string_sequence(node: t.Infra.RopeAstNode | None) -> Sequence[str]:
+    def literal_string_sequence(node: p.Infra.RopeAstNode | None) -> Sequence[str]:
         """Return string entries from a parsed literal sequence node.
 
         The part documents the rest.
@@ -636,7 +639,7 @@ class _FlextInfraUtilitiesRopeAnalysisSourceScan:
 
     @staticmethod
     def mapping_entries_refs(
-        node: t.Infra.RopeAstNode | None,
+        node: p.Infra.RopeAstNode | None,
     ) -> tuple[tuple[tuple[str, Sequence[str]], ...], Sequence[str]]:
         """Return literal mapping entries plus variable references.
 
@@ -972,7 +975,7 @@ class _FlextInfraUtilitiesRopeCore:
         )
 
     @staticmethod
-    def init_rope_project(repository_root: Path) -> t.Infra.RopeProject:
+    def init_rope_project(repository_root: Path) -> p.Infra.RopeProject:
         """Create a project-scoped Rope session with no disk artifacts.
 
         Returns:
@@ -987,7 +990,7 @@ class _FlextInfraUtilitiesRopeCore:
     @staticmethod
     def open_import_project(
         source_root: Path,
-    ) -> AbstractContextManager[t.Infra.RopeProject]:
+    ) -> AbstractContextManager[p.Infra.RopeProject]:
         """Open the native project of the repository that owns ``source_root``.
 
         Returns:
@@ -1006,7 +1009,7 @@ class _FlextInfraUtilitiesRopeCore:
         project_roots: Sequence[Path] | None = None,
         consumer_root: Path | None = None,
         fscommands: p.Infra.RopeProjectFiles | None = None,
-    ) -> AbstractContextManager[t.Infra.RopeProject]:
+    ) -> AbstractContextManager[p.Infra.RopeProject]:
         """Open one Rope project and always close it through the core boundary.
 
         Returns:
@@ -1070,7 +1073,7 @@ class _FlextInfraUtilitiesRopeCorePyModule:
         *,
         line: int,
         symbol: str,
-        pyname: t.Infra.RopePyName | None = None,
+        pyname: p.Infra.RopePyName | None = None,
     ) -> int | None:
         """Return the absolute offset of one exact identifier token on a line.
 
@@ -1086,9 +1089,9 @@ class _FlextInfraUtilitiesRopeCorePyModule:
 
     @staticmethod
     def package_initializer(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         package: str,
-    ) -> t.Infra.RopeSourceModule | None:
+    ) -> p.Infra.RopeSourceModule | None:
         """Elect a package's source initializer without executing it.
 
         Returns:
@@ -1101,7 +1104,7 @@ class _FlextInfraUtilitiesRopeCorePyModule:
         return part.package_initializer(rope_project, package)
 
     @staticmethod
-    def resolvable_module_resource(resource: t.Infra.RopeResource) -> bool:
+    def resolvable_module_resource(resource: p.Infra.RopeResource) -> bool:
         """Whether the resource can own a Python module for rope's resolver.
 
         Returns:
@@ -1115,9 +1118,9 @@ class _FlextInfraUtilitiesRopeCorePyModule:
 
     @staticmethod
     def resolve_module_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeModuleImports:
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeModuleImports:
         """Resolve the module import table, raising when rope cannot build it.
 
         Returns:
@@ -1132,22 +1135,22 @@ class _FlextInfraUtilitiesRopeCorePyModule:
     @staticmethod
     @overload
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
-    ) -> t.Infra.RopeSourceModule: ...
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
+    ) -> p.Infra.RopeSourceModule: ...
 
     @staticmethod
     @overload
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeParsedModule: ...
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeParsedModule: ...
 
     @staticmethod
     def resolve_pymodule(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
-    ) -> t.Infra.RopeParsedModule:
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
+    ) -> p.Infra.RopeParsedModule:
         """Resolve modules and packages with Python's namespace precedence.
 
         Returns:
@@ -1165,13 +1168,13 @@ class _FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def fetch_python_resource(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_path: Path,
         *,
         skip_protected: bool = False,
         skip_settings: bool = False,
         skip_init_py: bool = False,
-    ) -> t.Infra.RopeFile | None:
+    ) -> p.Infra.RopeFile | None:
         """Resolve a Python source as a Rope resource, or None when skipped.
 
         Returns:
@@ -1191,8 +1194,8 @@ class _FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def python_resources(
-        rope_project: t.Infra.RopeProject,
-    ) -> Sequence[t.Infra.RopeFile]:
+        rope_project: p.Infra.RopeProject,
+    ) -> Sequence[p.Infra.RopeFile]:
         """Return native Python resources from their project's source election.
 
         The part documents the rest.
@@ -1205,9 +1208,9 @@ class _FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def resolve_resource_from_path(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         file_path: Path,
-    ) -> t.Infra.RopeFile | None:
+    ) -> p.Infra.RopeFile | None:
         """Return rope File for a filesystem Path, or None if outside project.
 
         The part documents the rest.
@@ -1220,8 +1223,8 @@ class _FlextInfraUtilitiesRopeCoreResources:
 
     @staticmethod
     def resource_file_path(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
     ) -> Path | None:
         """Resolve one Rope resource back to an absolute filesystem path.
 
@@ -1290,8 +1293,8 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def add_import(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         from_module: str,
         names: Sequence[str],
         *,
@@ -1311,7 +1314,7 @@ class _FlextInfraUtilitiesRopeImports:
     @staticmethod
     def align_module_imports(
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         repository_root: Path,
         index: p.Infra.RopeWorkspaceIndex,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
@@ -1343,13 +1346,13 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def find_occurrences(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int,
         *,
-        resources: Sequence[t.Infra.RopeResource] | None = None,
+        resources: Sequence[p.Infra.RopeResource] | None = None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> Sequence[t.Infra.RopeLocation]:
+    ) -> Sequence[p.Infra.RopeLocation]:
         """Find all occurrences of the symbol at offset across the project.
 
         Returns:
@@ -1365,7 +1368,7 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statement_module_name(
-        import_statement: t.Infra.RopeImportStatement,
+        import_statement: p.Infra.RopeImportStatement,
     ) -> str | None:
         """Return the declared module name, preserving relative import depth.
 
@@ -1379,7 +1382,7 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statement_names_and_aliases(
-        import_statement: t.Infra.RopeImportStatement,
+        import_statement: p.Infra.RopeImportStatement,
     ) -> Sequence[tuple[str, str | None]]:
         """Return validated imported-name pairs from one Rope import statement.
 
@@ -1393,8 +1396,8 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def import_statements(
-        module_imports: t.Infra.RopeModuleImports,
-    ) -> Sequence[t.Infra.RopeImportStatement]:
+        module_imports: p.Infra.RopeModuleImports,
+    ) -> Sequence[p.Infra.RopeImportStatement]:
         """Return validated Rope import statements from one module import collection.
 
         The part documents the rest.
@@ -1407,7 +1410,7 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def imported_module_paths(
-        module_imports: t.Infra.RopeModuleImports,
+        module_imports: p.Infra.RopeModuleImports,
         *,
         current_package: str = "",
     ) -> Sequence[str]:
@@ -1427,11 +1430,11 @@ class _FlextInfraUtilitiesRopeImports:
     def indexed_search_resources(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
         name: str,
         definition_path: Path,
         dependent_import_targets: Sequence[str] = (),
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Build the reachability resource set for semantic occurrence searches.
 
         Returns:
@@ -1453,10 +1456,10 @@ class _FlextInfraUtilitiesRopeImports:
     def indexed_surface_search_resources(
         rope_workspace: p.Infra.RopeWorkspaceDsl,
         *,
-        resource: t.Infra.RopeResource,
+        resource: p.Infra.RopeResource,
         name: str,
         definition_path: Path,
-    ) -> tuple[t.Infra.RopeResource, ...]:
+    ) -> tuple[p.Infra.RopeResource, ...]:
         """Build the report-only resource set that spans package reexports.
 
         Returns:
@@ -1474,7 +1477,7 @@ class _FlextInfraUtilitiesRopeImports:
         )
 
     @staticmethod
-    def location_file_path(location: t.Infra.RopeLocation) -> Path | None:
+    def location_file_path(location: p.Infra.RopeLocation) -> Path | None:
         """Resolve one Rope occurrence back to an absolute file path.
 
         Returns:
@@ -1488,7 +1491,7 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def normalize_imports(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         *,
         file_paths: Sequence[Path],
         preserve_canonical_aliases: bool = False,
@@ -1510,8 +1513,8 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def organize_imports(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         *,
         apply: bool,
     ) -> p.Result[bool]:
@@ -1601,8 +1604,8 @@ class _FlextInfraUtilitiesRopeImports:
 
     @staticmethod
     def remove_import_names(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         from_module: str,
         names: Sequence[str],
         *,
@@ -1663,7 +1666,7 @@ class _FlextInfraUtilitiesRopeInventory:
 
     @staticmethod
     def constant_bindings(
-        pymodule: t.Infra.RopePyModule,
+        pymodule: p.Infra.RopePyModule,
     ) -> frozenset[tuple[int, str]]:
         """Recognize immutable declarations by typing identity, independent of case.
 
@@ -2005,7 +2008,7 @@ class _FlextInfraUtilitiesRopeRuntimeBase:
 
     @staticmethod
     def import_organizer(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> p.Infra.RopeImportOrganizer:
         """Open Rope's import organizer for one project.
 
@@ -2207,13 +2210,13 @@ class _FlextInfraUtilitiesRopeRuntimeMatching:
 
     @staticmethod
     def create_occurrence_finder(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         name: str,
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
         *,
         imports: bool,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> t.Infra.RopeOccurrenceFinder:
+    ) -> p.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
         Returns:
@@ -2403,8 +2406,8 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
 
     @staticmethod
     def definition_location(
-        binding: t.Infra.RopePyName,
-    ) -> tuple[t.Infra.RopeParsedModule | None, int | None]:
+        binding: p.Infra.RopePyName,
+    ) -> tuple[p.Infra.RopeParsedModule | None, int | None]:
         """Read native definition metadata, including annotation-only bindings.
 
         Returns:
@@ -2438,7 +2441,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         module_name: str,
         level: int,
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeFromImport:
+    ) -> p.Infra.RopeFromImport:
         """Build the native relative or absolute from-import record.
 
         Returns:
@@ -2493,7 +2496,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
     @staticmethod
     def native_class(
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Wrap an observed native class without requiring a module export.
 
         Returns:
@@ -2510,7 +2513,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
     @staticmethod
     def native_class_primary_base(
         native: p.Infra.NativeClassMetadata,
-    ) -> t.Infra.RopePyObject:
+    ) -> p.Infra.RopePyObject:
         """Resolve the native type descriptor, not an inherited class member.
 
         Returns:
@@ -2547,7 +2550,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         filter_lists: tuple[Sequence[str], Sequence[str]],
         fscommands: p.Infra.RopeProjectFiles | None = None,
         extension_modules: Sequence[str] | None = None,
-    ) -> t.Infra.RopeProject:
+    ) -> p.Infra.RopeProject:
         """Create one Rope project.
 
         Returns:
@@ -2585,7 +2588,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
     @staticmethod
     def normal_import(
         names_and_aliases: Sequence[tuple[str, str | None]],
-    ) -> t.Infra.RopeNormalImport:
+    ) -> p.Infra.RopeNormalImport:
         """Build Rope's native plain ``import`` record.
 
         Returns:
@@ -2628,7 +2631,7 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
         )
 
     @staticmethod
-    def project_core(project: p.Infra.RopeProject) -> t.Infra.RopeNativeCore:
+    def project_core(project: p.Infra.RopeProject) -> PyCore:
         """Admit the original untyped SDK result at the native boundary.
 
         Returns:
@@ -2661,13 +2664,13 @@ class _FlextInfraUtilitiesRopeRuntimeModuleQueries:
 
     @staticmethod
     def runtime_find_occurrences(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int,
         *,
-        resources: Sequence[t.Infra.RopeResource] | None,
+        resources: Sequence[p.Infra.RopeResource] | None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> Sequence[t.Infra.RopeLocation]:
+    ) -> Sequence[p.Infra.RopeLocation]:
         """Find every use of the name at a source offset.
 
         Returns:
@@ -2817,11 +2820,11 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
 
     @staticmethod
     def build_string_module(
-        rope_project: t.Infra.RopeProject | None,
+        rope_project: p.Infra.RopeProject | None,
         source: str,
         *,
-        resource: t.Infra.RopeResource | None = None,
-    ) -> t.Infra.RopeSourceModule:
+        resource: p.Infra.RopeResource | None = None,
+    ) -> p.Infra.RopeSourceModule:
         """Parse source text as a module, without a file on disk.
 
         Returns:
@@ -2891,8 +2894,8 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
 
     @staticmethod
     def file_resource_at(
-        rope_project: t.Infra.RopeProject, path: Path
-    ) -> t.Infra.RopeFile:
+        rope_project: p.Infra.RopeProject, path: Path
+    ) -> p.Infra.RopeFile:
         """Return the engine's file resource for one absolute source path.
 
         The part documents the rest.
@@ -2976,9 +2979,9 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
 
     @staticmethod
     def module_imports_for_pymodule(
-        rope_project: t.Infra.RopeProject,
-        pymodule: t.Infra.RopeParsedModule,
-    ) -> t.Infra.RopeModuleImports:
+        rope_project: p.Infra.RopeProject,
+        pymodule: p.Infra.RopeParsedModule,
+    ) -> p.Infra.RopeModuleImports:
         """Read the import statements of one parsed module.
 
         Returns:
@@ -2992,7 +2995,7 @@ class _FlextInfraUtilitiesRopeRuntimeModules:
 
     @staticmethod
     def name_definition_resource_path(
-        pymodule: t.Infra.RopeParsedModule,
+        pymodule: p.Infra.RopeParsedModule,
         offset: int,
         *,
         expected_binding: p.Infra.RopePyName | None = None,
@@ -3156,10 +3159,10 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
 
     @staticmethod
     def create_move(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
-    ) -> t.Infra.RopeMoveGlobal:
+    ) -> p.Infra.RopeMoveGlobal:
         """Open Rope's mover for the global declared at a source offset.
 
         Returns:
@@ -3340,13 +3343,13 @@ class _FlextInfraUtilitiesRopeRuntimeRefactors:
 
     @staticmethod
     def rename_changes(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeResource,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeResource,
         offset: int | None,
         new_name: str,
         *,
         options: p.Infra.RopeRenameOptions,
-    ) -> t.Infra.RopeChangeSet:
+    ) -> p.Infra.RopeChangeSet:
         """Plan the rename of the name at a source offset.
 
         Returns:
@@ -3474,9 +3477,7 @@ class _FlextInfraUtilitiesRopeRuntimeScopes:
         return part.native_scope(value)
 
     @staticmethod
-    def source_binding_index(
-        value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeNativeBindingIndex]:
+    def source_binding_index(value: p.AttributeProbe) -> TypeGuard[SourceBindingIndex]:
         """Check the installed Rope class before using its native index queries.
 
         Returns:
@@ -3507,7 +3508,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     @staticmethod
     def assigned_name(
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeAssignedName]:
+    ) -> TypeGuard[p.Infra.RopeAssignedName]:
         """Recognize the SDK's name bound by an assignment.
 
         Returns:
@@ -3532,7 +3533,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         return part.defined_name(value)
 
     @staticmethod
-    def file_resource(value: p.AttributeProbe) -> TypeGuard[t.Infra.RopeFile]:
+    def file_resource(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeFile]:
         """Recognize the SDK's file resource.
 
         Returns:
@@ -3547,7 +3548,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     @staticmethod
     def from_import_info(
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeFromImport]:
+    ) -> TypeGuard[p.Infra.RopeFromImport]:
         """Recognize the SDK's ``from x import y`` statement.
 
         Returns:
@@ -3589,7 +3590,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     @staticmethod
     def instance_object(
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopePyObject]:
+    ) -> TypeGuard[p.Infra.RopePyObject]:
         """Return whether ``value`` is a Rope inferred instance of a class.
 
         The part documents the rest.
@@ -3603,7 +3604,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     @staticmethod
     def normal_import_info(
         value: p.AttributeProbe,
-    ) -> TypeGuard[t.Infra.RopeNormalImport]:
+    ) -> TypeGuard[p.Infra.RopeNormalImport]:
         """Recognize the SDK's ``import x`` statement.
 
         Returns:
@@ -3653,7 +3654,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         return part.py_function(value)
 
     @staticmethod
-    def pymodule(value: p.AttributeProbe) -> TypeIs[t.Infra.RopeParsedModule]:
+    def pymodule(value: p.AttributeProbe) -> TypeIs[p.Infra.RopeParsedModule]:
         """Accept every rope module-like object: modules and packages.
 
         Returns:
@@ -3684,7 +3685,7 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
     def require_file_resource(
         value: p.AttributeProbe,
         label: str | Path,
-    ) -> t.Infra.RopeFile:
+    ) -> p.Infra.RopeFile:
         """Narrow one Rope resource to the file shape or refuse the input.
 
         Returns:
@@ -3756,6 +3757,7 @@ class _FlextInfraUtilitiesRopeSource:
     @staticmethod
     def find_import_insert_position(
         lines: Sequence[str],
+        path: Path,
         *,
         past_existing: bool = True,
     ) -> int:
@@ -3767,7 +3769,9 @@ class _FlextInfraUtilitiesRopeSource:
         from flext_infra._utilities._rope import FlextInfraUtilitiesRopeSource
 
         part = FlextInfraUtilitiesRopeSource
-        return part.find_import_insert_position(lines, past_existing=past_existing)
+        return part.find_import_insert_position(
+            lines, path, past_existing=past_existing
+        )
 
     @staticmethod
     def parse_import_names(names_str: str) -> t.StrPairSequence:
@@ -3784,8 +3788,8 @@ class _FlextInfraUtilitiesRopeSource:
 
     @staticmethod
     def rewrite_source_at_offsets(
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         changes: Sequence[tuple[int, int, str]],
         *,
         apply: bool = True,
@@ -3880,7 +3884,7 @@ class _FlextInfraUtilitiesRopeSourceBasesInventory:
         request: p.Infra.SourceBindingInventoryRequest,
         definitions: MutableMapping[str, p.Infra.SourceClassDefinition],
         *,
-        provider: t.Infra.RopePyModule | None = None,
+        provider: p.Infra.RopePyModule | None = None,
     ) -> Mapping[str, p.Infra.SourceClassReference | None]:
         """Index lexical bindings without installing a cross-module Rope overlay.
 
@@ -3899,8 +3903,8 @@ class _FlextInfraUtilitiesRopeSourceBasesInventory:
     def source_provider(
         request: p.Infra.SourceBindingInventoryRequest,
         *,
-        provider: t.Infra.RopePyModule | None = None,
-    ) -> t.Infra.RopeSourceModule:
+        provider: p.Infra.RopePyModule | None = None,
+    ) -> p.Infra.RopeSourceModule:
         """Elect one native provider for the exact captured source.
 
         Returns:

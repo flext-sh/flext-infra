@@ -10,7 +10,7 @@ from collections.abc import Callable
 from importlib import import_module
 from typing import TypeIs, get_protocol_members
 
-from flext_infra import c, p, t
+from flext_infra import c, p
 
 
 class FlextInfraUtilitiesRopeRuntimeBase:
@@ -179,7 +179,7 @@ class FlextInfraUtilitiesRopeRuntimeBase:
     @classmethod
     def import_organizer(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
     ) -> p.Infra.RopeImportOrganizer:
         """Open Rope's import organizer for one project.
 

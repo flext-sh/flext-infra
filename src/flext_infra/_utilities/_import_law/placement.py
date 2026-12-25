@@ -22,9 +22,7 @@ from flext_infra._utilities import (
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
-    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeRuntime,
-    FlextInfraUtilitiesRopeRuntimeTypes,
 )
 
 
@@ -34,13 +32,16 @@ class FlextInfraUtilitiesImportLawPlacement(
     """Place every import at module level, reverse edges under TYPE_CHECKING.
 
     An import inside a function or class body moves to the module import
-    block, unless a utility subfacade opens its own domain there. An import
-    against the layer order (a lower module binding a higher one) moves under
-    ``if TYPE_CHECKING:`` when every read of its binding is typing-only; a
-    reverse binding read at runtime keeps its place, so its finding stays
-    visible for the manual repair the law requires. A ``try/except
-    ImportError`` guard around imports becomes the plain imports: a missing
-    dependency fails loud at import time.
+    block. An import against the layer order (a lower module binding a higher
+    one) moves under ``if TYPE_CHECKING:`` when every read of its binding is
+    typing-only; a reverse binding read at runtime keeps its place, so its
+    finding stays visible for the manual repair the law requires. A
+    ``try/except ImportError`` guard around imports becomes the plain imports:
+    a missing dependency fails loud at import time.
+
+    One import keeps its place in a function: a generated subfacade reading its own
+    subfolder through the lazy ``__init__`` (``_utilities/xlsx.py`` importing
+    from ``_utilities._xlsx``), so opening the facade never loads the subfolder.
     """
 
     _IMPORT_SECTION_FUTURE = 0
@@ -289,11 +290,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         }
         edits: MutableSequence[tuple[int, int, Sequence[str]]] = []
         pending: MutableMapping[str, ast.Import | ast.ImportFrom] = {}
-        deferred = cls._import_law_deferred_lines(state.scope, "\n".join(lines))
-        for node in filter(
-            lambda item: item.lineno not in deferred,
-            cls._import_law_iter_imports(state.tree),
-        ):
+        for node in cls._import_law_iter_imports(state.tree):
             inline = cls._import_law_enclosing_scope(node, state.parents) is not None
             if (
                 inline
@@ -365,7 +362,7 @@ class FlextInfraUtilitiesImportLawPlacement(
         for guard in state.tree.body:
             if not (
                 isinstance(guard, ast.If)
-                and cls._import_law_is_type_checking_test(guard.test)
+                and cls.import_law_is_type_checking_test(guard.test)
             ):
                 continue
             guard_plan = cls._import_law_promote_guard_body(state, lines, guard)
@@ -457,8 +454,18 @@ class FlextInfraUtilitiesImportLawPlacement(
             bound = alias.asname or alias.name.partition(".")[0]
             if not cls._import_law_runtime_uses(state, bound):
                 continue
+            reads = state.runtime_reads.get(bound, ())
+            if (
+                bound not in state.scope.own_exports
+                and isinstance(node, ast.ImportFrom)
+                and cls._import_law_reads_own_subfolder(state, node)
+                and all(
+                    cls._import_law_read_binds_inline(state, read, node.module)
+                    for read in reads
+                )
+            ):
+                continue
             if cls._import_law_is_reverse(state, node, alias):
-                reads = state.runtime_reads.get(bound, ())
                 positions = ", ".join(
                     f"{read.lineno}:{read.col_offset + 1}" for read in reads
                 )
@@ -504,36 +511,6 @@ class FlextInfraUtilitiesImportLawPlacement(
         replacement = (f"{indent}{cls._import_law_render(node, kept)}",) if kept else ()
         return (node.lineno, cls._import_law_end_line(node), replacement)
 
-    @staticmethod
-    def _import_law_deferred_lines(
-        scope: p.Infra.ImportLawScope, source: str
-    ) -> frozenset[int]:
-        """Find the imports by which a subfacade defers its own domain.
-
-        A generated operation of ``_utilities/x.py`` imports its part of
-        ``_utilities/_x`` and calls it, so the domain loads only when it is used
-        (operator order 2026-12-25). Any other import in a function moves.
-
-        Returns:
-            The first line of each import inside a function that stays there.
-
-        """
-        package, _dot, name = scope.module.rpartition(".")
-        own = f"{package}._{name}"
-        if scope.family_letter != c.Infra.FacadeFamily.U or own not in source:
-            return frozenset()
-        module = FlextInfraUtilitiesRopeRuntime.build_string_module(None, source)
-        index = module.get_source_binding_index()
-        return frozenset(
-            module.lines.get_line_number(layout.region[0])
-            for owner in module.get_scope().get_scopes()
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner.pyobject)
-            for scoped in owner.get_scopes()
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_function(scoped.pyobject)
-            and FlextInfraUtilitiesRopeImports.called_part(scoped.pyobject, own)
-            for layout in index.import_layouts(scope=scoped)
-        )
-
     @classmethod
     def _import_law_alias_placement(
         cls,
@@ -567,11 +544,74 @@ class FlextInfraUtilitiesImportLawPlacement(
                 if cls._import_law_binds_same(existing, node, alias)
                 else c.Infra.ImportPlacement.STAY
             )
+        if reverse:
+            return c.Infra.ImportPlacement.TYPING
         return (
-            c.Infra.ImportPlacement.TYPING
-            if reverse
+            c.Infra.ImportPlacement.STAY
+            if cls._import_law_reads_own_subfolder(state, node)
+            and isinstance(
+                cls._import_law_enclosing_scope(node, state.parents),
+                c.Infra.AST_FUNCTION_TYPES,
+            )
             else c.Infra.ImportPlacement.RUNTIME
         )
+
+    @classmethod
+    def _import_law_reads_own_subfolder(
+        cls,
+        state: p.Infra.ImportLawPass,
+        node: ast.Import | ast.ImportFrom,
+    ) -> bool:
+        """Return whether a generated subfacade imports the subfolder it owns.
+
+        Returns:
+            Whether the import names the lazy package of the module's subfolder.
+
+        """
+        subfolder = cls.subfacade_subfolder(state.scope.module)
+        if (
+            subfolder is None
+            or not state.scope.generated
+            or not isinstance(node, ast.ImportFrom)
+            or node.level
+            or node.module != subfolder
+        ):
+            return False
+        directory = cls.import_package_dir(
+            state.scope.project_root,
+            subfolder,
+            sources=state.sources,
+            source_project=state.source_project,
+        )
+        return directory is not None and directory.is_relative_to(
+            state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+        )
+
+    @classmethod
+    def _import_law_read_binds_inline(
+        cls,
+        state: p.Infra.ImportLawPass,
+        read: ast.Name,
+        module: str | None,
+    ) -> bool:
+        """Return whether a function around one read imports that name itself.
+
+        Returns:
+            Whether the read never reaches the module-level binding.
+
+        """
+        scope = cls._import_law_enclosing_scope(read, state.parents)
+        while scope is not None:
+            if isinstance(scope, c.Infra.AST_FUNCTION_TYPES) and any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == module
+                and cls._import_law_enclosing_scope(node, state.parents) is scope
+                and any((alias.asname or alias.name) == read.id for alias in node.names)
+                for node in cls._import_law_iter_imports(state.tree)
+            ):
+                return True
+            scope = cls._import_law_enclosing_scope(scope, state.parents)
+        return False
 
     @classmethod
     def _import_law_is_reverse(
@@ -720,7 +760,7 @@ class FlextInfraUtilitiesImportLawPlacement(
                 node
                 for node in state.tree.body
                 if isinstance(node, ast.If)
-                and cls._import_law_is_type_checking_test(node.test)
+                and cls.import_law_is_type_checking_test(node.test)
             ),
             None,
         )
@@ -763,7 +803,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             if docstring or isinstance(node, c.Infra.AST_IMPORT_TYPES):
                 end = cls._import_law_end_line(node)
                 continue
-            if isinstance(node, ast.If) and cls._import_law_is_type_checking_test(
+            if isinstance(node, ast.If) and cls.import_law_is_type_checking_test(
                 node.test
             ):
                 continue

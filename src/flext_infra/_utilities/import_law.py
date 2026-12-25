@@ -18,6 +18,22 @@ if TYPE_CHECKING:
     from flext_infra import p, t
 
 
+class _FlextInfraUtilitiesImportLawAst:
+    """Calls to ``FlextInfraUtilitiesImportLawAst``."""
+
+    @staticmethod
+    def import_law_is_type_checking_test(test: ast.expr) -> bool:
+        """Return whether one ``if`` test is the ``TYPE_CHECKING`` guard.
+
+        The part documents the rest.
+
+        """
+        from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
+
+        part = FlextInfraUtilitiesImportLawAst
+        return part.import_law_is_type_checking_test(test)
+
+
 class _FlextInfraUtilitiesImportLawGraph:
     """Calls to ``FlextInfraUtilitiesImportLawGraph``."""
 
@@ -71,7 +87,7 @@ class _FlextInfraUtilitiesImportLawGraph:
     def snapshot_import_graph(
         project: p.Infra.RopeProject,
         *,
-        resources: Sequence[t.Infra.RopeFile] | None = None,
+        resources: Sequence[p.Infra.RopeFile] | None = None,
     ) -> tuple[Mapping[str, frozenset[str]], Mapping[Path, str]]:
         """Read runtime imports from an immutable proposed-source Rope graph.
 
@@ -331,6 +347,36 @@ class _FlextInfraUtilitiesImportLawPolicyNamespace:
         )
 
     @staticmethod
+    def import_package_open(module: str, package: str) -> bool:
+        """Judge whether a module may import from one package of its project.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.import_package_open(module, package)
+
+    @staticmethod
+    def lazy_export_routes(package: str, init: Path, source: str) -> Mapping[str, str]:
+        """Map each name one package initializer publishes to its module.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.lazy_export_routes(package, init, source)
+
+    @staticmethod
     def module_import_layer(module: str, *, namespace: str | None = None) -> int:
         """Return the layer rank of one dotted module of a namespace.
 
@@ -382,6 +428,40 @@ class _FlextInfraUtilitiesImportLawPolicyNamespace:
         return part.resolve_declared_binding(
             project, binding_identity, root, sources, public_only=public_only
         )
+
+    @staticmethod
+    def subfacade_modules(
+        project_root: Path,
+        *,
+        source_project: p.Infra.RopeProject | None = None,
+    ) -> tuple[Path, ...]:
+        """List the generated subfacades that import only their subfolder inline.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.subfacade_modules(project_root, source_project=source_project)
+
+    @staticmethod
+    def subfacade_subfolder(module: str) -> str | None:
+        """Name the private subfolder a subfacade module may own.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._import_law import (
+            FlextInfraUtilitiesImportLawPolicy,
+        )
+
+        part = FlextInfraUtilitiesImportLawPolicy
+        return part.subfacade_subfolder(module)
 
 
 class _FlextInfraUtilitiesImportLawPolicyPublication:
@@ -502,6 +582,7 @@ class _FlextInfraUtilitiesImportLawPolicyPublication:
 
 
 class FlextInfraUtilitiesImportLaw(
+    _FlextInfraUtilitiesImportLawAst,
     _FlextInfraUtilitiesImportLawGraph,
     _FlextInfraUtilitiesImportLawNormalization,
     _FlextInfraUtilitiesImportLawPolicyNamespace,

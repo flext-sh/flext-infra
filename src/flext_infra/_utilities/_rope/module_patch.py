@@ -15,7 +15,6 @@ from pathlib import Path
 from rope.base import simplify
 
 from flext_infra import c, m, p, r
-from flext_infra._models import FlextInfraModelsTransformers
 from flext_infra._utilities import FlextInfraUtilitiesWorkspaceSnapshot
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntime,
@@ -142,11 +141,7 @@ class FlextInfraUtilitiesRopeModulePatch:
         return FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
             resource,
             source,
-            (
-                FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=rendered
-                ),
-            ),
+            (m.Infra.SourceRewrite(start=start, end=end, text=rendered),),
         ).new_contents
 
     @staticmethod
@@ -495,6 +490,22 @@ class FlextInfraUtilitiesRopeModulePatch:
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
         index = candidate.get_source_binding_index()
+        # Rope's rename also rewrites the matching ``__all__`` entry, so an
+        # alias the module publishes would vanish from its public contract.
+        declarations = index.assignment_layouts(name="__all__")
+        if any(layout.string_sequence is None for layout in declarations) or (
+            not declarations and "__all__" in candidate.get_scope().get_defined_names()
+        ):
+            return r[str].fail(
+                f"import alias rename needs a literal __all__ to prove the "
+                f"public names: {alias} (original {original}) in "
+                f"{resource.real_path}"
+            )
+        if any(alias in (layout.string_sequence or ()) for layout in declarations):
+            return r[str].fail(
+                f"import alias is published in __all__ and stays a public "
+                f"name: {alias} (original {original}) in {resource.real_path}"
+            )
         imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
         # Every reference the rename rewrites must still reach the import:
@@ -585,7 +596,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                         resource,
                         current,
                         (
-                            FlextInfraModelsTransformers.SourceRewrite(
+                            m.Infra.SourceRewrite(
                                 start=fragment.start, end=fragment.end, text=original
                             ),
                         ),
@@ -673,9 +684,7 @@ class FlextInfraUtilitiesRopeModulePatch:
                     *((f"{origin}import {kept}",) if kept else ()),
                     *clauses,
                 ))
-                statement = FlextInfraModelsTransformers.SourceRewrite(
-                    start=start, end=end, text=text
-                )
+                statement = m.Infra.SourceRewrite(start=start, end=end, text=text)
                 return (*edits, statement), ()
         return (), tuple(violations)
 
@@ -826,9 +835,7 @@ class FlextInfraUtilitiesRopeModulePatch:
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
                 edits.append(
-                    FlextInfraModelsTransformers.SourceRewrite(
-                        start=start, end=end, text=target[1]
-                    )
+                    m.Infra.SourceRewrite(start=start, end=end, text=target[1])
                 )
             else:
                 line = source.count("\n", 0, start) + 1

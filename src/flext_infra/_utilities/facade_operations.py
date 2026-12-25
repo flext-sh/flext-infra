@@ -1537,9 +1537,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         types = FlextInfraUtilitiesRopeRuntimeTypes
         # A default is evaluated as the subfacade loads, and would open the part.
         exported = frozenset(
-            FlextInfraUtilitiesPythonModel.python_model_exports_source(
-                module.source_code
-            )
+            FlextInfraUtilitiesPythonModel.python_model_exports_tree(module.get_ast())
         ) - cls._evaluated_names(module, (function,))
         for name, binding in scope.get_defined_names().items():
             if (

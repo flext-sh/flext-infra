@@ -105,11 +105,7 @@ class _FlextInfraUtilitiesProjectDiscoveryShape:
     """Calls to ``FlextInfraUtilitiesProjectDiscoveryShape``."""
 
     @staticmethod
-    def detected_project_kind(
-        repository_root: Path,
-        *,
-        source_project: p.Infra.RopeProject | None = None,
-    ) -> c.Infra.ProjectKind:
+    def detected_project_kind(repository_root: Path) -> c.Infra.ProjectKind:
         """Derive governance from native dependencies and managed composition.
 
         Returns:
@@ -121,9 +117,7 @@ class _FlextInfraUtilitiesProjectDiscoveryShape:
         )
 
         part = FlextInfraUtilitiesProjectDiscoveryShape
-        return part.detected_project_kind(
-            repository_root, source_project=source_project
-        )
+        return part.detected_project_kind(repository_root)
 
     @staticmethod
     def is_linked_worktree(path: Path) -> bool:

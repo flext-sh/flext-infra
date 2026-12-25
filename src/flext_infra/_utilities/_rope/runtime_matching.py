@@ -246,13 +246,13 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
     @classmethod
     def create_occurrence_finder(
         cls,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         name: str,
-        pyname: t.Infra.RopePyName,
+        pyname: p.Infra.RopePyName,
         *,
         imports: bool,
         options: p.Infra.RopeOccurrenceOptions | None = None,
-    ) -> t.Infra.RopeOccurrenceFinder:
+    ) -> p.Infra.RopeOccurrenceFinder:
         """Delegate occurrence selection to the native SDK filters.
 
         Native keyword labels remain available to the occurrence consumer.

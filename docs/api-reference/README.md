@@ -28,8 +28,8 @@ This section is generated from public exports and real docstrings.
 ## Surface Summary
 
 - Primary facades: `FlextInfraMain`, `FlextInfraConfig`, `FlextInfraSettings`,
-  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase` (+19
+  `FlextInfra`, `FlextInfraServiceBase`, `FlextInfraProjectSelectionServiceBase` (+18
   more)
-- Generated module pages: `24`
+- Generated module pages: `23`
 
 Back to [project docs](../index.md).

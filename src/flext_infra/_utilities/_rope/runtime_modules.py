@@ -949,7 +949,7 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def name_definition_resource_path(
         cls,
-        pymodule: t.Infra.RopeParsedModule,
+        pymodule: p.Infra.RopeParsedModule,
         offset: int,
         *,
         expected_binding: p.Infra.RopePyName | None = None,
@@ -1488,9 +1488,9 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def module_imports_for_pymodule(
         cls,
-        rope_project: t.Infra.RopeProject,
-        pymodule: t.Infra.RopeParsedModule,
-    ) -> t.Infra.RopeModuleImports:
+        rope_project: p.Infra.RopeProject,
+        pymodule: p.Infra.RopeParsedModule,
+    ) -> p.Infra.RopeModuleImports:
         """Read the import statements of one parsed module.
 
         Returns:
@@ -1630,8 +1630,8 @@ class FlextInfraUtilitiesRopeRuntimeModules(
 
     @classmethod
     def file_resource_at(
-        cls, rope_project: t.Infra.RopeProject, path: Path
-    ) -> t.Infra.RopeFile:
+        cls, rope_project: p.Infra.RopeProject, path: Path
+    ) -> p.Infra.RopeFile:
         """Return the engine's file resource for one absolute source path.
 
         A path inside the project root is a project resource and follows its
@@ -1649,11 +1649,11 @@ class FlextInfraUtilitiesRopeRuntimeModules(
     @classmethod
     def build_string_module(
         cls,
-        rope_project: t.Infra.RopeProject | None,
+        rope_project: p.Infra.RopeProject | None,
         source: str,
         *,
-        resource: t.Infra.RopeResource | None = None,
-    ) -> t.Infra.RopeSourceModule:
+        resource: p.Infra.RopeResource | None = None,
+    ) -> p.Infra.RopeSourceModule:
         """Parse source text as a module, without a file on disk.
 
         Without a project the module resolves no import of another module.

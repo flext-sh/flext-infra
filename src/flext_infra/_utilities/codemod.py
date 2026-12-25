@@ -10,10 +10,31 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
 
     from flext_infra import p, t
+
+
+class _FlextInfraUtilitiesCodemodImportFormRules:
+    """Calls to ``FlextInfraUtilitiesCodemodImportFormRules``."""
+
+    @staticmethod
+    def codemod_import_form_issues(
+        root: Path, files: Iterable[Path] | None = None
+    ) -> tuple[p.Infra.Issue, ...]:
+        """Report every forbidden import of the governed Python sources.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._codemod import (
+            FlextInfraUtilitiesCodemodImportFormRules,
+        )
+
+        part = FlextInfraUtilitiesCodemodImportFormRules
+        return part.codemod_import_form_issues(root, files)
 
 
 class _FlextInfraUtilitiesCodemodImportLawRules:
@@ -36,7 +57,7 @@ class _FlextInfraUtilitiesCodemodImportLawRules:
 
     @staticmethod
     def codemod_import_law_issues(root: Path) -> tuple[p.Infra.Issue, ...]:
-        """Report every whole-project import-law verdict.
+        """Report every import-law verdict that blocks.
 
         Returns:
             The result of the part.
@@ -153,6 +174,7 @@ class _FlextInfraUtilitiesCodemodTypeSetRules:
 
 
 class FlextInfraUtilitiesCodemod(
+    _FlextInfraUtilitiesCodemodImportFormRules,
     _FlextInfraUtilitiesCodemodImportLawRules,
     _FlextInfraUtilitiesCodemodProject,
     _FlextInfraUtilitiesCodemodTypeSetRules,

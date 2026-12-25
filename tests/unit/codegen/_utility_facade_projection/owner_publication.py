@@ -981,7 +981,9 @@ class UtilityFacadeOwnerPublication:
 
     @staticmethod
     def _write(path: Path, source: str) -> None:
-        """Create one fixture source through the canonical atomic writer."""
+        """Create or change one fixture source through the atomic writer."""
+        if path.is_file() and path.read_text(encoding=c.DEFAULT_ENCODING) == source:
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         tm.ok(u.Cli.atomic_write_text_file(path, source))
         root = next(
@@ -990,3 +992,6 @@ class UtilityFacadeOwnerPublication:
         )
         if root is not None:
             u.Tests.git_bootstrap(root, ("add", "--", str(path.relative_to(root))))
+
+
+__all__: list[str] = ["UtilityFacadeOwnerPublication"]

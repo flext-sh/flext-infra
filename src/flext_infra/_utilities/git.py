@@ -1772,7 +1772,7 @@ class _FlextInfraUtilitiesGitWorktreeRemoval:
         source_root: Path,
         worktree_root: Path,
         *,
-        accept_retained_ignored: bool = False,
+        accept_retained_ignored: bool | tuple[Path, ...] = False,
         declared_ignored: Callable[[str], bool] | None = None,
         allow_dirty_root: bool | tuple[Path, ...] = False,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
@@ -1798,7 +1798,7 @@ class _FlextInfraUtilitiesGitWorktreeRemoval:
         source_root: Path,
         worktree_root: Path,
         *,
-        accept_retained_ignored: bool = False,
+        accept_retained_ignored: bool | tuple[Path, ...] = False,
         declared_ignored: Callable[[str], bool] | None = None,
     ) -> p.Result[tuple[p.Infra.GitIgnoredRetirementReceipt, ...]]:
         """Remove the selected worktree once it is registered, unlocked and clean.

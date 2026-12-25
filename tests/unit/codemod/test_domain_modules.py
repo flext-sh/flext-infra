@@ -299,6 +299,7 @@ class TestsFlextInfraDomainModules(TestsFlextInfraDomainModulesSupport):
     ) -> None:
         """The generator rewrites the facade inside the rename transaction."""
         root, package = cls._project(tmp_path)
+        tm.ok(u.Tests.provision_python_project_environment(root))
         tm.ok(u.Infra.publish_codegen_plans(root, cls._plan(root)))
         driver = root / "renames.csv"
         driver.write_text(f"old,new\n{old},{new}\n", encoding=c.DEFAULT_ENCODING)

@@ -382,8 +382,30 @@ class _FlextInfraUtilitiesSemanticCutoverClassScope:
         return part.evaluated_parts(node)
 
 
-class _FlextInfraUtilitiesSemanticCutoverFacadeBaseCst:
-    """Calls to ``FlextInfraUtilitiesSemanticCutoverFacadeBaseCst``."""
+class _FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension:
+    """Calls to ``FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension``."""
+
+    @staticmethod
+    def dropped_statements(
+        module: p.Infra.RopeSourceModule,
+        dropped: set[tuple[int, int]],
+        *,
+        drop_module_guards: bool = False,
+    ) -> Iterator[p.Infra.SourceRewrite]:
+        """Drop whole statements, each run that ``;`` joins as one.
+
+        Returns:
+            The result of the part.
+
+        """
+        from flext_infra._utilities._semantic_cutover import (
+            FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
+        )
+
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension
+        return part.dropped_statements(
+            module, dropped, drop_module_guards=drop_module_guards
+        )
 
     @staticmethod
     def facade_import_base_edits(
@@ -400,10 +422,10 @@ class _FlextInfraUtilitiesSemanticCutoverFacadeBaseCst:
 
         """
         from flext_infra._utilities._semantic_cutover import (
-            FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
+            FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
         )
 
-        part = FlextInfraUtilitiesSemanticCutoverFacadeBaseCst
+        part = FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension
         return part.facade_import_base_edits(
             root, sources, selected, source_project=source_project
         )
@@ -1009,7 +1031,7 @@ class FlextInfraUtilitiesSemanticCutover(
     _FlextInfraUtilitiesSemanticContracts,
     _FlextInfraUtilitiesSemanticCutoverBase,
     _FlextInfraUtilitiesSemanticCutoverClassScope,
-    _FlextInfraUtilitiesSemanticCutoverFacadeBaseCst,
+    _FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension,
     _FlextInfraUtilitiesSemanticCutoverFacadeBases,
     _FlextInfraUtilitiesSemanticCutoverFacadeOwners,
     _FlextInfraUtilitiesSemanticCutoverNesting,

@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from flext_cli import p
 
     from flext_infra import t
+    from flext_infra._protocols import FlextInfraProtocolsWorkspaceSnapshot
 
 
 class FlextInfraProtocolsTransformers:
@@ -289,7 +290,7 @@ class FlextInfraProtocolsTransformers:
         """Structural data contract projected from the owning model."""
 
         @property
-        def project(self) -> t.Infra.RopeProject:
+        def project(self) -> FlextInfraProtocolsWorkspaceSnapshot.RopeProject:
             """Rope project snapshot holding the editable sources."""
             ...
 
