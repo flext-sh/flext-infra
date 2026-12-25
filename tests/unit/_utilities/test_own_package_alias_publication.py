@@ -45,6 +45,17 @@ class TestsFlextInfraOwnPackageAliasPublication:
         tm.fail(result, has="Publico")
         tm.fail(result, has="__all__")
 
+    def test_a_computed_export_list_refuses_the_unalias(self, tmp_path: Path) -> None:
+        """Without a literal ``__all__`` the public names are unproven: refuse."""
+        package = u.Tests.create_lazy_init_workspace(tmp_path / "probe")[1].name
+        source = (
+            f"from {package}.core import Original as Publico\n"
+            '__all__ = ["Pub" + "lico"]\n'
+            "VALUE = Publico\n"
+        )
+        result = self._unalias(tmp_path / "work", source)
+        tm.fail(result, has="needs a literal __all__")
+
     def test_an_unpublished_alias_still_unaliases(self, tmp_path: Path) -> None:
         """A private alias keeps the native rename to the original binding."""
         package = u.Tests.create_lazy_init_workspace(tmp_path / "probe")[1].name
