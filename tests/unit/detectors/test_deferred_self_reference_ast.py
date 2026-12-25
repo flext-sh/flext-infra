@@ -9,8 +9,7 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import flext_infra
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 
 class TestsFlextInfraDeferredSelfReferenceNormalizer:
@@ -78,11 +77,11 @@ class TestsFlextInfraDeferredSelfReferenceNormalizer:
             "        pass\n"
         )
         rebuild = "class Model:\n    pass\n\nModel.model_rebuild()\n"
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="ambiguous self-qualified annotation"
         ):
             u.Infra.normalize_deferred_self_references(ambiguous)
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="model_rebuild is prohibited"
         ):
             u.Infra.normalize_deferred_self_references(rebuild)
@@ -102,7 +101,7 @@ class TestsFlextInfraDeferredSelfReferenceNormalizer:
         tm.that(u.Infra.normalize_deferred_self_references(source), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             '_Kind = Literal["one", "two"]',
@@ -150,7 +149,7 @@ class TestsFlextInfraDeferredSelfReferenceNormalizer:
         tm.that(u.Infra.normalize_deferred_self_references(source), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         ["_Kind: object", "class Other:\n        _Kind = str"],
     )
@@ -166,7 +165,7 @@ class TestsFlextInfraDeferredSelfReferenceNormalizer:
             "        kind: Models._Kind\n"
         )
 
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="ambiguous self-qualified annotation"
         ):
             u.Infra.normalize_deferred_self_references(source)

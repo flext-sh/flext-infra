@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from tests import tm, u
+from tests import FlextInfraTestRunner, tm, u
 
 
-@flext_infra.FlextInfraTestRunner.nodes.mark.usefixtures("rope_runtime")
+@FlextInfraTestRunner.nodes.mark.usefixtures("rope_runtime")
 class TestsProtocolModelLayoutAdmission:
     """The primary package follows the namespace and tier admission rule."""
 
@@ -25,7 +24,7 @@ class TestsProtocolModelLayoutAdmission:
             tm.ok(u.Cli.atomic_write_text_file(path, source))
         return root
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_without_protocols_facade_owns_no_model_layout(
         self, tmp_path: Path
     ) -> None:
@@ -37,7 +36,7 @@ class TestsProtocolModelLayoutAdmission:
         with u.Infra.facade_source_project(root) as binding:
             tm.that(u.Infra.protocol_model_package_names(root, binding[0]), eq=())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_package_without_models_facade_still_fails_loud(
         self, tmp_path: Path
     ) -> None:
@@ -48,7 +47,7 @@ class TestsProtocolModelLayoutAdmission:
         )
         with (
             u.Infra.facade_source_project(root) as binding,
-            flext_infra.FlextInfraTestRunner.nodes.raises(
+            FlextInfraTestRunner.nodes.raises(
                 ValueError, match="public facade source is absent"
             ),
         ):

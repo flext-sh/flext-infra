@@ -624,8 +624,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         family is rendered.
         """
         directory, destination, selected = item
+        current = self.rope_project.source_text(destination)
+        composed = u.Infra.facade_composed_source(current)
+        if composed != current:
+            self._projection_sources({destination: composed})
         rendered = u.Infra.facade_component_source(
             self.rope_project, destination, directory, family=selected
+        ).flat_map(
+            lambda text: u.Infra.facade_published_source(
+                Path(self.rope_project.root.real_path), destination, text
+            )
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)

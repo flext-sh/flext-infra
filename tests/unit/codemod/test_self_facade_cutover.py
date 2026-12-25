@@ -10,12 +10,17 @@ import os
 import sys
 from typing import TYPE_CHECKING
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.codemod import FlextInfraCodemodSemanticApply
-from tests import c, m, tm, u
+from tests import (
+    FlextInfraCodemodSemanticApply,
+    FlextInfraTestRunner,
+    c,
+    infra,
+    m,
+    tm,
+    u,
+)
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -25,13 +30,9 @@ class TestsFlextInfraSelfFacadeCutover:
     """Preserve eager execution, lexical bindings and standalone consumers."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "auxiliary", ["scripts", "examples"]
-    )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
-        "alias", ["u", "parent_tools"]
-    )
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize("auxiliary", ["scripts", "examples"])
+    @FlextInfraTestRunner.nodes.mark.parametrize("alias", ["u", "parent_tools"])
     def test_census_keeps_only_proven_forwarded_composition(
         tmp_path: Path, auxiliary: str, alias: str
     ) -> None:
@@ -128,8 +129,8 @@ class TestsFlextInfraSelfFacadeCutover:
             tm.that(evidence.stdout.strip(), eq="forwarded composition accepted")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("body", "expected"),
         [
             ("ITEMS = [u.name for u in ()]\nclass Consumer(u):\n    pass\n", None),
@@ -177,8 +178,8 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(consumer.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "failure", ["call", "escape", "unknown", "cycle"]
     )
     def test_census_rejects_unresolved_uses_beside_a_composition_base(
@@ -228,7 +229,7 @@ class TestsFlextInfraSelfFacadeCutover:
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
         with infra.rope_workspace(root) as workspace:
             if failure == "cycle":
-                with flext_infra.FlextInfraTestRunner.nodes.raises(
+                with FlextInfraTestRunner.nodes.raises(
                     ValueError, match=r"self-facade|cyclic facade"
                 ):
                     FlextInfraCodemodSemanticApply.census_constants(
@@ -253,7 +254,7 @@ class TestsFlextInfraSelfFacadeCutover:
             tm.that(path.read_text(encoding=c.DEFAULT_ENCODING), eq=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_external_declaration_import_survives_a_local_model_mask(
         tmp_path: Path,
     ) -> None:
@@ -318,11 +319,11 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(result.stdout.strip(), eq="external declaration accepted")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "tier", ["private", "public", "examples"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("mutable", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("mutable", [False, True])
     def test_declaring_model_receiver_preserves_default_factory(
         tmp_path: Path,
         tier: str,
@@ -404,14 +405,14 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="declaration contract accepted")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "tier", ["_models", "models", "examples"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "reference", ["u", "tools", "namespace.u", "u.Domain"]
     )
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("stateful", [False, True])
+    @FlextInfraTestRunner.nodes.mark.parametrize("stateful", [False, True])
     def test_model_utility_calls_bind_only_lazy_static_owners(
         tmp_path: Path, tier: str, reference: str, *, stateful: bool
     ) -> None:
@@ -557,7 +558,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="model-owner-proven")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_factory_defers_nested_contract_and_validates_fresh_values(
         tmp_path: Path,
     ) -> None:
@@ -629,7 +630,7 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="native-factory-proven")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_factory_retains_declaring_model_policy(tmp_path: Path) -> None:
         """Native schema policy rejects strict ports and accepts arbitrary presets."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
@@ -692,8 +693,8 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(result.stdout.strip(), eq="declaring-policy-proven")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "declaration",
         [
             "from {package} import u\n",
@@ -800,8 +801,8 @@ class TestsFlextInfraSelfFacadeCutover:
         tm.that(output.stdout.strip(), eq="consumer contract accepted")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("method", "body", "expected"),
         [
             (

@@ -8,16 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra.workspace import FlextInfraRopeWorkspace
-from tests import c, tm, u
+from tests import FlextInfraRopeWorkspace, FlextInfraTestRunner, c, tm, u
 
 
 class TestsFlextInfraRefactorModuleMoveConsumers:
     """Every spelling that reaches a moved export is rewired or refused."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_module_move_rewires_package_imports_inside_blocks(tmp_path: Path) -> None:
         """A typing or local import of the package follows the moved class."""
         root, package, source, target = u.Tests.create_module_move_workspace(tmp_path)
@@ -59,8 +57,8 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "unrelated",
         [
             "import {route}\nNAME = {route}.__name__\n",
@@ -95,8 +93,8 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
         tm.ok(planned)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "reading",
         [
             "import {route}\nOwner = {route}.DeclaredOwner\n",
@@ -133,7 +131,7 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
         tm.fail(refused, has="cannot prove how a consumer reads")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_a_published_move_renews_the_module_inventory(tmp_path: Path) -> None:
         """After a refresh the session lists the new module and drops the old one."""
         root, _package, source, target = u.Tests.create_module_move_workspace(tmp_path)
@@ -151,8 +149,8 @@ class TestsFlextInfraRefactorModuleMoveConsumers:
         tm.that(listed, has=target, lacks=source)
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("old_name_taken", "new_name_taken"),
         [(True, False), (False, True), (True, True)],
     )
