@@ -16,7 +16,16 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tests import FlextInfraTestRunner, c, m, p, t, tm, u
+from tests import (
+    FlextInfraTestRunner,
+    FlextInfraWorkspaceSetupIntegration,
+    c,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -44,6 +53,16 @@ def _release_lane_workspace(
     else:
         workspace = tmp_path / template.name
         u.Tests.reflink_copy_tree(template, workspace)
+        # direnv authorizes one path, so the setup of the template does not
+        # cover its copy.
+        with u.Tests.env_vars_context(
+            env_vars={"MISE_TRUSTED_CONFIG_PATHS": str(workspace)}
+        ):
+            tm.ok(
+                FlextInfraWorkspaceSetupIntegration.authorize_environments(
+                    m.Infra.WorkspaceRequest(repository_root=workspace)
+                )
+            )
     u.Tests.commit_git_changes(workspace, "chore: seed release resolution inputs")
     local_origin = tmp_path / "remote"
     bare_origin = u.Tests.configure_local_origin(workspace, local_origin)
