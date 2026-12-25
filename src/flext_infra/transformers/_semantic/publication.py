@@ -61,8 +61,9 @@ class FlextInfraTransformersSemanticPublication:
             repository_root, composed.value, changes.value
         )
 
-    @staticmethod
+    @classmethod
     def _acceptance(
+        cls,
         changes: tuple[p.Cli.FileChange, ...],
         repository_root: Path,
         options: p.Infra.SemanticPublicationOptions,
@@ -117,10 +118,19 @@ class FlextInfraTransformersSemanticPublication:
                 },
             ),
         )
-        accepted = previewed.flat_map(lambda verdict: verdict)
-        if accepted.success and not accepted.value:
+        return cls.require_acceptance(previewed.flat_map(lambda verdict: verdict))
+
+    @staticmethod
+    def require_acceptance(verdict: p.Result[bool]) -> p.Result[bool]:
+        """Refuse a candidate that its validator read and did not accept.
+
+        Returns:
+            The acceptance, the validator's own failure, or the refusal.
+
+        """
+        if verdict.success and not verdict.value:
             return r[bool].fail("semantic candidate acceptance rejected")
-        return accepted
+        return verdict
 
     @classmethod
     def publish_semantic_file_plans(
