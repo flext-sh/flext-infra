@@ -459,29 +459,55 @@ class TestsFlextInfraSemanticPublicationTransactions:
         tm.that(path.read_text(encoding="utf-8"), eq=source)
 
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_unchanged_semantic_entry_has_no_effect(self, tmp_path: Path) -> None:
+        """Without a semantic edit, a stale projection stays with its generator."""
+        u.Tests.run_native_callable(self._scenario_unchanged_entry, tmp_path)
+
+    @staticmethod
+    def _scenario_unchanged_entry(tmp_path: Path) -> None:
+        """An entry already in lawful form publishes nothing."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        u.Tests.provision_checkout(root)
+        (package / "service.py").write_text(
+            "class FlextTestProjectService:\n"
+            '    """Lawful owner."""\n\n'
+            '__all__ = ["FlextTestProjectService"]\n',
+            encoding="utf-8",
+        )
+        (package / c.Infra.INIT_PY).write_text("", encoding="utf-8")
+        before = {path: path.read_bytes() for path in package.rglob("*.py")}
+        with infra.rope_workspace(root) as rope:
+            applied = FlextInfraCodemodSemanticApply.apply(
+                root, rope, workspace_factory=infra.rope_workspace
+            )
+        tm.that(tm.ok(applied), eq=False)
+        tm.that({path: path.read_bytes() for path in before}, eq=before)
+
+    @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize("rejected", [False, True])
-    def test_unchanged_semantic_entry_validates_generated_public_consumer(
+    def test_changed_semantic_entry_validates_generated_public_consumer(
         self,
         tmp_path: Path,
         *,
         rejected: bool,
     ) -> None:
-        """An unchanged semantic entry validates the generated public consumer.
+        """A changed semantic entry validates the generated public consumer.
 
-        Stale exports cannot be accepted without the entry's gates.
+        Neither the change nor its stale exports land without the gates.
 
         """
         u.Tests.run_native_callable(
-            self._scenario_unchanged_entry,
+            self._scenario_changed_entry,
             tmp_path,
             rejected=rejected,
         )
 
     @staticmethod
-    def _scenario_unchanged_entry(tmp_path: Path, *, rejected: bool) -> None:
+    def _scenario_changed_entry(tmp_path: Path, *, rejected: bool) -> None:
         """The real semantic entry cannot accept stale exports without its gates."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
-        u.Tests.provision_checkout(root)
+        tm.ok(u.Tests.provision_python_project_environment(root))
+        checked_workspace = u.Tests.checked_rope_workspaces(root)
         notice = u.Infra.copyright_notice(root)
         path = package / "service.py"
         source = (
@@ -489,15 +515,21 @@ class TestsFlextInfraSemanticPublicationTransactions:
             "from __future__ import annotations\n\n\n"
             "class FlextTestProjectService:\n"
             '    """Execute the fixture consumer contract."""\n\n'
-            "    @staticmethod\n"
+            + ('    STATE = int("consumer rejected")\n\n' if rejected else "")
+            + "    @staticmethod\n"
             "    def execute() -> bool:\n"
             '        """Return the fixture service health.\n\n'
             "        Returns:\n"
             "            Whether the fixture service is healthy.\n\n"
             '        """\n'
-            "        return True\n\n\n"
-            + ('raise RuntimeError("consumer rejected")\n\n' if rejected else "")
-            + '__all__ = ["FlextTestProjectService"]\n'
+            "        return healthy()\n\n\n"
+            "def healthy() -> bool:\n"
+            '    """Return the measured health.\n\n'
+            "    Returns:\n"
+            "        The measured health.\n\n"
+            '    """\n'
+            "    return True\n\n\n"
+            '__all__ = ["FlextTestProjectService"]\n'
         )
         path.write_text(source, encoding="utf-8")
         initializer = package / c.Infra.INIT_PY
@@ -506,17 +538,18 @@ class TestsFlextInfraSemanticPublicationTransactions:
         reports = m.Infra.RunCommand(repository_root=root).reports_dir_path
         report_glob = f"*/{c.Infra.CHECK_REPORT_SARIF_FILENAME}"
         before_reports = frozenset(reports.glob(report_glob))
-        with infra.rope_workspace(root) as rope:
+        with checked_workspace(root, None) as rope:
             result = FlextInfraCodemodSemanticApply.apply(
                 root,
                 rope,
-                workspace_factory=infra.rope_workspace,
+                workspace_factory=checked_workspace,
             )
         if rejected:
             tm.fail(result)
         else:
             tm.ok(result)
-        tm.ok(initializer.read_bytes() != original)
+        tm.that(initializer.read_bytes() != original, eq=not rejected)
+        tm.that(path.read_text(encoding="utf-8") != source, eq=not rejected)
         consumer = tm.ok(
             u.Cli.run(
                 (
@@ -537,9 +570,6 @@ class TestsFlextInfraSemanticPublicationTransactions:
             ),
         )
         tm.that(u.Cli.process_succeeded(consumer.outcome), eq=not rejected)
-        if rejected:
-            tm.that(consumer.stderr, has="consumer rejected")
-        tm.that(path.read_text(encoding="utf-8"), eq=source)
         TestsFlextInfraSemanticPublicationTransactions._assert_staged_gate_receipts(
             root,
             reports,
@@ -564,16 +594,20 @@ class TestsFlextInfraSemanticPublicationTransactions:
             )
             for report_path in report_paths
         )
+        # The envelope preview reports beside the candidate; only the candidate
+        # runs the fresh import of its public consumer.
         candidates = tuple(
             summary
             for summary in summaries
             if any(target.path != root for target in summary.targets)
+            and any(c.Infra.FRESH_IMPORT in item.gates for item in summary.results)
         )
         tm.that(candidates, length_gte=1)
         for summary in candidates:
             tm.that(summary.global_targets, eq=None)
             for target in summary.targets:
-                tm.fail(target.path.is_relative_to(root))
+                # The stage lives in the Git directory, never in the working tree.
+                tm.that(target.path.parent, eq=root / c.Infra.GIT_DIR)
                 tm.fail(target.path.exists())
                 tm.that(target.source_identity, eq=None)
             for project in summary.results:

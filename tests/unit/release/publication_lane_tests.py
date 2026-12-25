@@ -248,8 +248,8 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.that(gh_log.read_text(encoding="utf-8"), lacks="--method")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "cause", ["", "gh: Bad credentials (HTTP 401)\n"], ids=("absent", "refused")
     )
     def test_an_unusable_gh_fails_before_the_lane_begins(

@@ -10,9 +10,8 @@ import os
 from json import dumps, loads
 from pathlib import Path
 
-import flext_infra
 from flext_infra.release import FlextInfraReleaseRelease
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, m, t, tm, u
 
 
 class TestsFlextInfraReleaseForge:
@@ -217,7 +216,7 @@ class TestsFlextInfraReleaseForge:
         )
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("tagged", "uploads", "cause"),
         [
             (False, b"", "HTTP 404"),
@@ -302,7 +301,7 @@ class TestsFlextInfraReleaseForge:
         tm.that(destination.read_bytes(), eq=content)
 
     @classmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize("draft", [True, False])
+    @FlextInfraTestRunner.nodes.mark.parametrize("draft", [True, False])
     def test_a_release_with_other_assets_is_never_written(
         cls, tmp_path: Path, *, draft: bool
     ) -> None:
