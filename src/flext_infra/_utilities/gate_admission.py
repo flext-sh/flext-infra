@@ -9,9 +9,10 @@ waiter expires and sweeps. Admission is FIFO within a workspace within each admi
 class: ``batch`` (every route but the commit hook's) and ``interactive`` (the
 commit hook's commit-stage check and its tests), each with its own declared
 capacity, so batch convergence never occupies a commit-hook slot and a batch
-route never takes one (ADR-032 amendment 2026-12-11). Above the load ceiling,
-the first eligible batch waiter may start only when all admission classes
-are idle and the host-budget owner reports current normal pressure.
+route never takes one (ADR-032 amendment 2026-12-11). In the interactive class,
+waiting tests come before waiting checks. Above the load ceiling,
+the first eligible batch waiter may start only when no batch run is admitted
+and the host-budget owner reports current normal pressure.
 High or critical pressure holds all batch work. Commit hooks are exempt from the
 hot-host wait and still honor their class and workspace limits (ADR-032
 amendment 2026-12-12). A waiter obeys the queue with no deadline of its own
@@ -98,8 +99,10 @@ class FlextInfraUtilitiesGateAdmission:
         the published host-pressure level is not normal. The snapshot is the
         declared ``make.admission.pressure_file`` under the state home;
         ``FLEXT_GATE_ADMISSION_PRESSURE_FILE`` only overrides that path.
-        A current normal snapshot allows an idle queue to start one gate
-        under load. Without that evidence the load ceiling still applies.
+        A current normal snapshot allows the caller to start one gate
+        under load while ``idle`` holds: no batch run is admitted for a batch
+        gate, no run at all for an interactive one. Without that evidence the
+        load ceiling still applies.
         Projected pre-commit hooks remain subject to capacity and workspace
         conflicts even when exempt from pressure checks (2026-12-12).
         An expired or missing snapshot never blocks (operator decision
@@ -785,7 +788,14 @@ class FlextInfraUtilitiesGateAdmission:
                 )
                 # Sample pressure only when this ticket could take a slot.
                 hot = (
-                    cls.gate_admission_hot(root, idle=not admitted)
+                    cls.gate_admission_hot(
+                        root,
+                        idle=not (
+                            holders
+                            if kind is c.Infra.GateAdmissionClass.BATCH
+                            else admitted
+                        ),
+                    )
                     if eligible
                     and u.Cli.process_env().get(c.Infra.GATE_REPEAT_HOOK_STAGE_ENV)
                     != c.Infra.SETUP_PRE_COMMIT_STAGE
@@ -899,10 +909,11 @@ class FlextInfraUtilitiesGateAdmission:
     ) -> tuple[list[m.Infra.GateTicket], list[m.Infra.GateTicket]]:
         """Split the live tickets of one admission class.
 
-        Each class has its own slots and FIFO.
+        Each class has its own slots and FIFO. The tests of a commit whose
+        check already passed come before every waiting check.
 
         Returns:
-            The class's admitted holders and its waiters in FIFO order.
+            The class's admitted holders and its waiters in admission order.
 
         """
         mine = [
@@ -914,7 +925,10 @@ class FlextInfraUtilitiesGateAdmission:
             [record for record in mine if record.admitted_at],
             sorted(
                 (record for record in mine if record.admitted_at is None),
-                key=lambda record: record.sequence,
+                key=lambda record: (
+                    record.gate != c.Infra.GATE_ADMISSION_TESTS_COMMIT,
+                    record.sequence,
+                ),
             ),
         )
 

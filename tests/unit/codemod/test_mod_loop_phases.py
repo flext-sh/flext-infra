@@ -11,6 +11,7 @@ from pathlib import Path
 from tests import (
     FlextInfraAccessorMigrationOrchestrator,
     FlextInfraApplyRenames,
+    FlextInfraCli,
     FlextInfraCodemodBatchApply,
     FlextInfraCodemodLoopPhaseAccessorRename,
     FlextInfraTestRunner,
@@ -396,7 +397,7 @@ class TestsFlextInfraCodemodLoopPhases:
 
         if route == "cli":
             output = u.Tests.cli_in_process(
-                flext_infra.FlextInfraCli.infra_main,
+                FlextInfraCli.infra_main,
                 [
                     "refactor",
                     "accessor-migrate",

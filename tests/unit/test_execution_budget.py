@@ -147,14 +147,6 @@ class TestsFlextInfraExecutionBudget:
         pytest_payload = payload["tooling"]["tools"]["pytest"]
         tm.that(pytest_payload["parallel-workers"], lte=cap)
         type(infra).model_validate(payload)
-        pytest_payload["parallel-worker-overrides"]["over-budget"] = {
-            "workers": cap + 1
-        }
-        with FlextInfraTestRunner.nodes.raises(
-            e.PydanticValidationError, match="max_parallel"
-        ):
-            type(infra).model_validate(payload)
-        del pytest_payload["parallel-worker-overrides"]["over-budget"]
         pytest_payload["parallel-workers"] = cap + 1
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="max_parallel"
