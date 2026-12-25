@@ -13,7 +13,6 @@ from tests import (
     FlextInfraConfig,
     FlextInfraPyprojectModernizer,
     FlextInfraTestRunner,
-    FlextInfraWorkspaceDetector,
     c,
     config,
     e,
@@ -586,7 +585,7 @@ class TestsFlextInfraArtifactRenderEmptyGuard:
             "          project-shared-search-paths: []\n",
             encoding=c.DEFAULT_ENCODING,
         )
-        workspace = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
+        workspace = tm.ok(u.Infra.load_workspace_spec(root))
         request = m.Infra.ToolingContextRequest(
             environment_dir=root / c.Infra.ENVIRONMENT_DIRECTORY,
             planned_sources={},

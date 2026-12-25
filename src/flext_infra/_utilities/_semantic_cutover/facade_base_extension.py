@@ -139,9 +139,9 @@ class FlextInfraUtilitiesSemanticCutoverFacadeBaseExtension(
                 raise ValueError(msg)
             return rewritten, tuple(changes)
 
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             root, planned_sources=sources, source_project=source_project
-        ) as (project, _sources):
+        ) as project:
             return cls._semantic_edits(
                 tuple((path, sources[path]) for path in shapes),
                 rewrite,

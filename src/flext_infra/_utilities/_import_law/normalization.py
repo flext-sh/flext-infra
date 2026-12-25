@@ -787,13 +787,13 @@ class FlextInfraUtilitiesImportLawNormalization(
         A name of ``reader``, the root package of the reading module, enters
         through the package that publishes it. Another package is entered through
         its root, also when the same project owns both: by the same name, or by
-        the root facade whose MRO composes the class. A name the root does not
-        serve enters through the nearest public package that publishes it
-        (ADR-028 Decision 10 item 1).
+        the root facade whose MRO composes the class. Only the project that
+        owns the package may read a name its root does not serve, through the
+        nearest public package that publishes it (ADR-028 Decision 10 item 1).
 
         Returns:
-            The package and the published name, an empty name when no
-            public package publishes it, or ``None`` when ``owner`` belongs to
+            The package and the published name, an empty name when the reader
+            has no route to it, or ``None`` when ``owner`` belongs to
             no lazy package.
 
         """
@@ -852,16 +852,19 @@ class FlextInfraUtilitiesImportLawNormalization(
             ),
             "",
         )
+        owned = cls.import_package_dir(
+            project_root, root, sources=sources, source_project=project
+        )
         # Only the same object counts: a package may publish a namesake.
         parts = owner.split(".")
         nearest = (
             package
-            for size in range(len(parts), 1, -1)
+            for size in range(0 if composer or owned is None else len(parts), 1, -1)
             if not any(part.startswith("_") for part in parts[:size])
             and name in (exports(package := ".".join(parts[:size])) or {})
             and runtime.same_name(wanted, resolve(package, name))
         )
-        published = None if composer else next(nearest, None)
+        published = next(nearest, None)
         return (published, name) if published else (root, composer)
 
     @staticmethod
