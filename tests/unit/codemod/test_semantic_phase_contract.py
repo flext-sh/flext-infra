@@ -369,7 +369,10 @@ class TestsFlextInfraSemanticPhaseContract:
             tm.that(tuple(edit.file_path for edit in planned), eq=(path,))
             updated = planned[0].updated_source
             if variant == "static-internal":
-                tm.that(updated, has="from flext_reviewed._utilities.derived import")
+                tm.that(
+                    updated,
+                    has="from flext_reviewed._utilities import FlextReviewedDerived",
+                )
                 tm.that(
                     updated, has="value = FlextReviewedDerived.scalar_mapping_adapter()"
                 )
@@ -524,6 +527,91 @@ class TestsFlextInfraSemanticPhaseContract:
             )
         tm.that(remaining, empty=True)
         tm.that(path.read_text(encoding="utf-8"), eq=source)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("consumer", "imported", "bound", "rebound"),
+        [
+            ("flext_test_project/consumer.py", "t", "from flext_core import u", "u"),
+            (
+                "flext_core/_utilities/consumer.py",
+                "u",
+                "from flext_core._utilities import AdapterFactories",
+                "AdapterFactories",
+            ),
+            (
+                "flext_core/_models/consumer.py",
+                "u",
+                "from flext_core._utilities import AdapterFactories",
+                "AdapterFactories",
+            ),
+            (
+                "flext_test_project/_models/consumer.py",
+                "u",
+                "from flext_core import m",
+                "m",
+            ),
+        ],
+        ids=["typing", "own-utility", "own-model", "external-model"],
+    )
+    def test_behavior_routes_read_type_parameters_and_aliases(
+        tmp_path: Path, consumer: str, imported: str, bound: str, rebound: str
+    ) -> None:
+        """Each route rebinds alias and generic bodies, never a type parameter."""
+        root, package = u.Tests.create_lazy_init_workspace(tmp_path)
+        core = package.parent / "flext_core"
+        path = package.parent / consumer
+        body = (
+            "type Row[T] = dict[str, T]\n"
+            "type Adapter = {receiver}.scalar_mapping_adapter\n"
+            "class Reader[T]:\n"
+            "    adapter = {receiver}.scalar_mapping_adapter()\n"
+            "    def read(self, value: Row[T]) -> Row[T]:\n"
+            "        return {receiver}.json_dict_adapter()\n"
+            f"class Shadow[{imported}]:\n"
+            "    def read(self):\n"
+            f"        return {imported}.scalar_mapping_adapter()\n"
+            f"def local[{imported}](value: {imported}):\n"
+            f"    return {imported}.scalar_mapping_adapter()\n"
+        )
+        kept = "m, " if rebound == "m" else ""
+        source = f"from flext_core import {kept}{imported}\n" + body.format(
+            receiver=imported
+        )
+        sources = {
+            **TestsFlextInfraSemanticPhaseContract._adapter_provider_sources(
+                package.parent
+            ),
+            core / "__init__.py": (
+                "from .typings import t\nfrom .utilities import u\n"
+                "from .models import m\n__all__ = ['m', 't', 'u']\n"
+            ),
+            core / "models.py": (
+                "from ._utilities.adapters import AdapterFactories\n"
+                "class FlextModels(AdapterFactories): pass\nm = FlextModels\n"
+            ),
+            core / "_utilities/__init__.py": (
+                "from .adapters import AdapterFactories\n"
+                "__all__ = ['AdapterFactories']\n"
+            ),
+            path: source,
+        }
+        for source_path, content in sources.items():
+            tm.ok(u.Cli.atomic_write_text_file(source_path, content))
+        with infra.rope_workspace(root) as rope:
+            planned = tm.ok(
+                u.Infra.plan_semantic_cutover(
+                    c.Infra.SemanticCutoverPhase.DECLARATION_RELOCATION,
+                    rope_workspace=rope,
+                    sources=sources,
+                )
+            )
+        tm.that([edit.file_path for edit in planned], eq=[path])
+        tm.that(
+            [line for line in planned[0].updated_source.splitlines() if line],
+            eq=[bound, *body.format(receiver=rebound).splitlines()],
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -724,6 +812,10 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
             package / c.Infra.TYPINGS_PY: (
                 f"class {typing_owner}:\n    pass\nt = {typing_owner}\n"
+            ),
+            utility_directory / c.Infra.INIT_PY: (
+                f"from .parser import {parser_owner}\n"
+                f'__all__ = ["{parser_owner}"]\n'
             ),
             utility_directory / "parser.py": (
                 f"class {parser_owner}:\n"

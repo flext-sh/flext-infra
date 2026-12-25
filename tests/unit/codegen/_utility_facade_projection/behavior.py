@@ -387,7 +387,7 @@ class UtilityFacadeBehavior(UtilityFacadePublication):
                     "assert u.value_adapter().validate_python('8') == 8\n"
                 ),
                 (
-                    "from {package}.{family}.adapter import AdapterOwner",
+                    "from {package}.{family} import AdapterOwner",
                     "return t.value_adapter()",
                 ),
                 id="relocated-staticmethod-runtime",

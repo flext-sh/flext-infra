@@ -709,7 +709,9 @@ class TestsFlextInfraSelfFacadeCutover:
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         owner = package / "_utilities" / "owner.py"
         owner.parent.mkdir()
-        (owner.parent / c.Infra.INIT_PY).write_text("", encoding="utf-8")
+        (owner.parent / c.Infra.INIT_PY).write_text(
+            "from .owner import Owner\n__all__ = ('Owner',)\n", encoding="utf-8"
+        )
         consumer = owner.parent / "consumer.py"
         first, second = ("first", "second") if "first" in declaration else ("u", "u")
         sources = {
