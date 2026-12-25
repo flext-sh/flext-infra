@@ -995,7 +995,8 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 makefile,
                 has=(
                     "$(PROJECT_FLEXT_INFRA) check run --repository-root "
-                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value} --apply'
+                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value}'
+                    " --scope self --apply"
                 ),
             )
         tm.fail("$(UV_RUN) actionlint" in makefile)

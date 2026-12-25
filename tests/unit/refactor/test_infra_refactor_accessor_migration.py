@@ -282,7 +282,7 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
             declaring = tm.not_none(rule.declaring_class).rsplit(".", maxsplit=1)[1]
             field = tm.not_none(rule.field)
             source += (
-                f"def migrated_{index}(value: p.Infra.{declaring}):\n"
+                f"def migrated_{index}(value: m.Infra.{declaring}):\n"
                 f"    return value.{rule.source_name}\n\n"
                 f"class PropertyOverride_{index}(m.Infra.{declaring}):\n"
                 "    @property\n"
@@ -311,9 +311,9 @@ class TestsFlextInfraRefactorInfraRefactorAccessorMigration:
                 "'property_override_marker'\n"
             )
         source += (
-            "def optional(value: p.Infra.ProjectNamesOptionalMixin):\n"
+            "def optional(value: m.Infra.ProjectNamesOptionalMixin):\n"
             "    return value.project_names\n\n"
-            "def concrete(value: p.Infra.ProjectNamesListMixin):\n"
+            "def concrete(value: m.Infra.ProjectNamesListMixin):\n"
             "    return value.project_names\n\n"
             "def payload():\n"
             f"    return {tuple(rule.source_name for rule in rules)!r}\n"

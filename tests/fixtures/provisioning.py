@@ -860,10 +860,7 @@ def real_detector_project(
         updated: t.JsonMapping = {**payload, "project": project_update}
         tm.ok(u.Cli.toml_write_mapping(manifest, updated))
         (root / "src" / root.name.replace("-", "_") / "__init__.py").write_text(
-            "\n".join(
-                f"import {name}" for name in ("flext_core", *c.Tests.CONSUMER_MODULES)
-            )
-            + "\n",
+            "\n".join(f"import {name}" for name in ("flext_core", *modules)) + "\n",
             encoding="utf-8",
         )
         runtime = u.Infra.runtime_environment_dir(root)

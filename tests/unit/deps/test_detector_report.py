@@ -65,4 +65,4 @@ class TestsFlextInfraDepsDetectorReport:
             ),
         )
         tm.fail(u.Cli.process_succeeded(outcome.outcome))
-        tm.that(outcome.stdout + outcome.stderr, has="json_write failed")
+        tm.that(outcome.stdout + outcome.stderr, has=["File exists", str(blocked)])
