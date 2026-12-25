@@ -46,11 +46,20 @@ class FlextInfraUtilitiesModelsProtocolRetirement:
             The node locator of one module path.
 
         """
-        return cache(
-            lambda path: FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(
+
+        @cache
+        def locator(path: Path) -> Callable[[p.AttributeProbe], tuple[int, int] | None]:
+            """Read the lines of one module.
+
+            Returns:
+                The node locator of the module.
+
+            """
+            return FlextInfraUtilitiesRopeAnalysisAstHelpers.source_spans(
                 project.source_text(path)
             )
-        )
+
+        return locator
 
     @staticmethod
     def _identifier_offset(
