@@ -584,6 +584,11 @@ class FlextInfraProtocolsRefactor:
             ...
 
         @property
+        def generated(self) -> bool:
+            """Whether the module carries the generated header."""
+            ...
+
+        @property
         def family_letter(self) -> str | None:
             """Structural member projected from the owning model.
 

@@ -200,6 +200,21 @@ class FlextInfraUtilitiesNativeTooling(FlextInfraUtilitiesBase):
         )
 
     @staticmethod
+    def lint_rule_lifted(
+        document: p.Infra.ToolConfigDocument, path: Path, rule: str
+    ) -> bool:
+        """Whether the declared per-file table lifts one Ruff rule for a module.
+
+        Returns:
+            True when a row that names the rule matches the path.
+
+        """
+        return any(
+            isinstance(rules, Sequence) and rule in rules and path.full_match(pattern)
+            for pattern, rules in document.settings["ruff.lint.per-file-ignores"]
+        )
+
+    @staticmethod
     def native_tool_strings(
         document: p.Infra.ToolConfigDocument, table: str, key: str
     ) -> Sequence[str]:

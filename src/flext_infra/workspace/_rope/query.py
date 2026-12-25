@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence, Set as AbstractSet
 from contextlib import ExitStack
 from operator import attrgetter
 from pathlib import Path
@@ -55,6 +55,9 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         default_factory=lambda: None,
     )
     _workspace_index: p.Infra.RopeWorkspaceIndex | None = m.PrivateAttr(
+        default_factory=lambda: None,
+    )
+    _external_sources: tuple[str, ...] | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
     _resource_cache: MutableMapping[str, t.Infra.RopeFile | None] = m.PrivateAttr(
@@ -352,6 +355,49 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
                     c.Infra.IDENTIFIER_PATTERN.findall(text)
                 ):
                     found[name].append(path)
+        return found
+
+    def consumed_names(
+        self, declared: Mapping[str, frozenset[Path]]
+    ) -> AbstractSet[str]:
+        """Select the names the code of some file besides their ``declared`` ones uses.
+
+        The projects that consume this workspace are read only for the names no
+        member uses. A word in a comment or in a string is no use.
+
+        Returns:
+            The consumed names.
+
+        """
+        project = self.rope_project
+        found = {
+            name
+            for name, paths in self.reference_files(frozenset(declared)).items()
+            if any(
+                name
+                in u.Infra.require_source_module(
+                    project.get_pymodule(u.Infra.file_resource_at(project, path))
+                ).get_occurrence_names()
+                for path in paths
+                if path not in declared[name]
+            )
+        }
+        pending = declared.keys() - found
+        if pending and self._external_sources is None:
+            roots = u.Infra.import_project_roots(
+                self.repository_root, include_consumers=True
+            )
+            self._external_sources = tuple(
+                (consumer / target).read_text(encoding=c.DEFAULT_ENCODING)
+                for consumer in sorted({*roots} - {*self.snapshot.members})
+                for target in u.Infra.governed_scan_targets(consumer)
+                if target.endswith(c.Infra.EXT_PYTHON)
+            )
+        for source in self._external_sources or ():
+            if pending.intersection(c.Infra.IDENTIFIER_PATTERN.findall(source)):
+                used = u.Infra.build_string_module(None, source).get_occurrence_names()
+                found |= pending & used
+                pending -= used
         return found
 
     def name_index(

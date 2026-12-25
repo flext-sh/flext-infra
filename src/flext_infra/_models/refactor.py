@@ -686,6 +686,10 @@ class FlextInfraModelsRefactor(
                 ),
             ),
         ] = False
+        generated: Annotated[
+            bool,
+            m.Field(description="Whether the module carries the generated header"),
+        ] = False
 
         @m.computed_field
         @property

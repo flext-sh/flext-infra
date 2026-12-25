@@ -672,6 +672,7 @@ class FlextInfraUtilitiesImportLawNormalization(
                         cycle=cls.import_cycle_members(module, import_graph),
                         family_letter=cls.family_letter(namespace_dir, file_path),
                         bootstrap_dependency=bootstrap,
+                        generated=source.startswith(c.Infra.AUTOGEN_MARKER),
                     ),
                     tree=tree,
                     parents=parents,

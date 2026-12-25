@@ -20,7 +20,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Annotated, Self, override
 
-from flext_infra import c, m, p, r, t, u
+from flext_infra import c, config, m, p, r, t, u
 from flext_infra.workspace._rope import FlextInfraWorkspaceRopeQuery
 
 
@@ -106,12 +106,47 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 domain,
                 u.Infra.facade_component_declarations(project, path.parent),
             ):
-                rendered = u.Infra.facade_component_source(
-                    project, target, domain, family=family, owner_name=name
-                )
-                if rendered.failure:
-                    u.Infra.codegen_raise_failure(domain, rendered)
-                self._projection_sources({target: rendered.value})
+                self._projection_domain(target, domain, family, name)
+
+    def _projection_domain(
+        self, target: Path, domain: Path, family: c.Infra.FacadeFamily, name: str
+    ) -> None:
+        """Render the facade of one domain in the form its place declares.
+
+        MRO composition decides what the domain provides. A subfacade then
+        publishes it as methods that import on use, so opening it loads no part.
+        """
+        project = self.rope_project
+        lifted = u.Infra.lint_rule_lifted(
+            config.Infra.tooling, target, "import-outside-top-level"
+        )
+        published = (
+            u.Infra.facade_published_names(project, (target, domain, name))
+            if lifted
+            else r[frozenset[str]].ok(frozenset())
+        )
+        if published.failure:
+            u.Infra.codegen_raise_failure(domain, published)
+        rendered = u.Infra.facade_component_source(
+            project, target, domain, family=family, owner_name=name
+        )
+        if rendered.failure:
+            u.Infra.codegen_raise_failure(domain, rendered)
+        self._projection_sources({target: rendered.value})
+        self._projection_sources(
+            u.Infra.facade_inherited_base_sources(project, target, name)
+        )
+        if not lifted:
+            return
+        lowered = u.Infra.facade_forwarder_source(
+            project,
+            (target, domain, name),
+            published=published.value,
+            consumed=self.consumed_names,
+        )
+        if lowered.failure:
+            u.Infra.codegen_raise_failure(domain, lowered)
+        self._projection_sources({target: lowered.value})
 
     def domain_module_projection(
         self,
@@ -577,10 +612,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         initializer: p.Infra.SourceInitializerPlanner,
         selection: tuple[Path, c.Infra.FacadeFamily | None] | None,
     ) -> None:
-        """Seed one same-depth cohort, refresh exports, then render its domains.
-
-        Forwarders retire once the exports resolve every imported part.
-        """
+        """Seed one same-depth cohort, refresh exports, then render its domains."""
         directory = cohort[0][1]
         seeded = r.traverse(cohort, self._projection_seed)
         if seeded.failure:
@@ -589,29 +621,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             directory, initializer=initializer, selection=selection
         )
         for domain, target, name in seeded.value:
-            while True:
-                forwarded = u.Infra.facade_forwarder_sources(
-                    self.rope_project, target, domain, name
-                )
-                if forwarded.failure:
-                    u.Infra.codegen_raise_failure(domain, forwarded)
-                if not forwarded.value:
-                    break
-                self._projection_sources(forwarded.value)
-        for domain, target, name in seeded.value:
-            rendered = u.Infra.facade_component_source(
-                self.rope_project,
-                target,
-                domain,
-                family=selected,
-                owner_name=name,
-            )
-            if rendered.failure:
-                u.Infra.codegen_raise_failure(domain, rendered)
-            self._projection_sources({target: rendered.value})
-            self._projection_sources(
-                u.Infra.facade_inherited_base_sources(self.rope_project, target, name)
-            )
+            self._projection_domain(target, domain, selected, name)
 
     def _projection_finish(
         self,

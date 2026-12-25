@@ -11,8 +11,11 @@ import sys
 import textwrap
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 
-from flext_infra import c, p, r
-from flext_infra._utilities import FlextInfraUtilitiesCodegenNamespace
+from flext_infra import c, config, p, r
+from flext_infra._utilities import (
+    FlextInfraUtilitiesCodegenNamespace,
+    FlextInfraUtilitiesNativeTooling,
+)
 from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
 from flext_infra._utilities._rope import FlextInfraUtilitiesRopeAst
 
@@ -498,6 +501,8 @@ class FlextInfraUtilitiesImportLawPlacement(
             The binding's placement under the import law.
 
         """
+        if inline and cls._import_law_loads_own_domain(state, node):
+            return c.Infra.ImportPlacement.STAY
         bound = alias.asname or alias.name.partition(".")[0]
         reverse = cls._import_law_is_reverse(state, node, alias)
         # A ``type`` alias resolves its value when ``__value__`` is read: hiding
@@ -520,6 +525,26 @@ class FlextInfraUtilitiesImportLawPlacement(
             c.Infra.ImportPlacement.TYPING
             if reverse
             else c.Infra.ImportPlacement.RUNTIME
+        )
+
+    @staticmethod
+    def _import_law_loads_own_domain(
+        state: p.Infra.ImportLawPass, node: ast.Import | ast.ImportFrom
+    ) -> bool:
+        """Return whether a generated subfacade imports its own domain on use.
+
+        Returns:
+            Whether ``x.py`` imports from its package ``_x`` where declared.
+
+        """
+        parent, _, leaf = state.scope.module.rpartition(".")
+        return (
+            isinstance(node, ast.ImportFrom)
+            and node.module == f"{parent}._{leaf}"
+            and state.scope.generated
+            and FlextInfraUtilitiesNativeTooling.lint_rule_lifted(
+                config.Infra.tooling, state.scope.file_path, "import-outside-top-level"
+            )
         )
 
     @classmethod

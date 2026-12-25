@@ -1,10 +1,11 @@
-"""A domain facade inherits the operation its part declares, never repeats it.
+"""A subfacade imports its private domain inside each operation it publishes.
 
-The module ``x.py`` publishes the private domain ``_x`` by native MRO. A facade
-method whose only statement returns the same call on a part adds a second
-declaration of one operation. Rope renames the part's method to the published
-name, then the facade method is retired, so composition alone publishes the
-operation. A method whose retirement would change a call stays authored.
+The module ``x.py`` publishes the private domain ``_x``. Opening it must load no
+class of ``_x``, so it neither inherits them nor imports them at the top: each
+published operation is a method that imports its part from the package ``_x`` and
+passes the call on. Composition by MRO decides what the domain provides; this
+step writes that result down as methods. A member no method can publish with the
+same behavior is refused with its place and its reason.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -12,20 +13,30 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+import re
+import textwrap
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Mapping, Sequence, Set as AbstractSet
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set as AbstractSet,
+)
 from copy import deepcopy
-from itertools import groupby
 from pathlib import Path
+from typing import ClassVar, NamedTuple
 
-from rope.base import ast, simplify
+from rope.base import ast
 
 from flext_infra import c, m, p, r
-from flext_infra._utilities import FlextInfraUtilitiesFacadeComponents
+from flext_infra._utilities import (
+    FlextInfraUtilitiesProtectedEditLinting,
+    FlextInfraUtilitiesTransformerHeader,
+)
 from flext_infra._utilities._rope import (
-    FlextInfraUtilitiesRopeAst,
     FlextInfraUtilitiesRopeModulePatch,
-    FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeRefactors,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -33,218 +44,452 @@ from flext_infra._utilities._rope import (
 
 
 class FlextInfraUtilitiesFacadeForwarders:
-    """Retire the facade methods that only repeat a call to a domain part."""
+    """Write the operations a subfacade composes as methods that import on use."""
+
+    _STEP: ClassVar[str] = "    "
+    _KINDS: ClassVar[frozenset[str]] = frozenset({"staticmethod", "classmethod"})
+    _KEPT: ClassVar[frozenset[str]] = frozenset({"overload", "contextmanager"})
+
+    class _Read(NamedTuple):
+        """One use of a part, with the method around it, if any."""
+
+        node: ast.Name | ast.Attribute
+        method: ast.FunctionDef | ast.AsyncFunctionDef | None
+        typing_only: bool
+
+    class _Subfacade(NamedTuple):
+        """One subfacade, its private domain and what it takes from there.
+
+        ``imports`` holds the import item of each part by bound name, and
+        ``holders`` the names bound to the domain package itself.
+        """
+
+        module: p.Infra.RopeSourceModule
+        owner: p.Infra.RopeSourceClass
+        path: Path
+        domain: Path
+        package: str
+        bases: tuple[p.Infra.RopeSourceClass, ...]
+        written: frozenset[str]
+        imports: Mapping[str, str]
+        holders: frozenset[str]
+        reads: tuple[FlextInfraUtilitiesFacadeForwarders._Read, ...]
 
     @classmethod
-    def facade_forwarder_sources(
-        cls,
-        project: p.Infra.RopeProject,
-        facade: Path,
-        domain: Path,
-        owner_name: str,
-    ) -> p.Result[Mapping[Path, str]]:
-        """Plan the next step that lets the parts publish the forwarded names.
-
-        Each step renames one part method, or retires every facade method once
-        no rename is left. The caller binds a step before it asks for the next.
+    def facade_published_names(
+        cls, project: p.Infra.RopeProject, location: tuple[Path, Path, str]
+    ) -> p.Result[frozenset[str]]:
+        """Read every name a subfacade answers for before it is composed again.
 
         Returns:
-            Each changed source, no source when nothing is forwarded, or the
-            first published name its part cannot take once no other rename is
-            left to free it.
+            The names, inherited ones included, or the uses of its domain that
+            its author must move, at their lines in the authored source.
 
         """
-        result_type = r[Mapping[Path, str]]
-        module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+        target = cls._subfacade(project, location)
+        misplaced = cls._misplaced(target)
+        if misplaced:
+            return r[frozenset[str]].fail("\n".join(misplaced))
+        return r[frozenset[str]].ok(frozenset(target.owner.get_attributes()))
+
+    @classmethod
+    def facade_forwarder_source(
+        cls,
+        project: p.Infra.RopeProject,
+        location: tuple[Path, Path, str],
+        *,
+        published: AbstractSet[str],
+        consumed: Callable[[Mapping[str, frozenset[Path]]], AbstractSet[str]],
+    ) -> p.Result[str]:
+        """Replace the composed domain of one subfacade by methods.
+
+        ``location`` is the subfacade, its domain and its class. ``published``
+        holds the names it answered for before composition, and ``consumed``
+        selects the names mentioned outside their own files.
+
+        Returns:
+            The rewritten source, or every member no method can publish.
+
+        """
+        target = cls._subfacade(project, location)
+        module, imports = target.module, target.imports
+        if not (target.bases or target.written or imports or target.holders):
+            return r[str].ok(module.source_code)
+        methods, needed, refusals = cls._methods(
+            project, target, published=published, consumed=consumed
+        )
+        refusals += cls._misplaced(target)
+        if refusals:
+            return r[str].fail("\n".join(sorted(set(refusals))))
+        needed |= {
+            root.id: (target.package, imports[root.id], False)
+            for node, method, typing_only in target.reads
+            if typing_only and method is None
+            for root in (node.value if isinstance(node, ast.Attribute) else node,)
+            if isinstance(root, ast.Name)
+        }
+        source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                module.get_resource(), location[2]
+            ),
+            module.source_code,
+            [
+                *cls._without_bases(target),
+                *cls._without_top_imports(target),
+                *cls._moved_imports(target),
+                *cls._replaced_methods(target, methods),
+            ],
+        ).new_contents
+        for provider, item, running in needed.values():
+            source = FlextInfraUtilitiesTransformerHeader.ensure_alias_import(
+                source, provider, item, runtime_required=running
+            )
+        generated = source.startswith(c.Infra.AUTOGEN_MARKER)
+        return FlextInfraUtilitiesProtectedEditLinting.normalize_source(
+            Path(project.root.real_path),
+            target.path,
+            source,
+            before_source=None if generated else module.source_code,
+        )
+
+    @classmethod
+    def _subfacade(
+        cls, project: p.Infra.RopeProject, location: tuple[Path, Path, str]
+    ) -> _Subfacade:
+        """Read one subfacade from the bound source view.
+
+        Returns:
+            Its class and every use of its domain.
+
+        Raises:
+            TypeError: The module declares no such class.
+
+        """
+        facade, domain, owner_name = location
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module = types.require_source_module(
             project.get_pymodule(
                 FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, facade)
             )
         )
         owner = module.get_attributes()[owner_name].get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(owner):
-            return result_type.ok({})
-        forwarders = cls._forwarders(project, owner, domain)
-        refusals: list[str] = []
-        for name, (part, method) in forwarders.items():
-            if name == method:
-                continue
-            reason = cls._occupied(project, owner, forwarders, name, domain)
-            if reason is None:
-                return result_type.ok(cls._renamed(project, part, method, name))
-            refusals.append(
-                f"{facade}: {owner_name}.{name} forwards to"
-                f" {part.get_name()}.{method}, which cannot take that name:"
-                f" {reason}"
-            )
-        if refusals:
-            return result_type.fail(refusals[0])
-        if not forwarders:
-            return result_type.ok({})
-        return result_type.ok({facade: cls._retired(module, owner, forwarders)})
-
-    @classmethod
-    def _forwarders(
-        cls, project: p.Infra.RopeProject, owner: p.Infra.RopeSourceClass, domain: Path
-    ) -> Mapping[str, tuple[p.Infra.RopeSourceClass, str]]:
-        """Read the facade methods that inheriting a part replaces exactly.
-
-        Inherited, a class method receives the facade or a class that extends
-        it. It stays authored when any of them binds a name the method reads
-        through its class to another member.
-
-        Returns:
-            The part and its method by published name.
-
-        """
-        components = FlextInfraUtilitiesFacadeComponents.facade_component_declarations
-        parts = tuple(part for _path, part in components(project, domain))
-        body = owner.get_ast().body
-        declared = [
-            item.name for item in body if isinstance(item, c.Infra.AST_FUNCTION_TYPES)
-        ]
-        found = {
-            item.name: forwarded
-            for item in body
-            if isinstance(item, ast.FunctionDef)
-            and len(item.decorator_list) == 1
-            and declared.count(item.name) == 1
-            and (forwarded := cls._forwarded(project, owner, item)) is not None
-            and cls._inherited(forwarded, item.name, parts, domain)
-        }
-        reads = {name: cls._class_reads(*item) or () for name, item in found.items()}
-        receivers = (
-            [item.get_attributes() for item in cls._subclasses(project, [owner])]
-            if any(reads.values())
-            else []
+        if not types.py_class(owner):
+            message = f"{facade}: {owner_name} is no source class"
+            raise TypeError(message)
+        package = f"{module.get_name().rpartition('.')[0]}.{domain.name}"
+        imports, holders = cls._part_imports(module, package)
+        return cls._Subfacade(
+            module,
+            owner,
+            facade,
+            domain,
+            package,
+            tuple(
+                base
+                for base in owner.get_superclasses()
+                if types.py_class(base) and cls._declared_in(base, domain)
+            ),
+            cls._written(owner, package),
+            imports,
+            holders,
+            tuple(cls._reads(module.get_ast(), {*imports, *holders})),
         )
-        own = owner.get_attributes()
-        while authored := [
-            name
-            for name, (part, _method) in found.items()
-            if any(
-                members.get(read)
-                not in {
-                    None,
-                    part.get_attributes()[read],
-                    found.get(read) and own[read],
-                }
-                for members in receivers
-                for read in reads[name]
-            )
-        ]:
-            for name in authored:
-                del found[name]
-        return found
+
+    # -- what the subfacade publishes -------------------------------------------------
 
     @classmethod
-    def _forwarded(
+    def _methods(
         cls,
         project: p.Infra.RopeProject,
-        owner: p.Infra.RopeSourceClass,
-        statement: ast.FunctionDef,
-    ) -> tuple[p.Infra.RopeSourceClass, str] | None:
-        """Resolve the part operation a facade method repeats unchanged.
+        target: _Subfacade,
+        *,
+        published: AbstractSet[str],
+        consumed: Callable[[Mapping[str, frozenset[Path]]], AbstractSet[str]],
+    ) -> tuple[list[str], dict[str, tuple[str | None, str, bool]], list[str]]:
+        """Write one method for each member the domain provides.
 
-        An attribute that only names a function declared elsewhere is no method
-        of the part, so a call through it stays authored.
-
-        Returns:
-            The part and its method name, or ``None`` when the statement has
-            any behavior of its own.
-
-        """
-        function = owner.get_attributes()[statement.name].get_object()
-        body = [item for item in statement.body if not isinstance(item, ast.ImportFrom)]
-        match body[ast.get_docstring(statement) is not None :]:
-            case [
-                ast.Return(value=ast.Call(func=ast.Attribute(attr=method)) as call)
-                | ast.Expr(value=ast.Call(func=ast.Attribute(attr=method)) as call)
-            ] if isinstance(function, p.Infra.RopeSourceFunction):
-                receiver = call.func.value
-            case _:
-                return None
-        holder = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
-            function.get_scope(), receiver
-        )
-        part = None if holder is None else holder.get_object()
-        if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(part):
-            return None
-        binding = part.get_attributes().get(method)
-        if binding is None:
-            return None
-        target = binding.get_object()
-        if not isinstance(
-            target, p.Infra.RopeSourceFunction
-        ) or binding.get_definition_location() != (
-            target.get_module(),
-            target.get_ast().lineno,
-        ):
-            return None
-        if (
-            "method" in {function.get_kind(), target.get_kind()}
-            or cls._parameters(function) != cls._parameters(target)
-            or not cls._same_contract(project, function, target)
-            or not cls._repeats(call, cls._parameters(function))
-        ):
-            return None
-        discards = isinstance(statement.body[-1], ast.Expr)
-        return None if discards and not cls._returns_nothing(target) else (part, method)
-
-    @staticmethod
-    def _returns_nothing(function: p.Infra.RopeSourceFunction) -> bool:
-        """Whether a function declares that a call yields ``None``.
+        A member an authored method already reaches under another name, and that
+        the subfacade never answered for, is published there and needs no second
+        method.
 
         Returns:
-            True when discarding its result discards nothing.
+            The methods, the imports their signatures need and the refusals.
 
         """
-        node = function.get_ast()
-        return (
-            isinstance(node, ast.FunctionDef)
-            and isinstance(node.returns, ast.Constant)
-            and node.returns.value is None
+        supplied = cls._supplied(target)
+        used = consumed({
+            name: frozenset({target.path, cls._declaring_path(holder)})
+            for name, holder in supplied.items()
+            if not name.startswith("_")
+        })
+        children = cls._children(project)
+        receivers = [target.owner, *cls._facade_heirs(target.owner, children)]
+        parts = {id(read.node) for read in target.reads}
+        own_reads = cls._own_reads(target, [target.owner], parts)
+        readers = cls._own_reads(target, receivers, parts)
+        reached = {
+            node.attr
+            for node in ast.walk(target.owner.get_ast())
+            if isinstance(node, ast.Attribute) and id(node.value) in parts
+        }
+        refusals = [
+            f"{target.path}:{item.lineno}: {target.owner.get_name()}.{item.name}"
+            " publishes a member its domain no longer provides"
+            for item in cls._functions(target.owner)
+            if item.name in target.written - supplied.keys()
+        ]
+        refusals.extend(cls._extended_parts(target, children))
+        methods: list[str] = []
+        needed: dict[str, tuple[str | None, str, bool]] = {}
+        for name, holder in supplied.items():
+            if name.startswith("_"):
+                reason = (
+                    f"is private and {readers[name]} reads it"
+                    if name in readers
+                    else None
+                )
+            elif name not in used and name not in own_reads:
+                if name in reached and name not in published:
+                    continue
+                reason = "has no consumer in the workspace"
+            else:
+                part, reason = cls._elected_part(target, name, holder, receivers)
+                signature = cls._signature_imports(target, name, holder)
+                if reason is None and isinstance(signature, str):
+                    reason = signature
+                if reason is None and not isinstance(signature, str):
+                    methods.append(cls._rendered(target, name, holder, part))
+                    needed |= {
+                        key: (*value[:2], value[2] or needed.get(key, value)[2])
+                        for key, value in signature.items()
+                    }
+            if reason is not None:
+                refusals.append(cls._refused_member(holder, name, reason))
+        return methods, needed, refusals
+
+    @classmethod
+    def _supplied(cls, target: _Subfacade) -> Mapping[str, p.Infra.RopeSourceClass]:
+        """Elect the domain class that answers for each inherited member.
+
+        Returns:
+            The declaring class by member name, in the order of the sources.
+
+        """
+        own = target.owner.get_scope().get_defined_names().keys() - target.written
+        answers: dict[str, p.Infra.RopeSourceClass] = {}
+        for ancestor in target.owner.get_mro()[1:]:
+            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(ancestor):
+                for name in ancestor.get_scope().get_defined_names():
+                    if name not in own:
+                        answers.setdefault(name, ancestor)
+        # The next run composes the bases again, perhaps in another order.
+        return dict(
+            sorted(
+                (
+                    (name, holder)
+                    for name, holder in answers.items()
+                    if cls._declared_in(holder, target.domain)
+                    and (not name.startswith("__") or cls._functions(holder, name))
+                ),
+                key=lambda item: (
+                    cls._declaring_path(item[1]),
+                    cls._member_line(item[1], item[0]),
+                ),
+            )
         )
 
     @classmethod
-    def _inherited(
+    def _elected_part(
         cls,
-        forwarded: tuple[p.Infra.RopeSourceClass, str],
+        target: _Subfacade,
         name: str,
-        parts: Sequence[p.Infra.RopeSourceClass],
-        domain: Path,
-    ) -> bool:
-        """Whether composing the domain publishes this very operation.
+        holder: p.Infra.RopeSourceClass,
+        receivers: Sequence[p.Infra.RopeSourceClass],
+    ) -> tuple[p.Infra.RopeSourceClass, str | None]:
+        """Choose the part whose method behaves as the inherited one did.
 
-        Every composed class that extends the part must bind the method, and
-        each member a class method reads, exactly as the part does. A class
-        method that uses the class itself would receive the facade instead. A
-        rename never leaves the domain, so the domain also declares the method.
+        A forwarded class method receives the part instead of the subfacade, so
+        every member it reads through its class must be the same on both.
 
         Returns:
-            True when inheritance alone resolves to the forwarded operation.
+            The part, with the reason no method can publish the member.
 
         """
-        part, method = forwarded
-        members = part.get_attributes()
-        reads = cls._class_reads(part, method)
-        composed = [item.get_attributes() for item in parts if part in item.get_mro()]
-        return (
-            bool(composed)
-            and reads is not None
-            and all(
-                item.get(member) is members[member]
-                for item in composed
-                for member in {method} | reads
-            )
-            and (
-                name == method
-                or all(
-                    cls._declared_in(ancestor, domain)
-                    for ancestor in part.get_mro()
-                    if method in ancestor.get_attributes()
-                )
-            )
+        found = holder.get_attributes()[name]
+        part = next(
+            (base for base in target.bases if base.get_attributes().get(name) is found),
+            holder,
         )
+        shape = cls._shape(holder, name)
+        if shape is not None:
+            return part, shape
+        reads = cls._class_reads(part, name)
+        if reads is None:
+            return part, "uses the class it is called on"
+        members, own = part.get_attributes(), target.owner.get_attributes()
+        for read in sorted(reads):
+            same = {None, members[read]}
+            if read in target.written:
+                same.add(own[read])
+            for receiver in receivers:
+                if receiver.get_attributes().get(read) not in same:
+                    return part, f"reads {read}, which {receiver.get_name()} overrides"
+        return part, None
+
+    @classmethod
+    def _shape(cls, holder: p.Infra.RopeSourceClass, name: str) -> str | None:
+        """Explain why the declaration of a member is no forwardable function.
+
+        Returns:
+            The reason, or ``None`` for a static or a class method.
+
+        """
+        statements = cls._functions(holder, name)
+        if not statements:
+            nested = any(
+                isinstance(item, ast.ClassDef) and item.name == name
+                for item in holder.get_ast().body
+            )
+            return "is a nested class" if nested else "is a class attribute"
+        marks = {cls._mark(item) for each in statements for item in each.decorator_list}
+        if marks & {"property", "cached_property", "setter", "getter", "deleter"}:
+            return "is a property"
+        if not marks & cls._KINDS:
+            return "is an instance method"
+        other = marks - cls._KINDS - cls._KEPT - {"override"}
+        return f"is decorated with {', '.join(sorted(other))}" if other else None
+
+    @staticmethod
+    def _mark(decorator: ast.expr) -> str:
+        """Name a decorator by the last part of its route.
+
+        Returns:
+            The bare name, without its owner and its arguments.
+
+        """
+        called = decorator.func if isinstance(decorator, ast.Call) else decorator
+        return ast.unparse(called).rpartition(".")[2]
+
+    @staticmethod
+    def _functions(
+        holder: p.Infra.RopeSourceClass, name: str | None = None
+    ) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+        """Read the functions a class body declares, overloads included.
+
+        Returns:
+            Each function, or only those of one name, in source order.
+
+        """
+        return [
+            item
+            for item in holder.get_ast().body
+            if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+            and name in {None, item.name}
+        ]
+
+    @staticmethod
+    def _declaring_path(holder: p.Infra.RopeSourceClass) -> Path:
+        """Name the file that declares a class.
+
+        Returns:
+            Its absolute path.
+
+        """
+        return Path(
+            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
+                holder.get_module().get_resource(), holder.get_name()
+            ).real_path
+        )
+
+    @classmethod
+    def _refused_member(
+        cls, holder: p.Infra.RopeSourceClass, name: str, reason: str
+    ) -> str:
+        """Place one refused member.
+
+        Returns:
+            Its file, line, class, name and reason.
+
+        """
+        return (
+            f"{cls._declaring_path(holder)}:{cls._member_line(holder, name)}:"
+            f" {holder.get_name()}.{name} {reason}"
+        )
+
+    @classmethod
+    def _member_line(cls, holder: p.Infra.RopeSourceClass, name: str) -> int:
+        """Locate one member in the file that declares it.
+
+        Returns:
+            The line of its function, or of the binding of any other member.
+
+        """
+        functions = cls._functions(holder, name)
+        if functions:
+            return functions[-1].lineno
+        _module, line = holder.get_attributes()[name].get_definition_location()
+        return line or 0
+
+    @classmethod
+    def _own_reads(
+        cls,
+        target: _Subfacade,
+        holders: Sequence[p.Infra.RopeSourceClass],
+        parts: AbstractSet[int],
+    ) -> Mapping[str, str]:
+        """Name every attribute the authored bodies of some classes read.
+
+        What a body reads from a part itself, it keeps reading there.
+
+        Returns:
+            The reading class by attribute name.
+
+        """
+        return {
+            node.attr: holder.get_name()
+            for holder in holders
+            for item in holder.get_ast().body
+            if holder is not target.owner
+            or getattr(item, "name", None) not in target.written
+            for node in ast.walk(item)
+            if isinstance(node, ast.Attribute) and id(node.value) not in parts
+        }
+
+    # -- the classes around the domain ------------------------------------------------
+
+    @classmethod
+    def _extended_parts(
+        cls,
+        target: _Subfacade,
+        children: Mapping[int, Sequence[p.Infra.RopeSourceClass]],
+    ) -> Iterator[str]:
+        """Find the authored classes that inherit a part from outside its domain.
+
+        A generated facade only lists what its next generation writes again.
+
+        Yields:
+            One refusal for each such class.
+
+        """
+        for part in target.owner.get_mro()[1:]:
+            if not (
+                FlextInfraUtilitiesRopeRuntimeTypes.py_class(part)
+                and cls._declared_in(part, target.domain)
+            ):
+                continue
+            origin = cls._declaring_path(part)
+            for heir in children[id(part)]:
+                if (
+                    heir is not target.owner
+                    and not cls._declared_in(heir, target.domain)
+                    and not heir.get_module().source_code.startswith(
+                        c.Infra.AUTOGEN_MARKER
+                    )
+                ):
+                    yield (
+                        f"{origin}:{part.get_ast().lineno}: {part.get_name()}"
+                        f" is extended by {heir.get_name()}, outside its domain"
+                    )
 
     @staticmethod
     def _declared_in(candidate: p.Infra.RopePyObject, domain: Path) -> bool:
@@ -311,522 +556,45 @@ class FlextInfraUtilitiesFacadeForwarders:
             if isinstance(item, ast.Name) and item.id in {receiver, "super"}
         }
 
-    @staticmethod
-    def _parameters(
-        function: p.Infra.RopeSourceFunction,
-    ) -> tuple[tuple[str, str], ...]:
-        """Read the explicit parameters of a call made on the class.
-
-        A class method and a static method are called alike there, so the
-        implicit class parameter is no part of the contract.
-
-        Returns:
-            The role and name of each explicit parameter.
-
-        """
-        return function.get_parameter_layout()[function.get_kind() == "classmethod" :]
-
     @classmethod
-    def _contract(
-        cls, project: p.Infra.RopeProject, function: p.Infra.RopeSourceFunction
-    ) -> Mapping[str, tuple[str, tuple[p.Infra.RopePyName | None, ...]]]:
-        """Read each default and the result type with the names they reach.
-
-        Returns:
-            Each expression's syntax and resolved names, by parameter; the
-            declared result is under ``return``, which no parameter can use.
-
-        """
-        scope = function.get_scope().parent
-        if scope is None:
-            return {}
-        reads: dict[str, tuple[ast.AST, ...]] = {
-            name: (value,)
-            for name, value in function.get_parameter_defaults().items()
-            if isinstance(value, ast.expr)
-        }
-        node = function.get_ast()
-        own: AbstractSet[str] = frozenset()
-        if isinstance(node, ast.FunctionDef) and node.returns is not None:
-            own = {
-                parameter.name
-                for parameter in node.type_params
-                if isinstance(parameter, c.Infra.AST_TYPE_PARAM_TYPES)
-            }
-            reads["return"] = cls._result_syntax(project, scope, node, own)
-        return {
-            name: (
-                "".join(ast.dump(item) for item in items),
-                tuple(
-                    FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(scope, read)
-                    for item in items
-                    for read in ast.walk(item)
-                    if isinstance(read, ast.Name)
-                    and not (name == "return" and read.id in own)
-                ),
-            )
-            for name, items in reads.items()
-        }
-
-    @classmethod
-    def _result_syntax(
-        cls,
-        project: p.Infra.RopeProject,
-        scope: p.Infra.RopeScope,
-        node: ast.FunctionDef,
-        own: AbstractSet[str],
-    ) -> tuple[ast.AST, ...]:
-        """Read the declared result with whatever decides its type parameters.
-
-        Returns:
-            The result type; when it uses a type parameter of the function, the
-            parameter declarations and the arguments that bind them follow.
-
-        """
-        result, *others = (
-            cls._type_syntax(project, scope, deepcopy(item))
-            for item in (
-                node.returns,
-                *node.type_params,
-                *(
-                    argument
-                    for argument in ast.walk(node.args)
-                    if isinstance(argument, ast.arg) and argument.annotation is not None
-                ),
-            )
-            if item is not None
-        )
-
-        def uses_own(item: ast.AST) -> bool:
-            return any(
-                isinstance(read, ast.Name) and read.id in own for read in ast.walk(item)
-            )
-
-        if not uses_own(result):
-            return (result,)
-        return (
-            result,
-            *(
-                item
-                for item in others
-                if not isinstance(item, ast.arg) or uses_own(item)
-            ),
-        )
-
-    @classmethod
-    def _type_syntax(
-        cls, project: p.Infra.RopeProject, scope: p.Infra.RopeScope, node: ast.AST
-    ) -> ast.AST:
-        """Unquote the types of an owned type expression.
-
-        ``Literal`` members and ``Annotated`` metadata are values: their strings
-        stay strings.
-
-        Returns:
-            The same expression with each quoted type read as its own syntax.
-
-        """
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            return cls._type_syntax(
-                project, scope, ast.parse(node.value, mode="eval").body
-            )
-        if isinstance(node, ast.Subscript):
-            origin = FlextInfraUtilitiesRopeRuntimeModules.resolve_symbol(
-                scope, node.value
-            )
-            if cls._typing_form(project, origin, "Literal"):
-                return node
-            if isinstance(node.slice, ast.Tuple) and cls._typing_form(
-                project, origin, "Annotated"
-            ):
-                node.slice.elts[:1] = [
-                    item
-                    for value in node.slice.elts[:1]
-                    if isinstance(
-                        item := cls._type_syntax(project, scope, value), ast.expr
-                    )
-                ]
-                return node
-        for name, value in ast.iter_fields(node):
-            if isinstance(value, ast.AST):
-                setattr(node, name, cls._type_syntax(project, scope, value))
-            elif isinstance(value, list):
-                value[:] = [
-                    cls._type_syntax(project, scope, item)
-                    if isinstance(item, ast.AST)
-                    else item
-                    for item in value
-                ]
-        return node
-
-    @staticmethod
-    def _typing_form(
-        project: p.Infra.RopeProject, origin: p.Infra.RopePyName | None, form: str
-    ) -> bool:
-        """Whether a resolved name is one special form of ``typing``.
-
-        Returns:
-            True for the form itself, imported from ``typing`` or its backport.
-
-        """
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
-        return origin is not None and any(
-            runtime.same_name(
-                runtime.qualified_name(project, f"{module}.{form}"), origin
-            )
-            for module in ("typing", "typing_extensions")
-        )
-
-    @classmethod
-    def _same_contract(
-        cls,
-        project: p.Infra.RopeProject,
-        function: p.Infra.RopeSourceFunction,
-        target: p.Infra.RopeSourceFunction,
-    ) -> bool:
-        """Whether both functions share every default and declare one result.
-
-        Equal text is not enough: each name must reach the same definition from
-        the class that declares its function. A parameter annotation may differ,
-        unless it binds a type parameter the result uses: the part already
-        receives whatever the facade accepts, and the call checks neither. The
-        result type is what callers of the facade rely on, so another one keeps
-        the method.
-
-        Returns:
-            True when no omitted argument and no declared result changes.
-
-        """
-        own, other = cls._contract(project, function), cls._contract(project, target)
-        return own.keys() == other.keys() and all(
-            text == other[name][0]
-            and all(
-                read is not None
-                and FlextInfraUtilitiesRopeRuntimeModules.same_name(read, reached)
-                for read, reached in zip(reads, other[name][1], strict=True)
-            )
-            for name, (text, reads) in own.items()
-        )
-
-    @staticmethod
-    def _repeats(call: ast.Call, parameters: Sequence[tuple[str, str]]) -> bool:
-        """Whether a call passes every parameter on, unchanged and by itself.
-
-        Returns:
-            True when each parameter reaches the parameter of the same name.
-
-        """
-        plain = [item for item in call.args if not isinstance(item, ast.Starred)]
-        positional = [
-            name for role, name in parameters if role in {"posonly", "positional"}
-        ]
-        if len(plain) > len(positional) or call.args[: len(plain)] != plain:
-            return False
-        passed = [
-            *zip(positional, plain, strict=False),
-            *(
-                ("vararg", item.value)
-                for item in call.args
-                if isinstance(item, ast.Starred)
-            ),
-            *((item.arg or "kwarg", item.value) for item in call.keywords),
-        ]
-        return sorted(
-            (name, value.id if isinstance(value, ast.Name) else "")
-            for name, value in passed
-        ) == sorted(
-            (role if role in {"vararg", "kwarg"} else name, name)
-            for role, name in parameters
-        )
-
-    @classmethod
-    def _occupied(
-        cls,
-        project: p.Infra.RopeProject,
-        owner: p.Infra.RopeSourceClass,
-        forwarders: Mapping[str, tuple[p.Infra.RopeSourceClass, str]],
-        name: str,
-        domain: Path,
-    ) -> str | None:
-        """Explain why a part method cannot take its published name.
-
-        Every class that shares the method takes the name with it. A receiver
-        Rope cannot resolve may be the part itself, and a rename would leave
-        that use behind.
-
-        Returns:
-            The first conflict, or ``None`` when the name is free.
-
-        """
-        part, method = forwarders[name]
-        binding = part.get_attributes()[method]
-        published = [
-            other
-            for other, (holder, target) in forwarders.items()
-            if other != name and holder.get_attributes()[target] is binding
-        ]
-        if not method.startswith("_") and (
-            owner.get_attributes().get(method) is binding
-        ):
-            published.append(method)
-        if published:
-            return f"{owner.get_name()} also publishes it as {published[0]}"
-        shared = cls._extensions(project, part, method)
-        for item in shared:
-            conflict = cls._conflict(owner, item, method, name, domain)
-            if conflict is not None:
-                return conflict
-        resource, offset, readers = cls._declaration(project, part, method)
-        indirect = cls._indirect_use(project, shared, method, readers)
-        if indirect is not None:
-            return f"BLOCKED-ON-ROPE-CAPABILITY: {indirect}"
-        sites = FlextInfraUtilitiesRopeRuntimeModules.runtime_find_occurrences(
-            project,
-            resource,
-            offset,
-            resources=readers,
-            options=m.Infra.RopeOccurrenceOptions(in_hierarchy=True, unsure=True),
-        )
-        return next(
-            (
-                "BLOCKED-ON-ROPE-CAPABILITY: unresolved receiver at"
-                f" {site.resource.path}:{site.lineno}"
-                for site in sites
-                if site.unsure and site.resource is not None
-            ),
-            None,
-        )
-
-    @classmethod
-    def _conflict(
-        cls,
-        owner: p.Infra.RopeSourceClass,
-        item: p.Infra.RopeSourceClass,
-        method: str,
-        name: str,
-        domain: Path,
-    ) -> str | None:
-        """Explain why one class that shares a method cannot take the new name.
-
-        A class body that reads the name, as ``list`` in an annotation, would
-        reach the method instead. Outside the domain, a class that declares the
-        method itself would lose that declaration to the rename, and any other
-        class but the facade publishes the method under its own name.
-
-        Returns:
-            The conflict, or ``None`` when the name is free there.
-
-        """
-        declared = method in item.get_scope().get_defined_names()
-        if item.get_attributes().get(name) not in {None, owner.get_attributes()[name]}:
-            return f"{item.get_name()} already declares it"
-        if declared and cls._body_reads(item.get_ast(), name):
-            return f"the body of {item.get_name()} reads that name"
-        if cls._declared_in(item, domain):
-            return None
-        if declared:
-            return f"{item.get_name()} itself declares {method}"
-        if item is owner or method.startswith("_"):
-            return None
-        return f"{item.get_name()} also publishes it as {method}"
-
-    @classmethod
-    def _indirect_use(
-        cls,
-        project: p.Infra.RopeProject,
-        shared: Collection[p.Infra.RopeSourceClass],
-        method: str,
-        readers: Sequence[p.Infra.RopeFile],
-    ) -> str | None:
-        """Find a use of the method that no occurrence of its name reveals.
-
-        A protocol the part satisfies declares the method a second time, and
-        ``getattr(Part, "method")`` spells it as data. A name that only exists
-        at run time is beyond a source analysis.
-
-        Returns:
-            The first such use, or ``None`` when no source spells another one.
-
-        """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        protocol = FlextInfraUtilitiesRopeRuntime.qualified_name(
-            project, "Protocol", module_name="typing"
-        ).get_object()
-        for resource in readers:
-            module = types.require_source_module(project.get_pymodule(resource))
-            for item in cls._classes(module):
-                contract = item.get_attributes().keys()
-                if (
-                    method in contract
-                    and item not in shared
-                    and protocol in item.get_mro()
-                    and any(
-                        contract - protocol.get_attributes().keys()
-                        <= holder.get_attributes().keys()
-                        for holder in shared
-                    )
-                ):
-                    return (
-                        f"{item.get_name()} declares it structurally at"
-                        f" {resource.path}:{item.get_ast().lineno}"
-                    )
-            for node in ast.walk(module.get_ast()):
-                if isinstance(node, ast.Call) and cls._spells(
-                    module, node, method, shared
-                ):
-                    return f"dynamic access at {resource.path}:{node.lineno}"
-        return None
-
-    @classmethod
-    def _spells(
-        cls,
-        module: p.Infra.RopeSourceModule,
-        call: ast.Call,
-        method: str,
-        shared: Collection[p.Infra.RopeSourceClass],
-    ) -> bool:
-        """Whether a call reads the method by a name it receives as data.
-
-        A callable that receives an object and the name can join them, so every
-        object must be proven another class. A method can join the name with its
-        own receiver, and an ``operator`` reader takes its object later.
-
-        Returns:
-            True when the call may reach the method of one of the classes.
-
-        """
-        given = [*call.args, *(item.value for item in call.keywords)]
-        if not any(
-            isinstance(item, ast.Constant) and item.value == method for item in given
-        ):
-            return False
-        if any(
-            cls._holds(module, item, shared) is not False
-            for item in given
-            if not isinstance(item, ast.Constant)
-        ):
-            return True
-        match call.func:
-            case ast.Attribute(value=receiver, attr=reader):
-                return reader in c.Infra.DEFERRED_ATTRIBUTE_READERS or (
-                    not isinstance(receiver, ast.Constant)
-                    and cls._holds(module, receiver, shared) is not False
-                )
-            case ast.Name(id=reader):
-                return reader in c.Infra.DEFERRED_ATTRIBUTE_READERS
-            case _:
-                return False
-
-    @staticmethod
-    def _body_reads(statement: ast.AST, name: str) -> bool:
-        """Whether a class body itself reads a name.
-
-        The body of a function or of a nested class does not see the names of
-        the class around it; its decorators, defaults and annotations do.
-
-        Returns:
-            True when binding the name in the class would capture a read.
-
-        """
-        pending: list[ast.AST] = (
-            [*statement.body] if isinstance(statement, ast.ClassDef) else []
-        )
-        while pending:
-            node = pending.pop()
-            if (
-                isinstance(node, ast.Name)
-                and node.id == name
-                and isinstance(node.ctx, ast.Load)
-            ):
-                return True
-            hidden = node.body if isinstance(node, c.Infra.AST_DEFINITION_TYPES) else []
-            pending.extend(
-                child for child in ast.iter_child_nodes(node) if child not in hidden
-            )
-        return False
-
-    @staticmethod
-    def _holds(
-        module: p.Infra.RopeSourceModule,
-        receiver: ast.expr,
-        shared: Collection[p.Infra.RopeSourceClass],
-    ) -> bool | None:
-        """Whether an expression is one of the classes or its instance.
-
-        Returns:
-            What Rope infers, or ``None`` when it infers no source class.
-
-        """
-        evaluate = FlextInfraUtilitiesRopeRuntimeModules.runtime_callable
-        value = evaluate("rope.base.evaluate", "eval_node")(
-            module.get_scope().get_inner_scope_for_line(receiver.lineno), receiver
-        )
-        if not isinstance(value, p.Infra.RopePyName):
-            return None
-        proven = FlextInfraUtilitiesRopeRuntimeTypes.py_class
-        held = value.get_object()
-        kind = held if proven(held) else held.get_type()
-        return any(kind in item.get_mro() for item in shared) if proven(kind) else None
-
-    @staticmethod
-    def _classes(
-        module: p.Infra.RopeSourceModule,
-    ) -> Iterator[p.Infra.RopeSourceClass]:
-        """Read every class of a module, nested declarations included.
-
-        Yields:
-            Each source class in no particular order.
-
-        """
-        pending = list(module.get_scope().get_scopes())
-        while pending:
-            scope = pending.pop()
-            pending.extend(scope.get_scopes())
-            if FlextInfraUtilitiesRopeRuntimeTypes.py_class(scope.pyobject):
-                yield scope.pyobject
-
-    @classmethod
-    def _extensions(
-        cls, project: p.Infra.RopeProject, part: p.Infra.RopeSourceClass, method: str
-    ) -> Collection[p.Infra.RopeSourceClass]:
-        """Find every project class that shares the renamed method.
-
-        Returns:
-            The declaring ancestors of the part and all their descendants.
-
-        """
-        runtime = FlextInfraUtilitiesRopeRuntimeTypes
-        return cls._subclasses(
-            project,
-            [
-                item
-                for item in part.get_mro()
-                if runtime.py_class(item) and method in item.get_attributes()
-            ],
-        )
-
-    @classmethod
-    def _subclasses(
-        cls, project: p.Infra.RopeProject, bases: Sequence[p.Infra.RopeSourceClass]
-    ) -> Collection[p.Infra.RopeSourceClass]:
-        """Find every project class that extends one of the given classes.
+    def _children(
+        cls, project: p.Infra.RopeProject
+    ) -> Mapping[int, Sequence[p.Infra.RopeSourceClass]]:
+        """Read which project classes extend each class directly.
 
         A class may extend another one under any alias, so no spelling of the
         name selects the sources.
 
         Returns:
-            The given classes and all their descendants.
+            The direct subclasses by the identity of their base.
 
         """
-        runtime = FlextInfraUtilitiesRopeRuntimeTypes
+        types = FlextInfraUtilitiesRopeRuntimeTypes
         children: defaultdict[int, list[p.Infra.RopeSourceClass]] = defaultdict(list)
         for resource in project.get_python_files():
-            module = runtime.require_source_module(project.get_pymodule(resource))
-            for item in cls._classes(module):
-                for base in item.get_superclasses():
-                    children[id(base)].append(item)
-        pending = list(bases)
-        found = {id(item): item for item in bases}
+            module = types.require_source_module(project.get_pymodule(resource))
+            pending = list(module.get_scope().get_scopes())
+            while pending:
+                scope = pending.pop()
+                pending.extend(scope.get_scopes())
+                if types.py_class(scope.pyobject):
+                    for base in scope.pyobject.get_superclasses():
+                        children[id(base)].append(scope.pyobject)
+        return children
+
+    @staticmethod
+    def _facade_heirs(
+        owner: p.Infra.RopeSourceClass,
+        children: Mapping[int, Sequence[p.Infra.RopeSourceClass]],
+    ) -> Collection[p.Infra.RopeSourceClass]:
+        """Find every project class that inherits the subfacade.
+
+        Returns:
+            Its descendants, each one once.
+
+        """
+        found: dict[int, p.Infra.RopeSourceClass] = {}
+        pending = [owner]
         while pending:
             for item in children[id(pending.pop())]:
                 if id(item) not in found:
@@ -834,156 +602,428 @@ class FlextInfraUtilitiesFacadeForwarders:
                     pending.append(item)
         return found.values()
 
-    @staticmethod
-    def _declaration(
-        project: p.Infra.RopeProject, part: p.Infra.RopeSourceClass, method: str
-    ) -> tuple[p.Infra.RopeFile, int, tuple[p.Infra.RopeFile, ...]]:
-        """Locate the identifier that declares one part method.
+    # -- the text of one method -------------------------------------------------------
+
+    @classmethod
+    def _signature_imports(
+        cls, target: _Subfacade, name: str, holder: p.Infra.RopeSourceClass
+    ) -> Mapping[str, tuple[str | None, str, bool]] | str:
+        """Find the import behind each name the signature of an operation reads.
 
         Returns:
-            Its module, its offset and every module that spells the name.
-
-        Raises:
-            TypeError: The method has no source declaration.
+            The provider, the import item and whether running code reads it, by
+            bound name; or the reason a name cannot be imported.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        holder, declared = part.get_attributes()[method].get_definition_location()
-        if declared is None:
-            message = f"{part.get_name()}.{method} has no source declaration"
-            raise TypeError(message)
-        module = types.require_source_module(holder)
-        line = module.lines.get_line_start(declared)
-        offsets = FlextInfraUtilitiesRopeAst.name_offsets(module.source_code, method)
-        return (
-            types.require_file_resource(module.get_resource(), part.get_name()),
-            next(offset for offset in offsets if offset >= line),
-            tuple(
-                resource
-                for resource in project.get_python_files()
-                if method in project.source_text(Path(resource.real_path))
-            ),
+        origin = holder.get_module()
+        bound = {
+            alias.asname or alias.name.partition(".")[0]: (
+                node.module if isinstance(node, ast.ImportFrom) else None,
+                ast.unparse(alias),
+            )
+            for statement in origin.get_ast().body
+            for node in (
+                statement,
+                *(statement.body if isinstance(statement, ast.If) else ()),
+            )
+            if isinstance(node, c.Infra.AST_IMPORT_TYPES)
+            for alias in node.names
+        }
+        needed: dict[str, tuple[str | None, str, bool]] = {}
+        for statement in cls._functions(holder, name):
+            own = {
+                item.name
+                for item in statement.type_params
+                if isinstance(item, c.Infra.AST_TYPE_PARAM_TYPES)
+            }
+            defaults = [*statement.args.defaults, *statement.args.kw_defaults]
+            running = {
+                read.id
+                for item in (*defaults, *cls._kept_marks(statement))
+                if item is not None
+                for read in ast.walk(item)
+                if isinstance(read, ast.Name)
+            }
+            annotations = [
+                item.annotation
+                for item in ast.walk(statement.args)
+                if isinstance(item, ast.arg) and item.annotation is not None
+            ]
+            typed = {
+                read.id
+                for item in (*annotations, statement.returns, *statement.type_params)
+                if item is not None
+                for read in ast.walk(item)
+                if isinstance(read, ast.Name)
+            }
+            for read in sorted((running | typed) - own):
+                declared = origin.get_attributes().get(read)
+                if read not in bound:
+                    if declared is None and read not in (
+                        holder.get_scope().get_defined_names()
+                    ):
+                        continue
+                    return f"has {read} in its signature, declared only in its module"
+                known = target.module.get_attributes().get(read)
+                if known is not None and not (
+                    declared is not None
+                    and FlextInfraUtilitiesRopeRuntimeModules.same_name(known, declared)
+                ):
+                    return f"has {read} in its signature, another name in the subfacade"
+                if read in running and f"{bound[read][0]}.".startswith(
+                    f"{target.package}."
+                ):
+                    return f"has {read} in its signature, which would load the domain"
+                needed[read] = (
+                    *bound[read],
+                    read in running or needed.get(read, (None, "", False))[2],
+                )
+        return needed
+
+    @classmethod
+    def _kept_marks(
+        cls, statement: ast.FunctionDef | ast.AsyncFunctionDef
+    ) -> list[ast.expr]:
+        """Select the decorators the published method needs as well.
+
+        Returns:
+            The overload and context manager marks.
+
+        """
+        marks = statement.decorator_list
+        return [item for item in marks if cls._mark(item) in cls._KEPT]
+
+    @classmethod
+    def _rendered(
+        cls,
+        target: _Subfacade,
+        name: str,
+        holder: p.Infra.RopeSourceClass,
+        part: p.Infra.RopeSourceClass,
+    ) -> str:
+        """Write the methods that publish one operation.
+
+        Returns:
+            The overload signatures and the method that passes the call on.
+
+        """
+        texts: list[str] = []
+        for declared in cls._functions(holder, name):
+            method = deepcopy(declared)
+            marks = {cls._mark(item): item for item in cls._kept_marks(method)}
+            if "classmethod" in {cls._mark(item) for item in method.decorator_list}:
+                (method.args.posonlyargs or method.args.args).pop(0)
+            method.decorator_list = [
+                *([marks["overload"]] if "overload" in marks else ()),
+                ast.Name("staticmethod", ast.Load()),
+                *([marks["contextmanager"]] if "contextmanager" in marks else ()),
+            ]
+            if "overload" not in marks:
+                yields = any(
+                    isinstance(item, ast.Yield | ast.YieldFrom)
+                    for item in ast.walk(declared)
+                )
+                if yields and isinstance(method, ast.AsyncFunctionDef):
+                    # An async generator is read, not awaited.
+                    fields = {field: getattr(method, field) for field in method._fields}
+                    method = ast.FunctionDef(**fields)
+                document = ast.get_docstring(declared)
+                method.body = [
+                    *cls._document(document, keep="contextmanager" in marks),
+                    ast.ImportFrom(target.package, [ast.alias(part.get_name())], 0),
+                    cls._passed_on(method, part.get_name(), marks.keys()),
+                ]
+            texts.append(ast.unparse(ast.fix_missing_locations(method)))
+        return "".join(
+            f"\n{textwrap.indent(text, cls._STEP)}\n" for text in texts
         )
 
     @classmethod
-    def _renamed(
-        cls,
-        project: p.Infra.RopeProject,
-        part: p.Infra.RopeSourceClass,
-        method: str,
-        name: str,
-    ) -> Mapping[Path, str]:
-        """Rename one part method through Rope at every occurrence.
+    def _document(cls, text: str | None, *, keep: bool) -> list[ast.stmt]:
+        """Copy the docstring of an operation as its method can state it.
+
+        The method raises and yields nothing itself: the part does.
 
         Returns:
-            Each source that names the method, documentation included.
+            The docstring statement, none when the operation has none.
 
         """
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        resource, offset, readers = cls._declaration(project, part, method)
-        changes = FlextInfraUtilitiesRopeRuntimeRefactors.rename_changes(
-            project,
-            resource,
-            offset,
-            name,
-            options=m.Infra.RopeRenameOptions(
-                resources=readers, in_hierarchy=True, docs=True
-            ),
-        )
-        return {
-            Path(change.resource.real_path): cls._documented(
-                types.require_source_module(project.get_pymodule(change.resource)),
-                change.new_contents,
-                method,
-            )
-            for change in changes.changes
-            if isinstance(change, p.Infra.RopeChangeContents)
-        }
+        if text is None:
+            return []
+        text = re.sub(r"\n+Raises:\n(?:[ \t]+[^\n]*\n?|\n)*", "\n\n", text).rstrip()
+        if not keep:
+            text = re.sub(r"(?m)^Yields:$", "Returns:", text)
+        if "\n" in text:
+            text += "\n"
+        # The unparser keeps docstring lines as they are, so they bring their indent.
+        text = text.replace("\n", f"\n{cls._STEP}")
+        return [ast.Expr(ast.Constant(text))]
 
     @staticmethod
-    def _documented(module: p.Infra.RopeSourceModule, renamed: str, method: str) -> str:
-        """Keep a rename out of the strings and prose that only share its word.
-
-        Rope renames that word in every string of the declaring class. A name
-        in the code, or one documentation writes as a reference, is the
-        method; a string value or a plain word is not.
-
-        Returns:
-            The renamed source with every other word as it was.
-
-        """
-        source = module.source_code
-        docstrings = {
-            module.lines.get_line_start(node.body[0].lineno) + node.body[0].col_offset
-            for node in ast.walk(module.get_ast())
-            if isinstance(node, (ast.Module, *c.Infra.AST_DEFINITION_TYPES))
-            and ast.get_docstring(node) is not None
-        }
-        documentation = [
-            range(start, end)
-            for start, end, _groups in simplify.ignored_regions(source)
-            if source[start] == "#" or start in docstrings
-        ]
-        code = FlextInfraUtilitiesRopeAst.name_offsets(source, method)
-        before, after = (
-            [
-                "".join(run)
-                for _word, run in groupby(
-                    text, key=lambda char: char.isalnum() or char == "_"
-                )
-            ]
-            for text in (source, renamed)
-        )
-        kept: list[str] = []
-        start = 0
-        for word, replacement in zip(before, after, strict=True):
-            end = start + len(word)
-            reference = word != replacement and (
-                start in code
-                or (
-                    any(start in region for region in documentation)
-                    and (source[start - 1] in ".`" or source[end : end + 1] == "(")
-                )
-            )
-            kept.append(replacement if reference else word)
-            start = end
-        return "".join(kept)
-
-    @staticmethod
-    def _retired(
-        module: p.Infra.RopeSourceModule,
-        owner: p.Infra.RopeSourceClass,
-        names: Collection[str],
-    ) -> str:
-        """Remove the named methods and the imports only they read.
+    def _passed_on(
+        method: ast.FunctionDef | ast.AsyncFunctionDef,
+        part: str,
+        marks: Collection[str],
+    ) -> ast.stmt:
+        """Pass every parameter of a method on to the part's own method.
 
         Returns:
-            The facade source; a class left without a statement keeps a ``pass``.
+            The statement that ends the method.
 
         """
-        body = owner.get_ast().body
-        retired = [
-            item
-            for item in body
-            if isinstance(item, ast.FunctionDef) and item.name in names
-        ]
-        patch = FlextInfraUtilitiesRopeModulePatch
-        emptied = retired[-1] if len(retired) == len(body) else None
-        source = FlextInfraUtilitiesRopeRuntimeRefactors.content_change(
-            FlextInfraUtilitiesRopeRuntimeTypes.require_file_resource(
-                module.get_resource(), owner.get_name()
-            ),
-            module.source_code,
+        given = method.args
+
+        def value(item: ast.arg) -> ast.expr:
+            return ast.Name(item.arg, ast.Load())
+
+        rest = [ast.Starred(value(given.vararg), ast.Load())] if given.vararg else []
+        call = ast.Call(
+            ast.Attribute(ast.Name(part, ast.Load()), method.name, ast.Load()),
+            [*map(value, (*given.posonlyargs, *given.args)), *rest],
             [
-                patch.statement_removal(
-                    module,
-                    item,
-                    text=f"{' ' * item.col_offset}pass\n" if item is emptied else "",
-                )
-                for item in retired
+                *(ast.keyword(item.arg, value(item)) for item in given.kwonlyargs),
+                *([ast.keyword(None, value(given.kwarg))] if given.kwarg else ()),
             ],
-        ).new_contents
-        return patch.prune_released_imports(module, source)
+        )
+        if "contextmanager" in marks:
+            taken = {item.arg for item in ast.walk(given) if isinstance(item, ast.arg)}
+            opened = "opened_part" if "opened" in taken else "opened"
+            return ast.With(
+                [ast.withitem(call, ast.Name(opened, ast.Store()))],
+                [ast.Expr(ast.Yield(ast.Name(opened, ast.Load())))],
+            )
+        result = (
+            ast.Await(call) if isinstance(method, ast.AsyncFunctionDef) else call
+        )
+        returns = method.returns
+        nothing = isinstance(returns, ast.Constant) and returns.value is None
+        return ast.Expr(result) if nothing else ast.Return(result)
+
+    @classmethod
+    def _written(cls, owner: p.Infra.RopeSourceClass, package: str) -> frozenset[str]:
+        """Recognize the methods an earlier run of this step wrote.
+
+        Only the exact form counts: one import of one part, then the call of its
+        method of the same name with every parameter passed on unchanged.
+
+        Returns:
+            Their names; each run writes them again from the current part.
+
+        """
+        found: set[str] = set()
+        for item in cls._functions(owner):
+            match item.body[ast.get_docstring(item) is not None :]:
+                case [
+                    ast.ImportFrom(module=provider, names=[ast.alias(name=part)]),
+                    last,
+                ] if provider == package:
+                    marks = [cls._mark(mark) for mark in cls._kept_marks(item)]
+                    if ast.dump(last) == ast.dump(cls._passed_on(item, part, marks)):
+                        found.add(item.name)
+                case _:
+                    pass
+        return frozenset(found)
+
+    # -- the edits of the subfacade ---------------------------------------------------
+
+    @staticmethod
+    def _part_imports(
+        module: p.Infra.RopeSourceModule, package: str
+    ) -> tuple[Mapping[str, str], frozenset[str]]:
+        """Read the names the module binds to its domain while it loads.
+
+        Returns:
+            The import item of each part by bound name, and the names bound to
+            the domain package itself.
+
+        """
+        parent, _, leaf = package.rpartition(".")
+        items: dict[str, str] = {}
+        holders: set[str] = set()
+        for node in module.get_ast().body:
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                continue
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                if node.module == parent and alias.name == leaf:
+                    holders.add(bound)
+                elif f"{node.module}.".startswith(f"{package}."):
+                    items[bound] = ast.unparse(alias)
+        return items, frozenset(holders)
+
+    @classmethod
+    def _reads(
+        cls,
+        node: ast.AST,
+        names: AbstractSet[str],
+        method: ast.FunctionDef | ast.AsyncFunctionDef | None = None,
+        *,
+        typing_only: bool = False,
+    ) -> Iterator[_Read]:
+        """Find every use of some module names and the method that holds it.
+
+        Yields:
+            Each name, or the attribute read from it.
+
+        """
+        for field, value in ast.iter_fields(node):
+            for child in value if isinstance(value, list) else [value]:
+                if not isinstance(child, ast.AST):
+                    continue
+                quiet = typing_only or field in {"annotation", "returns", "type_params"}
+                inner = method
+                if (
+                    method is None
+                    and field == "body"
+                    and isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+                ):
+                    inner = node
+                match child:
+                    case ast.Name(id=name) | ast.Attribute(value=ast.Name(id=name)) if (
+                        name in names
+                    ):
+                        yield cls._Read(child, inner, quiet)
+                    case _:
+                        yield from cls._reads(child, names, inner, typing_only=quiet)
+
+    @classmethod
+    def _misplaced(cls, target: _Subfacade) -> list[str]:
+        """Refuse the uses of a part that no import inside a method can serve.
+
+        Returns:
+            One reason for each use while the module loads, and for each use of
+            the domain package other than a method that reads a part from it.
+
+        """
+        bases = {id(item) for item in target.owner.get_ast().bases}
+        found: list[str] = []
+        for node, method, typing_only in target.reads:
+            root = node.value if isinstance(node, ast.Attribute) else node
+            held = isinstance(root, ast.Name) and root.id in target.holders
+            if held and (node is root or (method is None and typing_only)):
+                reason = "uses the domain package as an object"
+            elif method is None and not typing_only and id(node) not in bases:
+                reason = "is read while the subfacade loads"
+            else:
+                continue
+            found.append(f"{target.path}:{node.lineno}: {ast.unparse(node)} {reason}")
+        return found
+
+    @classmethod
+    def _moved_imports(cls, target: _Subfacade) -> Iterator[p.Infra.SourceRewrite]:
+        """Import inside each authored method the parts its body reads.
+
+        Yields:
+            The import of each method and each part read by its own name.
+
+        """
+        lines = target.module.lines
+        items: defaultdict[int, set[str]] = defaultdict(set)
+        methods: dict[int, ast.FunctionDef | ast.AsyncFunctionDef] = {}
+        for node, method, _typing_only in target.reads:
+            if method is None or method.name in target.written:
+                continue
+            root = node.value if isinstance(node, ast.Attribute) else node
+            if not isinstance(root, ast.Name):
+                continue
+            methods[id(method)] = method
+            if root.id in target.holders and isinstance(node, ast.Attribute):
+                items[id(method)].add(node.attr)
+                text = lines.get_line(root.lineno).encode(c.DEFAULT_ENCODING)
+                start = lines.get_line_start(root.lineno) + len(
+                    text[: root.col_offset].decode(c.DEFAULT_ENCODING)
+                )
+                yield m.Infra.SourceRewrite(
+                    start=start, end=start + len(root.id) + 1, text=""
+                )
+            else:
+                items[id(method)].add(target.imports[root.id])
+        for key, method in methods.items():
+            first = method.body[ast.get_docstring(method) is not None]
+            marks = getattr(first, "decorator_list", ())
+            offset = lines.get_line_start(min(item.lineno for item in (first, *marks)))
+            yield m.Infra.SourceRewrite(
+                start=offset,
+                end=offset,
+                text=(
+                    f"{' ' * first.col_offset}from {target.package}"
+                    f" import {', '.join(sorted(items[key]))}\n\n"
+                ),
+            )
+
+    @staticmethod
+    def _without_top_imports(target: _Subfacade) -> Iterator[p.Infra.SourceRewrite]:
+        """Remove the imports that load the domain with the module.
+
+        Yields:
+            One removal for each import statement, keeping its other names.
+
+        """
+        removal = FlextInfraUtilitiesRopeModulePatch.statement_removal
+        for node in target.module.get_ast().body:
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                continue
+            if f"{node.module}.".startswith(f"{target.package}."):
+                yield removal(target.module, node)
+                continue
+            kept = [
+                alias
+                for alias in node.names
+                if (alias.asname or alias.name) not in target.holders
+            ]
+            if len(kept) < len(node.names):
+                text = f"{ast.unparse(ast.ImportFrom(node.module, kept, 0))}\n"
+                yield removal(target.module, node, text=text if kept else "")
+
+    @staticmethod
+    def _without_bases(target: _Subfacade) -> Iterator[p.Infra.SourceRewrite]:
+        """Drop the parts from the bases of the subfacade.
+
+        Yields:
+            The edit of its base list, none when it inherits no part.
+
+        """
+        if not target.bases:
+            return
+        source = target.module.source_code
+        layout = target.module.get_source_binding_index().class_layout(
+            target.owner.get_scope()
+        )
+        if layout.arguments_region is None:
+            return
+        start, end = layout.arguments_region
+        kept = [
+            source[first:last]
+            for (first, last), binding in layout.base_bindings
+            if binding is None or binding.get_object() not in target.bases
+        ]
+        kept.extend(source[first:last] for first, last in layout.keywords)
+        yield m.Infra.SourceRewrite(
+            start=start - 1, end=end + 1, text=f"({', '.join(kept)})" if kept else ""
+        )
+
+    @classmethod
+    def _replaced_methods(
+        cls, target: _Subfacade, methods: Sequence[str]
+    ) -> Iterator[p.Infra.SourceRewrite]:
+        """Write the published methods at the end of the class.
+
+        Yields:
+            The removal of the previous ones, then the current ones.
+
+        """
+        for item in cls._functions(target.owner):
+            if item.name in target.written:
+                yield FlextInfraUtilitiesRopeModulePatch.statement_removal(
+                    target.module, item
+                )
+        node = target.owner.get_ast()
+        source = target.module.source_code
+        end = min(
+            target.module.lines.get_line_end(node.end_lineno or node.lineno) + 1,
+            len(source),
+        )
+        yield m.Infra.SourceRewrite(start=end, end=end, text="".join(methods))
 
 
 __all__: list[str] = ["FlextInfraUtilitiesFacadeForwarders"]

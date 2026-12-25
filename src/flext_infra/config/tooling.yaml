@@ -211,6 +211,14 @@ Infra:
       # `_protocols` sources, and the projection mirrors the owner's member
       # count instead of a local design.
       - [ '**/_protocols/**', [ invalid-function-name, too-many-public-methods ] ]
+      # Axiom (operator authorization 2026-12-24, "autorizo o import dentro de
+      # método só nas subfachadas geradas", tracker key flext-aa018): a
+      # generated subfacade ``x.py`` imports its private domain ``_x`` inside
+      # each method that uses it. The codemod phase and the normalize-imports
+      # recipe read this same row, and the recipe also requires the generated
+      # header and the module's own domain. ``*`` crosses directories in Ruff:
+      # ``[!_]`` keeps the rule in the private folders and initializers.
+      - [ '**/_utilities/[!_]*.py', [ import-outside-top-level ] ]
       # Axiom (command contract): the command contract mandates the
       # ``# /// flext-command`` metadata block: its single-line JSON entries
       # exceed the line budget and its commented declarations are data, not
