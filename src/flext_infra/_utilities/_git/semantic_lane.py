@@ -20,7 +20,7 @@ from flext_infra._utilities._git import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from flext_infra import p
 
@@ -173,6 +173,56 @@ class FlextInfraUtilitiesGitSemanticLane:
         return cls._git_take_base_projections(request, merged.error or "", replay)
 
     @classmethod
+    def _declared_projections(
+        cls, root: Path, paths: Sequence[str]
+    ) -> p.Result[frozenset[str]]:
+        """Select the conflicted paths the merged sources reproduce whole.
+
+        A full projection declares itself in its own header, and a generated
+        initializer in its first line; a format without comments is listed in
+        ``.gitattributes`` as ``-merge linguist-generated``.
+
+        Returns:
+            The paths declared as full projections.
+
+        """
+        result_type = r[frozenset[str]]
+        attributes = u.Cli.run(
+            [
+                c.Infra.GIT,
+                "check-attr",
+                "-z",
+                *c.Infra.GIT_PROJECTION_ATTRIBUTES,
+                "--",
+                *paths,
+            ],
+            m.Cli.RunRequest(cwd=root),
+        ).map(lambda output: output.stdout.strip())
+        if attributes.failure:
+            return result_type.from_failure(attributes)
+        fields = attributes.value.removesuffix("\0").split("\0")
+        if len(fields) % 3:
+            return result_type.fail("incomplete git check-attr record")
+        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
+        regenerated = {
+            path
+            for path in paths
+            if all(
+                (path, name, value) in declared
+                for name, value in c.Infra.GIT_PROJECTION_ATTRIBUTES.items()
+            )
+        }
+        for path in sorted(set(paths) - regenerated):
+            declares = FlextInfraUtilitiesGitSemanticPaths.git_base_declares_projection(
+                root, path
+            )
+            if declares.failure:
+                return result_type.from_failure(declares)
+            if declares.value:
+                regenerated.add(path)
+        return result_type.ok(frozenset(regenerated))
+
+    @classmethod
     def _git_take_base_projections(
         cls,
         request: p.Infra.GitLaneRequest,
@@ -181,11 +231,10 @@ class FlextInfraUtilitiesGitSemanticLane:
     ) -> p.Result[bool]:
         """Conclude a merge only after every conflicted path is reproducible.
 
-        ``.gitattributes`` marks a full projection ``-merge linguist-generated``:
-        Git never combines it textually, so the lane's earlier rendering and
-        the base's always conflict. The merge takes the base's rendering and
-        the producing step regenerates it from the merged sources. A producer's
-        explicit replay policy requires byte verification even for a projection.
+        The lane's earlier rendering of a full projection conflicts with the
+        base's, so the merge takes the base's and the producing step
+        regenerates it from the merged sources. A producer's explicit replay
+        policy requires byte verification even for a projection.
 
         Returns:
             The resulting ``p.Result[bool]``.
@@ -200,31 +249,10 @@ class FlextInfraUtilitiesGitSemanticLane:
         conflicted = listed.value
         if not conflicted:
             return r[bool].fail(merge_error)
-        attributes = u.Cli.run(
-            [
-                c.Infra.GIT,
-                "check-attr",
-                "-z",
-                *c.Infra.GIT_PROJECTION_ATTRIBUTES,
-                "--",
-                *conflicted,
-            ],
-            m.Cli.RunRequest(cwd=root),
-        ).map(lambda output: output.stdout.strip())
-        if attributes.failure:
-            return r[bool].from_failure(attributes)
-        fields = attributes.value.removesuffix("\0").split("\0")
-        if len(fields) % 3:
-            return r[bool].fail("incomplete git check-attr record")
-        declared = set(zip(fields[::3], fields[1::3], fields[2::3], strict=True))
-        regenerated = {
-            path
-            for path in conflicted
-            if all(
-                (path, name, value) in declared
-                for name, value in c.Infra.GIT_PROJECTION_ATTRIBUTES.items()
-            )
-        }
+        projections = cls._declared_projections(root, conflicted)
+        if projections.failure:
+            return r[bool].from_failure(projections)
+        regenerated = set(projections.value)
         policies = replay or {}
         for path in sorted(set(conflicted).intersection(policies)):
             verified = FlextInfraUtilitiesGitSemanticPaths.git_verify_replay(

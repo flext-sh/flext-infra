@@ -16,12 +16,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import flext_infra
-from tests import c, m, p, r, tm, u
+from tests import FlextInfraTestRunner, c, m, p, r, tm, u
 
 # Real publication-lane work dominates this module; measured up to 3.37 s at
 # load5 55 against the 2 s ordinary budget (flext-0eqr6).
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -32,6 +31,7 @@ class TestsFlextInfraReleasePublicationLane:
 
     LANE = "lane/propagation"
     SUBJECT = "chore(deps): propagate the integrated infrastructure"
+    _FULL = f"{c.Infra.GENERATED_KEY} full"
 
     @contextmanager
     def _lane(
@@ -109,7 +109,7 @@ class TestsFlextInfraReleasePublicationLane:
             self.LANE,
         ).strip()
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_lane_publishes_from_a_clean_base(
         self,
         tmp_path: Path,
@@ -135,7 +135,7 @@ class TestsFlextInfraReleasePublicationLane:
             )
             tm.that(gh_log.exists(), eq=True)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_body_beyond_github_ceiling_fails_before_publication(
         self,
         tmp_path: Path,
@@ -156,8 +156,8 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("open_numbers", "expected"),
         [
             ("", "pr create"),
@@ -197,7 +197,7 @@ class TestsFlextInfraReleasePublicationLane:
                 tm.that(calls, has=expected)
                 tm.that(calls, lacks="pr view")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_dirty_checkout_is_refused(self, tmp_path: Path) -> None:
         """A lane never absorbs changes it did not produce, nor runs its producer."""
         with self._lane(tmp_path) as (repo, request, gh_log):
@@ -212,7 +212,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(u.Tests.git_ref_exists(repo, f"refs/heads/{self.LANE}"))
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_checkout_off_its_base_is_refused(self, tmp_path: Path) -> None:
         """A lane starts only from the branch its pull request targets."""
         with self._lane(tmp_path) as (repo, request, gh_log):
@@ -226,7 +226,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.fail(u.Tests.git_ref_exists(repo, f"refs/heads/{self.LANE}"))
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_failed_production_publishes_nothing(self, tmp_path: Path) -> None:
         """The first failure of the producing step ends the lane unpushed."""
         with self._lane(tmp_path) as (_repo, request, gh_log):
@@ -239,7 +239,7 @@ class TestsFlextInfraReleasePublicationLane:
             tm.that(self._published(tmp_path), eq="")
             tm.fail(gh_log.exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]
     )
     def test_release_replays_only_its_own_lock_stamp(
@@ -313,8 +313,53 @@ class TestsFlextInfraReleasePublicationLane:
         (repo / name).write_text("base\n", encoding="utf-8")
         u.Tests.commit_git_changes(repo, "advance the base")
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("name", "header", "mode", "published"),
+        [
+            ("page.md", f"# Title\n\n<!-- {_FULL} -->\n\n", 0o644, True),
+            ("hook.sh", f"#!/bin/sh\n# {_FULL}\n", 0o755, True),
+            ("data.json", f'{{\n  "description": "{_FULL}",\n', 0o644, True),
+            ("__init__.py", f"{c.Infra.AUTOGEN_HEADER}\n", 0o644, True),
+            ("page.md", f"<!-- {c.Infra.GENERATED_KEY} merge -->\n", 0o644, False),
+            ("page.md", "", 0o644, False),
+            ("page.md", f"# Files marked `{_FULL}`\n\n", 0o644, False),
+            ("page.md", f"# Title\n\n```yaml\n# {_FULL}\n```\n", 0o644, False),
+        ],
+    )
+    def test_a_conflict_follows_the_policy_the_base_file_declares(
+        self, tmp_path: Path, name: str, header: str, mode: int, *, published: bool
+    ) -> None:
+        """A file the base declares ``full`` is regenerated without attributes.
+
+        Only flext-infra lists its projections in ``.gitattributes``; every
+        other repository declares them in the file itself. Text that only
+        quotes the declaration stays authored.
+        """
+        with self._lane(tmp_path) as (repo, request, _):
+            page = repo / name
+            page.write_text("# Title\n\nseed\n", encoding="utf-8")
+            page.chmod(mode)
+            u.Tests.commit_git_changes(repo, "add the page")
+            tm.ok(u.Infra.git_publish_lane(request, self._produce(page, "lane\n")))
+            u.Tests.git_run(repo, "switch", request.base)
+            page.write_text(f"{header}base\n", encoding="utf-8")
+            u.Tests.commit_git_changes(repo, "advance the base")
+
+            result = u.Infra.git_publish_lane(
+                request, self._produce(page, f"{header}regenerated\n")
+            )
+
+            if published:
+                tm.ok(result, eq=True)
+                tm.that(
+                    u.Tests.git_capture(repo, "show", f"{self.LANE}:{name}"),
+                    has="regenerated",
+                )
+            else:
+                tm.fail(result, has=name)
+
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("attributes", "published"),
         [("-merge linguist-generated", True), ("", False)],
     )

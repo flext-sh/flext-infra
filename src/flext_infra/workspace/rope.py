@@ -7,7 +7,13 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, MutableMapping, Sequence, Set as AbstractSet
+from collections.abc import (
+    Iterable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+    Set as AbstractSet,
+)
 from contextlib import ExitStack
 from keyword import iskeyword
 from pathlib import Path
@@ -116,7 +122,8 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         """Move prefixed modules into their private domains and compose them.
 
         ADR-014 §1 owns the layout: ``<domain>_<part>.py`` is
-        ``_<domain>/<part>.py`` and ``<domain>.py`` is its MRO facade.
+        ``_<domain>/<part>.py`` and ``<domain>.py`` is its MRO facade. The plan
+        is proved against the declared sources before anything is published.
 
         Returns:
             The moves, their consumers, the domain facades and the exports.
@@ -129,6 +136,7 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         moves = u.Infra.domain_module_moves(
             u.Infra.domain_module_sources(root, source_project=project)
         )
+        published = u.Infra.domain_module_publications(project, root, moves)
         for source, target in moves.items():
             # The generator owns initializers: it writes the new package's own.
             if source.name == c.Infra.INIT_PY:
@@ -152,6 +160,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             declared_files=self._candidate_files, selection=None
         )
         self._projection_exports(root, initializer=initializer, selection=None)
+        named, unnamed = u.Infra.domain_export_mentions(project, root, published)
+        self._projection_refused_sites(unnamed)
+        self._projection_sources(named)
+        self._projection_proved(declared_files)
         return m.Infra.CodegenRepositoryPlanOutcome(
             repository=composed.repository,
             files=tuple(
@@ -160,6 +172,63 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
                 if original.get(plan.path) != plan
             ),
         )
+
+    def _projection_refused(self, refusals: Iterable[str]) -> None:
+        """Stop the projection and name every site only its owner can settle."""
+        reasons = "; ".join(refusals)
+        if reasons:
+            u.Infra.codegen_raise_failure(
+                self.repository_root,
+                r[bool].fail(f"domain modules without one canonical layout: {reasons}"),
+            )
+
+    def _projection_refused_sites(self, sites: Iterable[tuple[Path, int, str]]) -> None:
+        """Stop the projection at the exact lines its owners must correct."""
+        root = self.repository_root
+        self._projection_refused(
+            f"{path.relative_to(root)}:{line} {reason}" for path, line, reason in sites
+        )
+
+    def _projection_proved(
+        self, declared_files: tuple[p.Infra.CodegenFilePlan, ...]
+    ) -> None:
+        """Prove that the candidate still imports and answers as declared.
+
+        A new facade changes what its heirs inherit, and a part that reads the
+        facade composing it would import itself. Both show only in the settled
+        candidate, so both are compared with the declared sources here.
+        """
+        if self._candidate_files == declared_files:
+            return
+        project = self.rope_project
+
+        def sources() -> Mapping[Path, str]:
+            return {
+                path: project.source_text(path)
+                for path in (
+                    Path(resource.real_path) for resource in project.get_python_files()
+                )
+            }
+
+        settled, after = sources(), u.Infra.domain_lineages(project)
+        with project.source_view(
+            declared_files=declared_files,
+            additional_source_folders=None,
+            analysis_files=None,
+        ):
+            authored, before = sources(), u.Infra.domain_lineages(project)
+        self._projection_refused_sites(
+            u.Infra.domain_lineage_changes(
+                before,
+                after,
+                {
+                    plan.move_source: plan.path
+                    for plan in self._candidate_files
+                    if plan.move_source is not None
+                },
+            )
+        )
+        u.Infra.preflight_semantic_import_graph(self, authored, settled)
 
     def _projection_readers(self) -> bool:
         """Move every reader outside a domain from its parts to its facade.
@@ -179,17 +248,10 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             root,
             u.Infra.domain_module_sources(root, source_project=project).paths,
         )
-        if cycles:
-            u.Infra.codegen_raise_failure(
-                root,
-                r[bool].fail(
-                    "domain modules without one canonical layout: "
-                    + "; ".join(
-                        f"{path.relative_to(root)}: {reason}"
-                        for path, reason in sorted(cycles.items())
-                    )
-                ),
-            )
+        self._projection_refused(
+            f"{path.relative_to(root)}: {reason}"
+            for path, reason in sorted(cycles.items())
+        )
         self._projection_sources(sources)
         for facade, name in facades.items():
             self._projection_sources(
@@ -562,8 +624,16 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
         family is rendered.
         """
         directory, destination, selected = item
+        current = self.rope_project.source_text(destination)
+        composed = u.Infra.facade_composed_source(current)
+        if composed != current:
+            self._projection_sources({destination: composed})
         rendered = u.Infra.facade_component_source(
             self.rope_project, destination, directory, family=selected
+        ).flat_map(
+            lambda text: u.Infra.facade_published_source(
+                Path(self.rope_project.root.real_path), destination, text
+            )
         )
         if rendered.failure:
             u.Infra.codegen_raise_failure(destination, rendered)

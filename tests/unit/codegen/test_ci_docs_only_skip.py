@@ -8,9 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from tests import c, m, t, tm, u
+from tests import FlextInfraTestRunner, c, config, m, t, tm, u
 
 
 class TestsFlextInfraCiDocsOnlySkip:
@@ -37,7 +35,7 @@ class TestsFlextInfraCiDocsOnlySkip:
             if step.get("id") == "changes"
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_every_make_step_runs_only_when_code_changed(self) -> None:
         """Make rows are gated by step; the job and triggers have no path filter."""
         rendered = self._rendered()
@@ -62,8 +60,8 @@ class TestsFlextInfraCiDocsOnlySkip:
                 tm.that("paths" in trigger, eq=False)
                 tm.that("paths-ignore" in trigger, eq=False)
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         ("paths", "pull_request", "code"),
         [
             (("docs/a.txt", "README.md", "pkg/b.md", "mkdocs.yml"), True, "false"),

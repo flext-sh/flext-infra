@@ -14,10 +14,18 @@ from contextlib import closing
 from importlib import metadata
 from pathlib import Path
 
-import flext_infra
-from flext_infra import config
-from flext_infra.validate import FlextInfraPytestDiagExtractor, FlextInfraPytestRunner
-from tests import c, m, p, t, tm, u
+from tests import (
+    FlextInfraPytestDiagExtractor,
+    FlextInfraPytestRunner,
+    FlextInfraTestRunner,
+    c,
+    config,
+    m,
+    p,
+    t,
+    tm,
+    u,
+)
 
 
 class TestsFlextInfraPytestRunnerSuiteStop:
@@ -114,7 +122,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         self,
         project: Path,
         *,
-        expected_raw_exit: flext_infra.FlextInfraTestRunner.nodes.ExitCode,
+        expected_raw_exit: FlextInfraTestRunner.nodes.ExitCode,
     ) -> tuple[Path, t.StrTuple, int]:
         """Return the published run, its selection and its executed count.
 
@@ -139,7 +147,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         return bounded, selected, executed
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_interrupted_startup_preserves_exit_without_completed_reports(
         cached_runner_project: Path,
     ) -> None:
@@ -160,7 +168,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         tm.that(
             tm.ok(result),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
         reports = config.Infra.codegen.make.testmon_cache.reports_directory
         (outcome_path,) = (cached_runner_project / reports).glob(
@@ -171,7 +179,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         )
         tm.that(
             outcome.raw_return_code,
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
         tm.fail(outcome.timed_out)
         tm.that(outcome.forwarded_signal, none=True)
@@ -222,8 +230,8 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(batch_size > 0, truth=True)
         return batch_size
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
-    @flext_infra.FlextInfraTestRunner.nodes.mark.parametrize(
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
         "distributed", [True, False], ids=["xdist", "serial"]
     )
     def test_suite_stop_instant_persists_the_executed_prefix(
@@ -263,12 +271,12 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         runner = self._spent_runner(cached_runner_project, serial=not distributed)
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED.value,
         )
 
         bounded, selected, executed = self._published_run(
             cached_runner_project,
-            expected_raw_exit=flext_infra.FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED,
+            expected_raw_exit=FlextInfraTestRunner.nodes.ExitCode.INTERRUPTED,
         )
         tm.that(executed, gt=0)
         tm.that(executed, lt=len(selected))
@@ -296,7 +304,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(len(persisted), eq=executed)
         tm.ok(persisted <= set(selected))
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_stop_instant_after_the_last_selected_test_completes_the_run(
         self,
         cached_runner_project: Path,
@@ -317,12 +325,12 @@ class TestsFlextInfraPytestRunnerSuiteStop:
 
         tm.that(
             tm.ok(runner.execute()),
-            eq=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK.value,
+            eq=FlextInfraTestRunner.nodes.ExitCode.OK.value,
         )
 
         bounded, selected, executed = self._published_run(
             cached_runner_project,
-            expected_raw_exit=flext_infra.FlextInfraTestRunner.nodes.ExitCode.OK,
+            expected_raw_exit=FlextInfraTestRunner.nodes.ExitCode.OK,
         )
         tm.that(executed, eq=len(selected))
         tm.that(
@@ -357,7 +365,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             },
         )
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deadline_before_any_item_completes_reports_the_timeout(
         self,
         cached_runner_project: Path,
@@ -387,7 +395,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
         tm.that(self._read(bounded / "summary.txt"), has="outcome=interrupted")
         tm.fail((bounded / "run-accounting.json").exists())
 
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_deadline_inside_a_fixture_publishes_the_executed_prefix(
         self,
         cached_runner_project: Path,
@@ -462,7 +470,7 @@ class TestsFlextInfraPytestRunnerSuiteStop:
             "",
             encoding=c.DEFAULT_ENCODING,
         )
-        with flext_infra.FlextInfraTestRunner.nodes.raises(
+        with FlextInfraTestRunner.nodes.raises(
             ValueError, match="incomplete pytest lifecycle"
         ):
             FlextInfraPytestDiagExtractor.extract_report_log(
