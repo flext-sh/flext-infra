@@ -1,4 +1,3 @@
-# AUTO-GENERATED FILE - Source bootstrap legacy protocol holder.
 """Structural protocols for the external Rope runtime boundary.
 
 Copyright (c) 2025 FLEXT Team. All rights reserved.
@@ -64,7 +63,7 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
         def __call__(
             self,
-            project: t.Infra.RopeNativeProject,
+            project: FlextInfraProtocolsRopeRuntime.RopeProject,
             projectroot: str,
             *,
             fscommands: FlextInfraProtocolsRopeRuntime.RopeProjectFiles | None,
@@ -657,11 +656,13 @@ class FlextInfraProtocolsRopeRuntime(FlextInfraProtocolsWorkspaceSnapshot):
 
     @runtime_checkable
     class RopeSemanticModule(RopeNamedObject, Protocol):
-        """Module attributes shared by native builtins, packages, and source."""
+        """Attributes and scope shared by native builtins, packages, and source."""
 
         def get_resource(
             self,
         ) -> FlextInfraProtocolsRopeRuntime.RopeResource | None: ...
+
+        def get_scope(self) -> FlextInfraProtocolsRopeRuntime.RopeScope: ...
 
     @runtime_checkable
     class RopeParsedModule(RopeSemanticModule, Protocol):

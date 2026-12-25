@@ -18,17 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
 from flext_infra import u
-from tests import (
-    FlextInfraPytestRunner,
-    FlextInfraWorkspaceDetector,
-    c,
-    config,
-    m,
-    p,
-    r,
-    t,
-    tm,
-)
+from tests import FlextInfraPytestRunner, c, config, m, p, r, t, tm
 from tests._utilities import (
     TestsFlextInfraUtilitiesGit,
     TestsFlextInfraUtilitiesHermeticGit,
@@ -255,7 +245,7 @@ class TestsFlextInfraUtilitiesToolingFixture:
         checkout = tm.not_none(u.Infra.project_root(Path(__file__))).resolve()
         source_root = cls.workspace_source_root(checkout)
         specification = tm.ok(
-            FlextInfraWorkspaceDetector.load_workspace_spec(source_root),
+            u.Infra.load_workspace_spec(source_root),
         )
         return {
             repository.distribution: (source_root / repository.path).resolve()
@@ -938,7 +928,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
 
         An isolated CLI configuration and session bus keep the operator's
         stored credentials out of test subprocesses. Tests can explicitly
-        provide private values at the child-process boundary.
+        provide private values at the child-process boundary. The C locale keeps
+        native diagnostics independent of the operator's language.
 
         Returns:
             The resulting ``p.Result[p.Cli.CommandOutput]``.
@@ -950,6 +941,8 @@ class TestsFlextInfraUtilitiesToolingFixture:
                 m.Cli.RunRequest(
                     cwd=cwd,
                     env={
+                        # Make translates its messages to the host language.
+                        "LC_ALL": "C",
                         "GH_CONFIG_DIR": gh_config,
                         "DBUS_SESSION_BUS_ADDRESS": "disabled:",
                         **(env or {}),

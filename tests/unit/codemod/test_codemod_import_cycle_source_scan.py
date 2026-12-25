@@ -173,17 +173,11 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
-    @FlextInfraTestRunner.nodes.mark.parametrize("reuse_config", [False, True])
-    def test_generated_source_tree_is_outside_the_scan_targets(
-        tmp_path: Path,
-        *,
-        reuse_config: bool,
-    ) -> None:
+    def test_generated_source_tree_is_outside_the_scan_targets(tmp_path: Path) -> None:
         """`make mod` targets only the inventory its semantic phases index.
 
-        Premise (flext-gknfx): the scan reached a generated protoc module the
-        Rope inventory ignores, and the private-import phase then failed with
-        "private import source missing from inventory".
+        A scan that reached a protoc module missing from the Rope inventory
+        failed the private-import phase.
         """
         names = config.Infra.codegen.generated_sources
         tm.that(names, empty=False)
@@ -199,12 +193,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
         generated.parent.mkdir(parents=True)
         generated.write_text("from grpc import _utilities\n", encoding="utf-8")
 
-        targets = u.Infra.governed_scan_targets(
-            project,
-            refactor_config=(
-                u.Infra.load_refactor_config(project) if reuse_config else None
-            ),
-        )
+        targets = u.Infra.governed_scan_targets(project)
 
         tm.that(targets, has=live.relative_to(project).as_posix())
         tm.that(targets, lacks=generated.relative_to(project).as_posix())
@@ -270,11 +259,7 @@ class TestsFlextInfraCodemodImportCycleSourceScan:
             path.write_text("value = 2\n", encoding="utf-8")
 
         target_paths = {
-            project / target
-            for target in u.Infra.governed_scan_targets(
-                project,
-                refactor_config=m.Infra.RefactorConfigSpec(project_scan_dirs=("src",)),
-            )
+            project / target for target in u.Infra.governed_scan_targets(project)
         }
         discovered = set(
             u.Infra.discover_python_files(

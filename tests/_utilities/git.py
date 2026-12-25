@@ -123,12 +123,19 @@ class TestsFlextInfraUtilitiesGit:
 
     @staticmethod
     def commit_git_changes(repo_root: Path, message: str) -> None:
-        """Commit the current real fixture changes with deterministic identity."""
+        """Commit the current real fixture changes with deterministic identity.
+
+        A provisioned fixture checkout carries the generated commit hook. This
+        helper only builds history in throwaway repositories, so it does not
+        run that hook; a test about the hook calls ``u.Infra.git_commit``.
+        """
         TestsFlextInfraUtilitiesGit.configure_git_identity(repo_root)
         TestsFlextInfraUtilitiesGit.git_bootstrap(repo_root, ("add", "-A"))
         tm.ok(
             u.Infra.git_commit(
-                m.Infra.GitCommitRequest(repo_root=repo_root, message=message),
+                m.Infra.GitCommitRequest(
+                    repo_root=repo_root, message=message, no_verify=True
+                ),
             ),
         )
 

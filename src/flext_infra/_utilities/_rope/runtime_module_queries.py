@@ -140,19 +140,21 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return resource
 
     @staticmethod
-    def source_offset(source: str, node: p.Infra.RopeAstNode) -> int:
+    def source_offset(
+        source: str, node: p.Infra.RopeAstNode, *, end: bool = False
+    ) -> int:
         """Resolve Rope AST byte coordinates to a Python source offset.
 
         Returns:
-            The source offset.
+            The source offset where the node starts, or where it ends.
 
         Raises:
             TypeError: If the native AST node has no source position.
             ValueError: If the node line is outside its source.
 
         """
-        line = getattr(node, "lineno", None)
-        column = getattr(node, "col_offset", None)
+        line = getattr(node, "end_lineno" if end else "lineno", None)
+        column = getattr(node, "end_col_offset" if end else "col_offset", None)
         # Python ends a line only at a newline, never at a form feed.
         lines = [*StringIO(source, newline="")]
         if not isinstance(line, int) or not isinstance(column, int):
@@ -396,7 +398,7 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         return project
 
     @staticmethod
-    def project_core(project: p.Infra.RopeProject) -> t.Infra.RopeNativeCore:
+    def project_core(project: p.Infra.RopeProject) -> PyCore:
         """Admit the original untyped SDK result at the native boundary.
 
         Returns:
@@ -673,6 +675,15 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         resources: Sequence[p.Infra.RopeResource] | None,
         options: p.Infra.RopeOccurrenceOptions | None = None,
     ) -> Sequence[p.Infra.RopeLocation]:
+        """Find every use of the name at a source offset.
+
+        Returns:
+            The native locations.
+
+        Raises:
+            TypeError: If the native result lacks the declared contract.
+
+        """
         policy = options or m.Infra.RopeOccurrenceOptions()
         finder = cls.runtime_callable("rope.contrib.findit", "find_occurrences")
         raw_locations = finder(

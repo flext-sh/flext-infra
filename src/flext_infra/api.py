@@ -30,7 +30,7 @@ from flext_infra.services import (
     FlextInfraModHandlers,
 )
 from flext_infra.validate import FlextInfraPytestRunner
-from flext_infra.workspace import FlextInfraRopeWorkspace, FlextInfraWorkspaceDetector
+from flext_infra.workspace import FlextInfraRopeWorkspace
 
 if TYPE_CHECKING:
     from flext_infra.docs import FlextInfraDocFormatter
@@ -67,7 +67,7 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(source_root)
         if inputs.failure:
             return r[bool].from_failure(inputs)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             source_root,
             inputs=inputs.value,
         )
@@ -311,9 +311,7 @@ class FlextInfra(
         inputs = u.Infra.load_codegen_inputs(root)
         if inputs.failure:
             return result_type.from_failure(inputs)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
-            root, inputs=inputs.value
-        )
+        observed = u.Infra.load_workspace_spec(root, inputs=inputs.value)
         if observed.failure:
             return result_type.from_failure(observed)
         return u.Infra.workspace_dependency_roots(
@@ -503,7 +501,7 @@ class FlextInfra(
 
         """
         source_root = u.Infra.resolve_repository_root_or_cwd(request.repository_root)
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(source_root)
+        observed = u.Infra.load_workspace_spec(source_root)
         if observed.failure:
             return r[t.Cli.ResultValue].from_failure(observed)
         targets = observed.value.candidate_bootstrap_targets
@@ -543,7 +541,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
             ].from_failure(captured)
-        runtime = FlextInfraWorkspaceDetector.resolution_context(resolved)
+        runtime = u.Infra.resolution_context(resolved)
         if runtime.failure:
             return r[
                 tuple[p.Infra.CodegenInputs, p.Infra.WorkspaceRuntimeContext]
@@ -567,7 +565,7 @@ class FlextInfra(
             The workspace spec with its conform target, or the first failure.
 
         """
-        observed = FlextInfraWorkspaceDetector.load_workspace_spec(
+        observed = u.Infra.load_workspace_spec(
             root,
             inputs=captured,
         )
@@ -575,7 +573,7 @@ class FlextInfra(
             return r[
                 tuple[p.Infra.WorkspaceSpec, p.Infra.RepositoryConformTarget]
             ].from_failure(observed)
-        target = FlextInfraWorkspaceDetector.conform_target(
+        target = u.Infra.conform_target(
             root,
             observed.value,
             inputs=captured,
@@ -790,7 +788,7 @@ class FlextInfra(
         """
         root = context.identity.repo_root
         workspace_root = context.runtime.runtime_root
-        spec = FlextInfraWorkspaceDetector.load_workspace_spec(
+        spec = u.Infra.load_workspace_spec(
             workspace_root,
         )
         if spec.failure:
