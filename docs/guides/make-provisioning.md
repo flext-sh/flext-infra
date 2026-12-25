@@ -439,9 +439,9 @@ do not force copy mode merely to hide the warning, clone caches per invocation,
 or remove a shared cache to make a run appear cold. Measure a real installation,
 not only an already-synchronized environment.
 
-Adopt the reviewed producer through the consumer's local
-`make upg UPG_PACKAGES=flext-infra` path where available. Run `make setup`,
-`make check` and `make tests` and review the generated diff before merging.
+Adopt the reviewed producer through the consumer's own `make upg`. Run
+`make setup`, `make check` and `make tests` and review the generated diff
+before merging.
 Align any authored cache readers with the consumer's actual pin. The
 manifest and writer tests live in `test_ci_tool_cache_reuse.py`.
 

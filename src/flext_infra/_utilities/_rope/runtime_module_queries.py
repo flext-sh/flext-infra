@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, MutableSequence, Sequence
+from io import StringIO
 from pathlib import Path
 
 from flext_cli import u
 from rope.base.pycore import PyCore
 from typing_extensions import TypeForm
 
-from flext_infra import config, m, p, t
+from flext_infra import c, config, m, p, t
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeBase,
     FlextInfraUtilitiesRopeRuntimeTypes,
@@ -152,7 +153,8 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         """
         line = getattr(node, "lineno", None)
         column = getattr(node, "col_offset", None)
-        lines = source.splitlines(keepends=True)
+        # Python ends a line only at a newline, never at a form feed.
+        lines = [*StringIO(source, newline="")]
         if not isinstance(line, int) or not isinstance(column, int):
             msg = "Rope AST node has no source position"
             raise TypeError(msg)
@@ -162,6 +164,177 @@ class FlextInfraUtilitiesRopeRuntimeModuleQueries(FlextInfraUtilitiesRopeRuntime
         encoded_prefix = lines[line - 1].encode("utf-8")[:column]
         prefix = encoded_prefix.decode("utf-8")
         return sum(map(len, lines[: line - 1])) + len(prefix)
+
+    @staticmethod
+    def scope_at(
+        pymodule: p.Infra.RopeParsedModule,
+        offset: int,
+        *,
+        declaration_line: int | None = None,
+    ) -> p.Infra.RopeScope:
+        """Return Rope's lexical scope for a source position.
+
+        Returns:
+            Rope's lexical scope for a source position.
+
+        Raises:
+            TypeError: If Rope module scope has no lexical offset lookup; or if Rope
+                lexical lookup returned an invalid scope; or if Rope declaration has no
+                defining scope.
+
+        """
+        scope = pymodule.get_scope()
+        lookup = getattr(scope, "get_inner_scope_for_offset", None)
+        if not callable(lookup):
+            msg = "Rope module scope has no lexical offset lookup"
+            raise TypeError(msg)
+        result = lookup(offset)
+        if not isinstance(result, p.Infra.RopeScope):
+            msg = "Rope lexical lookup returned an invalid scope"
+            raise TypeError(msg)
+        if (
+            result.get_start() == declaration_line
+            and result.get_kind() != c.Infra.RopeScopeKind.MODULE
+        ):
+            parent = getattr(result, "parent", None)
+            if not isinstance(parent, p.Infra.RopeScope):
+                msg = "Rope declaration has no defining scope"
+                raise TypeError(msg)
+            return parent
+        return result
+
+    @classmethod
+    def reading_scope(
+        cls, module: p.Infra.RopePyModule, offset: int, name: str
+    ) -> p.Infra.RopeScope | None:
+        """Name the scope a source position reads one name from.
+
+        Rope's binding index owns the lexical lookup: a method default reads
+        the class, a comprehension element or a lambda body skips it. The index
+        does not order a class body, which reads a name it binds from the
+        module until the binding statement ends.
+
+        Returns:
+            The structural scope of the read, or None when the name is a lambda
+            parameter or a comprehension target and reaches no scope.
+
+        """
+        context = module.get_source_binding_index().context_at(offset)
+        scope = context.structural_scope
+        bound = context.environment.lookup(name)
+        # An annotation Rope cannot settle names every binding it may read.
+        bindings = getattr(bound, "candidate_binders", (bound,))
+        owner: p.Infra.RopeScope | None = scope
+        while owner is not None and cls._own_names(owner).get(name) not in bindings:
+            owner = owner.parent
+        if owner is None:
+            # Only a name an expression binds for itself has a scope of its own.
+            return None if getattr(bound, "binding_scope", None) else scope
+        if owner.get_kind() == c.Infra.RopeScopeKind.CLASS and bound is not None:
+            unbound = cls._class_reads_unbound(module, owner, offset, name)
+            return module.get_scope() if unbound else owner
+        # A read that skipped the scope's own binding reaches its outer owner.
+        return owner if name in cls._own_names(scope) else scope
+
+    @staticmethod
+    def _own_names(scope: p.Infra.RopeScope) -> Mapping[str, p.Infra.RopePyName]:
+        """Read the names a scope binds, without a class's inherited members.
+
+        Returns:
+            The bindings that a read in this scope can reach.
+
+        """
+        if scope.get_kind() == c.Infra.RopeScopeKind.CLASS:
+            return scope.get_defined_names()
+        return scope.get_names()
+
+    @classmethod
+    def _class_reads_unbound(
+        cls,
+        module: p.Infra.RopePyModule,
+        scope: p.Infra.RopeScope,
+        offset: int,
+        name: str,
+    ) -> bool:
+        """Prove that a class body reads a name before it binds it.
+
+        Returns:
+            Whether no statement completed before the read may bind the name.
+            An order that cannot be proven answers False.
+
+        """
+        holder = scope.pyobject
+        if not isinstance(holder, p.Infra.RopeSourceClass):
+            return False
+        line = module.lines.get_line_number(offset)
+        body = holder.get_ast().body
+        settled = [row for row in body if (row.end_lineno or row.lineno) < line]
+        reading, *later = body[len(settled) :]
+        if later and later[0].lineno <= line:
+            return False
+        if not isinstance(reading, c.Infra.AST_DEFINITION_TYPES):
+            if not isinstance(reading, ast.Assign | ast.AnnAssign | ast.Expr):
+                return False
+            value = reading.value
+            # Targets and annotations are evaluated after the value.
+            if value is None or cls.source_offset(module.source_code, value) > offset:
+                return False
+            settled.append(ast.Expr(value))
+        return not any(name in cls._statement_names(row) for row in settled)
+
+    @classmethod
+    def _statement_names(cls, statement: ast.stmt) -> frozenset[str]:
+        """Name every binding one statement may leave in its own scope.
+
+        Returns:
+            The name of a definition and of each walrus in its header,
+            otherwise every name bound anywhere inside the statement.
+
+        """
+        if not isinstance(statement, c.Infra.AST_DEFINITION_TYPES):
+            nodes = [*ast.walk(statement)]
+        else:
+            body = set(statement.body)
+            nodes = [statement] + [
+                node.target
+                for header in ast.iter_child_nodes(statement)
+                if header not in body
+                for node in ast.walk(header)
+                if isinstance(node, ast.NamedExpr)
+            ]
+        return frozenset().union(*map(cls.node_bound_names, nodes))
+
+    @staticmethod
+    def node_bound_names(node: ast.AST) -> frozenset[str]:
+        """Name every binding one syntax node declares.
+
+        Returns:
+            The bound names, with ``*`` for a star import.
+
+        """
+        match node:
+            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
+                names = frozenset(
+                    alias.asname or alias.name.partition(".")[0] for alias in aliases
+                )
+            case ast.Name(id=identifier, ctx=ast.Store()) | ast.arg(arg=identifier):
+                names = frozenset({identifier})
+            case (
+                ast.FunctionDef(name=identifier)
+                | ast.AsyncFunctionDef(name=identifier)
+                | ast.ClassDef(name=identifier)
+            ):
+                names = frozenset({identifier})
+            case (
+                ast.ExceptHandler(name=str() as identifier)
+                | ast.MatchAs(name=str() as identifier)
+                | ast.MatchStar(name=str() as identifier)
+                | ast.MatchMapping(rest=str() as identifier)
+            ):
+                names = frozenset({identifier})
+            case _:
+                names = frozenset()
+        return names
 
     @classmethod
     def new_project(
