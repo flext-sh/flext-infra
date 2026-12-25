@@ -155,16 +155,8 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         cached = memo[1].get(directory)
         if cached is not None:
             return cached
-        runtime = FlextInfraUtilitiesRopeRuntimeModules
         declarations: list[tuple[Path, p.Infra.RopeSourceClass]] = []
-        for path in sorted(project.source_children(directory)):
-            if path.name == c.Infra.INIT_PY or path.suffix != c.Infra.EXT_PYTHON:
-                continue
-            if not project.source_query(path, "isfile"):
-                continue
-            module = FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
-                project.get_pymodule(runtime.file_resource_at(project, path))
-            )
+        for path, module in cls._facade_family_modules(project, directory):
             exported = (
                 FlextInfraUtilitiesRopeAnalysisExports.public_export_names_source(
                     module
@@ -190,6 +182,33 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         )
         memo[1][directory] = elected
         return elected
+
+    @staticmethod
+    def _facade_family_modules(
+        project: p.Infra.RopeProject, directory: Path
+    ) -> tuple[tuple[Path, p.Infra.RopeSourceModule], ...]:
+        """Read the immediate modules of one family package, without its barrel.
+
+        Returns:
+            Each module path with its native module, in path order.
+
+        """
+        return tuple(
+            (
+                path,
+                FlextInfraUtilitiesRopeRuntimeTypes.require_source_module(
+                    project.get_pymodule(
+                        FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(
+                            project, path
+                        )
+                    )
+                ),
+            )
+            for path in sorted(project.source_children(directory))
+            if path.name != c.Infra.INIT_PY
+            and path.suffix == c.Infra.EXT_PYTHON
+            and project.source_query(path, "isfile")
+        )
 
     @staticmethod
     def _facade_namespace_alias_composers(
@@ -910,28 +929,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             project.source_text(barrel).encode(c.DEFAULT_ENCODING)
         ):
             return None
-        types = FlextInfraUtilitiesRopeRuntimeTypes
-        module = types.require_source_module(
-            project.get_pymodule(
-                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
-            )
-        )
-        awaited = {
-            binding.imported_name
-            for binding in module.get_scope().get_names().values()
-            if types.imported_name(binding)
-            and binding.get_definition_location()[0] is None
-            and (
-                provider := r[Path].create_from_callable(
-                    partial(
-                        FlextInfraUtilitiesRopeRuntimeModules.imported_module_path,
-                        project,
-                        binding,
-                    )
-                )
-            ).success
-            and provider.value in {directory.resolve(), barrel.resolve()}
-        }
+        awaited = cls._facade_awaited_names(project, path, directory)
         bindings = [
             f"from {owner} import {declaration.get_name()}\n"
             for _origin, declaration in cls.facade_component_declarations(
@@ -949,6 +947,40 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         source = project.source_text(barrel) or f"{c.Infra.AUTOGEN_HEADER}\n"
         return "".join((source, *bindings))
 
+    @staticmethod
+    def _facade_awaited_names(
+        project: p.Infra.RopeProject, path: Path, directory: Path
+    ) -> frozenset[str]:
+        """Read the names a facade imports from its family without a declaration.
+
+        Returns:
+            Each unresolved name whose provider is the family barrel.
+
+        """
+        types = FlextInfraUtilitiesRopeRuntimeTypes
+        module = types.require_source_module(
+            project.get_pymodule(
+                FlextInfraUtilitiesRopeRuntimeModules.file_resource_at(project, path)
+            )
+        )
+        return frozenset(
+            binding.imported_name
+            for binding in module.get_scope().get_names().values()
+            if types.imported_name(binding)
+            and binding.get_definition_location()[0] is None
+            and (
+                provider := r[Path].create_from_callable(
+                    partial(
+                        FlextInfraUtilitiesRopeRuntimeModules.imported_module_path,
+                        project,
+                        binding,
+                    )
+                )
+            ).success
+            and provider.value
+            in {directory.resolve(), (directory / c.Infra.INIT_PY).resolve()}
+        )
+
     @classmethod
     def _facade_foreign_publications(
         cls,
@@ -963,6 +995,8 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         another package (one moved out of the family, for example) already has
         that package as its single publisher; re-exporting it from the facade
         would duplicate the publication and bind the family to an orchestrator.
+        A generated facade also retires a part that its family no longer declares:
+        the export is the previous projection of a deleted module.
 
         Returns:
             The facade source without those exports and their unused imports,
@@ -984,6 +1018,20 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 project, module, directory, binding.get_object()
             )
         }
+        if module.source_code.startswith(c.Infra.AUTOGEN_MARKER):
+            foreign |= (
+                cls
+                ._facade_awaited_names(project, Path(resource.real_path), directory)
+                .intersection(exports)
+                .difference(
+                    *(
+                        part.get_scope().get_names()
+                        for _path, part in cls._facade_family_modules(
+                            project, directory
+                        )
+                    )
+                )
+            )
         if not foreign:
             return None
         retired = FlextInfraUtilitiesRopeModulePatch.rewrite_all_declaration(
