@@ -60,6 +60,11 @@ class FlextInfraConstantsRefactor:
     "Fixed-point pass ceiling for import normalization."
     IMPORT_LAW_OTHER_LAYER: ClassVar[str] = "other"
     "Import-layer slot of a module whose path names no declared layer."
+    IMPORT_LAW_ANNOTATION_READERS: ClassVar[frozenset[str]] = frozenset({
+        "get_type_hints",
+        "get_annotations",
+    })
+    "Readers that evaluate a module's postponed annotations at runtime."
     IMPORT_LAW_FAMILY_BASE_FILE: ClassVar[str] = "base.py"
     "File name of a private family's leaf base module."
     IMPORT_LAW_ROOT_SINGLETONS: ClassVar[frozenset[str]] = frozenset({
@@ -198,6 +203,8 @@ class FlextInfraConstantsRefactor:
     # Issue code of a module the project's runtime import graph places in a
     # cycle (ENFORCE-006); the graph, not a syntax rule, decides it.
     CODEMOD_IMPORT_CYCLE_CODE: ClassVar[str] = "ban-cyclic-import"
+    # Issue code of an import outside the one canonical lazy form.
+    CODEMOD_IMPORT_FORM_CODE: ClassVar[str] = "ban-noncanonical-import"
     # Issue code of a service or test importing outside the isolation law.
     CODEMOD_SERVICE_ISOLATION_CODE: ClassVar[str] = "ban-service-coupling"
     # Issue code of a pending entry that no longer violates the isolation law.
@@ -334,6 +341,8 @@ class FlextInfraConstantsRefactor:
     # --- Symbol/identifier patterns ---
     IDENTIFIER_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\b[A-Za-z_]\w*\b")
     "Regex: Python identifier word boundary match."
+    MEMBER_DOT_PATTERN: ClassVar[t.RegexPattern] = re.compile(r"\s*\.\s*")
+    "Regex: the dot of a member read, which brackets may put on another line."
 
 
 __all__: list[str] = ["FlextInfraConstantsRefactor"]

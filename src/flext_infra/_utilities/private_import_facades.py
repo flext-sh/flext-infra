@@ -22,6 +22,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAnalysis,
     FlextInfraUtilitiesRopeRuntime,
 )
+from flext_infra._utilities._rope._analysis.tree import (
+    FlextInfraUtilitiesRopeAnalysisTree,
+)
 
 
 class FlextInfraUtilitiesPrivateImportFacades:
@@ -105,7 +108,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
         exports: MutableMapping[str, set[str]] = {}
         for module, (source, is_package) in sorted(sources.items()):
             package = module if is_package else module.rpartition(".")[0]
-            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+            tree = FlextInfraUtilitiesRopeAnalysisTree.parse_module_source(
                 source, filename=module
             )
             source_module = FlextInfraUtilitiesRopeRuntime.build_string_module(
@@ -153,13 +156,13 @@ class FlextInfraUtilitiesPrivateImportFacades:
         def collect(self, statements: Sequence[t.Infra.AstStatement]) -> None:
             """Index every binding one statement suite declares."""
             for node in statements:
-                if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ImportFrom):
+                if isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.ImportFrom):
                     self._bind_import(node)
                 elif isinstance(node, c.Infra.AST_DEFINITION_TYPES):
                     self._bind_definition(node)
                 elif isinstance(node, c.Infra.AST_ASSIGNMENT_TYPES):
                     self._bind_assignment(node)
-                elif isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.If):
+                elif isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.If):
                     self._collect_branches(node)
 
         def _bind_import(self, node: t.Infra.AstImportFrom) -> None:
@@ -188,7 +191,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             """
             identity = f"{self.scope}.{node.name}"
             self.bindings[identity] = {identity}
-            if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
+            if isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.ClassDef):
                 FlextInfraUtilitiesPrivateImportFacades._ExportBindingCollector(
                     self.bindings,
                     package=self.package,
@@ -208,17 +211,17 @@ class FlextInfraUtilitiesPrivateImportFacades:
                 return
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:
-                if isinstance(target, FlextInfraUtilitiesRopeAnalysis.Tree.Name):
+                if isinstance(target, FlextInfraUtilitiesRopeAnalysisTree.Name):
                     identity = f"{self.scope}.{target.id}"
                     value = node.value
                     parts: list[str] = []
                     while isinstance(
-                        value, FlextInfraUtilitiesRopeAnalysis.Tree.Attribute
+                        value, FlextInfraUtilitiesRopeAnalysisTree.Attribute
                     ):
                         parts.insert(0, value.attr)
                         value = value.value
                     destination = identity
-                    if isinstance(value, FlextInfraUtilitiesRopeAnalysis.Tree.Name):
+                    if isinstance(value, FlextInfraUtilitiesRopeAnalysisTree.Name):
                         local = f"{self.scope}.{value.id}"
                         root = (
                             local
@@ -231,7 +234,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
         def _collect_branches(self, node: t.Infra.AstIfStatement) -> None:
             """Enter conditional branches outside type-only lazy facades."""
             type_only = (
-                isinstance(node.test, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                isinstance(node.test, FlextInfraUtilitiesRopeAnalysisTree.Name)
                 and node.test.id == "TYPE_CHECKING"
             )
             if not type_only or self.lazy_exports:
@@ -386,13 +389,13 @@ class FlextInfraUtilitiesPrivateImportFacades:
             package, _, name = module.rpartition(".")
             if not package:
                 continue
-            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+            tree = FlextInfraUtilitiesRopeAnalysisTree.parse_module_source(
                 source, filename=module
             )
             class_names = {
                 node.name
                 for node in tree.body
-                if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef)
+                if isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.ClassDef)
             }
             for alias, root_name in sorted(
                 FlextInfraUtilitiesPrivateImportFacades._facade_owners(
@@ -421,11 +424,11 @@ class FlextInfraUtilitiesPrivateImportFacades:
 
         """
         if (
-            isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.Assign)
+            isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.Assign)
             and len(node.targets) == 1
         ):
             return node.targets[0], node.value
-        if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.AnnAssign):
+        if isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.AnnAssign):
             return node.target, node.value
         return None, None
 
@@ -440,12 +443,12 @@ class FlextInfraUtilitiesPrivateImportFacades:
             The resulting ``str | None``.
 
         """
-        if isinstance(value, FlextInfraUtilitiesRopeAnalysis.Tree.Name):
+        if isinstance(value, FlextInfraUtilitiesRopeAnalysisTree.Name):
             return value.id
         if (
-            isinstance(value, FlextInfraUtilitiesRopeAnalysis.Tree.Call)
-            and isinstance(value.func, FlextInfraUtilitiesRopeAnalysis.Tree.Attribute)
-            and isinstance(value.func.value, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+            isinstance(value, FlextInfraUtilitiesRopeAnalysisTree.Call)
+            and isinstance(value.func, FlextInfraUtilitiesRopeAnalysisTree.Attribute)
+            and isinstance(value.func.value, FlextInfraUtilitiesRopeAnalysisTree.Name)
         ):
             return value.func.value.id
         return None
@@ -467,7 +470,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
             target, value = cls.assigned_target_value(node)
             facade_class = cls.facade_class_name(value)
             if (
-                isinstance(target, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                isinstance(target, FlextInfraUtilitiesRopeAnalysisTree.Name)
                 and len(target.id) == 1
                 and target.id.islower()
                 and facade_class is not None
@@ -511,7 +514,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
                 (
                     node
                     for node in tree.body
-                    if isinstance(node, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef)
+                    if isinstance(node, FlextInfraUtilitiesRopeAnalysisTree.ClassDef)
                     and node.name == root_name
                 ),
                 None,
@@ -622,7 +625,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
         ):
             references.add(public_path)
         for child in node.body:
-            if isinstance(child, FlextInfraUtilitiesRopeAnalysis.Tree.ClassDef):
+            if isinstance(child, FlextInfraUtilitiesRopeAnalysisTree.ClassDef):
                 cls._collect_facade_references(
                     references,
                     resolvers,
@@ -657,7 +660,7 @@ class FlextInfraUtilitiesPrivateImportFacades:
         targets = child.targets if isinstance(child, ast.Assign) else [child.target]
         for target in targets:
             if (
-                isinstance(target, FlextInfraUtilitiesRopeAnalysis.Tree.Name)
+                isinstance(target, FlextInfraUtilitiesRopeAnalysisTree.Name)
                 and not target.id.startswith("_")
                 and cls._inherits_facade(
                     bindings,

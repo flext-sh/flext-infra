@@ -29,7 +29,7 @@ from tests import (
     tm,
     u,
 )
-from tests.unit.codegen.conform_support import TestsFlextInfraConformSupport
+from tests.unit.codegen import TestsFlextInfraConformSupport
 
 pytestmark = [FlextInfraTestRunner.nodes.mark.slow]
 
@@ -1206,8 +1206,8 @@ class TestsFlextInfraCodegenBootstrap:
         tm.that(plan.request.root, eq=root.resolve())
         manifest = tm.ok(FlextInfraWorkspaceDetector.load_workspace_spec(root))
         tm.that(manifest.name, eq=name)
-        # Beads belongs to ai-hub (operator order 2026-12-17): a new project
-        # carries no generated ledger identity nor route.
+        # Beads belongs to the environment that enables it (operator order
+        # 2026-12-17): a new project carries no generated ledger identity nor route.
         tm.fail((root / "config" / "beads.yaml").exists())
         tm.fail((root / c.Infra.BEADS_DIRNAME).exists())
         tm.ok((root / c.PYPROJECT_FILENAME).is_file())

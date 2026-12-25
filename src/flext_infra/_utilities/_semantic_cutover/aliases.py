@@ -27,6 +27,9 @@ from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeRuntimeModules,
     FlextInfraUtilitiesRopeRuntimeTypes,
 )
+from flext_infra._utilities._rope._analysis.tree import (
+    FlextInfraUtilitiesRopeAnalysisTree,
+)
 from flext_infra._utilities._semantic_cutover import (
     FlextInfraUtilitiesDeclarationPayload,
     FlextInfraUtilitiesSemanticCutoverEdits,
@@ -455,11 +458,11 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         candidates: MutableMapping[Path, ast.ClassDef] = {}
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=sources,
             source_project=workspace.rope_project,
-        ) as (source_project, _captured):
+        ) as source_project:
             for path, source in cls._editable_sources(sources):
                 if (
                     not path.is_relative_to(workspace.repository_root)
@@ -753,7 +756,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
                 continue
             if c.Infra.DEFAULT_SRC_DIR not in path.relative_to(root).parts:
                 continue
-            tree = FlextInfraUtilitiesRopeAnalysis.Tree.parse_module_source(
+            tree = FlextInfraUtilitiesRopeAnalysisTree.parse_module_source(
                 source, filename=str(path)
             )
             aliases = {
@@ -1002,7 +1005,7 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
         context: _AliasFileContext,
         tree: ast.Module,
     ) -> p.Infra.CompatibilityAliasRewritePlan | None:
-        """Bind one typed alias rewrite intent before executing its CST visitor.
+        """Bind one typed alias rewrite intent before any source changes.
 
         Returns:
             The elected rewrite, or no intent when the module has no aliases.

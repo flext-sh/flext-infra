@@ -98,17 +98,8 @@ class FlextInfraCodegenConformExecute(FlextInfraCodegenConformPlan):
         """
         if execution_context is None:
             return r[p.Infra.CodegenResult].fail(
-                "source bootstrap requires bound generation collaborators"
+                "generation requires bound collaborators"
             )
-        # Facades and their initializers precede the protocols projected
-        # through them: those surfaces publish first, and the next generation
-        # projects the members.
-        if request.what is c.Infra.CodegenConformSurface.ALL:
-            bootstrap = u.Infra.bootstrap_protocol_model_sources(
-                request.root, ports=execution_context.codegen_conform_collaborators()
-            )
-            if bootstrap.failure:
-                return r[p.Infra.CodegenResult].from_failure(bootstrap)
         admitted = m.Infra.CodegenGenerateRequest.model_validate(
             request, from_attributes=True
         )

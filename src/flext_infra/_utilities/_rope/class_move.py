@@ -45,7 +45,7 @@ from flext_infra._utilities._semantic_cutover import (
 class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
     """Own identity-preserving class and module relocation through Rope."""
 
-    class NativeSourceView:
+    class _NativeSourceView:
         """Authenticate native candidate text against original publication witnesses.
 
         The same view owns source admission and output-plan construction, retaining
@@ -56,7 +56,6 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             self,
             sources: Mapping[Path, str],
             states: tuple[p.Cli.AtomicFileState, ...],
-            *,
             declared_files: tuple[p.Infra.CodegenFilePlan, ...] = (),
         ) -> None:
             self.sources: Final = sources
@@ -191,10 +190,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
                         c.Infra.AUTOGEN_MARKER
                     )
                 ):
-                    if path.name != c.Infra.INIT_PY:
+                    if path.name == c.Infra.INIT_PY:
+                        continue
+                    # A subfacade follows the move; its generator renews the calls.
+                    # A family root also has a private folder, but holds no calls.
+                    domain = path.with_name(f"_{path.stem}")
+                    families = FlextInfraUtilitiesCodegenNamespace.facade_families()
+                    if not any(
+                        path.parent.name == family.directory
+                        for family in families.values()
+                    ) or not any(item.is_relative_to(domain) for item in self.sources):
                         msg = f"module move requires joint facade projection: {path}"
                         raise ValueError(msg)
-                    continue
                 files.append(
                     m.Infra.CodegenFilePlan(
                         project=root,
@@ -213,8 +220,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         source_file: Path,
         destination_directory: Path | None = None,
         *,
-        inputs: NativeSourceView
-        | tuple[Mapping[Path, str], tuple[p.Cli.AtomicFileState, ...]],
+        inputs: tuple[Mapping[Path, str], tuple[p.Cli.AtomicFileState, ...]]
+        | tuple[
+            Mapping[Path, str],
+            tuple[p.Cli.AtomicFileState, ...],
+            tuple[p.Infra.CodegenFilePlan, ...],
+        ],
         destination_file: Path | None = None,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan a module relocation without creating its destination.
@@ -225,18 +236,18 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         A directory retains the existing class-only contract. An explicit
         ``destination_file`` relocates the complete module, including functions,
         constants and type aliases, with native resource Rename and Move changes.
-        A ``NativeSourceView`` authenticates an existing candidate cohort against
-        original physical witnesses, including unpublished new consumers.
+        ``inputs`` holds the source texts and their physical witnesses, then the
+        plans of a candidate cohort when one exists, unpublished consumers included.
 
         Returns:
             Authenticated file plans, or the original typed admission refusal.
 
         """
-        view = (
-            inputs
-            if isinstance(inputs, cls.NativeSourceView)
-            else cls.NativeSourceView(*inputs)
-        )
+        match inputs:
+            case (sources, states, declared_files):
+                view = cls._NativeSourceView(sources, states, declared_files)
+            case (sources, states):
+                view = cls._NativeSourceView(sources, states)
         if destination_file is not None:
             if destination_directory is not None:
                 return r[tuple[p.Infra.CodegenFilePlan, ...]].fail(
@@ -266,7 +277,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         rope_project: p.Infra.RopeProject,
         source_file: Path,
         destination_directory: Path,
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Plan the class-only module relocation into a destination directory.
 
@@ -306,7 +317,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project: p.Infra.RopeProject,
         source_file: Path,
         destination_file: Path,
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Compose native resource rename and move in lookup-only source views.
 
@@ -371,7 +382,7 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
         project: p.Infra.RopeProject,
         root: Path,
         paths: tuple[Path, Path],
-        view: NativeSourceView,
+        view: _NativeSourceView,
     ) -> p.Result[tuple[p.Infra.CodegenFilePlan, ...]]:
         """Compose native resource changes and publication plans.
 
@@ -1283,43 +1294,12 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
             Whether any import statement of the source may bind the name.
 
         """
+        runtime = FlextInfraUtilitiesRopeRuntimeModules
         return any(
-            not cls._node_bound_names(node).isdisjoint({name, "*"})
+            not runtime.node_bound_names(node).isdisjoint({name, "*"})
             for node in ast.walk(module.get_ast())
             if isinstance(node, ast.Import | ast.ImportFrom)
         )
-
-    @staticmethod
-    def _node_bound_names(node: ast.AST) -> frozenset[str]:
-        """Name every binding one syntax node declares.
-
-        Returns:
-            The bound names, with ``*`` for a star import.
-
-        """
-        match node:
-            case ast.Import(names=aliases) | ast.ImportFrom(names=aliases):
-                names = frozenset(
-                    alias.asname or alias.name.partition(".")[0] for alias in aliases
-                )
-            case ast.Name(id=identifier, ctx=ast.Store()) | ast.arg(arg=identifier):
-                names = frozenset({identifier})
-            case (
-                ast.FunctionDef(name=identifier)
-                | ast.AsyncFunctionDef(name=identifier)
-                | ast.ClassDef(name=identifier)
-            ):
-                names = frozenset({identifier})
-            case (
-                ast.ExceptHandler(name=str() as identifier)
-                | ast.MatchAs(name=str() as identifier)
-                | ast.MatchStar(name=str() as identifier)
-                | ast.MatchMapping(rest=str() as identifier)
-            ):
-                names = frozenset({identifier})
-            case _:
-                names = frozenset()
-        return names
 
     @staticmethod
     def _quoted_stem_reference(text: str, stem: str) -> bool:
@@ -2442,10 +2422,10 @@ class FlextInfraUtilitiesRopeClassMove(FlextInfraUtilitiesRopeMovePublication):
 
     @staticmethod
     def _resource(
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         root: Path,
         file_path: Path,
-    ) -> t.Infra.RopeFile:
+    ) -> p.Infra.RopeFile:
 
         relative_path = file_path.relative_to(root).as_posix()
         resource = rope_project.get_resource(relative_path)
