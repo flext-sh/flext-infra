@@ -3617,10 +3617,10 @@ prefix for these verbs.
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, an idle
-  queue can admit one eligible batch waiter if the host publishes a current
-  normal pressure reading. The queue checks all classes for holders under its
-  lock. FIFO order, class capacity and workspace conflicts still apply.
+- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, the queue
+  can admit one eligible batch waiter if no batch run is admitted and the host
+  publishes a current normal pressure reading. A commit-hook run does not hold it.
+  FIFO order, class capacity and workspace conflicts still apply.
   A missing, expired or future reading cannot authorize progress over the
   ceiling. High or critical pressure always holds batch work.
   The snapshot path resolves from `make.admission.pressure_file` under
