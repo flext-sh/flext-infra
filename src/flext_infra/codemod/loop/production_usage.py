@@ -619,7 +619,7 @@ class _ProductionUsageAnalysis:
             or name in index.direct_definition_names()
         ):
             return False
-        region = u.Infra.node_span_offsets(module.source_code, item)
+        region = u.Infra.source_spans(module.source_code)(item)
         if region is None:
             return False
         binding = FlextInfraUtilitiesRopeRuntimeRefactors.runtime_callable(
@@ -891,7 +891,7 @@ class _ProductionUsageAnalysis:
         if (
             not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             or ast.get_docstring(node, clean=False) is None
-            or (region := u.Infra.node_span_offsets(module.source_code, node.body[0]))
+            or (region := u.Infra.source_spans(module.source_code)(node.body[0]))
             is None
         ):
             return
