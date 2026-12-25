@@ -32,8 +32,8 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
             ordinary internal governance when neither fact is present.
 
         """
-        payload = FlextInfraUtilitiesPyprojectConform.pyproject_payload(
-            repository_root / c.PYPROJECT_FILENAME
+        payload = FlextInfraUtilitiesPyprojectConform.pyproject_dependency_leaves(
+            repository_root / c.PYPROJECT_FILENAME, source_project=source_project
         )
         dependency_owner = FlextInfraUtilitiesDependencies
         dependencies = dependency_owner.declared_dependency_names_from_payload(payload)
@@ -111,7 +111,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return False
 
     @classmethod
-    def _is_linked_worktree(cls, path: Path) -> bool:
+    def is_linked_worktree(cls, path: Path) -> bool:
         """Return whether a checkout is a linked worktree, never a project root.
 
         A linked worktree shares one repository's storage with its primary
@@ -133,7 +133,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
         return identity.is_worktree
 
     @classmethod
-    def _is_nonparticipant(
+    def is_nonparticipant(
         cls,
         candidate: Path,
         repository_root: Path,

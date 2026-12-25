@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase):
     """Delegate semantic matching, capture, occurrence and word queries to Rope."""
 
-    class SemanticMatch:
+    class _SemanticMatch:
         """Native Rope match with its node kind at the typed boundary."""
 
         def __init__(self, match: p.Infra.RopeContractMatch) -> None:
@@ -64,7 +64,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
                 raise TypeError(message)
             return FlextInfraUtilitiesRopeAst.node_kind(node)
 
-    class SemanticFinder:
+    class _SemanticFinder:
         """Native Rope matcher yielding kind-aware contract matches."""
 
         def __init__(self, finder: p.Infra.RopeSimilarFinder) -> None:
@@ -85,7 +85,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
             """
             return (
-                FlextInfraUtilitiesRopeRuntimeMatching.SemanticMatch(match)
+                FlextInfraUtilitiesRopeRuntimeMatching._SemanticMatch(match)
                 for match in self.finder.get_matches(code, args, start=start, end=end)
             )
 
@@ -206,7 +206,7 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
         if not isinstance(finder, p.Infra.RopeSimilarFinder):
             message = "Rope SimilarFinder does not expose semantic match regions"
             raise TypeError(message)
-        view = cls.SemanticFinder(finder)
+        view = cls._SemanticFinder(finder)
         if cache is not None:
             cache[key] = view
         return view
@@ -313,6 +313,12 @@ class FlextInfraUtilitiesRopeRuntimeMatching(FlextInfraUtilitiesRopeRuntimeBase)
 
     @classmethod
     def word_primary_range(cls, source: str, offset: int) -> tuple[int, int]:
+        """Locate the dotted expression that holds a source offset.
+
+        Returns:
+            The start and end offsets of the expression.
+
+        """
         return cls.word_finder(source).get_primary_range(offset)
 
     @classmethod
