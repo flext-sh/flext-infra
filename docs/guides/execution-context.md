@@ -2122,26 +2122,24 @@ a call cannot answer for, and an heir whose override the part would never see.
 It also refuses to drop a name that the subfacade offered, or one that another
 module reads. A subfacade publishes only the parts it inherits or already calls;
 an author publishes one more part by inheriting it, and the next run converts it.
-A subfacade that holds nothing but generated calls starts with the generated header;
-the first statement or comment that an author writes there takes it off. A class of
-calls belongs to the generator: it refuses a statement, comment or decorator that an
-author adds there, and writes each signature and summary again from the part. To rename
-one operation, a campaign binds the part and its generated class of calls. A
-subfacade that writes its own operations keeps them, and never opens a part: only a
-generated call imports one inside its body, and the import law moves any other inline
-import to the top. Generation reports each part imported anywhere else, whatever way
+A subfacade with calls holds nothing else and starts with the generated header: the
+import law and Ruff admit an import inside a method only under that header. Generation
+refuses, at its line, whatever an author writes beside the calls; the code moves to a
+part. It writes each signature and summary again from the part. To rename one operation,
+a campaign binds the part and its generated class of calls. A subfacade that only
+writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
 the import is spelled, and each private folder read as a module object; the code that
 uses the part moves to a part. An operation that uses the class itself, by passing it
 on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
 its source, or inherits its parts when nothing offered them, while the other domains
 convert. Generation sees one project: a class of another package that reads a private
 member of `u` is found only by searching the consumers, and a member read by a name
-that the code computes, or a cache cleared through another name of its operation, is
-never found. Once nothing else is
+that the code computes, a cache cleared through another name of its operation, or an
+operation that a module replaces on the subfacade, is never found. A class that stands
+before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
 pending, generation and `make mod` fail with the file, line and reason of every
 refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
 once, because its old calls would hide the change.
-The import law keeps an import inside a method only in such a generated call.
 Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent

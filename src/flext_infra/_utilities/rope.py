@@ -3546,6 +3546,13 @@ class _FlextInfraUtilitiesRopeRuntimeTypes:
         return part.file_resource(value)
 
     @staticmethod
+    def folder_resource(value: p.AttributeProbe) -> TypeGuard[p.Infra.RopeRoot]:
+        from flext_infra._utilities._rope import FlextInfraUtilitiesRopeRuntimeTypes
+
+        part = FlextInfraUtilitiesRopeRuntimeTypes
+        return part.folder_resource(value)
+
+    @staticmethod
     def from_import_info(
         value: p.AttributeProbe,
     ) -> TypeGuard[p.Infra.RopeFromImport]:

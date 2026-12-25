@@ -45,7 +45,8 @@ class FlextInfraUtilitiesDomainReaders(FlextInfraUtilitiesFacadeInheritedBases):
     _HANDED_READ: ClassVar[re.Pattern[str]] = re.compile(
         r"""(?<![\w.])(?!(?:cls|self|[A-Z]\w*)\.)\w+\.(_[A-Za-z]\w*)"""
         r"""|[.)\]]\w*\.(_[A-Za-z]\w*)"""
-        r"""|attr\((?:[^()"']|\([^()]*\))+,\s*["'](_[A-Za-z]\w*)["']"""
+        rf"""|attr\({FlextInfraUtilitiesFacadeInheritedBases.FIRST_ARGUMENT},"""
+        r"""\s*["'](_[A-Za-z]\w*)["']"""
     )
 
     class DomainLineages(NamedTuple):
