@@ -1,4 +1,4 @@
-"""A private domain's facade inherits its parts instead of forwarding calls.
+"""A subfacade imports its private domain inside each operation it publishes.
 
 Copyright (c) 2026 FLEXT Team. All rights reserved.
 SPDX-License-Identifier: MIT
@@ -9,11 +9,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from tests import (
+    FlextInfraCliModProgress,
     FlextInfraCodemodLoopPhaseFacadeComponents,
     FlextInfraRopeWorkspace,
     FlextInfraTestRunner,
     c,
-    e,
+    config,
+    infra,
+    m,
     tm,
     u,
 )
@@ -22,24 +25,70 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from tests import p
+    import pytest
+
+    from tests import t
 
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
-_PLAIN = ("(name: str", "(name: str")
-_RESULT = "class Result:\n    OK = 1\n\n\n"
-_TYPES = "from pathlib import Path\nfrom typing import Annotated, Literal\n\n\n"
 _READER = (
     '"""Reader part."""\n\n'
-    "from __future__ import annotations\n\n\n"
+    "from __future__ import annotations\n\n"
+    "from contextlib import contextmanager\n"
+    "from typing import TYPE_CHECKING, ClassVar, overload\n\n"
+    "if TYPE_CHECKING:\n"
+    "    from collections.abc import Iterator, Sequence\n\n\n"
     "class FlextSampleUtilitiesSheetReader:\n"
-    '    """Read a sheet; here read_workbook is only a word."""\n\n'
-    '    MODES = tuple("read_workbook" for sheet_read in ("text",))\n\n'
+    '    """Read a sheet."""\n\n'
     "    @staticmethod\n"
-    "    def read_workbook(name: str, *, strict: bool = False) -> str:\n"
+    "    def sheet_read(name: str, /, *, strict: bool = False) -> str:\n"
     '        """Read one workbook."""\n'
-    '        return f"{name}:{strict}"\n\n\n'
+    '        return f"{name}:{strict}"\n\n'
+    "    @staticmethod\n"
+    "    def sheet_rows(*names: str, **options: str) -> Iterator[str]:\n"
+    '        """Read each row.\n\n'
+    "        Yields:\n"
+    "            Each name, then each option.\n\n"
+    '        """\n'
+    "        yield from names\n"
+    "        yield from options\n\n"
+    "    @classmethod\n"
+    "    def sheet_first[T](cls, rows: Sequence[T]) -> T:\n"
+    '        """Take the first row through the class."""\n'
+    "        return cls._pick(rows)\n\n"
+    "    @staticmethod\n"
+    "    def _pick[T](rows: Sequence[T]) -> T:\n"
+    "        return rows[0]\n\n"
+    "    @overload\n"
+    "    @staticmethod\n"
+    "    def sheet_cell(value: str) -> str: ...\n"
+    "    @overload\n"
+    "    @staticmethod\n"
+    "    def sheet_cell(value: int) -> int: ...\n"
+    "    @staticmethod\n"
+    "    def sheet_cell(value: str | int) -> str | int:\n"
+    '        """Read one cell."""\n'
+    "        return value\n\n"
+    "    @staticmethod\n"
+    "    @contextmanager\n"
+    "    def sheet_open(name: str) -> Iterator[str]:\n"
+    '        """Open one workbook."""\n'
+    "        yield name\n\n"
+    "    _held: ClassVar[list[str]] = []\n\n"
+    "    @classmethod\n"
+    "    @contextmanager\n"
+    "    def sheet_hold(cls, name: str) -> Iterator[None]:\n"
+    '        """Hold one name while the context is open."""\n'
+    "        cls._held.append(name)\n"
+    "        try:\n"
+    "            yield\n"
+    "        finally:\n"
+    "            cls._held.clear()\n\n"
+    "    @classmethod\n"
+    "    def sheet_held(cls) -> str:\n"
+    '        """Read what the open context holds."""\n'
+    '        return ",".join(cls._held)\n\n\n'
     '__all__: list[str] = ["FlextSampleUtilitiesSheetReader"]\n'
 )
 _WRITER = (
@@ -47,306 +96,277 @@ _WRITER = (
     "from __future__ import annotations\n\n"
     "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader\n\n\n"
     "class FlextSampleUtilitiesSheetWriter:\n"
-    '    """Write after ``FlextSampleUtilitiesSheetReader.read_workbook``."""\n\n'
+    '    """Write a sheet."""\n\n'
     "    @classmethod\n"
     "    def sheet_write(cls, name: str) -> str:\n"
     '        """Write one workbook."""\n'
-    '        return "w" + FlextSampleUtilitiesSheetReader.read_workbook(name)\n\n'
+    '        return "w" + FlextSampleUtilitiesSheetReader.sheet_read(name)\n\n'
     "    @staticmethod\n"
-    "    def log(amount: object) -> None:\n"
+    "    async def sheet_send(name: str) -> str:\n"
+    '        """Send one workbook."""\n'
+    "        return name\n\n"
+    "    @staticmethod\n"
+    "    def sheet_log(amount: object) -> None:\n"
     '        """Log one amount."""\n'
-    "        print(amount)\n\n\n"
+    "        print(amount)\n\n"
+    "    @staticmethod\n"
+    '    @FlextSampleUtilitiesSheetReader.sheet_hold("held")\n'
+    "    def sheet_inside(name: str) -> str:\n"
+    '        """Run inside the context that decorates it."""\n'
+    "        return name + FlextSampleUtilitiesSheetReader.sheet_held()\n\n"
+    "    @staticmethod\n"
+    "    def sheet_strip_invented_table_before_front_matter(content: str) -> str:\n"
+    '        """Strip under a name that fills the line."""\n'
+    "        return content.strip()\n\n\n"
     '__all__: list[str] = ["FlextSampleUtilitiesSheetWriter"]\n'
 )
 _IMPORTS = (
     '"""Sheet boundary."""\n\n'
     "from __future__ import annotations\n\n"
-    "from typing import TYPE_CHECKING\n\n"
     "from flext_sample._utilities._sheet import (\n"
     "    FlextSampleUtilitiesSheetReader,\n"
     "    FlextSampleUtilitiesSheetWriter,\n"
-    ")\n\n"
-    "if TYPE_CHECKING:\n"
-    "    import decimal\n"
-    "    from collections.abc import Sequence\n\n\n"
+    ")\n\n\n"
 )
+_ALL = '\n\n__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
+_INHERITED = (
+    _IMPORTS
+    + "class FlextSampleUtilitiesSheet(\n"
+    + "    FlextSampleUtilitiesSheetWriter, FlextSampleUtilitiesSheetReader\n"
+    + "):\n"
+    + '    """Sheet operations."""\n\n'
+    + "    @staticmethod\n"
+    + "    def sheet_name() -> str:\n"
+    + '        """Name the format."""\n'
+    + '        return "sheet"\n'
+    + _ALL
+)
+# A second domain, whose subfacade is written by hand.
+_NOTE = {
+    f"_note/{c.Infra.INIT_PY}": '"""Note parts."""\n',
+    "_note/lines.py": (
+        '"""Line part."""\n\n'
+        "from __future__ import annotations\n\n\n"
+        "class FlextSampleUtilitiesNoteLines:\n"
+        '    """Read notes."""\n\n'
+        "    @staticmethod\n"
+        "    def note_read(name: str, *, strict: bool = False) -> str:\n"
+        '        """Read one note."""\n'
+        '        return f"{name}:{strict}"\n\n'
+        "    @staticmethod\n"
+        "    def note_known(name: str) -> bool:\n"
+        '        """Serve the other part only."""\n'
+        "        return bool(name)\n\n\n"
+        '__all__: list[str] = ["FlextSampleUtilitiesNoteLines"]\n'
+    ),
+    "_note/pages.py": (
+        '"""Page part."""\n\n'
+        "from __future__ import annotations\n\n"
+        "from flext_sample._utilities._note import FlextSampleUtilitiesNoteLines\n\n\n"
+        "class FlextSampleUtilitiesNotePages:\n"
+        '    """Write notes."""\n\n'
+        "    @staticmethod\n"
+        "    def note_write(name: str) -> str:\n"
+        '        """Write one note."""\n'
+        '        return "w" if FlextSampleUtilitiesNoteLines.note_known(name) else ""\n'
+        "\n\n"
+        '__all__: list[str] = ["FlextSampleUtilitiesNotePages"]\n'
+    ),
+    "note.py": (
+        '"""Note boundary."""\n\n'
+        "from __future__ import annotations\n\n"
+        "from functools import cache\n\n"
+        "from flext_sample._utilities import _note\n"
+        "from flext_sample._utilities._note import FlextSampleUtilitiesNoteLines\n"
+        "from flext_sample._utilities._note import FlextSampleUtilitiesNotePages\n\n\n"
+        "class FlextSampleUtilitiesNote:\n"
+        '    """Note operations."""\n\n'
+        "    @staticmethod\n"
+        "    def read_once() -> str:\n"
+        '        """Start with a decorated function."""\n\n'
+        "        @cache\n"
+        "        def once() -> str:\n"
+        '            return FlextSampleUtilitiesNoteLines.note_read("a")\n\n'
+        "        return once()\n\n"
+        "    @staticmethod\n"
+        "    def read_strictly(name: str) -> str:\n"
+        '        """Read with a choice of its own."""\n'
+        "        return FlextSampleUtilitiesNoteLines.note_read(name, strict=True)\n\n"
+        "    @staticmethod\n"
+        "    def write_loudly(name: str) -> str:\n"
+        '        """Write through the module object."""\n'
+        "        return "
+        "_note.FlextSampleUtilitiesNotePages.note_write(name).upper()\n\n"
+        "    @staticmethod\n"
+        "    def note_write(name: str) -> str:\n"
+        '        """Pass the call on."""\n'
+        "        return FlextSampleUtilitiesNotePages.note_write(name)\n\n\n"
+        '__all__: list[str] = ["FlextSampleUtilitiesNote"]\n'
+    ),
+}
 _READ = (
     "    @staticmethod\n"
-    "    def sheet_read(name: str, *, strict: bool = False) -> str:\n"
-    '        """Read through the part."""\n'
-    "        return FlextSampleUtilitiesSheetReader.read_workbook({call})\n\n"
+    "    def sheet_read(name: str, /, *, strict: bool = False) -> str:\n"
+    '        """Read one workbook."""\n'
+    "        from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader"
+    "\n\n"
+    "        return FlextSampleUtilitiesSheetReader.sheet_read(name, strict=strict)\n"
 )
-_WRITE = (
-    "    @staticmethod\n"
-    "    def sheet_write(name: Sequence[str]) -> str:\n"
-    '        """Write through the part."""\n'
-    "        return FlextSampleUtilitiesSheetWriter.sheet_write(name)\n\n"
-    "    # This comment explains the forwarder.\n"
-    "    @staticmethod\n"
-    "    def sheet_log(amount: decimal.Decimal) -> None:\n"
-    '        """Log through the part."""\n'
-    "        FlextSampleUtilitiesSheetWriter.log(amount)\n\n\n"
+# The call through the class would take 94 columns before its first argument.
+_LONG = (
+    "        from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetWriter"
+    "\n\n"
+    "        domain = FlextSampleUtilitiesSheetWriter\n"
+    "        return domain.sheet_strip_invented_table_before_front_matter(content)\n"
 )
-_OWN_BEHAVIOR = (
-    '"""Sheet boundary."""\n\n'
+_SHAPES = (
+    '"""One member of each shape a method cannot publish."""\n\n'
     "from __future__ import annotations\n\n"
-    "import typing\n"
     "from functools import cache\n"
-    "from typing import overload\n\n"
-    "from flext_sample._utilities._sheet import (\n"
-    "    FlextSampleUtilitiesSheetPart as Part,\n"
-    "    FlextSampleUtilitiesSheetReader as Reader,\n"
-    ")\n\n"
-    "if typing.TYPE_CHECKING:\n"
-    "    from collections.abc import Sequence\n\n"
-    "_LIMIT = 99\n\n\n"
-    "class FlextSampleUtilitiesSheet:\n"
-    '    """Sheet operations\u2028kept on their own lines."""\n\n'
-    '    HELP = """\n    # first\n    # last"""\n'
-    "    @staticmethod\n"
-    "    def sheet_read(name: Sequence[str], *, strict: bool = False) -> str:\n"
-    '        """Forward and nothing else."""\n'
-    "        return Reader.read_workbook(name, strict=strict)\n\n"
-    "    @staticmethod\n"
-    "    @cache\n"
-    "    def cached(name: str) -> list[str]:\n"
-    '        """Keep one list."""\n'
-    "        return Part.listed(name)\n\n"
-    "    @staticmethod\n"
-    "    async def awaited(name: str) -> list[str]:\n"
-    '        """Return a coroutine."""\n'
-    "        return Part.listed(name)\n\n"
-    "    @overload\n"
-    "    @staticmethod\n"
-    "    def typed(name: str) -> list[str]: ...\n"
-    "    @overload\n"
-    "    @staticmethod\n"
-    "    def typed(name: bytes) -> list[str]: ...\n"
-    "    @staticmethod\n"
-    "    def typed(name: str) -> list[str]:\n"
-    '        """Implement both signatures."""\n'
-    "        return Part.listed(name)\n\n"
-    "    @staticmethod\n"
-    "    def limited(limit: int = _LIMIT) -> int:\n"
-    '        """Default to the limit of this module."""\n'
-    "        return Part.limited(limit)\n\n"
-    "    @staticmethod\n"
-    "    def tag() -> str:\n"
-    '        """Shadow a member that a class method of the part reads."""\n'
-    '        return "facade"\n\n'
-    "    @staticmethod\n"
-    "    def tagged() -> str:\n"
-    '        """Read the tag of the part."""\n'
-    "        return Part.tagged()\n\n"
-    "    @staticmethod\n"
-    "    def named() -> str:\n"
-    '        """Name the class of the part."""\n'
-    "        return Part.named()\n\n"
-    "    @staticmethod\n"
-    "    def counted() -> int:\n"
-    '        """Count on the class of the part."""\n'
-    "        return Part.counted()\n\n"
-    "    @staticmethod\n"
-    "    def labelled() -> str:\n"
-    '        """Read the label of the part, whatever a composer declares."""\n'
-    "        return Part.labelled()\n\n"
-    "    @staticmethod\n"
-    "    def noted() -> str:\n"
-    '        """Read the note of the part, whatever an extension declares."""\n'
-    "        return Part.noted()\n\n"
-    "    @staticmethod\n"
-    "    def discarded(name: str) -> None:\n"
-    '        """Return nothing although the part returns a list."""\n'
-    "        Part.listed(name)\n\n"
-    "    @staticmethod\n"
-    "    def opened() -> str:\n"
-    '        """Take a name another forwarder frees first."""\n'
-    "        return Part.first()\n\n"
-    "    @staticmethod\n"
-    "    def closed() -> str:\n"
-    '        """Free the name the previous forwarder needs."""\n'
-    "        return Part.opened()\n\n"
-    "    @staticmethod\n"
-    "    def aliased(name: str, *, strict: bool = False) -> str:\n"
-    '        """Call through a second name of another part\'s method."""\n'
-    "        return Part.alias(name, strict=strict)\n\n"
-    "    @staticmethod\n"
-    "    def overridden() -> str:\n"
-    '        """Choose the part over the class that extends it."""\n'
-    "        return Part.chosen()\n\n"
-    "    @staticmethod\n"
-    "    def shared() -> str:\n"
-    '        """Forward to a method declared outside the domain."""\n'
-    "        return Part.common()\n\n\n"
-    '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
-)
-_PART = (
-    '"""Part with one method for each behavior."""\n\n'
-    "from __future__ import annotations\n\n"
-    "from flext_sample._utilities import FlextSampleUtilitiesCommon\n"
+    "from pathlib import Path as Place, PurePath as Iterator\n\n"
     "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader\n\n"
     "_LIMIT = 1\n\n\n"
-    "class FlextSampleUtilitiesSheetPart(FlextSampleUtilitiesCommon):\n"
-    '    """Part."""\n\n'
-    "    @staticmethod\n"
-    "    def listed(name: str) -> list[str]:\n"
-    '        """List the name."""\n'
-    "        return [name]\n\n"
-    "    @staticmethod\n"
-    "    def limited(limit: int = _LIMIT) -> int:\n"
-    '        """Return the limit."""\n'
-    "        return limit\n\n"
-    "    @staticmethod\n"
-    "    def tag() -> str:\n"
-    '        """Tag."""\n'
-    '        return "part"\n\n'
+    "class FlextSampleUtilitiesSheetShapes:\n"
+    '    """Shapes."""\n\n'
+    '    MODE = "text"\n\n'
+    "    class Row:\n"
+    '        """Nested."""\n\n'
+    "    @property\n"
+    "    def size(self) -> int:\n"
+    '        """Read a size."""\n'
+    "        return 1\n\n"
+    "    def grow(self) -> int:\n"
+    '        """Use an instance."""\n'
+    "        return 1\n\n"
+    "    @classmethod\n"
+    "    def label(cls) -> str:\n"
+    '        """Name the class."""\n'
+    "        return cls.__name__\n\n"
+    "    @classmethod\n"
+    "    def parent(cls) -> str:\n"
+    '        """Use the next class."""\n'
+    "        return super().__name__\n\n"
     "    @classmethod\n"
     "    def tagged(cls) -> str:\n"
-    '        """Read the tag through the class."""\n'
-    "        return cls.tag()\n\n"
-    "    @classmethod\n"
-    "    def named(cls) -> str:\n"
-    '        """Read the name through another class method."""\n'
-    "        return cls.identity()\n\n"
-    "    @classmethod\n"
-    "    def identity(cls) -> str:\n"
-    '        """Name this class."""\n'
-    "        return cls.__name__\n\n"
-    "    alias = FlextSampleUtilitiesSheetReader.read_workbook\n"
-    '    _LABEL = "part"\n'
-    '    _NOTE = "note"\n\n'
-    "    @classmethod\n"
-    "    def noted(cls) -> str:\n"
-    '        """Read the note through the class."""\n'
-    "        return cls._NOTE\n\n"
-    "    @classmethod\n"
-    "    def labelled(cls) -> str:\n"
-    '        """Read the label through the class."""\n'
-    "        return cls._LABEL\n\n"
+    '        """Read a member the facade declares again."""\n'
+    "        return cls.sheet_name()\n\n"
     "    @staticmethod\n"
-    "    def first() -> str:\n"
-    '        """Open."""\n'
-    '        return "first"\n\n'
+    "    def sheet_name() -> str:\n"
+    '        """Name the part."""\n'
+    '        return "part"\n\n'
     "    @staticmethod\n"
-    "    def opened() -> str:\n"
-    '        """Close."""\n'
-    '        return "opened"\n\n'
-    "    total = 0\n\n"
-    "    @classmethod\n"
-    "    def counted(cls) -> int:\n"
-    '        """Count on this class."""\n'
-    "        cls.total += 1\n"
-    "        return cls.total\n\n"
+    "    def limited(limit: int = _LIMIT) -> int:\n"
+    '        """Default to a name of this module."""\n'
+    "        return limit\n\n"
     "    @staticmethod\n"
-    "    def chosen() -> str:\n"
-    '        """Choose."""\n'
-    '        return "part"\n\n\n'
-    '__all__: list[str] = ["FlextSampleUtilitiesSheetPart"]\n'
+    "    def forgotten() -> int:\n"
+    '        """Serve nobody."""\n'
+    "        return 1\n\n"
+    "    @staticmethod\n"
+    "    def preset(part: object = FlextSampleUtilitiesSheetReader) -> object:\n"
+    '        """Default to another part."""\n'
+    "        return part\n\n"
+    "    @staticmethod\n"
+    "    @cache\n"
+    "    def cached() -> int:\n"
+    '        """Keep the first answer."""\n'
+    "        return 1\n\n"
+    "    @staticmethod\n"
+    "    def placed(place: Place) -> bool:\n"
+    '        """Name a type the subfacade binds to another one."""\n'
+    "        return bool(place)\n\n"
+    "    @staticmethod\n"
+    "    def _suffix() -> str:\n"
+    '        """Serve the subfacade itself."""\n'
+    '        return "sheet"\n\n'
+    "    type _Replay = int\n\n"
+    "    @staticmethod\n"
+    "    def replayed(plan: _Replay) -> bool:\n"
+    '        """Name a private alias of this class."""\n'
+    "        return bool(plan)\n\n"
+    "    @staticmethod\n"
+    "    def walked(path: Iterator) -> bool:\n"
+    '        """Name what another part imports from elsewhere."""\n'
+    "        return bool(path)\n\n\n"
+    '__all__: list[str] = ["FlextSampleUtilitiesSheetShapes"]\n'
 )
-_EXTENSION = (
-    '"""{doc}"""\n\n'
+_SHAPES_FACADE = (
+    '"""Sheet boundary."""\n\n'
     "from __future__ import annotations\n\n"
-    "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheet{base}\n\n\n"
-    "class FlextSampleUtilitiesSheetExtension(FlextSampleUtilitiesSheet{base}):\n"
-    '    """Extension."""\n\n'
-    "    @staticmethod\n"
-    "    def {name}() -> str:\n"
-    '        """Own operation."""\n'
-    '        return "extension"\n\n\n'
-    '__all__: list[str] = ["FlextSampleUtilitiesSheetExtension"]\n'
-)
-_COMMON = (
-    '"""Common owner."""\n\n'
-    "from __future__ import annotations\n\n\n"
-    "class FlextSampleUtilitiesCommon:\n"
-    '    """Common."""\n\n'
-    "    @staticmethod\n"
-    "    def common() -> str:\n"
-    '        """Serve every domain."""\n'
-    '        return "common"\n\n\n'
-    '__all__: list[str] = ["FlextSampleUtilitiesCommon"]\n'
-)
-_ALPHA = (
-    '"""Another domain."""\n\n'
-    "from __future__ import annotations\n\n\n"
-    "class FlextSampleUtilitiesAlpha:\n"
-    '    """Alpha."""\n\n'
-    '    _LABEL = "alpha"\n\n\n'
-    '__all__: list[str] = ["FlextSampleUtilitiesAlpha"]\n'
-)
-_ROOT = (
-    '"""Utility facade."""\n\n'
-    "from __future__ import annotations\n\n"
-    "from flext_sample._utilities import (\n"
-    "    FlextSampleUtilitiesAlpha,\n"
-    "    FlextSampleUtilitiesSheet,\n"
+    "from pathlib import PurePath as Place\n\n"
+    "from flext_sample._utilities._sheet import (\n"
+    "    FlextSampleUtilitiesSheetReader,\n"
+    "    FlextSampleUtilitiesSheetShapes,\n"
+    "    FlextSampleUtilitiesSheetWriter,\n"
     ")\n\n\n"
-    "class FlextSampleUtilities(\n"
-    "    FlextSampleUtilitiesAlpha, FlextSampleUtilitiesSheet\n"
+    "class FlextSampleUtilitiesSheet(\n"
+    "    FlextSampleUtilitiesSheetWriter,\n"
+    "    FlextSampleUtilitiesSheetShapes,\n"
+    "    FlextSampleUtilitiesSheetReader,\n"
     "):\n"
-    '    """Compose every domain."""\n\n\n'
-    '__all__: list[str] = ["FlextSampleUtilities"]\n'
-)
-_EXTRA = (
-    '"""Extension of the utility facade."""\n\n'
-    "from __future__ import annotations\n\n"
-    "from flext_sample.names import Base\n\n\n"
-    "class Extra(Base):\n"
-    '    """Extend the alias."""\n\n'
-    '    _NOTE = "extra"\n\n\n'
-    '__all__: list[str] = ["Extra"]\n'
-)
-_NAMES = (
-    '"""Another name of the utility facade."""\n\n'
-    "from __future__ import annotations\n\n"
-    "from flext_sample.utilities import FlextSampleUtilities as Base\n\n"
-    '__all__: list[str] = ["Base"]\n'
-)
-_USER = (
-    '"""Another reader."""\n\n'
-    "from __future__ import annotations\n\n"
-    "from typing import Protocol\n\n"
-    "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader\n\n\n"
-    "class FlextSampleUtilitiesSheetReadable(Protocol):\n"
-    '    """Structural contract."""\n\n'
-    "    def {declared}(self, name: str) -> str:\n"
-    '        """Read one workbook."""\n'
-    "        ...\n\n\n"
-    "class FlextSampleUtilitiesSheetUser:\n"
-    '    """User."""\n\n'
+    '    """Sheet operations."""\n\n'
     "    @staticmethod\n"
-    "    def use(part: {annotation}) -> str:\n"
-    '        """Read through a class Rope does not resolve."""\n'
-    "        return {call}\n\n\n"
-    "__all__: list[str] = [\n"
-    '    "FlextSampleUtilitiesSheetReadable",\n'
-    '    "FlextSampleUtilitiesSheetUser",\n'
-    "]\n"
+    "    def sheet_name() -> str:\n"
+    '        """Name the format."""\n'
+    "        return FlextSampleUtilitiesSheet._suffix()\n\n"
+    "    @staticmethod\n"
+    "    def sheet_place() -> Place:\n"
+    '        """Name another type as the part does."""\n'
+    "        return Place()\n\n"
+    "    @staticmethod\n"
+    "    def sheet_rows(*names: object, **options: object) -> object:\n"
+    '        """Pass the call on under other types."""\n'
+    "        return FlextSampleUtilitiesSheetReader.sheet_rows(*names, **options)\n\n"
+    "    @staticmethod\n"
+    "    def sheet_gone() -> str:\n"
+    '        """Publish an operation its part lost."""\n'
+    "        from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader"
+    "\n\n"
+    "        return FlextSampleUtilitiesSheetReader.sheet_gone()\n" + _ALL
 )
-_NESTED = (
-    '"""Nested extension."""\n\n'
+_SHAPES_CONSUMER = (
+    '"""Reader of every shape but the forgotten one."""\n\n'
+    "from __future__ import annotations\n\n"
+    "from flext_sample._utilities import FlextSampleUtilitiesSheet as Sheet\n\n"
+    "USED = (\n"
+    "    Sheet.MODE,\n    Sheet.Row,\n    Sheet.size,\n    Sheet.grow,\n"
+    "    Sheet.label,\n    Sheet.parent,\n    Sheet.tagged,\n    Sheet.limited,\n"
+    "    Sheet.preset,\n    Sheet.cached,\n    Sheet.placed,\n"
+    "    Sheet.replayed,\n    Sheet.walked,\n"
+    ")\n"
+)
+_EAGER = (
+    '"""Sheet boundary."""\n\n'
+    "from __future__ import annotations\n\n"
+    "from flext_sample._utilities import _sheet\n"
+    "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader\n\n\n"
+    "class FlextSampleUtilitiesSheet:\n"
+    '    """Sheet operations."""\n\n'
+    "    Reader = FlextSampleUtilitiesSheetReader\n\n"
+    "    @staticmethod\n"
+    "    def typed(part: _sheet.FlextSampleUtilitiesSheetWriter) -> object:\n"
+    '        """Name a part through the module object."""\n'
+    "        return part\n" + _ALL
+)
+_HEIR = (
+    '"""Another domain."""\n\n'
     "from __future__ import annotations\n\n"
     "from flext_sample._utilities._sheet import FlextSampleUtilitiesSheetReader\n\n\n"
-    "class FlextSampleUtilitiesSheetHolder:\n"
-    '    """Holder."""\n\n'
-    "    class Inner(FlextSampleUtilitiesSheetReader):\n"
-    '        """Extension that already has the name."""\n\n'
-    "        @classmethod\n"
-    "        def sheet_read(cls, name: str) -> str:\n"
-    '            """Read on its own terms."""\n'
-    "            return cls.read_workbook(name)\n\n\n"
-    '__all__: list[str] = ["FlextSampleUtilitiesSheetHolder"]\n'
+    "class FlextSampleUtilitiesOther(FlextSampleUtilitiesSheetReader):\n"
+    '    """Extend a part of the sheet domain."""\n\n\n'
+    '__all__: list[str] = ["FlextSampleUtilitiesOther"]\n'
 )
 
 
+@FlextInfraTestRunner.nodes.mark.usefixtures(
+    "rope_runtime", "codegen_render_runtime", "import_normalization_runtime"
+)
 class TestsFlextInfraFacadeForwarders:
-    """The facade codemod composes parts natively and drops pure forwarders."""
+    """Prove what a subfacade publishes, loads and refuses."""
 
     @staticmethod
-    def _workspace(
-        tmp_path: Path, call: str, extra: Mapping[str, str] | None = None
-    ) -> tuple[Path, Path]:
-        """Create one package whose ``_sheet`` domain is reached by forwarders.
+    def _workspace(tmp_path: Path, extra: Mapping[str, str]) -> tuple[Path, Path]:
+        """Create one package whose ``_sheet`` domain a subfacade publishes.
 
         Returns:
             The repository root and its utility family directory.
@@ -361,15 +381,8 @@ class TestsFlextInfraFacadeForwarders:
             "_sheet/writer.py": _WRITER,
             f"_sheet/{c.Infra.INIT_PY}": '"""Sheet parts."""\n',
             c.Infra.INIT_PY: '"""Utility family."""\n',
-            "sheet.py": (
-                _IMPORTS
-                + "class FlextSampleUtilitiesSheet:\n"
-                + '    """Sheet operations."""\n\n'
-                + _READ.format(call=call)
-                + _WRITE
-                + '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
-            ),
-            **(extra or {}),
+            "sheet.py": _INHERITED,
+            **extra,
         }
         for name, source in sources.items():
             path = family / name
@@ -377,372 +390,227 @@ class TestsFlextInfraFacadeForwarders:
             path.write_text(source, encoding=c.DEFAULT_ENCODING)
         return root, family
 
-    def test_forwarded_operations_are_inherited_from_their_parts(
-        self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
-    ) -> None:
-        """Every operation keeps its public name and result, now by MRO."""
-        root, family = self._workspace(tmp_path, "name, strict=strict")
+    @staticmethod
+    def _apply(root: Path) -> bool:
+        """Run the public phase over the whole workspace.
+
+        Returns:
+            Whether the run changed any source.
+
+        """
         with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+            return tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
+
+    @FlextInfraTestRunner.nodes.fixture(scope="class")
+    @classmethod
+    def published(cls, tmp_path_factory: t.Tests.TempPathFactory) -> tuple[Path, Path]:
+        """Run the phase once over both accepted subfacades, for every test.
+
+        Returns:
+            The repository root and the utility family.
+
+        """
+        root, family = cls._workspace(tmp_path_factory.mktemp("published"), _NOTE)
+        tm.that(cls._apply(root), eq=True)
+        return root, family
+
+    @staticmethod
+    def test_inherited_operations_import_their_part_on_use(
+        published: tuple[Path, Path],
+    ) -> None:
+        """Opening the subfacade loads no part and every call answers as before.
+
+        Nothing in this repository reads the operations: a library's readers live
+        in others, so each one is published all the same.
+        """
+        root, family = published
         facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(facade, lacks=["def ", "TYPE_CHECKING", "explains the forwarder"])
-        native_consumer(
-            f"sys.path.insert(0, {str(family.parent.parent)!r})\n"
+        # The import rule admits only a module that opens with the marker.
+        tm.that(facade.startswith(c.Infra.AUTOGEN_MARKER), eq=True)
+        tm.that(facade, has=["class FlextSampleUtilitiesSheet:\n", _READ])
+        # An import of the private package only exists inside a method.
+        tm.that(facade, lacks="\nfrom flext_sample._utilities._sheet")
+        tm.that(facade.count("def sheet_cell("), eq=3)
+        u.Tests.run_lazy_init_probe(
+            "import asyncio, sys\n"
             "from flext_sample._utilities import FlextSampleUtilitiesSheet as Sheet\n"
-            "from flext_sample._utilities._sheet import (\n"
-            "    FlextSampleUtilitiesSheetReader as Reader,\n"
-            "    FlextSampleUtilitiesSheetWriter as Writer,\n"
-            ")\n"
-            "assert issubclass(Sheet, Reader) and issubclass(Sheet, Writer)\n"
-            "assert Sheet.sheet_read is Reader.sheet_read\n"
+            "loaded = [n for n in sys.modules if n.startswith("
+            "'flext_sample._utilities._sheet')]\n"
+            "assert not loaded, loaded\n"
+            "assert Sheet.sheet_name() == 'sheet'\n"
             "assert Sheet.sheet_read('a', strict=True) == 'a:True'\n"
+            "assert list(Sheet.sheet_rows('a', b='c')) == ['a', 'b']\n"
+            "assert Sheet.sheet_first(['a', 'b']) == 'a'\n"
+            "assert Sheet.sheet_cell(3) == 3\n"
+            "with Sheet.sheet_open('a') as opened:\n"
+            "    assert opened == 'a'\n"
             "assert Sheet.sheet_write('a') == 'wa:False'\n"
-            "assert not hasattr(Sheet, 'read_workbook')\n"
+            "assert asyncio.run(Sheet.sheet_send('a')) == 'a'\n"
             "assert Sheet.sheet_log('a') is None\n"
-            "assert 'SheetReader.sheet_read' in Writer.__doc__\n"
-            "assert 'read_workbook is only a word' in Reader.__doc__\n"
-            "assert Reader.MODES == ('read_workbook',)\n",
+            "assert Sheet.sheet_inside('in ') == 'in held'\n"
+            "assert Sheet.sheet_held() == ''\n"
+            "strip = Sheet.sheet_strip_invented_table_before_front_matter\n"
+            "assert strip(' a ') == 'a'\n",
+            python_paths=(str(family.parent.parent),),
             cwd=root,
         )
 
-    def test_a_method_that_declares_another_result_stays_authored(
-        self, tmp_path: Path
+    @staticmethod
+    def test_a_long_name_fits_the_line_the_linter_admits(
+        published: tuple[Path, Path],
     ) -> None:
-        """Callers keep the promised result type; a second run changes nothing."""
-        root, family = self._workspace(
-            tmp_path,
-            "name, strict=strict",
-            {"_sheet/reader.py": _READER.replace("-> str:", "-> object:")},
-        )
-        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
+        """The formatter keeps the written text and the linter accepts it."""
+        _root, family = published
+        facade = family / "sheet.py"
+        tm.that(facade.read_text(encoding=c.DEFAULT_ENCODING), has=_LONG)
+        ruff = config.Infra.codegen.make.ruff
+        for surface in (
+            (c.Infra.FORMAT, *ruff.format_check),
+            (c.Infra.CHECK, *ruff.lint_check, "--select", "E501"),
+        ):
+            tm.ok(u.Infra.ruff_files(surface, (facade,)))
+
+    def test_a_second_run_writes_nothing(self, published: tuple[Path, Path]) -> None:
+        """The generated form is the fixed point of its own generator."""
+        root, family = published
+        facades = (family / "sheet.py", family / "note.py")
+        texts = [path.read_text(encoding=c.DEFAULT_ENCODING) for path in facades]
+        before = {path: path.stat().st_mtime_ns for path in root.rglob("*.py")}
+        changed = self._apply(root)
         tm.that(
-            facade, has="def sheet_read(name: str, *, strict: bool = False) -> str:"
+            [path.read_text(encoding=c.DEFAULT_ENCODING) for path in facades], eq=texts
         )
-        tm.that(facade, lacks="def sheet_write")
-        converted = {path: path.read_bytes() for path in root.rglob("*.py")}
-        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.that(
-                tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)),
-                eq=False,
-            )
-        tm.that({path: path.read_bytes() for path in root.rglob("*.py")}, eq=converted)
+        tm.that(changed, eq=False)
+        tm.that(
+            {path: path.stat().st_mtime_ns for path in root.rglob("*.py")}, eq=before
+        )
+
+    @staticmethod
+    def test_an_authored_method_keeps_its_behavior_and_imports_on_use(
+        published: tuple[Path, Path],
+    ) -> None:
+        """Only the import moves, by name even where a module object was read."""
+        _root, family = published
+        facade = (family / "note.py").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(facade.startswith(c.Infra.AUTOGEN_MARKER), eq=True)
+        tm.that(
+            facade,
+            has=[
+                "note_read(name, strict=True)",
+                (
+                    '        """Start with a decorated function."""\n'
+                    "        from flext_sample._utilities._note import "
+                    "FlextSampleUtilitiesNoteLines\n\n        @cache\n"
+                ),
+                "return FlextSampleUtilitiesNotePages.note_write(name).upper()\n",
+            ],
+        )
+        tm.that(facade, lacks=["import _note", "\nfrom flext_sample"])
+
+    @staticmethod
+    def test_a_subfacade_gains_no_name_it_never_published(
+        published: tuple[Path, Path],
+    ) -> None:
+        """What only the domain or an authored method reads stays private."""
+        _root, family = published
+        facade = (family / "note.py").read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(facade.count("def note_write("), eq=1)
+        tm.that(facade, lacks=["def note_read(", "def note_known("])
+
+    def test_a_generation_keeps_the_published_subfacades(
+        self, published: tuple[Path, Path]
+    ) -> None:
+        """The codemod rules of a generation leave the import on use in place."""
+        root, _family = published
+        before = {path: path.read_bytes() for path in root.rglob("*.py")}
+        for rule in c.Infra.GENERATION_RULE_IDS:
+            request = m.Infra.ModCommand(repository_root=root, rule_id=rule)
+            tm.ok(infra.mod(request, FlextInfraCliModProgress()))
+        tm.that({path: path.read_bytes() for path in root.rglob("*.py")}, eq=before)
+        tm.that(self._apply(root), eq=False)
 
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("signatures", "results", "declaration", "inherited"),
+        ("extra", "reasons"),
         [
-            (("[T: str](name: T", "[T: str](name: T"), ("T", "T"), "", True),
-            (("[T](name: list[T]", "[T](name: T"), ("T", "T"), "", False),
-            (("[T](name: type[T]", "[T](name: type[object]"), ("T", "T"), "", False),
-            (_PLAIN, ('"Result"', '"Result"'), _RESULT, False),
-            (_PLAIN, ('list["Result"]', 'list["Result"]'), _RESULT, False),
-            (_PLAIN, ('"Path"', "Path"), _TYPES, True),
-            (_PLAIN, ('Literal["a b"]', 'Literal["a b"]'), _TYPES, True),
-            (
-                _PLAIN,
-                ("Literal[Result.OK]", "Literal[Result.OK]"),
-                _TYPES + _RESULT,
-                False,
+            FlextInfraTestRunner.nodes.param(
+                {
+                    "_sheet/shapes.py": _SHAPES,
+                    "sheet.py": _SHAPES_FACADE,
+                    "../shapes_consumer.py": _SHAPES_CONSUMER,
+                },
+                (
+                    "shapes.py:16: {}Shapes.MODE is a class attribute",
+                    "shapes.py:18: {}Shapes.Row is a nested class, read at ",
+                    "flext_sample/shapes_consumer.py:9",
+                    "shapes.py:22: {}Shapes.size is a property",
+                    "shapes.py:26: {}Shapes.grow is an instance method",
+                    "shapes.py:31: {}Shapes.label uses the class it is called on",
+                    "shapes.py:36: {}Shapes.parent uses the class it is called on",
+                    (
+                        "shapes.py:41: {}Shapes.tagged reads sheet_name, "
+                        "which {} overrides at "
+                    ),
+                    "_utilities/sheet.py:22",
+                    "shapes.py:51: {}Shapes.limited has _LIMIT in its signature",
+                    "shapes.py:61: {}Shapes.preset has {}Reader in its signature",
+                    "shapes.py:67: {}Shapes.cached is decorated with cache",
+                    (
+                        "shapes.py:72: {}Shapes.placed has Place in its signature, "
+                        "another name in the subfacade"
+                    ),
+                    "shapes.py:77: {}Shapes._suffix is private and {} reads it at ",
+                    "_utilities/sheet.py:24",
+                    "shapes.py:84: {}Shapes.replayed has _Replay in its signature",
+                    (
+                        "shapes.py:89: {}Shapes.walked has Iterator in its signature, "
+                        "another name in another part"
+                    ),
+                    "reader.py:21: {}Reader.sheet_rows has another signature in {}",
+                    "{}.sheet_gone publishes a member its domain no longer provides",
+                ),
+                id="shapes",
             ),
-            (
-                _PLAIN,
-                ('Annotated["Path", "a b"]', 'Annotated[Path, "a b"]'),
-                _TYPES,
-                True,
+            FlextInfraTestRunner.nodes.param(
+                {"other.py": _HEIR},
+                ("reader.py:12: {}Reader is extended by FlextSampleUtilitiesOther",),
+                id="extended-part",
             ),
-        ],
-        ids=[
-            "type-parameter",
-            "type-parameter-bound-by-another-argument",
-            "type-parameter-unbound-in-the-part",
-            "quoted",
-            "nested-quoted",
-            "quoted-by-one-side",
-            "literal",
-            "literal-of-another-enum",
-            "annotated-metadata",
+            FlextInfraTestRunner.nodes.param(
+                {"sheet.py": _EAGER},
+                (
+                    "sheet.py:12: {}Reader is read while the subfacade loads",
+                    "sheet.py:15: _sheet.{}Writer uses the domain package",
+                ),
+                id="eager-reads",
+            ),
         ],
     )
-    def test_a_result_is_compared_by_the_types_it_names(
+    def test_a_refused_domain_keeps_its_form_while_the_others_convert(
         self,
         tmp_path: Path,
-        signatures: tuple[str, str],
-        results: tuple[str, str],
-        declaration: str,
-        *,
-        inherited: bool,
+        capfd: pytest.CaptureFixture[str],
+        extra: Mapping[str, str],
+        reasons: tuple[str, ...],
     ) -> None:
-        """Only the same type, read where each side declares it, is inherited."""
-
-        def spelled(source: str, method: str, side: int) -> str:
-            return (
-                source
-                .replace(f"{method}(name: str", f"{method}{signatures[side]}")
-                .replace(" = False) -> str:", f" = False) -> {results[side]}:")
-                .replace("class FlextSample", f"{declaration}class FlextSample", 1)
-            )
-
-        root, family = self._workspace(
-            tmp_path,
-            "name, strict=strict",
-            {"_sheet/reader.py": spelled(_READER, "read_workbook", 1)},
-        )
-        sheet = family / "sheet.py"
-        sheet.write_text(
-            spelled(sheet.read_text(encoding=c.DEFAULT_ENCODING), "sheet_read", 0),
-            encoding=c.DEFAULT_ENCODING,
-        )
-        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        facade = sheet.read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that("def sheet_read" not in facade, eq=inherited)
-
-    def test_a_method_that_changes_the_call_stays_authored(
-        self, tmp_path: Path
-    ) -> None:
-        """A method that fixes an argument has behavior and is not a forwarder."""
-        root, family = self._workspace(tmp_path, "name, strict=True")
-        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
-        tm.that(facade, has="read_workbook(name, strict=True)")
-        tm.that(facade, lacks="def sheet_write")
-        reader = (family / "_sheet" / "reader.py").read_text(
-            encoding=c.DEFAULT_ENCODING
-        )
-        tm.that(reader, has="def read_workbook")
-
-    def test_a_method_that_inheritance_would_change_stays_authored(
-        self, tmp_path: Path, native_consumer: p.Tests.NativeConsumer
-    ) -> None:
-        """Only the exact forwarder retires; every other result is unchanged."""
-        root, family = self._workspace(
-            tmp_path,
-            "name",
-            {
-                "../utilities.py": _ROOT,
-                "../extra.py": _EXTRA,
-                "../names.py": _NAMES,
-                "alpha.py": _ALPHA,
-                "common.py": _COMMON,
-                "sheet.py": _OWN_BEHAVIOR,
-                "_sheet/part.py": _PART,
-                "_sheet/extension.py": _EXTENSION.format(
-                    doc="Override.", base="Part", name="chosen"
-                ),
-            },
-        )
-        with FlextInfraRopeWorkspace.open_workspace(root) as rope:
-            tm.ok(FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope))
-        facade = (family / "sheet.py").read_text(encoding=c.DEFAULT_ENCODING)
+        """One run warns about every refused member and converts the rest."""
+        root, family = self._workspace(tmp_path, {**_NOTE, **extra})
+        sheet, note = family / "sheet.py", family / "note.py"
+        authored = sheet.read_text(encoding=c.DEFAULT_ENCODING)
+        tm.that(self._apply(root), eq=True)
+        warned = capfd.readouterr()
+        stem = "FlextSampleUtilitiesSheet"
         tm.that(
-            facade, lacks=["def sheet_read", "def opened", "def closed", "Sequence"]
+            warned.out + warned.err,
+            has=[reason.replace("{}", stem) for reason in reasons],
         )
-        tm.that(facade, has="def aliased")
-        native_consumer(
-            f"sys.path.insert(0, {str(family.parent.parent)!r})\n"
-            "import asyncio\n"
-            "from flext_sample._utilities import FlextSampleUtilitiesCommon as Common\n"
-            "from flext_sample._utilities import FlextSampleUtilitiesSheet as Sheet\n"
-            "from flext_sample._utilities._sheet import (\n"
-            "    FlextSampleUtilitiesSheetPart as Part,\n"
-            ")\n"
-            "from flext_sample.utilities import FlextSampleUtilities as Root\n"
-            "assert Sheet.sheet_read('a', strict=True) == 'a:True'\n"
-            "from flext_sample.extra import Extra\n"
-            "assert Sheet.HELP.split() == ['#', 'first', '#', 'last']\n"
-            "assert {k.labelled() for k in (Sheet, Root, Extra)} == {'part'}\n"
-            "assert {k.noted() for k in (Sheet, Root, Extra)} == {'note'}\n"
-            "assert Sheet.discarded('a') is None\n"
-            "assert (Sheet.opened(), Sheet.closed()) == ('first', 'opened')\n"
-            "assert Sheet.aliased('a') == 'a:False'\n"
-            "assert Sheet.cached('a') is Sheet.cached('a')\n"
-            "assert asyncio.run(Sheet.awaited('a')) == ['a']\n"
-            "assert Sheet.typed('a') == ['a']\n"
-            "assert Sheet.limited() == 99\n"
-            "assert (Sheet.tag(), Sheet.tagged()) == ('facade', 'part')\n"
-            "assert Sheet.named() == Part.__name__\n"
-            "assert (Sheet.counted(), Part.counted(), Part.total) == (1, 2, 2)\n"
-            "assert Sheet.overridden() == 'part'\n"
-            "assert Sheet.shared() == Common.common() == 'common'\n",
-            cwd=root,
+        # No reader in this repository is no reason to refuse.
+        tm.that(warned.out + warned.err, lacks="forgotten")
+        tm.that(sheet.read_text(encoding=c.DEFAULT_ENCODING), eq=authored)
+        tm.that(
+            note.read_text(encoding=c.DEFAULT_ENCODING),
+            has="        from flext_sample._utilities._note import ",
         )
-
-    @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("extra", "reason"),
-        [
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "_sheet/extension.py": _EXTENSION.format(
-                        doc="Same name.", base="Reader", name="sheet_read"
-                    )
-                },
-                "FlextSampleUtilitiesSheetExtension already declares it",
-                id="name-taken",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "sheet.py": _IMPORTS
-                    + "class FlextSampleUtilitiesSheet:\n"
-                    + '    """Sheet operations."""\n\n'
-                    + _READ.format(call="name, strict=strict")
-                    + _READ.format(call="name, strict=strict").replace(
-                        "sheet_read", "sheet_open"
-                    )
-                    + "\n"
-                    + '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
-                },
-                "FlextSampleUtilitiesSheet also publishes it as sheet_open",
-                id="two-names",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "sheet.py": _IMPORTS
-                    + "class FlextSampleUtilitiesSheet(\n"
-                    + "    FlextSampleUtilitiesSheetReader,\n"
-                    + "    FlextSampleUtilitiesSheetWriter,\n"
-                    + "):\n"
-                    + '    """Sheet operations."""\n\n'
-                    + _READ.format(call="name, strict=strict")
-                    + "\n"
-                    + '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
-                },
-                "FlextSampleUtilitiesSheet also publishes it as read_workbook",
-                id="inherited-name",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "sheet.py": _IMPORTS
-                    + "class FlextSampleUtilitiesSheet(\n"
-                    + "    FlextSampleUtilitiesSheetReader\n"
-                    + "):\n"
-                    + '    """Sheet operations."""\n\n'
-                    + _READ.format(call="name, strict=strict")
-                    + _READ.format(call="name").replace("sheet_read", "read_workbook")
-                    + "\n"
-                    + '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n'
-                },
-                "FlextSampleUtilitiesSheet itself declares read_workbook",
-                id="own-override",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "_sheet/reader.py": _READER.replace("read_workbook", "_read"),
-                    "sheet.py": _IMPORTS
-                    + "class FlextSampleUtilitiesSheet(\n"
-                    + "    FlextSampleUtilitiesSheetReader\n"
-                    + "):\n"
-                    + '    """Sheet operations."""\n\n'
-                    + _READ.format(call="name, strict=strict").replace(
-                        ".read_workbook", "._read"
-                    )
-                    + "\n"
-                    + '__all__: list[str] = ["FlextSampleUtilitiesSheet"]\n',
-                    "../utilities.py": _ROOT.replace(
-                        '    """Compose every domain."""\n',
-                        '    """Compose every domain."""\n\n'
-                        + _READ.format(call="name").replace("sheet_read", "_read"),
-                    ),
-                    "alpha.py": _ALPHA,
-                },
-                "FlextSampleUtilities itself declares _read",
-                id="root-override",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "_sheet/reader.py": _READER.replace(
-                        "    MODES = ", "    KIND: sheet_read\n    MODES = "
-                    )
-                },
-                "the body of FlextSampleUtilitiesSheetReader reads that name",
-                id="captured-name",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {"_sheet/holder.py": _NESTED},
-                "Inner already declares it",
-                id="nested-name-taken",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "other.py": _EXTENSION.format(
-                        doc="Other domain.", base="Reader", name="other"
-                    )
-                },
-                "FlextSampleUtilitiesSheetExtension also publishes it as read_workbook",
-                id="another-publisher",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "_sheet/user.py": _USER.format(
-                        declared="unrelated",
-                        annotation="type[FlextSampleUtilitiesSheetReader]",
-                        call='part.read_workbook("a")',
-                    )
-                },
-                r"BLOCKED-ON-ROPE-CAPABILITY: unresolved receiver at \S+user\.py:24",
-                id="unresolved-receiver",
-            ),
-            FlextInfraTestRunner.nodes.param(
-                {
-                    "_sheet/user.py": _USER.format(
-                        declared="read_workbook",
-                        annotation="FlextSampleUtilitiesSheetReadable",
-                        call='part.read_workbook("a")',
-                    )
-                },
-                r"Readable declares it structurally at \S+user\.py:10",
-                id="structural-receiver",
-            ),
-            *(
-                FlextInfraTestRunner.nodes.param(
-                    {
-                        "_sheet/user.py": _USER.format(
-                            declared="unrelated", annotation="type", call=call
-                        )
-                    },
-                    r"dynamic access at \S+user\.py:24",
-                    id=name,
-                )
-                for name, call in (
-                    (
-                        "dynamic-part",
-                        (
-                            "getattr(FlextSampleUtilitiesSheetReader,"
-                            ' "read_workbook")("a")'
-                        ),
-                    ),
-                    ("dynamic-type", 'getattr(part, "read_workbook")("a")'),
-                    (
-                        "dynamic-helper",
-                        (
-                            "patch.object(FlextSampleUtilitiesSheetReader,"
-                            ' "read_workbook")'
-                        ),
-                    ),
-                    ("dynamic-argument", 'patch.object(part, "read_workbook")'),
-                    ("dynamic-unknown-receiver", 'part.call("read_workbook")'),
-                    (
-                        "dynamic-receiver",
-                        'FlextSampleUtilitiesSheetReader.call("read_workbook")',
-                    ),
-                    ("dynamic-reader", 'attrgetter("read_workbook")(part)("a")'),
-                )
-            ),
-        ],
-    )
-    def test_a_name_the_part_cannot_take_is_refused(
-        self, tmp_path: Path, extra: Mapping[str, str], reason: str
-    ) -> None:
-        """The refusal names the conflict and publishes nothing."""
-        root, family = self._workspace(tmp_path, "name, strict=strict", extra)
-        before = {path: path.read_bytes() for path in family.rglob("*.py")}
-        with (
-            FlextInfraRopeWorkspace.open_workspace(root) as rope,
-            FlextInfraTestRunner.nodes.raises(e.OperationError, match=reason),
-        ):
-            FlextInfraCodemodLoopPhaseFacadeComponents.apply(root, rope)
-        tm.that({path: path.read_bytes() for path in family.rglob("*.py")}, eq=before)
+        tm.that(self._apply(root), eq=False)
 
 
 __all__: list[str] = ["TestsFlextInfraFacadeForwarders"]
