@@ -3425,10 +3425,10 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         """Retire class aliases that only repeat what composition supplies.
 
         A binding ``Name = Owner.Member`` whose value is the very object the
-        retained bases already resolve for ``Name`` (and whose annotation, if
-        any, is ``type[Owner.Member]``, as a ``ClassVar`` or not) adds nothing: it retires on every
-        render, so generation converges. A binding that shadows another owner
-        or declares a different annotation stays verbatim.
+        retained bases already resolve for ``Name`` adds nothing, whether it has
+        no annotation or repeats ``type[Owner.Member]``, as a ``ClassVar`` or not:
+        it retires on every render, so generation converges. A binding that
+        shadows another owner or declares a different annotation stays verbatim.
 
         Returns:
             The statement regions of every redundant binding.

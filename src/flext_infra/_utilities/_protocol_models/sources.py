@@ -6705,8 +6705,9 @@ class FlextInfraUtilitiesModelsProtocolSources(
                 }
             return providers
 
+        @staticmethod
         def _source_wrap_overflowing_spellings(
-            self, path: Path, source: str, spellings: tuple[str, ...]
+            path: Path, source: str, spellings: tuple[str, ...]
         ) -> str:
             """Let respelled annotations that outgrow the line length wrap.
 
