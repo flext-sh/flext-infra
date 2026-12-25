@@ -76,7 +76,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             else row
             for row in u.Tests.json_rows(payload, "workflow")
         ]
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         complete = next(
             step
             for step in make.workflow
@@ -107,7 +107,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -280,7 +280,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             },
         ]
 
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
         tm.that(active.project_check_gates[0].stage is stage, eq=True)
         tm.that(active.check_gates_default, has="fixture-project-gate")
@@ -305,7 +305,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
             {"name": "fixture-project-gate", "module": "fixture_project.gate"},
         ]
 
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
         tm.that(
             active.check_gate_stages["fixture-project-gate"],
@@ -325,7 +325,7 @@ class TestsFlextInfraCodegenMakeCheckPartition:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="tokens must be distinct"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
 
 class TestsFlextInfraCodegenMakeWorkflowContracts:
@@ -425,7 +425,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             mode="json", exclude_computed_fields=True
         )
         rows = u.Tests.json_rows(base, "workflow")
-        payload = {
+        payload: t.JsonDict = {
             **base,
             "workflow": [
                 {
@@ -446,7 +446,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="pre-commit hook requires"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -483,7 +483,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -505,7 +505,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="CI requires setup"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -536,7 +536,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
             ).model_dump(mode="json", exclude_computed_fields=True),
         )
         payload["workflow"] = [*rows]
-        active = m.Infra.MakeSpec.model_validate(payload)
+        active = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
@@ -584,7 +584,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 else "make workflow verbs are not declared public verbs"
             ),
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -619,7 +619,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
                 else "make lifecycle verbs are not declared public verbs"
             ),
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -637,7 +637,7 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         with FlextInfraTestRunner.nodes.raises(
             e.PydanticValidationError, match="tests require fresh global primary"
         ):
-            m.Infra.MakeSpec.model_validate(payload)
+            m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
@@ -674,15 +674,15 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         )
         rows.insert(
             rows.index(primary) + 1,
-            m.Infra.MakeWorkflowStepSpec.model_validate({
+            {
                 "identity": phase.name,
                 "verb": phase.name,
                 "contexts": ["local", "ci"],
                 "requires": [{"step": primary["identity"], "contexts": ["ci"]}],
-            }).model_dump(mode="json", exclude_computed_fields=True),
+            },
         )
         payload["workflow"] = rows
-        make = m.Infra.MakeSpec.model_validate(payload)
+        make = m.Infra.MakeSpec.model_validate_json(tm.ok(u.Cli.json_dumps(payload)))
         spec = u.Tests.Ci.workflow_spec(
             dist="workflow-consumer",
             make_profile=profile,
@@ -697,7 +697,11 @@ class TestsFlextInfraCodegenMakeWorkflowContracts:
         required = [row for row in make.workflow if "ci" in row.contexts]
         tm.that([row for row in required if row.requires], empty=False)
         for row in required:
-            tm.that(conditions[f"approval-{row.identity}"], eq="")
+            # The docs-only filter is the sole condition: a failed step stops the job.
+            tm.that(
+                conditions[f"approval-{row.identity}"],
+                eq="steps.changes.outputs.code == 'true'",
+            )
             for prerequisite in row.requires:
                 if "ci" in prerequisite.contexts:
                     tm.that(

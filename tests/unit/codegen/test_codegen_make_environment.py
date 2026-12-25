@@ -372,6 +372,7 @@ class TestsFlextInfraCodegenMakeEnvironment:
         recipe's child process.
         """
         foreign = tmp_path / "foreign"
+        foreign.mkdir()
         names = (
             "MAKEFILE_ROOT",
             "PROJECT_ROOT",
@@ -970,14 +971,18 @@ class TestsFlextInfraCodegenMakeEnvironment:
         for forced in ("PROJECT_STATE_ROOT", "PROJECT_SCRATCH", 'TMPDIR="$$test_tmp"'):
             tm.that(makefile, lacks=forced)
         # The Make layer names no gate: each repair verb asks the checker for
-        # its gate set, which the runtime resolves from the typed Make spec.
-        tm.that(makefile, lacks="--gates")
+        # its gate set, which the runtime resolves from the typed Make spec. Only
+        # `make lints` lists gates, and they are the ones that spec declares.
+        lints_gates = ",".join(config.Infra.codegen.make.lints_gates)
+        tm.that(makefile, has=f"--scope self --gates {lints_gates}")
+        tm.that(makefile.count("--gates"), eq=1)
         for gate_set in (c.Infra.CheckGateSet.FIX, c.Infra.CheckGateSet.FMT):
             tm.that(
                 makefile,
                 has=(
                     "$(PROJECT_FLEXT_INFRA) check run --repository-root "
-                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value} --apply'
+                    f'"$(PROJECT_ROOT)" --gate-set {gate_set.value} '
+                    "--scope self --apply"
                 ),
             )
         tm.fail("$(UV_RUN) actionlint" in makefile)
@@ -1116,7 +1121,10 @@ class TestsFlextInfraCodegenMakeEnvironment:
             bootstrap=True,
         )
         rendered = (project_root / c.PYPROJECT_FILENAME).read_text(encoding="utf-8")
-        requirements = u.Tests.toml_strings_at(rendered, "dependency-groups", "dev")
+        requirements = (
+            *u.Tests.toml_strings_at(rendered, "project", "dependencies"),
+            *u.Tests.toml_strings_at(rendered, "dependency-groups", "dev"),
+        )
         external = tuple(
             requirement
             for requirement in requirements
@@ -1188,4 +1196,5 @@ class TestsFlextInfraCodegenMakeEnvironment:
                 .strip()
             )
             tm.that(Path(resolved).name, eq=tool)
-            tm.that(str(Path(resolved).parent.parent), has=["/mise/"], msg=resolved)
+            tm.that(str(Path(resolved).parent), has=["/mise/"], msg=resolved)
+            tm.that(Path(resolved).parent, eq=Path(resolved_gc).parent)
