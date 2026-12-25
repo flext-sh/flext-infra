@@ -8,17 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import flext_infra
-from flext_infra import infra
-from flext_infra.services import FlextInfraCliModProgress
-from tests import m, tm, u
+from tests import FlextInfraCliModProgress, FlextInfraTestRunner, infra, m, tm, u
 
 
 class TestsFlextInfraProductionUsage:
     """Prove application, negative cases and a second clean pass."""
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_usage_converges(tmp_path: Path) -> None:
         """Retire a test-only cycle while preserving production dispatch."""
         (tmp_path / "pyproject.toml").write_text(
@@ -173,7 +170,7 @@ def test_live():
             tm.that(tests, has="Service().run()")
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_workspace_keeps_cross_project_dispatch(tmp_path: Path) -> None:
         """Privatize the helper but preserve the service consumed by a sibling."""
         workspace = tmp_path / "workspace"

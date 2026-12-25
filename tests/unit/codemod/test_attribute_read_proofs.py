@@ -9,10 +9,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import flext_infra
-from tests import c, m, tm, u
+from tests import FlextInfraTestRunner, c, m, tm, u
 
-pytestmark = flext_infra.FlextInfraTestRunner.nodes.mark.slow
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
 
 class TestsFlextInfraAttributeReadProofs:
@@ -81,7 +80,7 @@ class TestsFlextInfraAttributeReadProofs:
         return result.stdout
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_native_transfer_preserves_real_handler_behavior(tmp_path: Path) -> None:
         """The moved method executes with its real handler and command metadata."""
         root, package, consumer, destination = (
@@ -117,7 +116,7 @@ class TestsFlextInfraAttributeReadProofs:
         )
 
     @staticmethod
-    @flext_infra.FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_custom_metaclass_getter_refuses_before_rope_changes(
         tmp_path: Path,
     ) -> None:
@@ -151,7 +150,7 @@ class TestsFlextInfraAttributeReadProofs:
                 .get_attribute("execute")
                 .get_object()
             )
-            with flext_infra.FlextInfraTestRunner.nodes.raises(
+            with FlextInfraTestRunner.nodes.raises(
                 ValueError, match="non-builtin getter"
             ):
                 u.Infra.attribute_read_proofs(project, resource, function, resolver)

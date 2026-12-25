@@ -11,9 +11,8 @@ import tempfile
 from collections.abc import MutableMapping
 from pathlib import Path
 
-from flext_infra import config, u
-from flext_infra.workspace import FlextInfraWorkspaceDetector
-from tests import c, m, p, t, tm
+from flext_infra import u
+from tests import FlextInfraWorkspaceDetector, c, config, m, p, t, tm
 
 
 class TestsFlextInfraUtilitiesWorkspaceEnv:

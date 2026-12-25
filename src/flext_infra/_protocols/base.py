@@ -7,7 +7,12 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from pathlib import Path
+from types import FunctionType
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+
+from flext_cli import FlextCliProtocols, t
 
 if TYPE_CHECKING:
     from flext_cli import p
@@ -26,13 +31,6 @@ if TYPE_CHECKING:
         FlextInfraProtocolsCodegenTransaction,
     )
     from flext_infra._protocols._config import FlextInfraProtocolsConfigArtifact
-
-
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from pathlib import Path
-from types import FunctionType
-
-from flext_cli import FlextCliProtocols, t
 
 if TYPE_CHECKING:
     from flext_infra import c

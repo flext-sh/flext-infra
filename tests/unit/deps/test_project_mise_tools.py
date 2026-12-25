@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flext_infra import config
-from tests import tm, u
+from tests import config, tm, u
 
 
 class TestsFlextInfraProjectMiseTools:
