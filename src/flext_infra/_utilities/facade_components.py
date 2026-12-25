@@ -3426,7 +3426,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
 
         A binding ``Name = Owner.Member`` whose value is the very object the
         retained bases already resolve for ``Name`` (and whose annotation, if
-        any, is ``type[Owner.Member]``) adds nothing: it retires on every
+        any, is ``type[Owner.Member]``, as a ``ClassVar`` or not) adds nothing: it retires on every
         render, so generation converges. A binding that shadows another owner
         or declares a different annotation stays verbatim.
 
@@ -3453,10 +3453,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             ):
                 continue
             value = source[assignment.value[0] : assignment.value[1]]
-            if assignment.annotation is not None and (
-                source[assignment.annotation[0] : assignment.annotation[1]]
-                != f"type[{value}]"
-            ):
+            if assignment.annotation is not None and source[
+                assignment.annotation[0] : assignment.annotation[1]
+            ] not in {f"type[{value}]", f"ClassVar[type[{value}]]"}:
                 continue
             if cls._facade_binding_repeats_inheritance(
                 ancestors,
