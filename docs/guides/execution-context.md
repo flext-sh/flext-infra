@@ -3070,13 +3070,12 @@ flext-infra generates nothing for Beads or Gas City (operator order
 beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
 `.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
 no Gas City participation flag, and never creates, rewrites, retires or
-changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
-`config/beads.yaml` stay exactly as committed; the environment that enables Beads
-owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`
-and renders no Beads, Dolt or Gas City line in `.gitignore`: that environment
-enables both runtime components and writes their ignore lines to the checkout's
-`.git/info/exclude`. The only remaining knowledge is read-side:
-source scans skip a `.beads` directory.
+changes the mode of a `.beads` directory; the environment that enables Beads
+owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
+Their state is never tracked (operator order 2026-12-25): the default
+`.gitignore` every project receives lists `.beads/`, `.beads-credential-key`
+and `.dolt/`, and a checkout that still tracks them untracks them with
+`git rm --cached`. Source scans skip `.beads` and `.dolt`.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
