@@ -465,7 +465,10 @@ class FlextInfraPytestRunnerReports(FlextInfraPytestRunnerBase):
             diagnostics.collection_skipped_count,
             diagnostics.warning_count,
         )):
-            msg = f"pytest collection contains blocking findings: {receipt}"
+            # The category is the cause: name the warning lines so the log
+            # shows which owned warning blocked collection, not only the path.
+            findings = "; ".join(diagnostics.warning_lines) or "collection findings"
+            msg = f"pytest collection contains blocking findings: {receipt}: {findings}"
             raise RuntimeError(msg)
 
     def _write_collection_failure(

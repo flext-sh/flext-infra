@@ -128,6 +128,28 @@ class TestsFlextInfraDocsRender:
         tm.that(patterns, lacks="README.md")
 
     @staticmethod
+    def test_project_mkdocs_renders_lists_at_markdown_rule_indent(
+        tmp_path: Path,
+    ) -> None:
+        """Nested lists render at the indent the Markdown MD007 rule declares."""
+        u.Tests.initialize_git_repo(tmp_path)
+        scope = m.Infra.DocScope(
+            name="flext-demo",
+            path=tmp_path,
+            report_dir=tmp_path / ".reports/docs",
+        )
+        indent = u.Infra.markdown_list_indent(
+            u.Infra.load_tooling_inputs(tmp_path).unwrap().document.tools.markdown
+        )
+
+        rendered = u.Infra.docs_project_mkdocs(scope, {})
+
+        tm.that(
+            rendered,
+            has=f"  - mdx_truly_sane_lists:\n      nested_indent: {indent}\n",
+        )
+
+    @staticmethod
     def test_root_navigation_discovers_maintained_pages(tmp_path: Path) -> None:
         """The root portal exposes maintained sections without a fixed nav list."""
         u.Tests.initialize_git_repo(tmp_path)
