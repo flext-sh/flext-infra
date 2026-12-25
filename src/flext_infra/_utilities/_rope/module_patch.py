@@ -711,10 +711,10 @@ class FlextInfraUtilitiesRopeModulePatch:
         if named is not None and not named[1]:
             line = source.count("\n", 0, entry.region[0]) + 1
             return (), (), ((line, f"{named[0]} does not publish {owner}"),), True
-        members = c.Infra.IDENTIFIER_PATTERN
+        members, dot = c.Infra.IDENTIFIER_PATTERN, c.Infra.MEMBER_DOT_PATTERN
         if named is None and not any(
             route(owner, member.group())
-            for found in re.finditer(rf"\b{re.escape(local)}\.", source)
+            for found in re.finditer(rf"\b{re.escape(local)}{dot.pattern}", source)
             if (member := members.match(source, found.end()))
         ):
             return (), (), (), True
@@ -806,18 +806,22 @@ class FlextInfraUtilitiesRopeModulePatch:
         for start, name_end in reads:
             target, end = named, name_end
             if named is None:
-                member = c.Infra.IDENTIFIER_PATTERN.match(source, end + 1)
-                if source[end : end + 1] != "." or member is None:
+                dot = c.Infra.MEMBER_DOT_PATTERN.match(source, end)
+                member = (
+                    c.Infra.IDENTIFIER_PATTERN.match(source, dot.end()) if dot else None
+                )
+                if member is None:
                     retained = True
                     continue
                 target, end = route(owner, member.group()), member.end()
+            member_path = "".join(source[name_end:end].split())
             if target is None:
                 retained = True
             elif not target[1]:
                 line = source.count("\n", 0, start) + 1
                 blocked.append((
                     line,
-                    f"{target[0]} does not publish {owner}{source[name_end:end]}",
+                    f"{target[0]} does not publish {owner}{member_path}",
                 ))
             elif cls._reads_published_name(module, start, target, lexical, route):
                 clauses[target] = None
@@ -829,7 +833,8 @@ class FlextInfraUtilitiesRopeModulePatch:
             else:
                 line = source.count("\n", 0, start) + 1
                 taken = f"name {target[1]} of {target[0]} is already taken"
-                blocked.append((line, f"{source[start:end]}: {taken}"))
+                read = f"{source[start:name_end]}{member_path}"
+                blocked.append((line, f"{read}: {taken}"))
         return (
             tuple(edits),
             tuple(f"from {package} import {name}" for package, name in clauses),
