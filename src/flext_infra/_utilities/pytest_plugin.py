@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from flext_infra import t
 
 
-class FlextInfraUtilitiesPytestPlugin:
+class FlextInfraUtilitiesPytestPlugin(FlextInfraUtilitiesPytestConfigDependencies):
     """Pytest entry-point plugin for the runner's explicit selection contract."""
 
     @staticmethod

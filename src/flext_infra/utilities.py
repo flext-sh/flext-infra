@@ -43,9 +43,7 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProtocolPublication,
     FlextInfraUtilitiesPydanticCensus,
     FlextInfraUtilitiesPyrefly,
-    FlextInfraUtilitiesPytest,
     FlextInfraUtilitiesPytestCollection,
-    FlextInfraUtilitiesPytestConfigDependencies,
     FlextInfraUtilitiesPytestPlugin,
     FlextInfraUtilitiesPytestSuiteStop,
     FlextInfraUtilitiesPythonModel,
@@ -113,11 +111,6 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesModelsProtocolRetirement,
         FlextInfraUtilitiesPydanticCensus,
         FlextInfraUtilitiesPyrefly,
-        FlextInfraUtilitiesPytestCollection,
-        FlextInfraUtilitiesPytestConfigDependencies,
-        FlextInfraUtilitiesPytestPlugin,
-        FlextInfraUtilitiesPytestSuiteStop,
-        FlextInfraUtilitiesPytest,
         FlextInfraUtilitiesPythonModel,
         FlextInfraUtilitiesQualifiedNames,
         FlextInfraUtilitiesRelease,
@@ -130,6 +123,9 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
         FlextInfraUtilitiesRefactorNamespaceCommon,
+        FlextInfraUtilitiesPytestCollection,
+        FlextInfraUtilitiesPytestPlugin,
+        FlextInfraUtilitiesPytestSuiteStop,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

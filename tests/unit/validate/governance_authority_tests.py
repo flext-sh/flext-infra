@@ -117,8 +117,8 @@ class TestsFlextInfraGovernanceAuthority:
 
         for required in (
             "`make mod`",
-            "`ast-grep` rewrites",
-            "Rope semantic refactors",
+            "Its canonical FLEXT engine is one Rope cycle with callback phases",
+            "no `libcst`, no direct `ast`",
             "GitHub and CRG belong to ai-hub",
             "never imports ai-hub or CRG as a library",
             "Repetitive manual call-site editing is prohibited",
