@@ -73,13 +73,15 @@ class FlextInfraUtilitiesGitSemanticLane:
         """Carry what ``produce`` writes from ``base`` to a pull request on ``branch``.
 
         GitHub must answer for the lane's pull request before anything is
-        written, locally or remotely. The checkout must be clean on ``base``,
-        so every path the status lists
-        after ``produce`` was produced by it; exactly those paths are committed
-        under ``subject``, the lane is pushed, and its pull request is opened or
-        updated. A rerun continues the open lane (local or remote), merges
-        ``base`` in, reproduces identical bytes and commits nothing. A lane
-        that carries nothing beyond ``base`` publishes nothing: the checkout
+        written, locally or remotely. That read proves authentication and
+        reachability, not permission to write: a refused write fails with its
+        cause and a rerun continues the lane. The checkout must be clean on
+        ``base``, so every path the status lists after ``produce`` was produced
+        by it; exactly those paths are committed under ``subject``, the lane is
+        pushed, and its pull request is opened or updated. A rerun continues the
+        open lane (local or remote), merges ``base`` in, reproduces identical
+        bytes and commits nothing. A lane that carries nothing beyond
+        ``base`` publishes nothing: the checkout
         returns to ``base``, the empty lane branch is removed, and the result
         is ``False``.
 
@@ -377,7 +379,7 @@ class FlextInfraUtilitiesGitSemanticLane:
     def _open_pull_request_numbers(
         request: p.Infra.GitLaneRequest,
     ) -> p.Result[tuple[str, ...]]:
-        """Read the lane's open pull request, which also proves GitHub access.
+        """Read the lane's open pull request, which proves GitHub answers.
 
         Only an open pull request is the lane's: a merged or closed one on
         the same head (the previous release) is history and never edited.

@@ -974,16 +974,19 @@ class TestsFlextInfraUtilitiesToolingFixture:
         # Like a REST-only host the shim refuses every subcommand GitHub
         # resolves through GraphQL. A read of the pull requests answers the
         # open numbers a test writes to ``<name>.open``, and every call fails
-        # with the cause a test writes to ``<name>.refused``.
+        # with the cause a test writes to ``<name>.refused``; one written to
+        # ``<name>.readonly`` fails only the writes.
         shim.write_text(
             "#!/bin/sh\n"
             f'printf "%s\\n" "$*" >> "{log}"\n'
             f'open="{bin_dir / name}.open"\n'
             f'refused="{bin_dir / name}.refused"\n'
+            f'readonly="{bin_dir / name}.readonly"\n'
             'if [ -f "$refused" ]; then cat "$refused" >&2; exit 1; fi\n'
             'case "$*" in\n'
             '"api graphql"*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'
-            '"api --method "*) ;;\n'
+            '"api --method "*) '
+            '[ ! -f "$readonly" ] || { cat "$readonly" >&2; exit 1; } ;;\n'
             '"api "*"/pulls?"*) [ ! -f "$open" ] || cat "$open" ;;\n'
             '"api "*) ;;\n'
             '*) echo "HTTP 403: no GraphQL" >&2; exit 1 ;;\n'

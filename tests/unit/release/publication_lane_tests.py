@@ -278,6 +278,33 @@ class TestsFlextInfraReleasePublicationLane:
             )
             tm.that(self._published(tmp_path), eq="")
 
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_rerun_opens_the_pull_request_a_read_only_token_could_not(
+        self, tmp_path: Path
+    ) -> None:
+        """No read shows write permission, so a refused write must be resumable.
+
+        The refusal keeps its native cause; the rerun with a proper token
+        opens the pull request of the same commit.
+        """
+        cause = "gh: Resource not accessible by personal access token (HTTP 403)"
+        with self._lane(tmp_path) as (repo, request, gh_log):
+            readonly = gh_log.parent / f"{c.Infra.GH}.readonly"
+            readonly.write_text(f"{cause}\n", encoding="utf-8")
+            produce = self._produce(repo / "produced.txt")
+
+            tm.fail(u.Infra.git_publish_lane(request, produce), has=cause)
+
+            pushed = u.Tests.git_capture(repo, "rev-parse", self.LANE)
+            readonly.unlink()
+            u.Tests.git_run(repo, "switch", request.base)
+            tm.ok(u.Infra.git_publish_lane(request, produce), eq=True)
+            tm.that(u.Tests.git_capture(repo, "rev-parse", self.LANE), eq=pushed)
+            tm.that(
+                gh_log.read_text(encoding="utf-8").splitlines()[-1],
+                has="api --method POST repos/{owner}/{repo}/pulls ",
+            )
+
     @FlextInfraTestRunner.nodes.mark.parametrize(
         "scenario", ["stamp", "dependency", "mixed", "removed", "wrong-root"]
     )
