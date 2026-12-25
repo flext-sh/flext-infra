@@ -530,10 +530,18 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
         # The deadline is the target's own policy: a consumer whose import is
         # slower declares it in its config/codegen.yaml layer.
-        policy = u.Infra.load_codegen_inputs(self.repository_root)
-        if policy.failure:
-            return r[p.Infra.ValidationReport].from_failure(policy)
-        deadline = policy.value.spec.fresh_import_timeout_seconds
+        # Every probe shares one runtime, and each lookup would start Git again.
+        prepared = u.Infra.load_codegen_inputs(self.repository_root).flat_map(
+            lambda policy: self._probe_interpreter().map(
+                lambda interpreter: (
+                    policy.spec.fresh_import_timeout_seconds,
+                    interpreter,
+                )
+            )
+        )
+        if prepared.failure:
+            return r[p.Infra.ValidationReport].from_failure(prepared)
+        deadline, interpreter = prepared.value
         u.Cli.info(f"fresh-import: running {len(probes)} probes with {workers} workers")
 
         # Each source travels on stdin because the workspace export probe may
@@ -545,6 +553,7 @@ class FlextInfraValidateFreshImport(s[bool]):
             u.Cli.info(f"fresh-import: probe {index} start {probe.subject}")
             result = self.execute_probe(
                 probe,
+                interpreter=interpreter,
                 deadline=deadline,
                 source_roots=tuple(layout.src_dir for layout in layouts),
                 profile_slot=index,
@@ -907,10 +916,35 @@ class FlextInfraValidateFreshImport(s[bool]):
         finally:
             sys.modules.pop(probe_module.__name__, None)
 
+    def _probe_interpreter(self) -> p.Result[Path]:
+        """Find the interpreter of the target's declared physical runtime.
+
+        Returns:
+            Its path, or a failure when the runtime is no physical directory or
+            has no interpreter.
+
+        """
+        environment = u.Infra.runtime_environment_dir(
+            self.repository_root,
+            runtime_root=self.runtime_root,
+        )
+        if environment.is_symlink() or not environment.is_dir():
+            return r[Path].fail(
+                f"fresh-import runtime must be physical: {environment}",
+            )
+        interpreter = u.Infra.environment_python(environment)
+        if not interpreter.is_file():
+            return r[Path].fail(
+                f"fresh-import target interpreter is missing: {interpreter}; "
+                "make setup provisions it",
+            )
+        return r[Path].ok(interpreter)
+
     def execute_probe(
         self,
         probe: p.Infra.FreshImportProbe,
         *,
+        interpreter: Path,
         deadline: int,
         source_roots: Sequence[Path] = (),
         profile_slot: int = 0,
@@ -919,27 +953,9 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         Returns:
             Result carrying the consumer's command output, or a failure when
-            the runtime is not a physical directory or the interpreter is
-            missing.
+            profiling has no destination.
 
         """
-        interpreter = u.Infra.runtime_python(
-            self.repository_root,
-            runtime_root=self.runtime_root,
-        )
-        environment = u.Infra.runtime_environment_dir(
-            self.repository_root,
-            runtime_root=self.runtime_root,
-        )
-        if environment.is_symlink() or not environment.is_dir():
-            return r[p.Cli.CommandOutput].fail(
-                f"fresh-import runtime must be physical: {environment}",
-            )
-        if not interpreter.is_file():
-            return r[p.Cli.CommandOutput].fail(
-                f"fresh-import target interpreter is missing: {interpreter}; "
-                "make setup provisions it",
-            )
         source = probe.code
         if settings.Infra.profile or settings.Infra.profile_children:
             destination = settings.Infra.profile_output
