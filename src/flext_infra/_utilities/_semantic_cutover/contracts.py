@@ -184,6 +184,11 @@ class FlextInfraUtilitiesSemanticContracts(
                         file_path=path,
                         original_source=original,
                         updated_source=working[path],
+                        retire_file=any(
+                            edit.retire_file
+                            for edit in standard.value
+                            if edit.file_path == path
+                        ),
                         changes=tuple(
                             dict.fromkeys(changes or ("contract normalization",))
                         ),

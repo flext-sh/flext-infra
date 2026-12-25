@@ -1121,8 +1121,9 @@ into services instead of exposing library names. Preserve the same native model
 and refresh affected resources incrementally; do not add a parallel parser,
 semantic index or engine to compensate for repeated work.
 
-Retire custom Python analysis or source rewriting through LibCST, regex or
-independent parsing at the native owner, closing its consumers with public
+Rope is the only Python analysis and rewriting engine (ADR-028 Decision 17).
+Retire custom analysis or source rewriting through regex or independent
+parsing at the native owner, closing its consumers with public
 runtime proof. FLEXT code consumes native scopes, bindings, objects and planned
 refactoring changes; it does not interpret an AST itself, including one supplied
 by Rope. Prove and report a missing SDK capability at its owner instead of
@@ -4981,7 +4982,9 @@ that touches a flext-infra letter builds about 2,300 Pydantic classes
 `FlextInfraConstants.Infra` composes `FlextInfraConstantsCst` and
 `FlextInfraConstantsPytest` into its eager MRO, so reading `c` imports libcst
 (0.32 s) and pytest (0.06 s), despite the Cst module's documented deferral and the
-no-pre-discovery law. `FlextInfraUtilitiesPytestConfigDependencies` imports
+no-pre-discovery law.
+LibCST was retired after this measurement (ADR-028 Decision 17).
+`FlextInfraUtilitiesPytestConfigDependencies` imports
 pytest-testmon at module import. These are generator-owned; their repair belongs to
 the lazy-init and facade generator.
 
@@ -5220,12 +5223,11 @@ When facade composition needs to add a nested domain class, it expands an
 inline class body into an indented suite before appending the domain class.
 The original statements retain their order and remain in the outer class.
 
-Generated family initializers publish through `flext_core.lazy.install_lazy_exports`,
-declare their part modules in `deferred_members`, and call `defer_lazy_bases`
-(`flext_core.lazy.defer_bases`) for the composed facade parts. Those names are the
-generator's output contract — owned by the `flext-infra` lazy-init planner and
-`flext_core.lazy`, emitted by `make check`, and never authored or hand-edited. The
-current `flext-api` and `flext-auth` family initializers are the reference shape.
+Generated family initializers hold one name-to-module map and end with one call to
+`flext_core.lazy.install_lazy_exports`. The runtime imports a module on the first
+access to a name it owns. The `flext-infra` lazy-init planner writes these files, and
+nobody edits them by hand. A facade is an ordinary class that inherits its direct
+parts.
 
 Facade inheritance never treats the package currently being planned as its own
 parent. Its direct modules have already elected its local publications; reading
@@ -6562,7 +6564,8 @@ or captured source view ends, never retained across publication or source change
 Method admission must use the existing DSL's native declaration, callable and
 descriptor queries, retaining conditional definitions and excluding methods
 owned by nested classes. The former predicate over cached native AST is a
-superseded implementation path, not a permitted replacement for LibCST.
+superseded implementation path, not a permitted replacement for Rope's native
+queries.
 Native member bindings are evaluated only when superclass suppliers do not elect it.
 Domains at one depth stage their seeds together before one dependent initializer
 pass; shallower domains then consume the completed child publications.
