@@ -468,13 +468,18 @@ class TestsFlextInfraSemanticPublicationTransactions:
         """An entry already in lawful form publishes nothing."""
         root, package = u.Tests.create_lazy_init_workspace(tmp_path)
         u.Tests.provision_checkout(root)
+        notice = u.Infra.copyright_notice(root)
         (package / "service.py").write_text(
+            f'"""Lawful service.\n\n{notice}\n"""\n\n'
+            "from __future__ import annotations\n\n\n"
             "class FlextTestProjectService:\n"
-            '    """Lawful owner."""\n\n'
+            '    """Lawful owner."""\n\n\n'
             '__all__ = ["FlextTestProjectService"]\n',
             encoding="utf-8",
         )
-        (package / c.Infra.INIT_PY).write_text("", encoding="utf-8")
+        (package / c.Infra.INIT_PY).write_text(
+            f'"""Lawful package.\n\n{notice}\n"""\n', encoding="utf-8"
+        )
         before = {path: path.read_bytes() for path in package.rglob("*.py")}
         with infra.rope_workspace(root) as rope:
             applied = FlextInfraCodemodSemanticApply.apply(

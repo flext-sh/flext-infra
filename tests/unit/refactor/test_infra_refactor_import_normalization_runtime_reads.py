@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from tests import FlextInfraTestRunner, c, m, r, tm, u
+from tests import FlextInfraTestRunner, c, m, r, t, tm, u
 from tests.unit.refactor import TestsFlextInfraRefactorImportNormalizationSupport
 
 if TYPE_CHECKING:
@@ -23,6 +23,85 @@ class TestsFlextInfraRefactorImportNormalizationRuntimeReads(
     TestsFlextInfraRefactorImportNormalizationSupport,
 ):
     """Deferred annotations, lazy bounds and bootstrap typing are not edges."""
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_only_a_cycle_of_the_requested_module_refuses_it(
+        cls, tmp_path: Path
+    ) -> None:
+        """A module answers for its own cycle, however its path is spelled."""
+        project, package = cls._project(tmp_path)
+        source = '"""Cyclic."""\n\nimport demo_pkg.{0}\n\nVALUE = demo_pkg.{0}\n'
+        for name, other in (("alpha", "beta"), ("beta", "alpha")):
+            (package / f"{name}.py").write_text(
+                source.format(other), encoding=c.DEFAULT_ENCODING
+            )
+        (package / "linked.py").symlink_to(package / "alpha.py")
+        plain = '"""Handler."""\n'
+
+        tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=package / "handler.py", source=plain
+            ),
+            eq=plain,
+        )
+        for spelling in ("alpha.py", "_models/../alpha.py", "linked.py"):
+            refused = u.Infra.normalize_import_source(
+                project_root=project,
+                file_path=package / spelling,
+                source=source.format("beta"),
+            )
+            tm.fail(refused, has=str(["demo_pkg.alpha", "demo_pkg.beta"]))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_rewrite_that_closes_a_cycle_is_refused(cls, tmp_path: Path) -> None:
+        """The canonical import is refused when it makes the module cyclic."""
+        project, package = cls._project(tmp_path)
+        (package / "_models" / "record.py").write_text(
+            "class DemoRecord:\n    pass\n", encoding=c.DEFAULT_ENCODING
+        )
+        publisher = package / "_models" / c.Infra.INIT_PY
+        publisher.write_text(
+            f"{publisher.read_text(encoding=c.DEFAULT_ENCODING)}\n"
+            "import demo_pkg.handler\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        source = (
+            '"""Handler."""\n\nfrom demo_pkg._models.record import DemoRecord\n\n'
+            "VALUE = DemoRecord\n"
+        )
+        handler = package / "handler.py"
+        handler.write_text(source, encoding=c.DEFAULT_ENCODING)
+
+        refused = u.Infra.normalize_import_source(
+            project_root=project, file_path=handler, source=source
+        )
+
+        tm.fail(refused, has=str(["demo_pkg._models", "demo_pkg.handler"]))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_reader_failure_is_not_a_missing_module(
+        cls, tmp_path: Path, monkeypatch: t.Tests.MonkeyPatch
+    ) -> None:
+        """A module the graph names is never reported absent by its reader."""
+        project, package = cls._project(tmp_path)
+
+        def unreadable() -> str:
+            raise KeyError(c.Infra.INIT_PY)
+
+        with u.Infra.open_project(project) as rope:
+            resource = tm.not_none(
+                u.Infra.resolve_resource_from_path(rope, package / c.Infra.INIT_PY)
+            )
+            monkeypatch.setattr(resource, "read", unreadable)
+            graph, _ = u.Infra.requested_import_graph(rope, resources=(resource,))
+
+            tm.that(package.name in graph, eq=True)
+            tm.that(graph.get("demo_pkg.absent"), none=True)
+            with FlextInfraTestRunner.nodes.raises(KeyError, match=c.Infra.INIT_PY):
+                graph.get(package.name)
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
