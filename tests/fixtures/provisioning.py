@@ -141,6 +141,26 @@ def _provision_consumer_template(
     *,
     member_dependencies: Mapping[str, Sequence[str]] | None = None,
 ) -> Path:
+    """Provision the consumer with a gate-admission queue of its own.
+
+    The routes it runs queue below ``$XDG_STATE_HOME``; on the host queue the
+    test deadline would also pay for the gates of other sessions.
+
+    Returns:
+        The provisioned consumer checkout.
+
+    """
+    with u.Tests.env_vars_context({"XDG_STATE_HOME": parent / "state"}):
+        return _provision_consumer_checkout(
+            parent, member_dependencies=member_dependencies
+        )
+
+
+def _provision_consumer_checkout(
+    parent: Path,
+    *,
+    member_dependencies: Mapping[str, Sequence[str]] | None = None,
+) -> Path:
     """Publish activation inputs, then provision the consumer through real Make.
 
     The installed session owner keeps this physical checkout at a stable path,
