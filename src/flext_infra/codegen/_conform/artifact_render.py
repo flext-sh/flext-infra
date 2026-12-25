@@ -114,7 +114,7 @@ class FlextInfraCodegenConformArtifactRender(FlextInfraCodegenConformContextRend
         )
 
     @staticmethod
-    def _artifact_dependency_plans(
+    def artifact_dependency_plans(
         codegen: p.Infra.CodegenConfigSpec,
         root: Path,
         planned: Sequence[p.Infra.CodegenFilePlan],
