@@ -4822,10 +4822,12 @@ checks, adding cross-authority caches or replacing runtime with a smaller worklo
 does not establish a performance correction.
 
 The packaged `Infra.codegen.toolchain.uv_override_dependencies` declaration owns
-the Rope revision consumed by generated project metadata. A supplier performance
-repair must be integrated and validated through that supplier's native lifecycle
-before this declaration advances. Generation projects the declaration, upgrade
-resolves its native lock and setup installs it; these operations remain separate.
+the Rope reference consumed by generated project metadata. It names the fork's
+`dc-use` branch, never a commit, so every `make upg` moves consumers to the
+newest Rope and `uv.lock` records the commit. A supplier repair reaches
+consumers once it is integrated on `dc-use` through that supplier's native
+lifecycle. Generation projects the declaration, upgrade resolves its native lock
+and setup installs it; these operations remain separate.
 Confirm the installed Git provenance before attributing a new generation profile
 to the supplier repair.
 
