@@ -455,11 +455,11 @@ class FlextInfraUtilitiesSemanticCutoverAliases(
 
         """
         candidates: MutableMapping[Path, ast.ClassDef] = {}
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(workspace.rope_project.root.real_path),
             planned_sources=sources,
             source_project=workspace.rope_project,
-        ) as (source_project, _captured):
+        ) as source_project:
             for path, source in cls._editable_sources(sources):
                 if (
                     not path.is_relative_to(workspace.repository_root)

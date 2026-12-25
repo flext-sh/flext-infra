@@ -495,6 +495,22 @@ class FlextInfraUtilitiesRopeModulePatch:
                 f"import alias rename raced its source epoch: {resource.real_path}"
             )
         index = candidate.get_source_binding_index()
+        # Rope's rename also rewrites the matching ``__all__`` entry, so an
+        # alias the module publishes would vanish from its public contract.
+        declarations = index.assignment_layouts(name="__all__")
+        if any(layout.string_sequence is None for layout in declarations) or (
+            not declarations and "__all__" in candidate.get_scope().get_defined_names()
+        ):
+            return r[str].fail(
+                f"import alias rename needs a literal __all__ to prove the "
+                f"public names: {alias} (original {original}) in "
+                f"{resource.real_path}"
+            )
+        if any(alias in (layout.string_sequence or ()) for layout in declarations):
+            return r[str].fail(
+                f"import alias is published in __all__ and stays a public "
+                f"name: {alias} (original {original}) in {resource.real_path}"
+            )
         imported = index.context_at(fragment.start).environment.lookup(alias)
         offset = words.get_word_range(fragment.end - 1)[0]
         # Every reference the rename rewrites must still reach the import:

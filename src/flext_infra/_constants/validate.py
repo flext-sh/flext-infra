@@ -398,6 +398,14 @@ class FlextInfraConstantsSharedInfra:
         "pytest11": "import pytest\n"
     })
     "Entry-point groups whose host is already loaded when the entry is opened."
+    FRESH_IMPORT_RECEIVERS_CODE: ClassVar[str] = (
+        "module = importlib.import_module({package!r})\n"
+        "for name in getattr(module, '__all__', ()):\n"
+        "    getattr(module, name)\n"
+        "for name in {receivers!r}:\n"
+        "    importlib.import_module(name)\n"
+    )
+    "Import one package, its public names and the modules a change reaches."
     # Synthetic concat keeps the placeholder out of one plain literal: the
     # marker is template text substituted at render time, never an f-string.
     FRESH_IMPORT_ORIGINS_PLACEHOLDER: ClassVar[str] = "{" + "origins!r}"
