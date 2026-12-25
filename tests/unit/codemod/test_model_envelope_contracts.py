@@ -39,36 +39,38 @@ class TestsFlextInfraModelEnvelopeContracts:
         with workspace.rope_project.source_view(
             declared_files=None, additional_source_folders=None
         ) as project:
-            for model_type, protocol_type in (
-                (m.Infra.GitTextReport, p.Infra.GitTextReport),
-                (
-                    m.Infra.GitRemoteRequest.__mro__[1],
-                    p.Infra.GitRemoteRequest.__mro__[1],
-                ),
-            ):
-                repository_root = tm.not_none(
-                    u.Infra.project_root(Path(getfile(model_type)))
+            repository_root = tm.not_none(
+                u.Infra.project_root(Path(getfile(m.Infra.GitTextReport)))
+            )
+            declarations = tuple(
+                record
+                for package in u.Infra.protocol_model_package_names(
+                    repository_root, project
                 )
-                records = tuple(
-                    record
-                    for package in u.Infra.protocol_model_package_names(
-                        repository_root, project
-                    )
-                    for record in u.Infra.protocol_model_declarations_from_source(
-                        repository_root,
-                        project,
-                        package_name=package,
-                    )
-                    if record[0] == f"{model_type.__module__}.{model_type.__qualname__}"
+                for record in u.Infra.protocol_model_declarations_from_source(
+                    repository_root,
+                    project,
+                    package_name=package,
                 )
-                tm.that(len(records), eq=1)
-                tm.that(
-                    records[0][1],
-                    eq=f"{protocol_type.__module__}.{protocol_type.__qualname__}",
-                )
-                tm.that(
-                    records[0][2].resolve(), eq=Path(getfile(protocol_type)).resolve()
-                )
+            )
+        for model_type, protocol_type in (
+            (m.Infra.GitTextReport, p.Infra.GitTextReport),
+            (
+                m.Infra.GitRemoteRequest.__mro__[1],
+                p.Infra.GitRemoteRequest.__mro__[1],
+            ),
+        ):
+            records = tuple(
+                record
+                for record in declarations
+                if record[0] == f"{model_type.__module__}.{model_type.__qualname__}"
+            )
+            tm.that(len(records), eq=1)
+            tm.that(
+                records[0][1],
+                eq=f"{protocol_type.__module__}.{protocol_type.__qualname__}",
+            )
+            tm.that(records[0][2].resolve(), eq=Path(getfile(protocol_type)).resolve())
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
