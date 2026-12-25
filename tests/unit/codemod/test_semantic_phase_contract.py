@@ -734,6 +734,28 @@ class TestsFlextInfraSemanticPhaseContract:
             ),
             FlextInfraTestRunner.nodes.param(
                 "flext_test_project/consumer.py",
+                "\f@staticmethod\n"
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                "import flext_core\n\f@staticmethod\n"
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="form-feed-before-the-first-decorator",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
+                '"""Doc."""  # Kept in C:\\\n'
+                "def read():\n    from flext_core import t\n"
+                "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
+                '"""Doc."""  # Kept in C:\\\n\nimport flext_core\n'
+                "def read():\n"
+                "    return flext_core.u.scalar_mapping_adapter()\n\n\n"
+                "value = read()\n",
+                id="docstring-comment-ends-with-a-backslash",
+            ),
+            FlextInfraTestRunner.nodes.param(
+                "flext_test_project/consumer.py",
                 "import os; path = (\n    os.sep)\n\n\n"
                 "def read():\n    from flext_core import t\n"
                 "    return t.scalar_mapping_adapter()\n\n\nvalue = read()\n",
