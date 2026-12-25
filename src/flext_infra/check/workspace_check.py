@@ -359,8 +359,9 @@ class FlextInfraWorkspaceChecker(
             )
         return r[tuple[Path, ...]].ok((selected,))
 
-    @staticmethod
+    @classmethod
     def _summarize_project_results(
+        cls,
         results: Sequence[p.Infra.ProjectResult],
         project_targets: Sequence[p.Infra.CheckProjectTarget],
     ) -> p.Result[bool]:
@@ -375,9 +376,8 @@ class FlextInfraWorkspaceChecker(
                 "quality checks did not execute every requested project: "
                 f"{len(results)}/{len(project_targets)}",
             )
-        # A complete report without executions is a repair with nothing to repair.
         failed_projects = [
-            project for project in results if project.gates and not project.passed
+            project for project in results if not cls._project_succeeded(project)
         ]
         if failed_projects:
             failed_names = ", ".join(project.project for project in failed_projects)
