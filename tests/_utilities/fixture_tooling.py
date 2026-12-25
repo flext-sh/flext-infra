@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
     FlextInfraPytestRunner,
     FlextInfraWorkspaceDetector,
@@ -25,6 +25,7 @@ from tests import (
     config,
     m,
     p,
+    r,
     t,
     tm,
 )

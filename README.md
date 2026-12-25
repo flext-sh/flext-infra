@@ -58,7 +58,7 @@ required validation.
   classes listed under Module Map above.
 - Public extensions exposed by this project: `FlextInfraMain`, `FlextInfraConfig`,
   `FlextInfraSettings`, `FlextInfra`, `FlextInfraServiceBase`,
-  `FlextInfraProjectSelectionServiceBase` (+19 more).
+  `FlextInfraProjectSelectionServiceBase` (+18 more).
 - Library abstraction boundaries: see the project `AGENTS.md` and the referenced parent
   architecture rules.
 

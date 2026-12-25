@@ -28,7 +28,7 @@ from flext_infra._utilities._semantic_cutover import (
 )
 
 
-class FlextInfraUtilitiesSemanticCutoverNestingCst(
+class FlextInfraUtilitiesSemanticCutoverNestingRegions(
     FlextInfraUtilitiesSemanticCutoverNestingReferences,
     FlextInfraUtilitiesSemanticCutoverNestingOwner,
 ):
@@ -1060,4 +1060,4 @@ class FlextInfraUtilitiesSemanticCutoverNestingCst(
         return None
 
 
-__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingCst"]
+__all__: list[str] = ["FlextInfraUtilitiesSemanticCutoverNestingRegions"]

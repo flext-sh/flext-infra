@@ -266,7 +266,7 @@ class FlextInfraRefactorRoutes:
                 name="missing-imports",
                 help_text=(
                     "Repair undefined names with Rope-resolved imports "
-                    "(conservative, no AST/CST/re)"
+                    "(conservative)"
                 ),
                 model_cls=m.Infra.RefactorNamespaceEnforceInput,
                 handler=FlextInfraUtilitiesRopeMissingImports.execute,
