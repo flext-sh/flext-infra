@@ -521,14 +521,24 @@ class TestsFlextInfraFacadeOperations:
                     '        return "s"\n\n'
                     "    @staticmethod\n",
                 ),
-                r"_suffix: a call hides it from src/flext_sample/reader\.py:8",
+                r"_suffix: a call hides it from src/flext_sample/reader\.py:9",
             ),
             (
                 _WRITER.replace(
                     "import decimal\n",
                     "import decimal\nfrom functools import cache\n",
                 ).replace("    @staticmethod\n", "    @staticmethod\n    @cache\n"),
-                r"sheet_write: a call hides it from src/flext_sample/reader\.py:9",
+                r"sheet_write: a call hides it from src/flext_sample/reader\.py:10",
+            ),
+            (
+                _WRITER
+                .replace(
+                    "import decimal\n",
+                    "import decimal\nfrom functools import cache\n",
+                )
+                .replace("    @staticmethod\n", "    @staticmethod\n    @cache\n")
+                .replace("sheet_write", "cache_key"),
+                r"cache_key: a call hides it from src/flext_sample/reader\.py:11",
             ),
             (
                 _WRITER.replace("sheet_write", "list").replace(
@@ -565,6 +575,7 @@ class TestsFlextInfraFacadeOperations:
             "rebound-builtin",
             "private-reader",
             "cache-reader",
+            "cache-named-reader",
             "default-named-operation",
             "parameter-named-part",
             "nested-type",
@@ -590,9 +601,11 @@ class TestsFlextInfraFacadeOperations:
         (family.parent / "reader.py").write_text(
             '"""Reader."""\n\n'
             "from __future__ import annotations\n\n"
+            "from flext_sample._utilities import sheet\n"
             "from flext_sample._utilities.sheet import FlextSampleUtilitiesSheet\n\n\n"
             "SUFFIX = FlextSampleUtilitiesSheet._suffix()\n"
-            "FlextSampleUtilitiesSheet.sheet_write.cache_clear()\n",
+            "FlextSampleUtilitiesSheet.sheet_write.cache_clear()\n"
+            "sheet.FlextSampleUtilitiesSheet.cache_key.cache_clear()\n",
             encoding=c.DEFAULT_ENCODING,
         )
         facade = family.parent / "utilities.py"

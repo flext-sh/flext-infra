@@ -508,7 +508,7 @@ class FlextInfraUtilitiesFacadeOperations(FlextInfraUtilitiesFacadeComponents):
         }
         kept.update(owner.get_scope().get_defined_names())
         added = r"\.(?:cache_\w+|__wrapped__)"
-        read = re.compile(rf"\.\s*(\w+)({added})?")
+        read = re.compile(rf"\.\s*(\w+)(?=({added})?)")
         spelled: dict[tuple[str, bool], list[p.Infra.RopeFile]] = {}
         for resource in project.get_python_files():
             path = Path(resource.real_path)
