@@ -2109,9 +2109,38 @@ Recursive private domains use the same composition owner for every declared
 canonical sibling module: `_utilities/rope.py` composes `_utilities/_rope/`,
 and `_rope/analysis.py` composes `_rope/_analysis/`. Existing public class
 identities survive module relocation. Native source ancestry elects meaningful
-providers; generated inheritance exposes their behavior without delegation
-wrappers or duplicated entities. Opposing base precedence and competing owners
-remain errors.
+providers. The families `c`, `t`, `p` and `m` expose them by generated
+inheritance, without delegation wrappers or duplicated entities. Opposing base
+precedence and competing owners remain errors.
+
+A direct module of `_utilities/` does not inherit the parts of its private
+domain (operator order 2026-12-25). It publishes generated calls: each static
+method imports its part inside the body, through the domain package, and passes
+its arguments on. Opening `u` therefore loads no part through these calls. The
+part resolves members in its own order, so generation refuses an operation that
+a call cannot answer for, and an heir whose override the part would never see.
+It also refuses to drop a name that the subfacade offered, or one that another
+module reads. A subfacade publishes only the parts it inherits or already calls;
+an author publishes one more part by inheriting it, and the next run converts it.
+A subfacade with calls holds nothing else and starts with the generated header: the
+import law and Ruff admit an import inside a method only under that header. Generation
+refuses, at its line, whatever an author writes beside the calls; the code moves to a
+part. It writes each signature and summary again from the part. To rename one operation,
+a campaign binds the part and its generated class of calls. A subfacade that only
+writes its own operations keeps them, and never opens a part. Generation reports each part imported anywhere else, whatever way
+the import is spelled, and each private folder read as a module object; the code that
+uses the part moves to a part. An operation that uses the class itself, by passing it
+on, comparing it or reading its `__name__`, has no call form. A refused domain keeps
+its source, or inherits its parts when nothing offered them, while the other domains
+convert. Generation sees one project: a class of another package that reads a private
+member of `u` is found only by searching the consumers, and a member read by a name
+that the code computes, a cache cleared through another name of its operation, or an
+operation that a module replaces on the subfacade, is never found. A class that stands
+before the subfacade among the bases of an heir does not change what a call reads. Once nothing else is
+pending, generation and `make mod` fail with the file, line and reason of every
+refusal (ADR-028 Decision 21). A domain that already publishes calls fails at
+once, because its old calls would hide the change.
+Domains inside a private folder still compose by inheritance.
 
 `plan_component_facades` stages domains deepest-first, their dependent
 initializers, all root family facades, and the final package exports in one
@@ -2248,7 +2277,8 @@ reconcile installed metadata through `make setup` before running its consumer te
 
 `make setup` provisions the declared frozen locks. Only `make upg` resolves
 updates and writes them. After editing source, run `make gen`, `make lints`
-and incremental `make tests`. Commit hooks and CI own `make check`.
+and incremental `make tests`. Commit hooks and CI run one cycle, in this order:
+`make setup`, `make check`, `make tests`.
 Run `make check-full` and `make tests-full` only on explicit operator request.
 An acceptance that
 requires complete checks or slow tests still requires that evidence; primary or
@@ -3040,13 +3070,12 @@ flext-infra generates nothing for Beads or Gas City (operator order
 beads, isso é papel de [o host runner] somente"). Codegen declares no artifact under
 `.beads/`, no `config/beads.yaml` identity and no Beads policy script, carries
 no Gas City participation flag, and never creates, rewrites, retires or
-changes the mode of a `.beads` directory. A checkout's existing `.beads/*` and
-`config/beads.yaml` stay exactly as committed; the environment that enables Beads
-owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`
-and renders no Beads, Dolt or Gas City line in `.gitignore`: that environment
-enables both runtime components and writes their ignore lines to the checkout's
-`.git/info/exclude`. The only remaining knowledge is read-side:
-source scans skip a `.beads` directory.
+changes the mode of a `.beads` directory; the environment that enables Beads
+owns their projection. flext-infra also pins no `bd` or `gc` tool in `.mise.toml`.
+Their state is never tracked (operator order 2026-12-25): the default
+`.gitignore` every project receives lists `.beads/`, `.beads-credential-key`
+and `.dolt/`, and a checkout that still tracks them untracks them with
+`git rm --cached`. Source scans skip `.beads` and `.dolt`.
 
 Project `.envrc` activation is storage-neutral: it does not export
 `AGENTS_GAS_CITY_ROOT`, `BEADS_DIR` or `BEADS_DOLT_*`. It preserves operator host
@@ -3123,8 +3152,8 @@ lock without dependency upgrades. The release regenerates its manifest using
 the freshly installed version and refuses other lockfile or gitlink changes.
 CI refuses `make upg`; the generated Makefile admits only this mode, and only in
 the `version` job of the repository's own Release workflow.
-External consumer propagation runs its
-declared generation and repair verbs; dependency resolution requires a separate,
+External consumer propagation runs only
+the consumer's own `make check`; dependency resolution requires a separate,
 explicit `make upg` at the selected workspace or standalone owner.
 Git dependencies follow their declared integration branches, and `APPLY` stays removed.
 
@@ -3579,8 +3608,8 @@ candidate remains invalid. Both routes use the same marker scanner.
 `workspace tests-full`, `codegen generate` and `refactor mod` admit themselves into one
 per-host FIFO queue before any work
 ([ADR-032](https://github.com/flext-sh/flext/blob/0.12.0-dev/docs/architecture/adr/032-host-wide-heavy-gate-admission.md)).
-`make tests TESTS=<selection>` starts at once: it takes no ticket, waits for no host
-load and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
+`make tests TESTS=<selection>` starts at once: it takes no ticket, never waits for a
+hot host and keeps the native test deadlines (`u.Infra.gate_admitted_tests`).
 `u.Infra.gate_admitted` owns the queue; the routes
 enter it in their own process, and the generated Make recipes carry no `timeout`
 prefix for these verbs.
@@ -3596,22 +3625,29 @@ prefix for these verbs.
   ticket names its gate, pid and repository.
 - `Infra.execution_budget` in `config/infra.yaml` (operator order 2026-12-10) declares
   what one agent-run command may use: `memory_gib`, `max_parallel` (the ceiling of
-  every worker pool and xdist worker count), `load_per_cpu_ceiling` (2.0 load per
-  host CPU, counted from `/proc/cpuinfo` so `PYTHON_CPU_COUNT` never changes it), `load_source`
-  (the absolute path of the load-average file; it has one declaration, validated as
-  absolute, and no model default).
+  every worker pool and xdist worker count), `cpu_pressure_ceiling` (40) and
+  `io_pressure_ceiling` (30), the percentages of the last ten seconds in which some
+  task waited for a CPU or for disk (the kernel's `some avg10`), and
+  `kernel_pressure_root` (the absolute directory of the kernel's `cpu` and `io`
+  pressure files; it has one declaration, validated as absolute, and no model
+  default). A kernel without those files fails loud: an unreadable measure is never
+  taken for an idle host.
   `Infra.gate_admission` declares the batch `capacity`, the `interactive` class
   (its own `capacity`), the heartbeat ceiling and the
   budgets of generation, modification and `converge` (the extra budget a converging
   local check adds for its gen, fix and fmt phases; operator order 2026-12-05).
   Check arms the largest declared budget of the gates it runs; tests keep the
   deadline of the pytest runner.
-- When the 1-minute load per host CPU exceeds `load_per_cpu_ceiling`, the queue
+- When CPU or disk pressure exceeds its ceiling, the queue
   can admit one eligible batch waiter if no batch run is admitted and the host
   publishes a current normal pressure reading. A commit-hook run does not hold it.
   FIFO order, class capacity and workspace conflicts still apply.
-  A missing, expired or future reading cannot authorize progress over the
-  ceiling. High or critical pressure always holds batch work.
+  A missing, expired or future reading cannot authorize progress over a
+  ceiling. High or critical pressure holds batch work, with one exception: the first
+  batch waiter, once it waited `overdue_seconds`, starts between two commits above
+  either ceiling and under high pressure, never under critical pressure, nor above a
+  ceiling without a current reading. While a commit runs, it reserves the next gap
+  for itself, in every other `overdue_seconds` period.
   The snapshot path resolves from `make.admission.pressure_file` under
   `$XDG_STATE_HOME`; `FLEXT_GATE_ADMISSION_PRESSURE_FILE` only overrides it, and the
   Makefile exports it only when the file exists. An expired or missing snapshot never
@@ -3620,14 +3656,14 @@ prefix for these verbs.
   traceback. A CI runner (`CI=Y` or `GITHUB_ACTIONS=true`) has no host-budget
   owner: without an explicit `FLEXT_GATE_ADMISSION_PRESSURE_FILE` the snapshot is
   not consulted there and its absence logs nothing (FLEXT ADR-032 amendment
-  2026-12-12); the load ceiling still applies. A snapshot that exists but is
+  2026-12-12); the CPU and disk ceilings still apply. A snapshot that exists but is
   corrupt or half-written fails loud (`ValueError` naming its path). A queued waiter
   is never timed out by waiting (operator order 2026-12-18): it obeys FIFO, its class
   and the workspace conflicts until it is admitted, and the route's own budget bounds
   the admitted execution from admission on. One lane holds at most one live ticket,
   whatever its gate: a second enqueue for the same checkout is refused at once,
-  naming the live ticket. Every limit (`capacity`,
-  `load_per_cpu_ceiling`, the budget) is declared in config, has no model default and
+  naming the live ticket. Every limit (`capacity`, `cpu_pressure_ceiling`,
+  `io_pressure_ceiling`, the budget) is declared in config, has no model default and
   is overridden through the standard config layers. A waiter polls every
   `poll_seconds` and doubles that interval up to `poll_seconds_max` while the queue
   state does not change; any change resets it. Every verb holds one ticket
@@ -3658,8 +3694,14 @@ prefix for these verbs.
   batch convergence, full forms and mod never hold a commit; a batch waiter counts
   only batch holders, so it never takes an interactive slot, and a batch gate run
   under the marker fails loud. Workspace conflicts still read every holder.
-  Projected commit hooks are exempt from the host-load and pressure-snapshot
-  wait. Their FIFO, capacity and workspace conflict checks still apply.
+  Projected commit hooks are exempt from the CPU, disk and pressure-snapshot
+  waits. Their FIFO, capacity and workspace conflict checks still apply.
+- One commit takes one turn. Its check and its tests are two processes of one hook
+  runner, so a passed check reserves the interactive slot for that runner, and the
+  tests enter ahead of the FIFO. A reservation (a `.turn` file in the queue
+  directory) ends when it is used, when its process ends, or after `turn_seconds`.
+  An owner that predates turns ignores the file: it can enter first, the tests then
+  wait for it, and the capacity still holds.
 - The classes never raise the host total. Each admitted run is a Make verb whose
   pools and xdist workers are bounded by the CPUs the admission prelude exports
   (`make.admission.max_processes`, or a verb override), and the configuration load
