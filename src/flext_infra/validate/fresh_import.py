@@ -64,17 +64,10 @@ class FlextInfraValidateFreshImport(s[bool]):
             return r[p.Infra.ValidationReport].from_failure(layouts_result)
         layouts = layouts_result.value
         origins = self._origins(layouts)
-        policy = u.Infra.load_codegen_inputs(self.repository_root)
-        if policy.failure:
-            return r[p.Infra.ValidationReport].from_failure(policy)
-        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
-        for allowed in policy.value.spec.fresh_import_budget_exceptions:
-            limits[allowed.surface][allowed.library] = allowed.max_modules
-            u.Cli.info(
-                f"fresh-import: {allowed.surface} may load fewer than "
-                f"{allowed.max_modules} modules of {allowed.library}: "
-                f"{allowed.authorization}"
-            )
+        declared = self._budget_exceptions(repository_roots)
+        if declared.failure:
+            return r[p.Infra.ValidationReport].from_failure(declared)
+        limits = declared.value
         probes: MutableSequence[p.Infra.FreshImportProbe] = []
         for layout in layouts:
             built = self._layout_probes(layout, origins, publications, limits)
@@ -93,7 +86,97 @@ class FlextInfraValidateFreshImport(s[bool]):
                     summary="0 fresh-import probe(s) passed",
                 ),
             )
-        return self._execute_probes(probes, layouts)
+        return self._execute_probes(probes, layouts, limits)
+
+    def _budget_exceptions(
+        self, repository_roots: Sequence[Path]
+    ) -> p.Result[Mapping[str, Mapping[str, int]]]:
+        """Collect the authorized limits that every validated repository declares.
+
+        A root that the run does not validate keeps its exceptions to itself: no
+        probe measures its surfaces, so they would be refused as unknown.
+
+        Returns:
+            The limit of each library, by the surface that may load it.
+
+        """
+        limits: MutableMapping[str, dict[str, int]] = defaultdict(dict)
+        for root in dict.fromkeys(repository_roots or (self.repository_root,)):
+            policy = u.Infra.load_codegen_inputs(root)
+            if policy.failure:
+                return r[Mapping[str, Mapping[str, int]]].from_failure(policy)
+            for allowed in policy.value.spec.fresh_import_budget_exceptions:
+                limits[allowed.surface][allowed.library] = allowed.max_modules
+                u.Cli.info(
+                    f"fresh-import: {allowed.surface} may load fewer than "
+                    f"{allowed.max_modules} modules of {allowed.library}: "
+                    f"{allowed.authorization}"
+                )
+        return r[Mapping[str, Mapping[str, int]]].ok(limits)
+
+    def accept(self, repository_roots: Sequence[Path]) -> p.Result[bool]:
+        """Accept repositories whose packages hold every fresh-import law.
+
+        Returns:
+            Acceptance, or the failure carrying the refused probe's own output.
+
+        """
+        return self.build_report(repository_roots=repository_roots).flat_map(
+            self._verdict
+        )
+
+    def accept_receivers(
+        self, repository_roots: Sequence[Path], receivers: Sequence[str]
+    ) -> p.Result[bool]:
+        """Accept a source change whose receivers import in a fresh process.
+
+        Each package resolves its public names and then imports its modules
+        among ``receivers``. The laws of the import are not graded, because the
+        change did not write them.
+
+        Returns:
+            Acceptance, or the failure carrying the refused probe's own output.
+
+        """
+        projected = self._project_layouts(repository_roots)
+        if projected.failure:
+            return r[bool].from_failure(projected)
+        layouts = projected.value
+        if not layouts:
+            return r[bool].ok(value=True)
+        origins = self._origins(layouts)
+        probes = tuple(
+            m.Infra.FreshImportProbe(
+                subject=package,
+                code=(
+                    self._probe_prelude()
+                    + c.Infra.FRESH_IMPORT_RECEIVERS_CODE.format(
+                        package=package,
+                        receivers=tuple(
+                            name
+                            for name in receivers
+                            if name.partition(".")[0] == package
+                        ),
+                    )
+                    + self._probe_owners()
+                    + self._origin_code(origins)
+                ),
+            )
+            for package, _directory in origins
+        )
+        return self._execute_probes(probes, layouts, {}).flat_map(self._verdict)
+
+    @staticmethod
+    def _verdict(report: p.Infra.ValidationReport) -> p.Result[bool]:
+        """Turn one gate report into an acceptance.
+
+        Returns:
+            Acceptance, or a failure with the report's findings.
+
+        """
+        if report.passed:
+            return r[bool].ok(value=True)
+        return r[bool].fail("\n".join((report.summary, *report.violations)))
 
     @staticmethod
     def _project_layouts(
@@ -258,7 +341,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         )
         return tuple(
             m.Infra.FreshImportProbe(
-                subject=f"{subject} module budget",
+                subject=f"{subject}{c.Infra.FRESH_IMPORT_BUDGET_SUBJECT}",
                 code=c.Infra.FRESH_IMPORT_BUDGET_CODE.format(
                     host=host,
                     load=load,
@@ -407,8 +490,12 @@ class FlextInfraValidateFreshImport(s[bool]):
         self,
         probes: Sequence[p.Infra.FreshImportProbe],
         layouts: Sequence[p.Infra.RopeProjectLayout],
+        limits: Mapping[str, Mapping[str, int]],
     ) -> p.Result[p.Infra.ValidationReport]:
         """Run every probe in the declared runtime and judge the outcomes.
+
+        A budget exception for a surface that no probe measures is refused first:
+        it would raise nothing, as a misspelled name does.
 
         The probes execute the target checkout's code, so they run in the
         declared runtime root's environment (the generated Makefile's
@@ -420,6 +507,22 @@ class FlextInfraValidateFreshImport(s[bool]):
             The resulting ``p.Result[p.Infra.ValidationReport]``.
 
         """
+        measured = {
+            probe.subject.removesuffix(c.Infra.FRESH_IMPORT_BUDGET_SUBJECT)
+            for probe in probes
+        }
+        if layouts and (unknown := sorted(limits.keys() - measured)):
+            return r[p.Infra.ValidationReport].ok(
+                m.Infra.ValidationReport(
+                    passed=False,
+                    violations=tuple(
+                        f"fresh_import_budget_exceptions names {surface}, "
+                        "which no probe measures"
+                        for surface in unknown
+                    ),
+                    summary="fresh-import failed: unknown budget exception",
+                ),
+            )
         workers = u.Infra.pool_width(
             config.Infra.codegen.fresh_import_workers, items=len(probes)
         )
@@ -456,17 +559,22 @@ class FlextInfraValidateFreshImport(s[bool]):
 
         with u.Infra.bounded_pool(workers) as executor:
             outcomes = tuple(executor.map(run_probe, enumerate(probes)))
-        warnings: MutableSequence[str] = []
+        # A probed module may leave its last line open, so a warning can start
+        # anywhere in a line.
+        warnings = tuple(
+            c.Infra.FRESH_IMPORT_WARNING + finding
+            for smoke in outcomes
+            if smoke.success
+            for line in smoke.value.stdout.splitlines()
+            for finding in line.split(c.Infra.FRESH_IMPORT_WARNING)[1:]
+        )
+        for warning in warnings:
+            u.Cli.warning(warning)
         for probe, smoke in zip(probes, outcomes, strict=True):
             if smoke.failure:
                 return r[p.Infra.ValidationReport].from_failure(smoke)
             output = smoke.value
             if u.Cli.process_succeeded(output.outcome):
-                warnings.extend(
-                    line
-                    for line in output.stdout.splitlines()
-                    if line.startswith(c.Infra.FRESH_IMPORT_WARNING)
-                )
                 continue
             outcome = m.Cli.ProcessOutcome.model_validate(
                 output.outcome,
@@ -480,11 +588,12 @@ class FlextInfraValidateFreshImport(s[bool]):
                 m.Infra.ValidationReport(
                     passed=False,
                     violations=(detail,),
-                    summary=f"fresh-import failed: {probe.subject}",
+                    summary="\n".join((
+                        f"fresh-import failed: {probe.subject}",
+                        *warnings,
+                    )),
                 ),
             )
-        for warning in warnings:
-            u.Cli.warning(warning)
         verdict = (
             f"{len(probes)} fresh-import probe(s) passed, "
             f"{len(warnings)} budget warning(s)"
@@ -518,6 +627,7 @@ class FlextInfraValidateFreshImport(s[bool]):
         imports = "".join(
             c.Infra.FRESH_IMPORT_EXPORT_IMPORT_CODE.format(
                 package=package,
+                library=package.partition(".")[0],
                 max_modules=config.Infra.codegen.fresh_import_max_modules,
                 limits=limits.get(package, {}),
                 warning=c.Infra.FRESH_IMPORT_WARNING,
