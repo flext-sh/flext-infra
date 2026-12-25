@@ -42,6 +42,7 @@ class TestsFlextInfraPromotedHeaderMigration:
 
     @classmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     def test_rule_rewrites_every_retired_header_once(
         cls,
         mod_workspace: Path,

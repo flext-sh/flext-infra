@@ -26,6 +26,7 @@ class TestsFlextInfraCodemodBatchApplyValidation:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.usefixtures("isolated_gate_admission")
     @FlextInfraTestRunner.nodes.mark.parametrize(
         ("entry", "broken"),
         [("census", True), ("pipeline", False), ("noop", False)],
