@@ -418,7 +418,7 @@ dependencies = [
 [[package]]
 name = "flext-core"
 version = "0.12.13"
-source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#558032837122b1d59ecb80c141f0141b4357beaa" }
+source = { git = "https://github.com/flext-sh/flext-core.git?rev=0.12.0-dev#8ab6aa44e9e146c9f4f63790c6cd8ddce55b3913" }
 dependencies = [
     { name = "annotated-types" },
     { name = "packaging" },
@@ -1695,7 +1695,7 @@ wheels = [
 [[package]]
 name = "rope"
 version = "1.15.2+dc.14"
-source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#ca5db8c2c84f21dd8eb8559d2e2f82c5e816aaa3" }
+source = { git = "https://github.com/marlon-costa-dc/rope.git?rev=dc-use#064cc93eff90c435535a742e4306fb89361071a3" }
 dependencies = [
     { name = "pytoolconfig", extra = ["global"] },
 ]

@@ -142,47 +142,40 @@ class TestsFlextInfraUtilitiesDocsGithubLinks:
         )
         tm.that({issue.issue_type for issue in issues}, eq={"wrong_github_branch"})
 
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "ref", ["0123456789abcdef0123456789abcdef01234567", "0123456"]
+    )
     @staticmethod
-    def test_commit_pinned_governed_url_rewrites_onto_branch(
-        docs_repository: Path,
+    def test_commit_pinned_url_is_kept_and_accepted(
+        docs_repository: Path, ref: str
     ) -> None:
-        repo = tm.not_none(
-            u.Infra.docs_github_repo_lookup(
-                "example-owner",
-                "root-docs",
-                repository_root=docs_repository,
-            )
-        )
-        pinned = (
-            f"https://github.com/{repo.organization}/{repo.repository}/blob/"
-            "0123456789abcdef0123456789abcdef01234567/README.md#L1"
-        )
-        tm.that(
-            u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
-            eq=(
-                f"https://github.com/{repo.organization}/{repo.repository}/blob/"
-                f"{repo.branch}/README.md#L1"
-            ),
-        )
-
-    @staticmethod
-    def test_commit_pinned_missing_path_is_not_rewritten(
-        docs_repository: Path,
-    ) -> None:
-        repo = tm.not_none(
-            u.Infra.docs_github_repo_lookup(
-                "example-owner",
-                "root-docs",
-                repository_root=docs_repository,
-            )
-        )
-        pinned = (
-            f"https://github.com/{repo.organization}/{repo.repository}/blob/"
-            "0123456789abcdef0123456789abcdef01234567/absent.md"
-        )
+        """A commit ref is evidence: neither the fixer nor the audit touches it."""
+        pinned = f"https://github.com/example-owner/root-docs/blob/{ref}/README.md#L1"
         tm.that(
             u.Infra.docs_rewrite_github_url(pinned, repository_root=docs_repository),
             none=True,
+        )
+        issues = u.Infra.docs_github_link_issues(
+            file="consumer.md",
+            line_number=5,
+            raw=pinned,
+            target=pinned,
+            repository_root=docs_repository,
+        )
+        tm.that(list(issues), empty=True)
+
+    @staticmethod
+    def test_placeholder_rewrite_keeps_the_pinned_commit(
+        docs_repository: Path,
+    ) -> None:
+        placeholder = next(iter(u.Infra.docs_stale_github_organizations()))
+        pinned = "root-docs/blob/0123456/README.md#L1"
+        tm.that(
+            u.Infra.docs_rewrite_github_url(
+                f"https://github.com/{placeholder}/{pinned}",
+                repository_root=docs_repository,
+            ),
+            eq=f"https://github.com/example-owner/{pinned}",
         )
 
     @staticmethod
