@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from operator import attrgetter
 from pathlib import Path
 from time import perf_counter
+from types import TracebackType
 from typing import ClassVar
 
 from flext_infra import c, m, p, s, t, u
@@ -54,6 +55,9 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
     _view_project: t.Infra.RopeProject | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
+    _candidate_scope: ExitStack | None = m.PrivateAttr(default=None)
+    _candidate_files: tuple[p.Infra.CodegenFilePlan, ...] = m.PrivateAttr(default=())
+    _candidate_source_folders: t.StrTuple | None = m.PrivateAttr(default=None)
     _workspace_index: p.Infra.RopeWorkspaceIndex | None = m.PrivateAttr(
         default_factory=lambda: None,
     )
@@ -72,6 +76,24 @@ class FlextInfraWorkspaceRopeQuery(s[p.Infra.RopeWorkspaceSession]):
         c.Infra.DIR_EXAMPLES,
         c.Infra.DIR_SCRIPTS,
     )
+
+    def release_candidate(
+        self,
+        exc_type: type[BaseException] | None = None,
+        exc: BaseException | None = None,
+        traceback: TracebackType | None = None,
+    ) -> None:
+        """Restore the physical sources a bound candidate was hiding.
+
+        A caller that publishes its plans releases them first: the restoration
+        proves the original bytes, which the publication then replaces.
+        """
+        scope = self._candidate_scope
+        self._candidate_scope = None
+        self._candidate_files = ()
+        self._candidate_source_folders = None
+        if scope is not None:
+            scope.__exit__(exc_type, exc, traceback)
 
     @property
     def model_protocol_routes(self) -> Mapping[str, str]:
