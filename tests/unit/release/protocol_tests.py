@@ -869,8 +869,11 @@ class TestsFlextInfraReleaseProtocol:
         tm.that(plan.bump, eq=c.Infra.VersionBump.NONE)
         tm.fail(plan.releasable)
 
-    def _untagged_release_workspace(self, tmp_path: Path) -> Path:
+    def _untagged_release_workspace(self, tmp_path: Path, meanwhile: str = "") -> Path:
         """Return a workspace whose HEAD is the untagged ``v0.12.2`` release commit.
+
+        ``meanwhile`` titles a pull request landed while the release lane was
+        open; HEAD is then the merge that landed that lane.
 
         Returns:
             A workspace released at ``v0.12.1`` carrying ``chore(release): v0.12.2``.
@@ -881,6 +884,9 @@ class TestsFlextInfraReleaseProtocol:
         u.Tests.merge_pull_request(workspace, "fix(core): already released")
         self._tag(workspace, "v0.12.1")
         u.Tests.merge_pull_request(workspace, "fix(core): awaiting release")
+        line = u.Tests.git_capture(workspace, "branch", "--show-current").strip()
+        if meanwhile:
+            u.Tests.git_capture(workspace, "switch", "--create", "release/next")
         tm.ok(u.Infra.replace_project_version(workspace, "0.12.2"))
         subject = c.Infra.RELEASE_COMMIT_SUBJECT.format(version="0.12.2")
         tm.ok(
@@ -889,6 +895,12 @@ class TestsFlextInfraReleaseProtocol:
                 m.Cli.RunRequest(cwd=workspace),
             ).map(lambda _: True),
         )
+        if meanwhile:
+            u.Tests.git_capture(workspace, "switch", line)
+            u.Tests.merge_pull_request(workspace, meanwhile)
+            u.Tests.git_capture(
+                workspace, "merge", "--no-ff", "-m", f"{subject} (#9)", "release/next"
+            )
         return workspace
 
     @FlextInfraTestRunner.nodes.mark.slow
@@ -908,23 +920,26 @@ class TestsFlextInfraReleaseProtocol:
 
     @FlextInfraTestRunner.nodes.mark.slow
     @FlextInfraTestRunner.nodes.mark.parametrize(
-        ("merge_title", "expected"),
+        ("meanwhile", "merge_title", "expected"),
         [
-            ("", ("fix(core): awaiting release",)),
+            ("", "", ()),
+            ("", "feat(cli): later work", ("feat(cli): later work",)),
             (
+                "fix(core): while the lane was open",
                 "feat(cli): later work",
-                ("feat(cli): later work", "fix(core): awaiting release"),
+                ("feat(cli): later work", "fix(core): while the lane was open"),
             ),
         ],
     )
     def test_untagged_release_commit_with_later_work_is_superseded(
         self,
         tmp_path: Path,
+        meanwhile: str,
         merge_title: str,
         expected: tuple[str, ...],
     ) -> None:
-        """Keep only merges since the last tag, on both sides of the checkpoint."""
-        workspace = self._untagged_release_workspace(tmp_path)
+        """Report only the merges the untagged release does not already list."""
+        workspace = self._untagged_release_workspace(tmp_path, meanwhile)
         if merge_title:
             u.Tests.merge_pull_request(workspace, merge_title)
             u.Tests.merge_pull_request(workspace, "Merge abc123 into def456")
