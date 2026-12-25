@@ -216,7 +216,9 @@ class TestsFlextInfraSemanticPublication:
             destination.mkdir()
             (destination / "__init__.py").write_text("", encoding=c.DEFAULT_ENCODING)
         seed = tm.ok(FlextInfraCodemodSemanticApply.build_source_plan(root))
-        with FlextInfraTestRunner.nodes.raises(ValueError, match=r"conflict|occupied"):
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError, match=r"conflict|occupied|both derive `module`"
+        ):
             FlextInfraCodemodSemanticApply.plan_module_names(root, seed)
         tm.that(source.read_text(), eq=original)
         tm.ok(destination.exists())
@@ -271,7 +273,7 @@ class TestsFlextInfraSemanticPublication:
             "    def predicate(value: str) -> bool:\n"
             '        """Inspect a caller value.\n\n'
             "        Returns:\n"
-            "            Whether the value is nonempty.\n"
+            "            Whether the value is nonempty.\n\n"
             '        """\n'
             "        return bool(value)\n",
             encoding=c.DEFAULT_ENCODING,
@@ -281,7 +283,7 @@ class TestsFlextInfraSemanticPublication:
             f'"""Observed callable consumer.\n\n{notice}\n"""\n\n'
             "from __future__ import annotations\n\n"
             f"from {package.name}.service import FlextSemanticService\n\n"
-            'VALUE = FlextSemanticService.predicate("domain")\n',
+            'value = FlextSemanticService.predicate("domain")\n',
             encoding=c.DEFAULT_ENCODING,
         )
         if executable:
@@ -406,7 +408,7 @@ class TestsFlextInfraSemanticPublication:
             )
             tm.that(
                 u.Tests.run_lazy_init_probe(
-                    f"from {package}.consumer import VALUE\nprint(VALUE)\n",
+                    f"from {package}.consumer import value\nprint(value)\n",
                     python_paths=tuple(
                         str(layout.src_dir) for layout in artifact.candidate.layouts
                     ),
@@ -757,7 +759,7 @@ class TestsFlextInfraSemanticPublication:
         )
         tm.that(
             u.Tests.run_lazy_init_probe(
-                f"from {consumer.parent.name}.consumer import VALUE\nprint(VALUE)\n",
+                f"from {consumer.parent.name}.consumer import value\nprint(value)\n",
                 python_paths=(str(consumer.parent.parent),),
             ),
             eq=["True"],

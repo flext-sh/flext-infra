@@ -52,15 +52,7 @@ class FlextInfraTransformersSemanticPublication:
         changes = u.Infra.normalized_codegen_changes(composed.value)
         if changes.failure:
             return r[tuple[Path, ...]].from_failure(changes)
-        accepted = (
-            r[bool].ok(value=True)
-            if selected.plan_validator is None
-            else selected.plan_validator(changes.value)
-        ).flat_map(
-            lambda _: cls._previewed_acceptance(
-                changes.value, repository_root, selected
-            )
-        )
+        accepted = cls._acceptance(changes.value, repository_root, selected)
         if accepted.failure:
             return r[tuple[Path, ...]].from_failure(accepted)
         if not publish:
@@ -70,18 +62,24 @@ class FlextInfraTransformersSemanticPublication:
         )
 
     @staticmethod
-    def _previewed_acceptance(
+    def _acceptance(
         changes: tuple[p.Cli.FileChange, ...],
         repository_root: Path,
         options: p.Infra.SemanticPublicationOptions,
     ) -> p.Result[bool]:
-        """Run the view-root validator on the previewed candidate tree.
+        """Run the plan validator, then the view-root one on the previewed tree.
+
+        Neither runs inside a Result callback, so its own exception propagates.
 
         Returns:
-            Acceptance of the previewed candidate, or the first preview or
-            validator failure.
+            Acceptance of the candidate, or the first preview or validator
+            failure.
 
         """
+        if options.plan_validator is not None:
+            admitted = options.plan_validator(changes)
+            if admitted.failure:
+                return admitted
         validator = options.validator
         if validator is None:
             return r[bool].ok(value=True)

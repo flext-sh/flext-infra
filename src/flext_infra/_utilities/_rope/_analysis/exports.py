@@ -38,9 +38,7 @@ class FlextInfraUtilitiesRopeAnalysisExports:
             c.Infra.DUNDER_ALL, class_metadata=True
         )
         model = FlextInfraUtilitiesPythonModel
-        derived = declared or model.python_model_exports_source(
-            source_module.source_code
-        )
+        derived = declared or model.python_model_exports_tree(source_module.get_ast())
         if derived or declared is not None:
             return tuple(dict.fromkeys(derived))
         if resolved_options.require_explicit_all:
