@@ -19,9 +19,13 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesCodegenNamespace,
     FlextInfraUtilitiesDiscovery,
 )
-from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawAst
+from flext_infra._utilities._import_law import (
+    FlextInfraUtilitiesImportLawAst,
+    FlextInfraUtilitiesImportLawGraph,
+)
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeAst,
+    FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeRuntime,
 )
 
@@ -45,6 +49,11 @@ class FlextInfraUtilitiesImportLawPlacement(
     _IMPORT_SECTION_THIRD_PARTY = 2
     _IMPORT_SECTION_OWN = 3
     _MIN_REORDERABLE_IMPORTS = 2
+    # Who imports which name from which module, per project root: a binding
+    # another module reads through this one keeps its runtime import.
+    _read_through_index: ClassVar[
+        MutableMapping[Path, Mapping[str, frozenset[str]]]
+    ] = {}
     # The first-party set is a fact of the bound source view, so one epoch's
     # answer serves every module of a project; a view transition retires it.
     _first_party_sets: ClassVar[
@@ -522,7 +531,11 @@ class FlextInfraUtilitiesImportLawPlacement(
         ):
             return c.Infra.ImportPlacement.STAY
         if not reverse and not inline:
-            return c.Infra.ImportPlacement.STAY
+            return (
+                c.Infra.ImportPlacement.TYPING
+                if cls._import_law_defers_heavy(state, node, alias, bound)
+                else c.Infra.ImportPlacement.STAY
+            )
         existing = state.bindings.get(bound)
         if existing is not None and existing is not node:
             return (
@@ -534,6 +547,172 @@ class FlextInfraUtilitiesImportLawPlacement(
             c.Infra.ImportPlacement.TYPING
             if reverse
             else c.Infra.ImportPlacement.RUNTIME
+        )
+
+    @classmethod
+    def _import_law_defers_heavy(
+        cls,
+        state: p.Infra.ImportLawPass,
+        node: ast.Import | ast.ImportFrom,
+        alias: ast.alias,
+        bound: str,
+    ) -> bool:
+        """Return whether a forward binding belongs under ``TYPE_CHECKING``.
+
+        ADR-028 Decision 10: an annotation-only binding moves when its module
+        postpones annotations, no construction or reader evaluates them, no
+        other module reads the name through it, and its target reaches a
+        library the importing surface's fresh-import contract forbids.
+
+        Returns:
+            Whether the binding is deferred.
+
+        """
+        project = state.source_project
+        if (
+            project is None
+            or (isinstance(node, ast.ImportFrom) and node.level)
+            or not state.scope.file_path.is_relative_to(
+                state.scope.project_root / c.Infra.DEFAULT_SRC_DIR
+            )
+            or cls._import_law_binding_read(state, bound)
+        ):
+            return False
+        target = (
+            f"{node.module}.{alias.name}"
+            if isinstance(node, ast.ImportFrom)
+            else alias.name
+        )
+        return FlextInfraUtilitiesImportLawGraph.import_law_reaches(
+            project, target, cls._import_law_surface_forbidden(state.scope)
+        )
+
+    @classmethod
+    def _import_law_binding_read(cls, state: p.Infra.ImportLawPass, bound: str) -> bool:
+        """Return whether anything reads ``bound`` when the module runs.
+
+        Returns:
+            Whether the binding must stay a runtime import.
+
+        """
+        tree = state.tree
+        return (
+            not cls._import_law_defers_annotations(tree)
+            or cls._import_law_runtime_uses(state, bound)
+            or bound in FlextInfraUtilitiesRopeAst.ast_type_alias_reads(tree)
+            or cls._import_law_annotations_evaluated(tree, bound)
+            or bound in cls._import_law_read_through(state).get(state.scope.module, ())
+        )
+
+    @staticmethod
+    def _import_law_annotations_evaluated(tree: ast.Module, bound: str) -> bool:
+        """Return whether a reader evaluates annotations that name ``bound``.
+
+        A module that calls ``get_type_hints`` or ``get_annotations`` reads its
+        annotations; a decorated function, such as one under ``validate_call``,
+        may read its own; a class's type-parameter bounds and defaults are
+        read by the generic machinery that builds it.
+
+        Returns:
+            Whether an annotation naming ``bound`` can be evaluated at runtime.
+
+        """
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef) and any(
+                isinstance(name, ast.Name) and name.id == bound
+                for parameter in node.type_params
+                for name in ast.walk(parameter)
+            ):
+                return True
+            if (
+                isinstance(node, ast.Name | ast.Attribute)
+                and (node.id if isinstance(node, ast.Name) else node.attr)
+                in c.Infra.IMPORT_LAW_ANNOTATION_READERS
+            ):
+                return True
+            if (
+                isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+                and node.decorator_list
+            ):
+                annotations = [
+                    argument.annotation
+                    for argument in (
+                        *node.args.posonlyargs,
+                        *node.args.args,
+                        *node.args.kwonlyargs,
+                        *((node.args.vararg,) if node.args.vararg else ()),
+                        *((node.args.kwarg,) if node.args.kwarg else ()),
+                    )
+                    if argument.annotation is not None
+                ]
+                if node.returns is not None:
+                    annotations.append(node.returns)
+                if any(
+                    isinstance(name, ast.Name) and name.id == bound
+                    for annotation in annotations
+                    for name in ast.walk(annotation)
+                ):
+                    return True
+        return False
+
+    @classmethod
+    def _import_law_read_through(
+        cls, state: p.Infra.ImportLawPass
+    ) -> Mapping[str, frozenset[str]]:
+        """Index the names each project module imports from another one.
+
+        Returns:
+            For each module, the names other modules import from it.
+
+        """
+        root = state.scope.project_root
+        if (known := cls._read_through_index.get(root)) is not None:
+            return known
+        project = state.source_project
+        texts: Sequence[str] = (
+            tuple(state.sources.values())
+            if state.sources is not None
+            else tuple(
+                resource.read()
+                for resource in (
+                    ()
+                    if project is None
+                    else FlextInfraUtilitiesRopeCore.python_resources(project)
+                )
+            )
+        )
+        index: MutableMapping[str, set[str]] = {}
+        for text in texts:
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    index.setdefault(node.module, set()).update(
+                        alias.name for alias in node.names
+                    )
+        frozen = {module: frozenset(names) for module, names in index.items()}
+        cls._read_through_index[root] = frozen
+        return frozen
+
+    @staticmethod
+    def _import_law_surface_forbidden(scope: p.Infra.ImportLawScope) -> frozenset[str]:
+        """Return the libraries the module's surface must not load when opened.
+
+        Returns:
+            The surface's fresh-import contract, pending refusals included.
+
+        """
+        nothing: frozenset[str] = frozenset()
+        runner = (
+            nothing
+            if scope.namespace == c.Infra.FRESH_IMPORT_PYTEST_PACKAGE
+            else c.Infra.FRESH_IMPORT_PYTEST
+        )
+        letter = scope.family_letter
+        if letter is None:
+            return runner
+        return (
+            runner
+            | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing)
+            | c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing)
         )
 
     @classmethod

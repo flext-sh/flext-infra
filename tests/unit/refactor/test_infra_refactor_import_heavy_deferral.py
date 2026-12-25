@@ -1,0 +1,210 @@
+"""Import law: forward bindings that load a forbidden library (ADR-028 D10).
+
+An annotation-only binding moves under ``TYPE_CHECKING`` only when its
+module postpones annotations, nothing evaluates them, no other module reads
+the name through it, and its target reaches a library the importing
+surface's fresh-import contract forbids. Every other binding keeps its place.
+
+Copyright (c) 2026 FLEXT Team. All rights reserved.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from tests import FlextInfraTestRunner, c, tm, u
+from tests.unit.refactor.import_normalization_support import (
+    TestsFlextInfraRefactorImportNormalizationSupport,
+)
+
+pytestmark = FlextInfraTestRunner.nodes.mark.slow
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+class TestsFlextInfraRefactorImportHeavyDeferral(
+    TestsFlextInfraRefactorImportNormalizationSupport,
+):
+    """Observe placement through ``normalize_import_source`` on a real project."""
+
+    FUTURE = "from __future__ import annotations\n\n"
+    HEAVY = "from heavy_lib import Thing\n"
+
+    @classmethod
+    def _workspace(cls, tmp_path: Path) -> tuple[Path, Path]:
+        """Add a library that loads pydantic and one that loads nothing.
+
+        Returns:
+            The project root and the ``u`` family module path.
+
+        """
+        project, package = cls._project(tmp_path)
+        source = package.parent
+        for name, body in (
+            ("heavy_lib", "import pydantic\n\nclass Thing:\n    pass\n"),
+            ("light_lib", "class Thing:\n    pass\n"),
+        ):
+            (source / name).mkdir()
+            (source / name / "__init__.py").write_text(
+                body, encoding=c.DEFAULT_ENCODING
+            )
+        return project, package / "_utilities" / "worker.py"
+
+    @staticmethod
+    def _placed(project: Path, module: Path, source: str) -> str:
+        """Normalize one module twice and require the second pass to keep it.
+
+        Returns:
+            The normalized source.
+
+        """
+        module.write_text(source, encoding=c.DEFAULT_ENCODING)
+        first = tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=source
+            )
+        )
+        module.write_text(first, encoding=c.DEFAULT_ENCODING)
+        second = tm.ok(
+            u.Infra.normalize_import_source(
+                project_root=project, file_path=module, source=first
+            )
+        )
+        tm.that(second, eq=first)
+        return first
+
+    @staticmethod
+    def _deferred(normalized: str, statement: str) -> bool:
+        """Return whether ``statement`` sits in the module's TYPE_CHECKING block.
+
+        Returns:
+            Whether the import is deferred.
+
+        """
+        guard = normalized.find("if TYPE_CHECKING:")
+        return guard != -1 and normalized.find(f"    {statement}", guard) != -1
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "body",
+        [
+            "def run(value: Thing) -> Thing:\n    return value\n",
+            "def run[T: Thing](value: T) -> T:\n    return value\n",
+        ],
+        ids=["signature", "type-parameter-bound"],
+    )
+    def test_annotation_only_heavy_binding_is_deferred(
+        cls, tmp_path: Path, body: str
+    ) -> None:
+        """A signature-only read of a pydantic-loading target leaves runtime."""
+        project, module = cls._workspace(tmp_path)
+        normalized = cls._placed(project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{body}")
+        tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
+        tm.that(normalized.count("if TYPE_CHECKING:"), eq=1)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        "body",
+        [
+            "class Child(Thing):\n    pass\n",
+            "class Box[T: Thing]:\n    pass\n",
+            "@Thing\ndef run() -> None:\n    return None\n",
+            "def run(value: object = Thing) -> object:\n    return value\n",
+            "type Alias = Thing\n",
+            (
+                "from pydantic import BaseModel\n\n"
+                "class Record(BaseModel):\n    value: Thing\n"
+            ),
+            (
+                "from pydantic import validate_call\n\n"
+                "@validate_call\ndef run(value: Thing) -> None:\n    return None\n"
+            ),
+            (
+                "from typing import get_type_hints\n\n"
+                "def run(value: Thing) -> object:\n    return get_type_hints(run)\n"
+            ),
+            "def run(value: object) -> bool:\n    return isinstance(value, Thing)\n",
+            (
+                "def run(value: Thing) -> None:\n    return None\n\n"
+                "__all__ = ['Thing', 'run']\n"
+            ),
+        ],
+        ids=[
+            "class-base",
+            "class-type-parameter",
+            "decorator",
+            "default-value",
+            "type-alias",
+            "pydantic-field",
+            "validate-call",
+            "get-type-hints",
+            "isinstance",
+            "reexported",
+        ],
+    )
+    def test_runtime_or_published_binding_keeps_its_place(
+        cls, tmp_path: Path, body: str
+    ) -> None:
+        """An executed, evaluated or published read keeps the runtime import."""
+        project, module = cls._workspace(tmp_path)
+        normalized = cls._placed(project, module, f"{cls.FUTURE}{cls.HEAVY}\n\n{body}")
+        tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))
+        tm.that(normalized, has=cls.HEAVY)
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_name_read_through_the_module_keeps_its_place(cls, tmp_path: Path) -> None:
+        """Another module importing the name from this one keeps it at runtime."""
+        project, module = cls._workspace(tmp_path)
+        (module.parent / "reader.py").write_text(
+            "from demo_pkg._utilities.worker import Thing\n\nVALUE = Thing\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        normalized = cls._placed(
+            project,
+            module,
+            f"{cls.FUTURE}{cls.HEAVY}\n\ndef run(value: Thing) -> None:\n"
+            "    return None\n",
+        )
+        tm.fail(cls._deferred(normalized, cls.HEAVY.strip()))
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("future", "library"),
+        [("", "heavy_lib"), ("from __future__ import annotations\n\n", "light_lib")],
+        ids=["evaluated-annotations", "allowed-target"],
+    )
+    def test_evaluated_or_allowed_binding_keeps_its_place(
+        cls, tmp_path: Path, future: str, library: str
+    ) -> None:
+        """No postponed annotations, or no forbidden library, keeps the import."""
+        project, module = cls._workspace(tmp_path)
+        statement = f"from {library} import Thing"
+        normalized = cls._placed(
+            project,
+            module,
+            f"{future}{statement}\n\n\ndef run(value: Thing) -> None:\n"
+            "    return None\n",
+        )
+        tm.fail(cls._deferred(normalized, statement))
+        tm.that(normalized, has=f"{statement}\n")
+
+    @classmethod
+    @FlextInfraTestRunner.nodes.mark.slow
+    def test_deferred_binding_joins_the_existing_block(cls, tmp_path: Path) -> None:
+        """A module with a TYPE_CHECKING block keeps exactly one."""
+        project, module = cls._workspace(tmp_path)
+        normalized = cls._placed(
+            project,
+            module,
+            f"{cls.FUTURE}from typing import TYPE_CHECKING\n\n{cls.HEAVY}\n"
+            "if TYPE_CHECKING:\n    from pathlib import Path\n\n\n"
+            "def run(value: Thing, where: Path) -> Thing:\n    return value\n",
+        )
+        tm.ok(cls._deferred(normalized, cls.HEAVY.strip()))
+        tm.that(normalized.count("if TYPE_CHECKING:"), eq=1)

@@ -22,6 +22,7 @@ from flext_infra._utilities._import_law import FlextInfraUtilitiesImportLawPolic
 from flext_infra._utilities._rope import (
     FlextInfraUtilitiesRopeCore,
     FlextInfraUtilitiesRopeImports,
+    FlextInfraUtilitiesRopeRuntimeTypes,
     FlextInfraUtilitiesRopeSourceBasesAliases,
 )
 
@@ -35,6 +36,8 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
     _module_facts: ClassVar[
         MutableMapping[tuple[str, Path, str], p.Infra.ImportGraphModuleFacts]
     ] = {}
+    # Whether opening a module loads a forbidden library, per project root.
+    _reach: ClassVar[MutableMapping[tuple[str, str, frozenset[str]], bool]] = {}
 
     @classmethod
     def snapshot_import_graph(
@@ -244,6 +247,105 @@ class FlextInfraUtilitiesImportLawGraph(FlextInfraUtilitiesImportLawPolicy):
             name: graph.get(name, frozenset()) for name in reached
         })
         return cycles.get(module, frozenset())
+
+    @classmethod
+    def import_law_reaches(
+        cls,
+        project: p.Infra.RopeProject,
+        module: str,
+        forbidden: frozenset[str],
+    ) -> bool:
+        """Return whether opening ``module`` loads a forbidden top-level library.
+
+        The walk follows each module's runtime imports and, for a name a lazy
+        package publishes, only that name's provider, never the whole package.
+
+        Returns:
+            Whether a forbidden library is reachable at first access.
+
+        """
+        key = (project.root.real_path, module, forbidden)
+        if (known := cls._reach.get(key)) is not None:
+            return known
+        cls._reach[key] = reached = cls._import_law_walk(project, module, forbidden)
+        return reached
+
+    @classmethod
+    def _import_law_walk(
+        cls,
+        project: p.Infra.RopeProject,
+        module: str,
+        forbidden: frozenset[str],
+    ) -> bool:
+        """Walk runtime imports from ``module`` until a forbidden library.
+
+        Returns:
+            Whether the walk reached a forbidden library.
+
+        """
+        seen: set[str] = set()
+        pending = [module]
+        while pending:
+            current = pending.pop()
+            if current.partition(".")[0] in forbidden:
+                return True
+            if current in seen:
+                continue
+            seen.add(current)
+            resource = cls._import_law_module_file(project, current)
+            if resource is None:
+                package, _, name = current.rpartition(".")
+                if package:
+                    provider = cls._import_law_lazy_provider(project, package, name)
+                    pending.append(provider or package)
+                continue
+            facts = cls._module_import_facts(project, resource, current)
+            pending.extend(facts.imports)
+        return False
+
+    @classmethod
+    def _import_law_lazy_provider(
+        cls,
+        project: p.Infra.RopeProject,
+        package: str,
+        name: str,
+    ) -> str | None:
+        """Return the module a lazy package names as the provider of ``name``.
+
+        Returns:
+            The provider module, or ``None`` when the package names none.
+
+        """
+        resource = cls._import_law_module_file(project, package)
+        if resource is None:
+            return None
+        return cls._module_import_facts(project, resource, package).aliases.get(name)
+
+    @staticmethod
+    def _import_law_module_file(
+        project: p.Infra.RopeProject, module: str
+    ) -> t.Infra.RopeFile | None:
+        """Return the Python source that defines ``module``, if it has one.
+
+        A compiled extension or a folder without ``__init__.py`` has no source
+        to read, so the walk stops there.
+
+        Returns:
+            The module's source file, or ``None``.
+
+        """
+        found = project.find_module(module)
+        if FlextInfraUtilitiesRopeRuntimeTypes.folder_resource(found):
+            found = (
+                found.get_child(c.Infra.INIT_PY)
+                if found.has_child(c.Infra.INIT_PY)
+                else None
+            )
+        if FlextInfraUtilitiesRopeRuntimeTypes.file_resource(
+            found
+        ) and found.name.endswith(c.Infra.EXT_PYTHON):
+            return found
+        return None
 
     @staticmethod
     def _import_law_known_prefix(module: str, known: frozenset[str]) -> str | None:
