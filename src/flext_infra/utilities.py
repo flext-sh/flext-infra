@@ -22,11 +22,12 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesDomainModules,
     FlextInfraUtilitiesDomainReaders,
     FlextInfraUtilitiesEnforcementCatalog,
-    FlextInfraUtilitiesFacadeForwarders,
     FlextInfraUtilitiesFacadeMembers,
     FlextInfraUtilitiesFacadeNamespace,
+    FlextInfraUtilitiesFacadeOperations,
     FlextInfraUtilitiesGateAdmission,
     FlextInfraUtilitiesImportedNames,
+    FlextInfraUtilitiesImportLaw,
     FlextInfraUtilitiesLazyInitLetters,
     FlextInfraUtilitiesLazyInitPlan,
     FlextInfraUtilitiesLazyInitRender,
@@ -40,7 +41,6 @@ from flext_infra._utilities import (
     FlextInfraUtilitiesProcess,
     FlextInfraUtilitiesPromoted,
     FlextInfraUtilitiesProtectedEdit,
-    FlextInfraUtilitiesProtocolPublication,
     FlextInfraUtilitiesPydanticCensus,
     FlextInfraUtilitiesPyrefly,
     FlextInfraUtilitiesPytest,
@@ -62,9 +62,6 @@ from flext_infra._utilities import (
     FlextInfraWorktreeLifecycle,
     FlextInfraWorktreeProvisioning,
 )
-from flext_infra._utilities._rope._analysis import (
-    FlextInfraUtilitiesRopeAnalysisIntrospection,
-)
 
 
 class FlextInfraUtilities(FlextCliUtilities):
@@ -81,7 +78,6 @@ class FlextInfraUtilities(FlextCliUtilities):
     """
 
     class Infra(
-        FlextInfraUtilitiesRopeAnalysisIntrospection,
         FlextInfraUtilitiesRefactorCensus,
         FlextInfraUtilitiesCodegen,
         FlextInfraUtilitiesCodemod,
@@ -91,7 +87,6 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesDomainModules,
         FlextInfraUtilitiesDomainReaders,
         FlextInfraUtilitiesEnforcementCatalog,
-        FlextInfraUtilitiesFacadeForwarders,
         FlextInfraUtilitiesFacadeMembers,
         FlextInfraUtilitiesFacadeNamespace,
         FlextInfraUtilitiesGateAdmission,
@@ -109,7 +104,6 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesPromoted,
         FlextInfraUtilitiesProtectedEdit,
         FlextInfraUtilitiesModelsProtocolContracts,
-        FlextInfraUtilitiesProtocolPublication,
         FlextInfraUtilitiesModelsProtocolRetirement,
         FlextInfraUtilitiesPydanticCensus,
         FlextInfraUtilitiesPyrefly,
@@ -130,6 +124,8 @@ class FlextInfraUtilities(FlextCliUtilities):
         FlextInfraUtilitiesDerivationCache,
         FlextInfraUtilitiesQualityLedger,
         FlextInfraUtilitiesRefactorNamespaceCommon,
+        FlextInfraUtilitiesFacadeOperations,
+        FlextInfraUtilitiesImportLaw,
     ):
         """Infrastructure-domain utilities - all methods exposed directly."""
 

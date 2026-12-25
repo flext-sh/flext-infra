@@ -1203,11 +1203,11 @@ class FlextInfraUtilitiesImportLawNormalization(
             if providers.value:
                 upstream[bound] = next(iter(providers.value))
         cls._import_law_own_family_annotations(state.tree, scope.file_path)
-        with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+        with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
             Path(state.source_project.root.real_path),
             planned_sources={scope.file_path: source},
             source_project=state.source_project,
-        ) as (project, _sources):
+        ) as project:
             return r[str].ok(
                 value=FlextInfraUtilitiesSemanticCutoverOwnMro.rewrite_own_family_members(
                     (project, scope.file_path, source),

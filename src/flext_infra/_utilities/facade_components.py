@@ -53,6 +53,7 @@ from flext_infra._utilities._codemod import (
 from flext_infra._utilities._git import FlextInfraUtilitiesGitScope
 from flext_infra._utilities._pyproject import FlextInfraUtilitiesPyprojectConform
 from flext_infra._utilities._rope import (
+    FlextInfraUtilitiesRopeImports,
     FlextInfraUtilitiesRopeModulePatch,
     FlextInfraUtilitiesRopeRuntime,
     FlextInfraUtilitiesRopeRuntimeModules,
@@ -426,8 +427,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 message = (
                     f"Facade domain {domain} has {len(owners)} owners in place "
                     f"{[f'{path.name}:{name}' for path, name in owners]} for its "
-                    f"parts {parts}; declare the canonical sibling "
-                    f"{canonical.name} with one class composing its parts"
+                    f"parts {parts}; declare one class in the canonical sibling "
+                    f"{canonical.name}, whose methods import the parts from the "
+                    f"lazy {domain.name}/{c.Infra.INIT_PY}"
                 )
                 raise ValueError(message)
             elected[domain] = owners
@@ -461,6 +463,19 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                     classes[id(klass)] = klass
         return classes
 
+    @staticmethod
+    def _site(
+        module: p.Infra.RopeParsedModule | None, line: int | None, reason: str
+    ) -> str:
+        """Place one refusal at the source line its owner must correct.
+
+        Returns:
+            The project path, the line and the reason.
+
+        """
+        resource = None if module is None else module.get_resource()
+        return reason if resource is None else f"{resource.path}:{line} {reason}"
+
     @classmethod
     def _facade_member_collisions(
         cls,
@@ -479,7 +494,8 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         member the namespace binds itself shadows every part.
 
         Returns:
-            True, or the first member two unrelated project parts declare.
+            True, or each member two unrelated project parts declare, at the
+            line of the first one.
 
         """
         classes = cls._facade_project_classes(project, providers)
@@ -510,12 +526,21 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 cls._facade_member_declaration(classes[key], member) for key in roots
             }
             if len(roots) > 1 and len(bound) > 1:
-                names = sorted(classes[key].get_name() for key in roots)
+                parts = sorted(
+                    (classes[key] for key in roots), key=lambda part: part.get_name()
+                )
+                names = [part.get_name() for part in parts]
+                module, line = (
+                    parts[0]
+                    .get_scope()
+                    .get_defined_names()[member]
+                    .get_definition_location()
+                )
                 message = (
                     f"Facade composition declares {member!r} in unrelated parts "
                     f"{names}; rename one of them or let one part extend the other"
                 )
-                collisions.append(message)
+                collisions.append(cls._site(module, line, message))
         if collisions:
             return r[bool].fail("\n".join(collisions))
         return r[bool].ok(value=True)
@@ -526,8 +551,9 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
     ) -> int | t.StrTuple:
         """Identify what one part binds to a member name.
 
-        A class or a function is itself, however many parts re-export it. The
-        native engine answers every value it cannot infer with one shared
+        A class or a function is itself, however many parts re-export it, and a
+        generated call is the operation of the part that it calls. The native
+        engine answers every value it cannot infer with one shared
         object, so any other member is the value its assignment declares.
 
         Returns:
@@ -536,6 +562,18 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         """
         value = klass.get_scope().get_defined_names()[member].get_object()
         types = FlextInfraUtilitiesRopeRuntimeTypes
+        if types.py_function(value):
+            index = value.get_module().get_source_binding_index()
+            layouts = index.import_layouts(scope=value.get_scope())
+            package = layouts[0].module_name if layouts else None
+            called = package and FlextInfraUtilitiesRopeImports.called_part(
+                value, package
+            )
+            part = (
+                value.get_scope().get_names()[called].get_object() if called else None
+            )
+            if types.py_class(part) and member in part.get_attributes():
+                value = part.get_attributes()[member].get_object()
         if types.py_class(value) or types.py_function(value):
             return id(value)
         module = klass.get_module()
@@ -681,7 +719,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
 
         """
         if project is None or sources is not None:
-            with FlextInfraUtilitiesWorkspaceSnapshot.facade_source_project(
+            with FlextInfraUtilitiesWorkspaceSnapshot.workspace_candidate_project(
                 Path(project.root.real_path)
                 if project is not None
                 else Path(
@@ -690,7 +728,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 ),
                 planned_sources=sources,
                 source_project=project,
-            ) as (captured, _contents):
+            ) as captured:
                 return cls.render_utility_facade(
                     pkg_dir, family=family, project=captured
                 )
@@ -1358,10 +1396,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 namespace,
                 path,
                 declared_names=frozenset(
-                    provider.get_name()
-                    for _path, provider in cls._facade_protocol_bootstrap_declarations(
-                        directory, family, namespace, resolved.value[2]
-                    )
+                    provider.get_name() for _path, provider in resolved.value[2]
                 ),
             )
         )
@@ -1415,11 +1450,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 namespace,
                 tuple(
                     (origin, provider)
-                    for origin, provider in (
-                        cls._facade_protocol_bootstrap_declarations(
-                            directory, family, namespace, resolved.value[2]
-                        )
-                    )
+                    for origin, provider in resolved.value[2]
                     if provider not in wrappers
                 ),
                 resolved.value[3],
@@ -1521,53 +1552,6 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
                 composed.value[1],
             ),
         ))
-
-    @staticmethod
-    def _facade_protocol_bootstrap_declarations(
-        directory: Path,
-        family: c.Infra.FacadeFamily,
-        namespace: p.Infra.RopeSourceClass,
-        declarations: tuple[tuple[Path, p.Infra.RopeSourceClass], ...],
-    ) -> tuple[tuple[Path, p.Infra.RopeSourceClass], ...]:
-        """Use persisted source-bootstrap protocol owners instead of rediscovery.
-
-        The bootstrap facade has already authenticated and linearized its direct
-        protocol holders. Re-enumerating ``_protocols`` here reintroduces legacy
-        aggregate holders alongside their canonical replacements, which creates
-        duplicate nested contract declarations before the regular planner can
-        render the same reduced MRO.
-
-        Returns:
-            Direct canonical holders from the persisted protocol facade, or the
-            normal family declarations when the facade is authored.
-
-        """
-        module = namespace.get_module()
-        source = module.source_code
-        if (
-            family is not c.Infra.FacadeFamily.P
-            or directory.name != "_protocols"
-            or not source.startswith(
-                "# AUTO-GENERATED FILE - Source bootstrap protocol facade."
-            )
-        ):
-            return declarations
-        declared = {}
-        for path, provider in declarations:
-            module = provider.get_module()
-            declared[module.get_name(), provider.get_name()] = (path, provider)
-        selected = []
-        for provider in namespace.get_superclasses():
-            if not isinstance(provider, p.Infra.RopeNamedObject):
-                continue
-            module = provider.get_module()
-            if module is None:
-                continue
-            key = (module.get_name(), provider.get_name())
-            if key in declared:
-                selected.append(declared[key])
-        selected = tuple(selected)
-        return selected or declarations
 
     @classmethod
     def _facade_namespace_owner(
@@ -2582,7 +2566,11 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             (expression, base)
             for expression, base in bases
             if expression in parameterized
-            or not any(base in native_mro(heir)[1:] for _, heir in maximal)
+            or not any(
+                base in native_mro(provider)[1:]
+                or cls._facade_calls_part(provider_path, native_mro(provider), base)
+                for provider_path, provider in maximal
+            )
         ]
         if late := [
             f"{expression} is inherited by {heir.get_name()}; fix: declare "
@@ -2685,6 +2673,29 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
             )
 
         return sorted(retained, key=position)
+
+    @staticmethod
+    def _facade_calls_part(
+        path: Path, order: Sequence[p.Infra.RopePyObject], base: p.Infra.RopePyObject
+    ) -> bool:
+        """Whether the subfacade at ``path`` reaches a base of its domain by calls.
+
+        Returns:
+            True for a part of the private domain that the subfacade publishes,
+            when the subfacade inherits nothing from that domain.
+
+        """
+        domain = path.with_name(f"_{path.stem}")
+
+        def declared(value: p.Infra.RopePyObject) -> bool:
+            if not FlextInfraUtilitiesRopeRuntimeTypes.py_class(value):
+                return False
+            resource = value.get_module().get_resource()
+            return resource is not None and Path(resource.real_path).is_relative_to(
+                domain
+            )
+
+        return declared(base) and not any(map(declared, order))
 
     @classmethod
     def _facade_declared_precedence(
@@ -3019,7 +3030,7 @@ class FlextInfraUtilitiesFacadeComponents(FlextInfraUtilitiesFacadeInheritedBase
         path: Path,
         resource: p.Infra.RopeFile,
         source: str,
-        added_imports: Sequence[p.Infra.RopeFromImport],
+        added_imports: Sequence[p.Infra.RopeImportInfo],
     ) -> str:
         """Replay only the planned import delta through Rope's import owner.
 

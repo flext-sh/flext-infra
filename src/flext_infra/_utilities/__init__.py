@@ -47,15 +47,15 @@ if TYPE_CHECKING:
     from flext_infra._utilities.facade_components import (
         FlextInfraUtilitiesFacadeComponents,
     )
-    from flext_infra._utilities.facade_forwarders import (
-        FlextInfraUtilitiesFacadeForwarders,
-    )
     from flext_infra._utilities.facade_inherited_bases import (
         FlextInfraUtilitiesFacadeInheritedBases,
     )
     from flext_infra._utilities.facade_members import FlextInfraUtilitiesFacadeMembers
     from flext_infra._utilities.facade_namespace import (
         FlextInfraUtilitiesFacadeNamespace,
+    )
+    from flext_infra._utilities.facade_operations import (
+        FlextInfraUtilitiesFacadeOperations,
     )
     from flext_infra._utilities.gate_admission import FlextInfraUtilitiesGateAdmission
     from flext_infra._utilities.generation_inventory import (
@@ -141,9 +141,6 @@ if TYPE_CHECKING:
         FlextInfraUtilitiesModelsProtocolContracts,
     )
     from flext_infra._utilities.protocol_models import FlextInfraUtilitiesModelsProtocol
-    from flext_infra._utilities.protocol_publication import (
-        FlextInfraUtilitiesProtocolPublication,
-    )
     from flext_infra._utilities.protocol_retirement import (
         FlextInfraUtilitiesModelsProtocolRetirement,
     )
@@ -221,10 +218,10 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesEnforcementCatalog": ".enforcement_catalog",
     "FlextInfraUtilitiesExecutionBudget": ".execution_budget",
     "FlextInfraUtilitiesFacadeComponents": ".facade_components",
-    "FlextInfraUtilitiesFacadeForwarders": ".facade_forwarders",
     "FlextInfraUtilitiesFacadeInheritedBases": ".facade_inherited_bases",
     "FlextInfraUtilitiesFacadeMembers": ".facade_members",
     "FlextInfraUtilitiesFacadeNamespace": ".facade_namespace",
+    "FlextInfraUtilitiesFacadeOperations": ".facade_operations",
     "FlextInfraUtilitiesGateAdmission": ".gate_admission",
     "FlextInfraUtilitiesGenerationInventory": ".generation_inventory",
     "FlextInfraUtilitiesGit": ".git",
@@ -263,7 +260,6 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesProtectedEditLinting": ".protected_edit_linting",
     "FlextInfraUtilitiesProtectedEditPreview": ".protected_edit_preview",
     "FlextInfraUtilitiesProtectedEditWrites": ".protected_edit_writes",
-    "FlextInfraUtilitiesProtocolPublication": ".protocol_publication",
     "FlextInfraUtilitiesPydanticCensus": ".pydantic_census",
     "FlextInfraUtilitiesPyrefly": ".pyrefly",
     "FlextInfraUtilitiesPytest": ".pytest_surface",
@@ -316,10 +312,10 @@ __all__ = (
     "FlextInfraUtilitiesEnforcementCatalog",
     "FlextInfraUtilitiesExecutionBudget",
     "FlextInfraUtilitiesFacadeComponents",
-    "FlextInfraUtilitiesFacadeForwarders",
     "FlextInfraUtilitiesFacadeInheritedBases",
     "FlextInfraUtilitiesFacadeMembers",
     "FlextInfraUtilitiesFacadeNamespace",
+    "FlextInfraUtilitiesFacadeOperations",
     "FlextInfraUtilitiesGateAdmission",
     "FlextInfraUtilitiesGenerationInventory",
     "FlextInfraUtilitiesGit",
@@ -358,7 +354,6 @@ __all__ = (
     "FlextInfraUtilitiesProtectedEditLinting",
     "FlextInfraUtilitiesProtectedEditPreview",
     "FlextInfraUtilitiesProtectedEditWrites",
-    "FlextInfraUtilitiesProtocolPublication",
     "FlextInfraUtilitiesPydanticCensus",
     "FlextInfraUtilitiesPyrefly",
     "FlextInfraUtilitiesPytest",

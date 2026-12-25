@@ -142,8 +142,17 @@ class FlextInfraModHandlers:
                     "method_transfers": (selected.method_transfers),
                 }),
             )
-            if planned.failure:
-                return outcome.from_failure(planned)
+            if planned.failure or not planned.value:
+                # An empty plan already proves the fixed point of the live tree,
+                # so only the import half of the validator is still open.
+                verdict = (
+                    r[bool].from_failure(planned)
+                    if planned.failure
+                    else FlextInfraTransformersSemantic.require_acceptance(
+                        FlextInfraModHandlers._accept_fresh_imports(root, root)
+                    )
+                )
+                return verdict.flat_map(lambda _: outcome.ok(value=True))
             staged = FlextInfraStagedPackage.plan_sources(
                 candidate.workspace,
                 {edit.file_path: edit.updated_source for edit in planned.value},
@@ -224,6 +233,16 @@ class FlextInfraModHandlers:
             return outcome.from_failure(planned)
         if planned.value:
             return outcome.fail("selected semantic candidate is not a fixed point")
+        return FlextInfraModHandlers._accept_fresh_imports(root, reports_root)
+
+    @staticmethod
+    def _accept_fresh_imports(root: Path, reports_root: Path) -> p.Result[bool]:
+        """Import the public names of the repository's packages in fresh processes.
+
+        Returns:
+            The acceptance of the fresh-import gate, or its failure.
+
+        """
         return FlextInfraValidateFreshImport(
             repository_root=root,
             runtime_root=u.Infra.runtime_owner_root(reports_root).unwrap(),

@@ -491,6 +491,8 @@ msg = "Use cli.render_table from flext_cli."
 [tool.ruff.lint.flake8-tidy-imports.banned-api.typer]
 msg = "Use cli.create_app_with_common_params / cli.register_command from flext_cli."
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api."sys.dont_write_bytecode"]
+msg = "Keep bytecode enabled: without it every process recompiles its sources."
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-single-line = false
@@ -506,6 +508,16 @@ split-on-trailing-comma = false
   "line-too-long",
 ]
 "tests/**/*.py" = ["assert"]
+"src/flext_infra/_utilities/codemod.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/dependency.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/docs.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/git.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/import_law.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/project.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/promoted.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/protocol_models.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/rope.py" = ["import-outside-top-level"]
+"src/flext_infra/_utilities/semantic_cutover.py" = ["import-outside-top-level"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

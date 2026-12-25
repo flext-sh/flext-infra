@@ -105,7 +105,10 @@ class TestsFlextInfraCodegenCiMatrixAnalysis(TestsFlextInfraCodegenCiMatrixSuppo
             [item.split(" @ ", 1)[0] for item in dependencies],
             has=profile.distribution,
         )
-        tm.that(inputs.kind, eq=c.Infra.ProjectKind.INTERNAL_FLEXT)
+        tm.that(
+            u.Infra.detected_project_kind(rendered_project),
+            eq=c.Infra.ProjectKind.INTERNAL_FLEXT,
+        )
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
