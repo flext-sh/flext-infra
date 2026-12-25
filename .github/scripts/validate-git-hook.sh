@@ -41,10 +41,11 @@ unset SKIP PRE_COMMIT_ALLOW_NO_CONFIG
 # shared cache lock is the hook itself, so hook termination reaches prek
 # directly instead of leaving an orphaned runner holding the lock forever.
 if [[ "${stage}" = pre-commit ]]; then
-  # A commit validates exactly what it commits; pre-push keeps the full tree.
-  # In a merge prek alone would select only the conflicted files, so a clean
-  # merge would skip every file-filtered row. Name what the merge changes
-  # against its first parent instead.
+  # An ordinary commit validates exactly what it commits; pre-push keeps the
+  # full tree. In a merge prek alone would select only the conflicted files, so
+  # a clean merge would skip every file-filtered row. Name what the merge
+  # changes against its first parent instead. With --files prek leaves unstaged
+  # edits in place, so the rows of a merge also see those.
   selection=()
   if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
     changed="$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMRT HEAD)"
