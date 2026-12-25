@@ -63,7 +63,7 @@ class FlextInfraUtilitiesImportedNames:
         for local in sorted({local for local, _region in imports}):
             regions = tuple(region for name, region in imports if name == local)
             for start, end in cls._imported_reads(module, local, expected):
-                region = cls._serving_import(module, start, regions)
+                region = cls._serving_import(module, (local, start), regions)
                 elected = (
                     (end, target)
                     if member_target is None
@@ -129,7 +129,7 @@ class FlextInfraUtilitiesImportedNames:
     @staticmethod
     def _serving_import(
         module: p.Infra.RopeSourceModule,
-        offset: int,
+        read: tuple[str, int],
         regions: tuple[tuple[int, int], ...],
     ) -> tuple[int, int]:
         """Elect the import of the innermost scope that holds one read.
@@ -137,7 +137,11 @@ class FlextInfraUtilitiesImportedNames:
         Returns:
             The region of the import statement that binds the read.
 
+        Raises:
+            ValueError: If no import of the name serves the scope of the read.
+
         """
+        name, offset = read
         scope = module.get_scope()
         reader = scope.get_inner_scope_for_offset(offset)
         served: list[tuple[int, tuple[int, int]]] = []
@@ -148,6 +152,11 @@ class FlextInfraUtilitiesImportedNames:
                 holder, distance = holder.parent, distance + 1
             if holder is owner:
                 served.append((distance, region))
+        if not served:
+            resource = module.get_resource()
+            path = resource.path if resource is not None else module.get_name()
+            msg = f"no import serves the read `{name}` at {path}, offset {offset}"
+            raise ValueError(msg)
         return min(served)[1]
 
     @staticmethod

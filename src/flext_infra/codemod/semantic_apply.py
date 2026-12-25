@@ -1413,17 +1413,10 @@ class FlextInfraCodemodSemanticApply(
             and any(root.resolve().is_relative_to(m.resolve()) for m in members)
             else ()
         )
-        # A repository its host inventory declares as a consumer imports this
-        # producer from another workspace, so it is renamed together with it.
-        external = tuple(
-            path
-            for path in u.Infra.import_project_roots(root, include_consumers=True)
-            if not path.resolve().is_relative_to(workspace.resolve())
-        )
         scopes = tuple(
             dict.fromkeys(
                 u.Infra.rope_repository_root(path).resolve()
-                for path in (root, *siblings, *external, *consumer_roots)
+                for path in (root, *siblings, *consumer_roots)
             )
         )
         if any(

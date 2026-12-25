@@ -191,6 +191,33 @@ class TestsFlextInfraApplyRenames:
 
     @staticmethod
     @FlextInfraTestRunner.nodes.mark.slow
+    def test_a_read_that_no_import_serves_is_refused_where_it_stands(
+        mod_workspace: Path,
+    ) -> None:
+        """A name bound by assignment is no import, so nothing is rewritten."""
+        _consumer, request = TestsFlextInfraApplyRenames._imported_model_campaign(
+            mod_workspace, "imported_model_reference.py"
+        )
+        assigned = mod_workspace / "assigned_consumer.py"
+        assigned.write_text(
+            "import provider.models\n"
+            "FlextInfraModels = provider.models.FlextInfraModels\n"
+            "def late() -> type:\n"
+            "    from provider import FlextInfraModels\n"
+            "    return FlextInfraModels\n"
+            "print(FlextInfraModels)\n",
+            encoding=c.DEFAULT_ENCODING,
+        )
+        original = assigned.read_bytes()
+        with FlextInfraTestRunner.nodes.raises(
+            ValueError,
+            match=r"`FlextInfraModels` at assigned_consumer\.py, offset \d+",
+        ):
+            FlextInfraApplyRenames.run(request)
+        tm.that(assigned.read_bytes(), eq=original)
+
+    @staticmethod
+    @FlextInfraTestRunner.nodes.mark.slow
     def test_imported_members_follow_their_own_package_exports(
         tmp_path: Path,
     ) -> None:
@@ -1118,22 +1145,45 @@ class TestsFlextInfraApplyRenames:
         tm.that(projected.read_text(), eq=generated)
 
     @FlextInfraTestRunner.nodes.mark.slow
+    @FlextInfraTestRunner.nodes.mark.parametrize(
+        ("moment", "reason"),
+        [
+            (
+                "Path(str(args[0])).name == 'guide.md'",
+                "rename campaign driver changed during publish",
+            ),
+            (
+                "'publish_normalized_codegen_plans' in active()",
+                "renames.csv",
+            ),
+        ],
+        ids=["planning", "accepted"],
+    )
     def test_driver_drift_refuses_candidate_without_overwriting_consumer(
-        self,
-        mod_workspace: Path,
+        self, mod_workspace: Path, moment: str, reason: str
     ) -> None:
-        """A drifted driver refuses exposure without restoring over live gains."""
-        target = self._seed(mod_workspace)
-        original = target.read_bytes()
+        """A driver that drifts before or after acceptance changes no live file."""
+        self._seed(mod_workspace)
+        authored = {
+            path: path.read_bytes()
+            for path in mod_workspace.rglob("*")
+            if path.is_file()
+            and path.suffix in {".py", ".md"}
+        }
         script = (
             "import sys\nfrom pathlib import Path\n"
             "from flext_infra import m\n"
             "from flext_infra.codemod import FlextInfraApplyRenames\n"
             "root = Path(sys.argv[1])\nchanged = False\n"
+            "def active():\n"
+            "    frame, names = sys._getframe(), set()\n"
+            "    while frame is not None:\n"
+            "        names.add(frame.f_code.co_name)\n"
+            "        frame = frame.f_back\n"
+            "    return names\n"
             "def interfere(event, args):\n"
             "    global changed\n"
-            "    if event == 'open' and Path(str(args[0])).name == 'guide.md'"
-            " and not changed:\n"
+            f"    if event == 'open' and not changed and {moment}:\n"
             "        changed = True\n"
             "        (root / 'renames.csv')"
             ".write_text('old,new\\ncampaign_token,concurrent_name\\n')\n"
@@ -1143,14 +1193,15 @@ class TestsFlextInfraApplyRenames:
             " text_globs=('**/*.md',)))\n"
             "assert changed\nassert result.failure\n"
             "msg = result.error\n"
-            "assert 'rename campaign driver changed during publish' in msg, msg\n"
+            f"assert {reason!r} in msg, msg\n"
         )
         tm.ok(
             u.Cli.run(
                 (sys.executable, "-c", script, str(mod_workspace)), m.Cli.RunRequest()
             ).map(lambda _: True)
         )
-        tm.that(target.read_bytes(), eq=original)
+        for path, content in authored.items():
+            tm.that(path.read_bytes(), eq=content)
         tm.that((mod_workspace / "renames.csv").read_text(), has="concurrent_name")
 
     @staticmethod
