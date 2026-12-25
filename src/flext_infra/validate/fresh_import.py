@@ -256,13 +256,17 @@ class FlextInfraValidateFreshImport(s[bool]):
             return r[MutableSequence[p.Infra.FreshImportProbe]].fail(
                 f"invalid published pyproject in {layout.project_root}",
             )
+        policy = u.Infra.load_codegen_inputs(layout.project_root)
+        if policy.failure:
+            return r[MutableSequence[p.Infra.FreshImportProbe]].from_failure(policy)
         metadata = m.Infra.FreshImportMetadata.model_validate(payload).project
         probes = self._entry_point_probes(layout, metadata, origins)
         export = self._export_probe(layout, origins, publications, limits)
         if export.failure:
             return r[MutableSequence[p.Infra.FreshImportProbe]].from_failure(export)
         probes.append(export.value)
-        probes.extend(self._budget_probes(layout, metadata, limits))
+        forbidden = frozenset(policy.value.spec.fresh_import_letter_forbidden)
+        probes.extend(self._budget_probes(layout, metadata, limits, forbidden))
         return r[MutableSequence[p.Infra.FreshImportProbe]].ok(probes)
 
     @staticmethod
@@ -270,8 +274,12 @@ class FlextInfraValidateFreshImport(s[bool]):
         layout: p.Infra.RopeProjectLayout,
         metadata: p.Infra.FreshImportEntryPoints,
         limits: Mapping[str, Mapping[str, int]],
+        forbidden: frozenset[str],
     ) -> Sequence[p.Infra.FreshImportProbe]:
         """Build one bare-process module budget per letter and entry point.
+
+        ``forbidden`` names the libraries that the project keeps out of every
+        letter.
 
         Each surface needs its own process: the first letter touched loads what
         the next one shares, so a common process would hide its weight. The
@@ -312,8 +320,10 @@ class FlextInfraValidateFreshImport(s[bool]):
                     pending=letter in c.Infra.FRESH_IMPORT_PENDING_FACADES,
                     warning=c.Infra.FRESH_IMPORT_WARNING,
                 ),
-                runner | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
-                c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing),
+                runner
+                | forbidden
+                | c.Infra.FRESH_IMPORT_LETTER_FORBIDDEN.get(letter, nothing),
+                c.Infra.FRESH_IMPORT_PENDING_LIBRARIES.get(letter, nothing) - forbidden,
             )
             for letter, owners in letter_owners.items()
         ]
