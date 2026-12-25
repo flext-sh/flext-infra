@@ -217,18 +217,15 @@ class FlextInfraRopeWorkspace(FlextInfraWorkspaceRopeQuery):
             analysis_files=None,
         ):
             authored, before = sources(), u.Infra.domain_lineages(project)
+        moves = {
+            plan.move_source: plan.path
+            for plan in self._candidate_files
+            if plan.move_source is not None
+        }
         self._projection_refused_sites(
-            u.Infra.domain_lineage_changes(
-                before,
-                after,
-                {
-                    plan.move_source: plan.path
-                    for plan in self._candidate_files
-                    if plan.move_source is not None
-                },
-            )
+            u.Infra.domain_lineage_changes(before, after, moves)
         )
-        u.Infra.preflight_semantic_import_graph(self, authored, settled)
+        u.Infra.preflight_semantic_import_graph(self, authored, settled, moves=moves)
 
     def _projection_readers(self) -> bool:
         """Move every reader outside a domain from its parts to its facade.
