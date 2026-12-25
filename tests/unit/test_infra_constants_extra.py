@@ -11,7 +11,7 @@ import inspect
 import sys
 from pathlib import Path
 
-from tests import FlextInfraTestRunner, c, config, m, tm, u
+from tests import FlextInfraConstants, FlextInfraTestRunner, c, config, m, tm, u
 
 pytestmark = FlextInfraTestRunner.nodes.mark.slow
 
@@ -22,7 +22,7 @@ class TestsFlextInfraConstantsInfraExtra:
     @staticmethod
     def test_projection_executes_actual_source_artifact(tmp_path: Path) -> None:
         """The real source artifact executes with its public contracts intact."""
-        package = Path(inspect.getfile(c)).parent
+        package = Path(inspect.getfile(FlextInfraConstants)).parent
         staged = tmp_path / package.name
         projected = tm.ok(
             tm.not_none(u.Infra.render_utility_facade(package, family="c"))
@@ -49,7 +49,8 @@ class TestsFlextInfraConstantsInfraExtra:
                         "assert {'c', 't', 'm', 'p', 'u'} <= "
                         "set(c.Infra.ALIAS_NAMES), sorted(c.Infra.ALIAS_NAMES)\n"
                         "assert c.Infra.PytestExecutionMode.FULL == 'full'\n"
-                        "assert c.Infra.MergeConflictControl.SEPARATOR == '======='\n"
+                        "assert dict(c.Infra.MERGE_CONFLICT_CONTROLS)"
+                        "[c.Infra.MergeConflictControl.SEPARATOR] == '======='\n"
                         "assert c.Infra.compile('contract').fullmatch('contract')\n"
                         "print(hashlib.sha256(artifact.read_bytes()).hexdigest())\n"
                     ),
