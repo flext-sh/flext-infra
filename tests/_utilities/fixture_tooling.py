@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
     FlextInfraPytestRunner,
     FlextInfraWorkspaceDetector,
@@ -25,6 +25,7 @@ from tests import (
     config,
     m,
     p,
+    r,
     t,
     tm,
 )
@@ -897,6 +898,31 @@ class TestsFlextInfraUtilitiesToolingFixture:
             c.Infra.MISE_BOOTSTRAP_STORAGE_ROOT_VARIABLE: str(storage / "data"),
             "MISE_STATE_DIR": str(storage / "state"),
             "MISE_CACHE_DIR": str(storage / "cache"),
+        }
+
+    @staticmethod
+    def isolated_mise_environment(root: Path) -> Mapping[str, str]:
+        """Confine native Mise configuration, installs, state and caches.
+
+        Returns:
+            The environment that keeps every native Mise path under ``root``.
+
+        """
+        return {
+            "HOME": str(root / "home"),
+            "XDG_CONFIG_HOME": str(root / "xdg-config"),
+            "XDG_DATA_HOME": str(root / "data"),
+            "XDG_STATE_HOME": str(root / "state"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+            "MISE_CONFIG_DIR": str(root / "xdg-config/mise"),
+            "MISE_DATA_DIR": str(root / "data/mise"),
+            "MISE_STATE_DIR": str(root / "state/mise"),
+            "MISE_CACHE_DIR": str(root / "cache/mise"),
+            "MISE_TMP_DIR": str(root / "tmp/mise"),
+            "MISE_INSTALLS_DIR": str(root / "data/mise/installs"),
+            "MISE_DOWNLOADS_DIR": str(root / "data/mise/downloads"),
+            "MISE_PLUGINS_DIR": str(root / "data/mise/plugins"),
+            "MISE_SHIMS_DIR": str(root / "data/mise/shims"),
         }
 
     @staticmethod

@@ -69,8 +69,8 @@ class FlextInfraProtocolsConfigStatic:
         def load_per_cpu_ceiling(self) -> t.PositiveFloat:
             """Structural member projected from the owning model.
 
-            1-minute load average per host CPU above which the host is hot and no
-            heavy gate is admitted, even with no holder.
+            1-minute load average per host CPU above which the host is hot and batch
+            work needs current normal pressure, or an overdue wait, to start.
             """
             ...
 
@@ -188,6 +188,20 @@ class FlextInfraProtocolsConfigStatic:
         @property
         def poll_seconds_max(self) -> t.PositiveInt:
             """Ceiling of the backed-off interval between decisions."""
+            ...
+
+        @property
+        def overdue_seconds(self) -> t.PositiveInt:
+            """Structural member projected from the owning model.
+
+            Wait after which a batch gate takes the gap between two commits, unless
+            host pressure is critical.
+            """
+            ...
+
+        @property
+        def turn_seconds(self) -> t.PositiveInt:
+            """Longest time a reserved turn stays unused."""
             ...
 
         @property

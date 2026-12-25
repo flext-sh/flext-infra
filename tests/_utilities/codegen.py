@@ -14,7 +14,7 @@ from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
 
-from flext_infra import r, u
+from flext_infra import u
 from tests import (
     FlextInfra,
     FlextInfraCodegenLazyInit,
@@ -24,6 +24,7 @@ from tests import (
     config,
     m,
     p,
+    r,
     t,
     tm,
 )

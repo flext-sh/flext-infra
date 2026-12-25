@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from tests import (
     FlextInfraTestRunner,
     FlextInfraWorkspaceDetector,
@@ -199,10 +197,12 @@ class TestsFlextInfraWorkspaceEnvironmentProvenanceCallables:
             '[metadata]\nvalues = [\n"first", # occurrence\n"second",\n]\n',
         )
         if document is None:
-            pytest.fail("The public CLI parser rejected valid TOML")
+            FlextInfraTestRunner.nodes.fail("The public CLI parser rejected valid TOML")
         table = u.Cli.toml_table_child(document, "metadata")
         if table is None:
-            pytest.fail("The public CLI parser lost the declared TOML table")
+            FlextInfraTestRunner.nodes.fail(
+                "The public CLI parser lost the declared TOML table"
+            )
         tm.that(
             u.Cli.toml_array_item_comments(table, "values"),
             eq=("# occurrence", ""),

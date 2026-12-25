@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 from flext_core.lazy import install_lazy_exports
 
 if TYPE_CHECKING:
+    from flext_infra._utilities._codemod.import_form_rules import (
+        FlextInfraUtilitiesCodemodImportFormRules,
+    )
     from flext_infra._utilities._codemod.import_law_rules import (
         FlextInfraUtilitiesCodemodImportLawRules,
     )
@@ -30,6 +33,7 @@ if TYPE_CHECKING:
 
 
 _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
+    "FlextInfraUtilitiesCodemodImportFormRules": ".import_form_rules",
     "FlextInfraUtilitiesCodemodImportLawRules": ".import_law_rules",
     "FlextInfraUtilitiesCodemodNativePackage": ".native_package_utilities",
     "FlextInfraUtilitiesCodemodProject": ".project",
@@ -37,6 +41,7 @@ _LAZY_IMPORTS: dict[str, str | tuple[str, str]] = {
     "FlextInfraUtilitiesCodemodTypeSetRules": ".type_set_rules",
 }
 __all__ = (
+    "FlextInfraUtilitiesCodemodImportFormRules",
     "FlextInfraUtilitiesCodemodImportLawRules",
     "FlextInfraUtilitiesCodemodNativePackage",
     "FlextInfraUtilitiesCodemodProject",

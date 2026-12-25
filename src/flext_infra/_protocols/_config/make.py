@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from flext_infra._constants import FlextInfraConstantsConfig
 from flext_infra._protocols._config import FlextInfraProtocolsConfigContract
 
 if TYPE_CHECKING:
@@ -52,7 +51,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def stage(self) -> FlextInfraConstantsConfig.GateStage:
+        def stage(self) -> c.Infra.GateStage:
             """Structural member projected from the owning model.
 
             Earliest approval stage the check's cost admits; a repository-owned
@@ -151,7 +150,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def profiles(self) -> tuple[FlextInfraConstantsConfig.MakeProfile, ...]:
+        def profiles(self) -> tuple[c.Infra.MakeProfile, ...]:
             """Structural member projected from the owning model.
 
             Make profiles whose generated Makefile declares the verb; a verb exists
@@ -397,9 +396,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def gate_acceptance_policy(
-            self,
-        ) -> FlextInfraConstantsConfig.GateAcceptancePolicy:
+        def gate_acceptance_policy(self) -> c.Infra.GateAcceptancePolicy:
             """Policy recorded by original gate execution receipts."""
             ...
 
@@ -742,9 +739,7 @@ class FlextInfraProtocolsConfigMake:
             ...
 
         @property
-        def check_gate_stages(
-            self,
-        ) -> Mapping[str, FlextInfraConstantsConfig.GateStage]:
+        def check_gate_stages(self) -> Mapping[str, c.Infra.GateStage]:
             """Earliest approval stage of every active gate."""
             ...
 

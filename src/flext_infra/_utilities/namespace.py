@@ -636,7 +636,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         project_layout: p.Infra.RopeProjectLayout | None = None,
     ) -> tuple[str | None, str | None, str | None, Sequence[str]]:
         """Return (family_alias, expected_family, expected_alias, family_tokens).
@@ -925,7 +925,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -1009,7 +1009,7 @@ class FlextInfraUtilitiesCodegenNamespace:
         cls,
         file_path: Path,
         *,
-        rope_project: t.Infra.RopeProject,
+        rope_project: p.Infra.RopeProject,
         rel_path: Path | None = None,
         current_pkg: str = "",
         project_layout: p.Infra.RopeProjectLayout | None = None,
@@ -1191,8 +1191,8 @@ class FlextInfraUtilitiesCodegenNamespace:
     @classmethod
     def _rebased_facade_source(
         cls,
-        rope_project: t.Infra.RopeProject,
-        resource: t.Infra.RopeFile,
+        rope_project: p.Infra.RopeProject,
+        resource: p.Infra.RopeFile,
         base_import: str,
         base_name: str,
     ) -> str | None:

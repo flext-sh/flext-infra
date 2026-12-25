@@ -680,3 +680,6 @@ class TestsFlextInfraReleaseCheckoutCredentials:
             publication["run"],
             eq=f"{verb} INDEX=Y" if publish_index else verb,
         )
+
+
+__all__: list[str] = ["TestsFlextInfraReleaseCheckoutCredentials"]
