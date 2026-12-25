@@ -943,6 +943,8 @@ class TestsFlextInfraPytestRunner:
             any("not-a-node" in node_id for node_id in manifest.node_ids),
             eq=False,
         )
+        # The suite collects in xdist workers, whose stdout is the controller's
+        # message channel: only what a worker writes to stderr reaches the log.
         tm.that(
             (file_report / "pytest.log").read_text(),
             has="stderr::not-a-node",
