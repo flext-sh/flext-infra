@@ -287,15 +287,22 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
         tree: ast.Module,
         patterns: tuple[t.StrTuple, t.StrTuple, t.StrTuple],
     ) -> bool:
-        """Use native collection configuration or real pytest decorator identity.
+        """Use native collection, hook names or real pytest decorator identity.
 
         Returns:
-            Whether the module is a natively collected pytest module.
+            Whether pytest reads the module's own bindings.
 
         """
         if file_path.name == "conftest.py" or any(
             fnmatch(file_path.name, pattern) for pattern in patterns[0]
         ):
+            return True
+        if any(
+            isinstance(node, c.Infra.AST_FUNCTION_TYPES)
+            and node.name.startswith("pytest_")
+            for node in tree.body
+        ):
+            # Pytest finds an undecorated plugin hook by its module-level name.
             return True
         runtime = FlextInfraUtilitiesRopeRuntimeModules
         module = FlextInfraUtilitiesRopeCore.resolve_pymodule(
@@ -1281,7 +1288,19 @@ class FlextInfraUtilitiesSemanticCutoverNesting(
                 (project, candidate), text, quoted_replacement
             )
             if quotes:
-                rewrites.setdefault(consumer, []).extend(quotes)
+                # Rope renames the identifiers of a quoted type as well; the
+                # complete literal already carries that rename.
+                rewrites[consumer] = [
+                    *(
+                        native
+                        for native in rewrites.get(consumer, ())
+                        if not any(
+                            quote.start <= native.start and native.end <= quote.end
+                            for quote in quotes
+                        )
+                    ),
+                    *quotes,
+                ]
 
     @staticmethod
     def _apply_test_prefix_rewrites(
