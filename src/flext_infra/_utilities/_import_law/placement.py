@@ -825,7 +825,7 @@ class FlextInfraUtilitiesImportLawPlacement(
             for path in sources
         }
         routes = {
-            module: cls._lazy_export_routes(module, path, sources[path])
+            module: cls.lazy_export_routes(module, path, sources[path])
             for path, module in modules.items()
             if path.name == c.Infra.INIT_PY
         }

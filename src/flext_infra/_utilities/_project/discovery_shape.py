@@ -33,7 +33,7 @@ class FlextInfraUtilitiesProjectDiscoveryShape:
 
         """
         payload = FlextInfraUtilitiesPyprojectConform.pyproject_dependency_leaves(
-            repository_root / c.PYPROJECT_FILENAME, source_project=source_project
+            repository_root / c.PYPROJECT_FILENAME
         )
         dependency_owner = FlextInfraUtilitiesDependencies
         dependencies = dependency_owner.declared_dependency_names_from_payload(payload)
